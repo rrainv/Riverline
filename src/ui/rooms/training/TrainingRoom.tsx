@@ -5,6 +5,7 @@ import { HandReadingDrillView } from './HandReadingDrillView';
 import { LimpLabView } from './LimpLabView';
 import { QuickDrillView } from './QuickDrillView';
 import { SixMaxOrbitView } from './SixMaxOrbitView';
+import { SpotSandboxView } from './SpotSandboxView';
 import { TrainingHubView } from './TrainingHubView';
 import styles from './TrainingRoom.module.css';
 
@@ -27,6 +28,8 @@ export function TrainingRoom({ store, onOpenReview }: TrainingRoomProps) {
 
       {activeView === 'hub' ? (
         <TrainingHubView store={store} />
+      ) : activeView === 'sandbox' ? (
+        <SpotSandboxView />
       ) : activeView === 'duel' ? (
         <HeadsUpDuelView store={store} onOpenReview={onOpenReview} />
       ) : activeView === 'orbit' ? (

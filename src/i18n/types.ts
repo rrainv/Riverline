@@ -2122,6 +2122,25 @@ export interface MessageCatalogue {
   'strategy.pack.exportCta': string;
   'strategy.pack.importedCount': string;
   'strategy.pack.exportedNotice': string;
+  'home.firstVisit.sandboxCta': string;
+  'home.firstVisit.playbookCta': string;
+  'training.rail.sandbox': string;
+  'training.sandbox.title': string;
+  'training.sandbox.eyebrow': string;
+  'training.sandbox.badge': string;
+  'training.sandbox.rewindLabel': string;
+  'training.sandbox.askFirst': string;
+  'training.sandbox.showCoach': string;
+  'training.sandbox.askPrompt': string;
+  'training.sandbox.pinRule': string;
+  'training.sandbox.pinnedNotice': string;
+  'training.sandbox.saveReview': string;
+  'training.sandbox.savedNotice': string;
+  'training.sandbox.runSim': string;
+  'training.sandbox.simTitle': string;
+  'training.sandbox.teacherTitle': string;
+  'training.sandbox.randomize': string;
+  'training.sandbox.stepBot': string;
 }
 
 export type MessageKey = keyof MessageCatalogue;

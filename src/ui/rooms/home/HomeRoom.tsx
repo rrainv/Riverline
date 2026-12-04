@@ -27,11 +27,11 @@ import styles from './HomeRoom.module.css';
 export interface HomeRoomProps {
   readonly store: HomeStore;
   readonly onOpenTraining: (
-    mode: 'hub' | 'quick_drill' | 'duel' | 'leak_lab',
+    mode: 'hub' | 'sandbox' | 'quick_drill' | 'duel' | 'leak_lab',
     leak?: { readonly position: string; readonly familyId: StrategyFamilyId },
   ) => void;
   readonly onOpenStrategy: (
-    view: 'spotMap' | 'builder' | 'leakMap',
+    view: 'playbook' | 'spotMap' | 'builder' | 'leakMap',
     spot?: { readonly rowId: StrategySpotRowId; readonly position: string; readonly leakCellKey?: string },
   ) => void;
   readonly onOpenReview: (handObjectId?: string, filterTag?: SavedObjectTagId) => void;
@@ -421,14 +421,17 @@ export function HomeRoom({
             >
               <p className={styles.firstVisitBody}>{t('home.firstVisit.body')}</p>
               <div className={styles.actionRow}>
-                <Button variant="primary" onClick={onOpenHandRecorder}>
+                <Button variant="primary" onClick={() => onOpenTraining('sandbox')}>
+                  {t('home.firstVisit.sandboxCta')}
+                </Button>
+                <Button variant="secondary" onClick={() => onOpenStrategy('playbook')}>
+                  {t('home.firstVisit.playbookCta')}
+                </Button>
+                <Button variant="secondary" onClick={onOpenHandRecorder}>
                   {t('home.firstVisit.primaryCta')}
                 </Button>
                 <Button variant="secondary" onClick={() => onOpenTraining('quick_drill')}>
                   {t('home.firstVisit.drillCta')}
-                </Button>
-                <Button variant="secondary" onClick={() => onOpenStrategy('spotMap')}>
-                  {t('home.firstVisit.strategyCta')}
                 </Button>
                 <Button variant="secondary" onClick={() => onOpenEquity()}>
                   {t('home.firstVisit.equityCta')}

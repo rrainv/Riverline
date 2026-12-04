@@ -516,6 +516,14 @@ export function App() {
                   },
                 },
                 {
+                  id: 'sandbox',
+                  label: t('training.rail.sandbox'),
+                  active: trainingStore.activeViewSignal.value === 'sandbox',
+                  onSelect: () => {
+                    trainingStore.setActiveView('sandbox');
+                  },
+                },
+                {
                   id: 'drill',
                   label: t('training.rail.drill'),
                   active: trainingStore.activeViewSignal.value === 'drill',
@@ -813,6 +821,10 @@ export function App() {
                     baselineCombos: null,
                     drillCount: 0,
                   });
+                }
+                if (mode === 'sandbox') {
+                  tr.setActiveView('sandbox');
+                  return;
                 }
                 if (mode === 'quick_drill') return tr.openQuickDrill();
                 if (mode === 'duel') return tr.startHeadsUpDuel();

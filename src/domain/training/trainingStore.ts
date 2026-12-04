@@ -765,6 +765,7 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
       actorInfo: infoRes.data,
       seed: liveBefore.sessionSeed + liveBefore.handNumber * 131 + stateInput.actionHistory.length,
       style: liveBefore.botStyle,
+      poolStyle: activeGameSettingsSignal.value.poolStyle,
     });
     if (!botRes.ok) throw new Error(botRes.error.message);
 
@@ -983,6 +984,7 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
       actorInfo: infoRes.data,
       seed: liveBefore.sessionSeed + liveBefore.handNumber * 131 + stateInput.actionHistory.length,
       style: getOrbitBotStyle(liveBefore.lineupId, bot.playerId),
+      poolStyle: activeGameSettingsSignal.value.poolStyle,
     });
     if (!botRes.ok) throw new Error(botRes.error.message);
 
