@@ -11,3 +11,4 @@ export * from './spot-registry';
 export * from './pool-adjust';
 export * from './preflop-eqr';
 export * from './tournament-tables';
+export * from './causal-teacher';

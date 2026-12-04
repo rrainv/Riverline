@@ -123,6 +123,7 @@ export interface DuelBotDecisionInput {
   readonly actorInfo: OpponentActorInformation;
   readonly seed: number;
   readonly style?: DuelBotStyleId;
+  readonly poolStyle?: PreflopPoolStyle;
 }
 
 export interface DuelBotDecision {

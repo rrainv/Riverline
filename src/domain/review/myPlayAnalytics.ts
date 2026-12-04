@@ -40,6 +40,7 @@ export function computeMyPlayReport(records: readonly SavedHandRecord[]): MyPlay
   const realHands = records.filter(
     (r) =>
       !r.archived &&
+      r.payload.excludedFromObservedPlay !== true &&
       r.objectId !== STARTER_FRIDAY_OBJECT_ID &&
       r.objectId !== STARTER_SPOT_OBJECT_ID,
   );

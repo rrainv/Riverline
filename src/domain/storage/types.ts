@@ -71,6 +71,8 @@ export interface SavedHandPayload {
   readonly savedKind: 'completed_hand' | 'mid_hand_spot';
   readonly tags?: readonly SavedObjectTagId[];
   readonly handNote?: string;
+  /** C2 / AMD-1 firewall: Sandbox and simulated hands saved for review never enter Observed Play stats. */
+  readonly excludedFromObservedPlay?: boolean;
 }
 
 export interface SavedHandRecord {
