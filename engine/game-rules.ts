@@ -15,6 +15,7 @@ export const GAME_RULES_VARIANTS = Object.freeze({
 
 export const GAME_RULES_FORMATS = Object.freeze({
   CASH: 'cash',
+  TOURNAMENT: 'tournament',
   LEGACY_UNSPECIFIED: 'legacy_unspecified',
 } as const);
 
@@ -714,3 +715,24 @@ export const BUILT_IN_GAME_RULES_PRESETS: readonly GameRulesPreset[] = validateG
   NO_RAKE_CASH_GAME_RULES_PRESET,
   FIXED_PER_SEATED_PLAYER_LEGACY_GAME_RULES_PRESET,
 ]);
+
+export const TOURNAMENT_BB_ANTE_GAME_RULES_PRESET: GameRulesPreset = createGameRulesPreset({
+  schemaVersion: GAME_RULES_PRESET_SCHEMA_VERSION,
+  id: 'riverline:builtin:tournament-bb-ante',
+  revision: 1,
+  origin: { kind: GAME_RULES_PRESET_ORIGIN_KINDS.RIVERLINE_BUILTIN },
+  displayName: 'Tournament (BB ante)',
+  description: "No-limit Hold'em tournament with 1 BB big-blind ante (2.5 BB starting pot).",
+  state: GAME_RULES_PRESET_STATES.ACTIVE,
+  setupDefaults: { seatedPlayers: 9 },
+  definition: {
+    schemaVersion: GAME_RULES_DEFINITION_SCHEMA_VERSION,
+    variant: GAME_RULES_VARIANTS.NO_LIMIT_TEXAS_HOLDEM,
+    format: GAME_RULES_FORMATS.TOURNAMENT,
+    tableSize: { minimumSeated: 2, maximumSeated: 9 },
+    blinds: DEFAULT_BLINDS,
+    ante: Object.freeze({ type: ANTE_TYPES.BIG_BLIND, amountMilliBb: 1000 }),
+    straddle: NO_STRADDLE,
+    collectionPolicy: { type: GAME_RULES_COLLECTION_TYPES.NONE },
+  },
+});

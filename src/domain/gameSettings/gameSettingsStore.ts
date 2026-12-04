@@ -92,6 +92,20 @@ export const GAME_SETTINGS_PRESETS: readonly CentralGameSettings[] = Object.free
     rakeCapBb: 0,
     poolStyle: 'standard',
   },
+  {
+    profileId: 'pagum_live_mtt',
+    name: 'Pagum Live MTT (BB ante · Loose-Passive)',
+    tableSize: 9,
+    smallBlind: 0.5,
+    bigBlind: 1,
+    currencyUnit: 'bb',
+    anteMode: 'bb_ante',
+    anteBb: 1,
+    defaultStackBb: 50,
+    rakePct: 0,
+    rakeCapBb: 0,
+    poolStyle: 'loose_calling',
+  },
 ]);
 
 export const DEFAULT_GAME_SETTINGS: CentralGameSettings = GAME_SETTINGS_PRESETS[0]!;

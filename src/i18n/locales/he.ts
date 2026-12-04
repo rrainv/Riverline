@@ -2113,6 +2113,7 @@ export const he: MessageCatalogue = {
   'settings.game.preset.full_ring_9max': 'פול רינג 9 מקומות (5% / 3bb)',
   'settings.game.preset.hu_100bb': 'ראשה מול ראשה 100bb (0% רייק)',
   'settings.game.preset.tourney_30bb': 'טורניר 30bb (אנטה BB)',
+  'settings.game.preset.pagum_live_mtt': 'טורניר Pagum Live (אנטה BB · פסיבי-לוז)',
   'strategy.solver.rangeHitSummary': '{player}: זוגיים+ {twoPairPct}% · זוג 1 {onePairPct}%',
   'strategy.solver.statusLine': '{status} · איטרציה {iter}/{maxIter} · {ms} מ״ש',
   'strategy.solver.status.idle': 'מוכן',

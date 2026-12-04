@@ -2125,6 +2125,7 @@ export const ru: MessageCatalogue = {
   'settings.game.preset.full_ring_9max': 'Фулл-ринг 9-макс (5% / 3 бб)',
   'settings.game.preset.hu_100bb': 'Хэдз-ап 100 бб (0% рейк)',
   'settings.game.preset.tourney_30bb': 'Турнир 30 бб (BB анте)',
+  'settings.game.preset.pagum_live_mtt': 'Pagum Live MTT (BB анте · Лузово-пассивный)',
   'strategy.solver.rangeHitSummary': '{player}: 2 пары+ {twoPairPct}% · 1 пара {onePairPct}%',
   'strategy.solver.statusLine': '{status} · итер. {iter}/{maxIter} · {ms} мс',
   'strategy.solver.status.idle': 'Готово',

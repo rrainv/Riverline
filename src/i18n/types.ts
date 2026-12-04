@@ -2056,6 +2056,7 @@ export interface MessageCatalogue {
   'settings.game.preset.full_ring_9max': string;
   'settings.game.preset.hu_100bb': string;
   'settings.game.preset.tourney_30bb': string;
+  'settings.game.preset.pagum_live_mtt': string;
   'strategy.solver.rangeHitSummary': string;
   'strategy.solver.statusLine': string;
   'strategy.solver.status.idle': string;

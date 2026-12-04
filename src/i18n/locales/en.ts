@@ -2095,6 +2095,7 @@ export const en: MessageCatalogue = {
   'settings.game.preset.full_ring_9max': 'Full Ring 9-Max (5% / 3bb)',
   'settings.game.preset.hu_100bb': 'Heads-Up 100bb (0% rake)',
   'settings.game.preset.tourney_30bb': 'Tourney 30bb (BB ante)',
+  'settings.game.preset.pagum_live_mtt': 'Pagum Live MTT (BB ante · Loose-Passive)',
   'strategy.solver.rangeHitSummary': '{player}: 2P+ {twoPairPct}% · 1P {onePairPct}%',
   'strategy.solver.statusLine': '{status} · iter {iter}/{maxIter} · {ms} ms',
   'strategy.solver.status.idle': 'Ready',

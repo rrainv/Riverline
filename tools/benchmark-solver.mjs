@@ -31,6 +31,8 @@ try {
         export * from './engine/solver/index.ts';
         export { HOLDEM_COMBOS } from './engine/holdem-combos.ts';
         export { PUSHFOLD_REFERENCE_TABLE } from './engine/personal-strategy/pushfold-table.ts';
+        export { BBA_PUSHFOLD_TABLE, BBA_RESHOVE_TABLE, TOURNEY_POOL_EQR_TABLE } from './engine/personal-strategy/tournament-tables.ts';
+        export { calculateIcmEquities } from './engine/icm.ts';
       `,
       resolveDir: ROOT_DIR,
       loader: 'ts',
@@ -44,7 +46,11 @@ try {
 
   const mod = await import(pathToFileURL(tmpBundlePath).href);
   const {
+    BBA_PUSHFOLD_TABLE,
+    BBA_RESHOVE_TABLE,
+    TOURNEY_POOL_EQR_TABLE,
     buildSolvedSpotArtifact,
+    calculateIcmEquities,
     computeRiverBestResponse,
     expandHandClassesToComboMap,
     HOLDEM_COMBOS,
@@ -223,6 +229,70 @@ try {
     }
   }
 
+  // 6. Tournament BB-Ante Push/Fold & Reshove Exploitability + Monotonicity
+  {
+    const t0 = Date.now();
+    const sbRows = BBA_PUSHFOLD_TABLE.filter((r) => r.jammerPosition === 'SB').sort((a, b) => a.stackBb - b.stackBb);
+    const btnRows = BBA_PUSHFOLD_TABLE.filter((r) => r.jammerPosition === 'BTN').sort((a, b) => a.stackBb - b.stackBb);
+    const reshoveRows = [...BBA_RESHOVE_TABLE].sort((a, b) => a.stackBb - b.stackBb);
+    const sbMono = sbRows.every((r, i) => i === 0 || r.jamPct <= sbRows[i - 1].jamPct);
+    const btnMono = btnRows.every((r, i) => i === 0 || r.jamPct <= btnRows[i - 1].jamPct);
+    const reshoveMono = reshoveRows.every((r, i) => i === 0 || r.bbReshovePct <= reshoveRows[i - 1].bbReshovePct);
+    const maxPfExpl = Math.max(...BBA_PUSHFOLD_TABLE.map((r) => r.exploitabilityBb));
+    const maxReshoveExpl = Math.max(...BBA_RESHOVE_TABLE.map((r) => r.exploitabilityBb));
+    const passed =
+      sbRows.length >= 5 &&
+      btnRows.length >= 4 &&
+      reshoveRows.length >= 3 &&
+      TOURNEY_POOL_EQR_TABLE.length >= 9 &&
+      sbMono &&
+      btnMono &&
+      reshoveMono &&
+      maxPfExpl < 0.002 &&
+      maxReshoveExpl < 0.002;
+    pushCheck(
+      'tourney_bba_tables',
+      passed,
+      {
+        maxPfExpl,
+        maxReshoveExpl,
+        counts: `${sbRows.length} SB / ${btnRows.length} BTN / ${reshoveRows.length} reshove / ${TOURNEY_POOL_EQR_TABLE.length} pool-EQR`,
+      },
+      Date.now() - t0,
+    );
+  }
+
+  // 7. Malmuth-Harville ICM Exact Parity vs tools/icm_exact.py
+  {
+    const t0 = Date.now();
+    const pyCmd = resolvePython();
+    const pyRes = spawnSync(pyCmd, ['tools/icm_exact.py', '--fixtures'], {
+      cwd: ROOT_DIR,
+      encoding: 'utf8',
+    });
+    const elapsedMs = Date.now() - t0;
+    if (pyRes.status !== 0) {
+      pushCheck('icm_malmuth_harville', false, { error: pyRes.stderr }, elapsedMs);
+    } else {
+      const cases = JSON.parse(pyRes.stdout);
+      let maxErr = 0;
+      let allExact = true;
+      for (const c of cases) {
+        const res = calculateIcmEquities(c.stacks, c.payouts);
+        if (!res.exact) allExact = false;
+        for (let i = 0; i < c.equities.length; i += 1) {
+          maxErr = Math.max(maxErr, Math.abs(res.equities[i] - c.equities[i]));
+        }
+      }
+      pushCheck(
+        'icm_malmuth_harville',
+        allExact && maxErr < 1e-9,
+        { maxErr: Number(maxErr.toExponential(2)), fixtures: cases.length },
+        elapsedMs,
+      );
+    }
+  }
+
   const allPassed = checks.every((c) => c.passed);
 
   if (jsonMode) {
@@ -241,7 +311,11 @@ try {
               ? `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, rivers=${c.detail.riverCardsEvaluated}, root=[${c.detail.turnRoot}]`
               : c.name === 'pushfold_hu_nash_exact'
                 ? (c.detail.depths ?? []).join(' | ')
-                : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
+                : c.name === 'tourney_bba_tables'
+                  ? `${c.detail.counts}, maxPfExpl=${c.detail.maxPfExpl}, maxReshoveExpl=${c.detail.maxReshoveExpl}`
+                  : c.name === 'icm_malmuth_harville'
+                    ? `${c.detail.fixtures} fixtures, maxErr=${c.detail.maxErr}`
+                    : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
       console.log(`[${status}] ${c.name.padEnd(26)} (${String(c.elapsedMs).padStart(4)}ms) ${summary}`);
     }
     console.log('------------------------------------------------------------------------');
