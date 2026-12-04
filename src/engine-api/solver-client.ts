@@ -4,6 +4,7 @@ import type {
   RiverSubgameSpec,
   SolvedNodeInspection,
   SolvedRootActionSummary,
+  TurnConditionedRiverSpot,
   TurnRiverRunoutImpact,
   TurnSubgameSpec,
 } from '../../engine';
@@ -55,6 +56,7 @@ export interface SolverClient {
     },
   ): Promise<SolverCompletionResult>;
   inspectNode(nodeId: number): Promise<SolvedNodeInspection | null>;
+  getConditionedRiverSpot(nodeId: number, riverCard: string): Promise<TurnConditionedRiverSpot | null>;
   cancel(): void;
   terminate(): void;
 }
@@ -68,6 +70,10 @@ export function createSolverClient(): SolverClient {
   let activeReject: ((err: Error) => void) | null = null;
   let activeProgressCb: ((p: SolverProgressSnapshot) => void) | undefined;
   const inspectResolvers = new Map<string, (ins: SolvedNodeInspection | null) => void>();
+  const conditionedRiverResolvers = new Map<
+    string,
+    (spot: TurnConditionedRiverSpot | null) => void
+  >();
 
   function onMessage(msg: SolverWorkerResponse): void {
     if (msg.type === 'solver/inspect_result') {
@@ -75,6 +81,15 @@ export function createSolverClient(): SolverClient {
       if (res) {
         inspectResolvers.delete(msg.requestId);
         res(msg.inspection);
+      }
+      return;
+    }
+
+    if (msg.type === 'solver/conditioned_river_result') {
+      const res = conditionedRiverResolvers.get(msg.requestId);
+      if (res) {
+        conditionedRiverResolvers.delete(msg.requestId);
+        res(msg.spot);
       }
       return;
     }
@@ -192,6 +207,14 @@ export function createSolverClient(): SolverClient {
       return new Promise<SolvedNodeInspection | null>((resolve) => {
         inspectResolvers.set(requestId, resolve);
         dispatch({ type: 'solver/inspect', requestId, nodeId });
+      });
+    },
+    getConditionedRiverSpot(nodeId, riverCard) {
+      seq += 1;
+      const requestId = `cond-river-${seq}`;
+      return new Promise<TurnConditionedRiverSpot | null>((resolve) => {
+        conditionedRiverResolvers.set(requestId, resolve);
+        dispatch({ type: 'solver/conditioned_river', requestId, nodeId, riverCard });
       });
     },
     cancel() {

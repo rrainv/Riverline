@@ -379,6 +379,7 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
         target: filters.target,
         ...(filters.focusPosition ? { focusPosition: filters.focusPosition } : {}),
         ...(filters.focusFamilyId ? { focusFamilyId: filters.focusFamilyId } : {}),
+        poolStyle: activeGameSettingsSignal.value.poolStyle,
         evidence: evidenceSignal.value,
       },
       { requestId },

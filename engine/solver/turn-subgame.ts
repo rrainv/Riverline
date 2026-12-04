@@ -62,12 +62,23 @@ export interface TurnSolveResult {
   readonly riverRunouts?: readonly TurnRiverRunoutImpact[];
 }
 
+export interface TurnConditionedRiverSpot {
+  readonly riverCard: string;
+  readonly nodeId: number;
+  readonly potBb: number;
+  readonly effectiveStackBb: number;
+  readonly oopRangeByCombo: Readonly<Record<string, number>>;
+  readonly ipRangeByCombo: Readonly<Record<string, number>>;
+  readonly lineSummary: string;
+}
+
 export interface TurnSolverSession {
   stepIterations(count: number): void;
   getIteration(): number;
   getSummary(): TurnSolveResult;
   getRiverRunouts(): readonly TurnRiverRunoutImpact[];
   inspectNode(nodeId: number): SolvedNodeInspection;
+  getConditionedRiverSpot(nodeId: number, riverCard: string): TurnConditionedRiverSpot;
   getBestResponseInput(): TurnBestResponseInput;
 }
 
@@ -76,6 +87,7 @@ export const MAX_SOLVER_MEMORY_BYTES = 256 * 1024 * 1024;
 export function estimateSubgameMemoryBytes(
   spec: Pick<RiverSubgameSpec, 'potBb' | 'effectiveStackBb' | 'oopRangeByCombo' | 'ipRangeByCombo' | 'betMenu'> & {
     readonly riverCardCount?: number;
+    readonly riverBetMenu?: RiverBetMenu;
   },
 ): number {
   const uniqueCombos = new Set<string>();
@@ -88,13 +100,47 @@ export function estimateSubgameMemoryBytes(
   const approxR = Math.max(1, Math.min(1081, uniqueCombos.size));
   const nodes = buildRiverTree(spec.potBb, spec.effectiveStackBb, spec.betMenu);
   let totalActions = 0;
+  let decisionNodes = 0;
   for (const n of nodes) {
-    if (!n.terminal) totalActions += n.actions.length;
+    if (!n.terminal) {
+      decisionNodes += 1;
+      totalActions += n.actions.length;
+    }
   }
   const rivers = Math.max(1, spec.riverCardCount ?? 1);
-  const bytesPerEntry = rivers > 1 ? 4 : 8; // Turn->River river branches use Float32Array
-  // 4 typed arrays per node-action (regrets, cumStrat, sigma, scratch)
-  return totalActions * approxR * 4 * bytesPerEntry * rivers;
+  // Single-street river subgame uses Float64Array buffers (regrets, cumStrat, sigma, actionCfvs + nextReach, oppChildCfv)
+  const turnOrRiverRootBytes = (totalActions * 4 + decisionNodes * 2) * approxR * 8;
+  if (rivers <= 1) {
+    return turnOrRiverRootBytes + approxR * 8 * 8;
+  }
+
+  // Turn->River subgame allocates a Float32Array river subtree per (showdown leaf x river branch)
+  // plus per-branch Float64Array TerminalScratch buffers (~8 arrays of length approxR).
+  const riverMenu = spec.riverBetMenu ?? spec.betMenu;
+  let riverSubtreeBytes = 0;
+  for (const leaf of nodes) {
+    if (!leaf.terminal || leaf.reason !== 'showdown') continue;
+    const commit = leaf.invest0;
+    const remStack = Math.max(0, Math.round((spec.effectiveStackBb - commit) * 100) / 100);
+    const potAtRiver = spec.potBb + commit * 2;
+    const rNodes =
+      remStack > 0.05
+        ? buildRiverTree(potAtRiver, remStack, riverMenu)
+        : [];
+    let rActions = 0;
+    let rDecisions = 0;
+    for (const rn of rNodes) {
+      if (!rn.terminal) {
+        rDecisions += 1;
+        rActions += rn.actions.length;
+      }
+    }
+    // 4 Float32Arrays per node-action (regrets, cumStrat, sigma, actionCfvs)
+    // + 2 Float32Arrays per decision node (nextReach, oppChildCfv) + TerminalScratch (8 Float64Arrays)
+    const perBranchBytes = (rActions * 4 + rDecisions * 2) * approxR * 4 + approxR * 8 * 8;
+    riverSubtreeBytes += perBranchBytes * rivers;
+  }
+  return turnOrRiverRootBytes + riverSubtreeBytes;
 }
 
 const DECK_INDEX = new Map<string, number>(HOLDEM_DECK.map((c, idx) => [c, idx]));
@@ -157,6 +203,7 @@ export function createTurnSolverSession(
     oopRangeByCombo: spec.oopRangeByCombo,
     ipRangeByCombo: spec.ipRangeByCombo,
     betMenu: spec.turnBetMenu,
+    riverBetMenu: spec.riverBetMenu,
     riverCardCount: weightedRiverCards.length,
   });
   if (estimatedBytes > MAX_SOLVER_MEMORY_BYTES) {
@@ -1245,12 +1292,103 @@ export function createTurnSolverSession(
     return impacts;
   }
 
+  function getConditionedRiverSpot(nodeId: number, riverCard: string): TurnConditionedRiverSpot {
+    const { turnAvg } = extractAllAvgs();
+    const oopReach = new Float64Array(oopPrior);
+    const ipReach = new Float64Array(ipPrior);
+    const safeNodeId =
+      Number.isInteger(nodeId) && nodeId >= 0 && nodeId < turnNodes.length ? nodeId : 0;
+
+    const path = [...findTurnPath(safeNodeId)];
+    // Follow passive closing actions (call if facing bet, or check->check) until we reach a showdown leaf
+    let curId = safeNodeId;
+    const labels: string[] = [];
+    for (const step of path) {
+      const pNode = turnNodes[step.nodeId]!;
+      if (!pNode.terminal) {
+        const act = pNode.actions[step.actionIndex]!;
+        labels.push(act.label);
+      }
+    }
+
+    let guard = 0;
+    while (guard < 16) {
+      guard += 1;
+      const curNode = turnNodes[curId];
+      if (!curNode || curNode.terminal) break;
+      const passiveIdx = curNode.actions.findIndex((a) => a.kind === 'call' || a.kind === 'check');
+      if (passiveIdx < 0) break;
+      const act = curNode.actions[passiveIdx]!;
+      path.push({ nodeId: curId, actionIndex: passiveIdx });
+      labels.push(act.label);
+      curId = act.nextNodeId;
+    }
+
+    for (const step of path) {
+      const pNode = turnNodes[step.nodeId]!;
+      if (pNode.terminal) continue;
+      const pAvg = turnAvg.get(step.nodeId);
+      if (!pAvg) continue;
+      const base = step.actionIndex * R;
+      if (pNode.player === 0) {
+        for (let i = 0; i < R; i += 1) oopReach[i] = oopReach[i]! * pAvg[base + i]!;
+      } else {
+        for (let i = 0; i < R; i += 1) ipReach[i] = ipReach[i]! * pAvg[base + i]!;
+      }
+    }
+
+    const leafNode = turnNodes[curId];
+    const commit = leafNode && leafNode.terminal && leafNode.reason === 'showdown' ? leafNode.invest0 : 0;
+    const potBb = Math.round((spec.potBb + commit * 2) * 100) / 100;
+    const effectiveStackBb = Math.max(0.5, Math.round((spec.effectiveStackBb - commit) * 100) / 100);
+
+    const oopOut: Record<string, number> = {};
+    const ipOut: Record<string, number> = {};
+    let oopSum = 0;
+    let ipSum = 0;
+    for (let i = 0; i < R; i += 1) {
+      const e = turnEntries[i]!;
+      if (e.cards[0] === riverCard || e.cards[1] === riverCard) continue;
+      const ow = oopReach[i]!;
+      const iw = ipReach[i]!;
+      if (ow > 1e-6) {
+        oopOut[e.comboId] = Math.round(ow * 10000) / 10000;
+        oopSum += ow;
+      }
+      if (iw > 1e-6) {
+        ipOut[e.comboId] = Math.round(iw * 10000) / 10000;
+        ipSum += iw;
+      }
+    }
+
+    // Fallback to unblocked turn priors if a zero-probability branch was forced
+    if (oopSum <= 1e-6 || ipSum <= 1e-6) {
+      for (let i = 0; i < R; i += 1) {
+        const e = turnEntries[i]!;
+        if (e.cards[0] === riverCard || e.cards[1] === riverCard) continue;
+        if (oopSum <= 1e-6 && e.oopW > 0) oopOut[e.comboId] = e.oopW;
+        if (ipSum <= 1e-6 && e.ipW > 0) ipOut[e.comboId] = e.ipW;
+      }
+    }
+
+    return {
+      riverCard,
+      nodeId: safeNodeId,
+      potBb,
+      effectiveStackBb,
+      oopRangeByCombo: oopOut,
+      ipRangeByCombo: ipOut,
+      lineSummary: labels.length > 0 ? labels.join(' -> ') : 'Turn root',
+    };
+  }
+
   return {
     stepIterations,
     getIteration: () => iteration,
     getSummary,
     getRiverRunouts,
     inspectNode,
+    getConditionedRiverSpot,
     getBestResponseInput,
   };
 }

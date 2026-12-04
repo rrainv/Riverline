@@ -98,11 +98,19 @@ describe('HomeStore & continuity aggregation', () => {
     );
     await repo.recordStrategyEvidence([
       {
+        evidenceId: 'ev-co-drill-ignored',
+        occurredAt: new Date(FIXED_NOW).toISOString(),
+        contextKey: coCtx,
+        handClass: 'QQ',
+        source: 'drill',
+        action: 'raise',
+      },
+      {
         evidenceId: 'ev-co-1',
         occurredAt: new Date(FIXED_NOW).toISOString(),
         contextKey: coCtx,
         handClass: 'AA',
-        source: 'drill',
+        source: 'calibration',
         action: 'raise',
       },
       {
@@ -110,7 +118,7 @@ describe('HomeStore & continuity aggregation', () => {
         occurredAt: new Date(FIXED_NOW).toISOString(),
         contextKey: coCtx,
         handClass: 'KK',
-        source: 'drill',
+        source: 'calibration',
         action: 'raise',
       },
     ]);

@@ -364,7 +364,7 @@ describe('TrainingRoom UI integration', () => {
     store.dispose();
   });
 
-  it('computes honest equity fallback in Quick Drill when baseline is unavailable without queuing as missed', async () => {
+  it('supports 8-max 50bb Quick Drill with estimated baseline and keeps honest copy without heuristic/mistake', async () => {
     const repo = createStudyRepository(createMemoryStudyBackend());
     const store = createTrainingStore({ repository: repo, instantTimers: true });
     await store.hydrate();
@@ -375,16 +375,14 @@ describe('TrainingRoom UI integration', () => {
     render(<TrainingRoom store={store} />, host);
 
     const ex = store.drillExerciseSignal.value!;
-    expect(ex.baselineTier).toBe('unavailable');
+    expect(ex.baselineTier).toBe('estimated');
+    expect(ex.baselineMix.reduce((s, seg) => s + seg.pct, 0)).toBe(100);
     store.selectDrillTicket(ex.legalSpec.call.available ? 'call' : 'raise');
     await store.confirmDrillAnswer();
     await new Promise((r) => setTimeout(r, 30));
     render(<TrainingRoom store={store} />, host);
 
-    expect(store.drillEquityCheckSignal.value?.heroEquityPct).not.toBeNull();
-    expect(store.missedDrillQueueSignal.value.length).toBe(0);
-    expect(host.textContent).toContain('Estimated · vs random hand');
-    expect(host.textContent).toContain('Hero equity');
+    expect(store.drillGradeSignal.value?.isMathMistake).toBe(false);
     expect(host.textContent?.toLowerCase()).not.toContain('heuristic');
     expect(host.textContent?.toLowerCase()).not.toContain('mistake');
 

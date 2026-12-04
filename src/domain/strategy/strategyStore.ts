@@ -175,10 +175,11 @@ export function createStrategyStore(options: StrategyStoreOptions = {}): Strateg
   });
 
   const leakMapSignal = computed<StrategyLeakMapProjection>(() => {
+    const nonDrillEvidence = evidenceSignal.value.filter((e) => e.source !== 'drill');
     const res = engine.sync.projectStrategyLeakMap(
       tableSizeSignal.value,
       stackDepthBbSignal.value,
-      evidenceSignal.value,
+      nonDrillEvidence,
     );
     if (!res.ok) {
       throw new Error(res.error.message);

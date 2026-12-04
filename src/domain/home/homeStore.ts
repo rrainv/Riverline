@@ -282,9 +282,10 @@ export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
     }),
   );
 
-  const leakMapSignal = computed<StrategyLeakMapProjection>(() =>
-    unwrap(engine.sync.projectStrategyLeakMap(6, 100, evidenceSignal.value)),
-  );
+  const leakMapSignal = computed<StrategyLeakMapProjection>(() => {
+    const nonDrillEvidence = evidenceSignal.value.filter((e) => e.source !== 'drill');
+    return unwrap(engine.sync.projectStrategyLeakMap(6, 100, nonDrillEvidence));
+  });
 
   const spotMapSignal = computed<StrategySpotMapProjection>(() =>
     unwrap(engine.sync.projectStrategySpotMap(6, 100, evidenceSignal.value)),

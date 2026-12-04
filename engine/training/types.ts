@@ -15,6 +15,7 @@ import type {
   StrategyStackDepthBb,
   StrategyTableSize,
 } from '../personal-strategy/types';
+import type { PreflopPoolStyle } from '../personal-strategy/preflop-pack';
 
 export type TrainingDrillTarget =
   | 'preflop_rfi'
@@ -28,6 +29,7 @@ export interface TrainingDrillRequest {
   readonly target?: TrainingDrillTarget | 'auto';
   readonly focusPosition?: string;
   readonly focusFamilyId?: StrategyFamilyId;
+  readonly poolStyle?: PreflopPoolStyle;
   readonly evidence?: readonly StrategyEvidenceEntry[];
 }
 
