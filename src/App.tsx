@@ -441,6 +441,14 @@ export function App() {
         : strategyStore
           ? [
               {
+                id: 'playbook',
+                label: t('strategy.side.playbook'),
+                active: strategyStore.activeViewSignal.value === 'playbook',
+                onSelect: () => {
+                  strategyStore.setActiveView('playbook');
+                },
+              },
+              {
                 id: 'spotMap',
                 label: t('strategy.side.spotMap'),
                 active: strategyStore.activeViewSignal.value === 'spotMap',
