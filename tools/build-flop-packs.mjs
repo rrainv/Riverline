@@ -41,8 +41,12 @@ try {
   const mod = await import(pathToFileURL(tmpBundlePath).href);
   const { CANONICAL_12_FLOPS, expandHandClassesToComboMap, HOLDEM_DECK, solveTurnSubgame } = mod;
 
-  const oopBase = expandHandClassesToComboMap(['AA', 'KK', 'QQ', 'JJ', 'TT', '99', 'AQs', 'AJs', 'KQs', 'QJs', 'JTs', '98s', '76s', 'AQo', 'KQo']);
-  const ipBase = expandHandClassesToComboMap(['AA', 'KK', 'QQ', 'JJ', 'TT', '88', '77', 'AKs', 'AQs', 'AJs', 'ATs', 'KQs', 'KJs', 'QJs', 'T9s', '87s', 'AKo', 'AQo']);
+  const oopSrp = expandHandClassesToComboMap(['AA', 'KK', 'QQ', 'JJ', 'TT', '99', 'AQs', 'AJs', 'KQs', 'QJs', 'JTs', '98s', '76s', 'AQo', 'KQo']);
+  const ipSrp = expandHandClassesToComboMap(['AA', 'KK', 'QQ', 'JJ', 'TT', '88', '77', 'AKs', 'AQs', 'AJs', 'ATs', 'KQs', 'KJs', 'QJs', 'T9s', '87s', 'AKo', 'AQo']);
+  const oop3bp = expandHandClassesToComboMap(['QQ', 'JJ', 'TT', '99', '88', 'AQs', 'AJs', 'ATs', 'KQs', 'KJs', 'QJs', 'JTs', 'T9s', 'AQo', 'KQo']);
+  const ip3bp = expandHandClassesToComboMap(['AA', 'KK', 'QQ', 'JJ', 'TT', 'AKs', 'AQs', 'AJs', 'A5s', 'A4s', 'KQs', 'KJs', 'QJs', 'JTs', 'AKo', 'AQo']);
+  const oopSbSrp = expandHandClassesToComboMap(['AA', 'KK', 'QQ', 'JJ', 'TT', '99', '88', 'AQs', 'AJs', 'ATs', 'KQs', 'KJs', 'QJs', 'JTs', '98s', 'AQo', 'KQo']);
+  const ipBbSrp = expandHandClassesToComboMap(['TT', '99', '88', '77', '66', 'AJs', 'ATs', 'A9s', 'KJs', 'KTs', 'QJs', 'QTs', 'JTs', 'T9s', '98s', '87s', '76s', 'KQo']);
 
   const geometryConfigs = [
     {
@@ -52,6 +56,9 @@ try {
       effectiveStackBb: 97.5,
       abstractionLabel: '12-flop stratified 2-street DCFR · 33% / 75% / All-in',
       betMenu: { betPcts: [0.33, 0.75], raisePcts: [], raiseCap: 0, includeAllIn: true },
+      oopRange: oopSrp,
+      ipRange: ipSrp,
+      iterations: 360,
     },
     {
       geometryId: 'tourney_btn_vs_bb_25bb_bba',
@@ -60,6 +67,31 @@ try {
       effectiveStackBb: 22.8,
       abstractionLabel: '12-flop stratified 2-street DCFR · 25bb BBA · 33% / 75% / All-in',
       betMenu: { betPcts: [0.33, 0.75], raisePcts: [], raiseCap: 0, includeAllIn: true },
+      oopRange: oopSrp,
+      ipRange: ipSrp,
+      iterations: 360,
+    },
+    {
+      geometryId: 'co_vs_btn_3bp_40bb',
+      label: 'Cash/MTT 40bb · CO vs BTN 3-Bet Pot (Check / 33% / 75%)',
+      potBb: 16.5,
+      effectiveStackBb: 32.5,
+      abstractionLabel: '12-flop stratified 2-street DCFR · 40bb 3BP · 33% / 75% / All-in',
+      betMenu: { betPcts: [0.33, 0.75], raisePcts: [], raiseCap: 0, includeAllIn: true },
+      oopRange: oop3bp,
+      ipRange: ip3bp,
+      iterations: 360,
+    },
+    {
+      geometryId: 'tourney_sb_vs_bb_20bb_bba',
+      label: 'Tourney 20bb BB Ante · SB vs BB SRP (Check / 33% / 75%)',
+      potBb: 6.0,
+      effectiveStackBb: 17.5,
+      abstractionLabel: '12-flop stratified 2-street DCFR · 20bb BBA SB vs BB · 33% / 75% / All-in',
+      betMenu: { betPcts: [0.33, 0.75], raisePcts: [], raiseCap: 0, includeAllIn: true },
+      oopRange: oopSbSrp,
+      ipRange: ipBbSrp,
+      iterations: 360,
     },
   ];
 
@@ -82,13 +114,13 @@ try {
             turnBoard: [flop.cards[0], flop.cards[1], flop.cards[2], tc],
             potBb: cfg.potBb,
             effectiveStackBb: cfg.effectiveStackBb,
-            oopRangeByCombo: oopBase,
-            ipRangeByCombo: ipBase,
+            oopRangeByCombo: cfg.oopRange,
+            ipRangeByCombo: cfg.ipRange,
             turnBetMenu: cfg.betMenu,
             riverSamplingMode: 'stratified_fast',
             fastRiverTargetCount: 8,
           },
-          { alpha: 1.5, beta: 0, gamma: 2, iterations: 180 },
+          { alpha: 1.5, beta: 0, gamma: 2, iterations: cfg.iterations },
         );
         oopEvSum += res.oopEvBb;
         ipEvSum += res.ipEvBb;

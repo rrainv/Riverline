@@ -49,8 +49,14 @@ export interface QuantizedFlopPackRow {
   readonly oopActions: readonly QuantizedFlopActionEntry[];
 }
 
+export type FlopPackGeometryId =
+  | 'btn_vs_bb_srp_100bb'
+  | 'tourney_btn_vs_bb_25bb_bba'
+  | 'co_vs_btn_3bp_40bb'
+  | 'tourney_sb_vs_bb_20bb_bba';
+
 export interface QuantizedFlopGeometryPack {
-  readonly geometryId: 'btn_vs_bb_srp_100bb' | 'tourney_btn_vs_bb_25bb_bba';
+  readonly geometryId: FlopPackGeometryId;
   readonly label: string;
   readonly potBb: number;
   readonly effectiveStackBb: number;

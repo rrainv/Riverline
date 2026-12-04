@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import zlib from 'node:zlib';
 import { build } from 'esbuild';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,7 +32,18 @@ try {
         export * from './engine/solver/index.ts';
         export { HOLDEM_COMBOS } from './engine/holdem-combos.ts';
         export { PUSHFOLD_REFERENCE_TABLE } from './engine/personal-strategy/pushfold-table.ts';
-        export { BBA_PUSHFOLD_TABLE, BBA_RESHOVE_TABLE, TOURNEY_POOL_EQR_TABLE } from './engine/personal-strategy/tournament-tables.ts';
+        export {
+          BBA_PUSHFOLD_TABLE,
+          BBA_RESHOVE_MATCHUPS,
+          BBA_RESHOVE_TABLE,
+          lookupBbaPushFoldRow,
+          lookupBbaReshoveRow,
+          TOURNEY_POOL_EQR_TABLE,
+        } from './engine/personal-strategy/tournament-tables.ts';
+        export {
+          PREFLOP_EQR_SPOTS,
+          lookupMultiSeatPreflopEqrSpot,
+        } from './engine/personal-strategy/preflop-eqr.ts';
         export { calculateIcmEquities } from './engine/icm.ts';
       `,
       resolveDir: ROOT_DIR,
@@ -47,13 +59,20 @@ try {
   const mod = await import(pathToFileURL(tmpBundlePath).href);
   const {
     BBA_PUSHFOLD_TABLE,
+    BBA_RESHOVE_MATCHUPS,
     BBA_RESHOVE_TABLE,
+    CANONICAL_12_FLOPS,
+    PREFLOP_EQR_SPOTS,
     TOURNEY_POOL_EQR_TABLE,
     buildSolvedSpotArtifact,
     calculateIcmEquities,
     computeRiverBestResponse,
+    decodeQuantizedFreqPct,
     expandHandClassesToComboMap,
     HOLDEM_COMBOS,
+    lookupBbaPushFoldRow,
+    lookupBbaReshoveRow,
+    lookupMultiSeatPreflopEqrSpot,
     PILOT_SPOT_SPECS,
     PUSHFOLD_REFERENCE_TABLE,
     solveKuhnDcfr,
@@ -229,34 +248,58 @@ try {
     }
   }
 
-  // 6. Tournament BB-Ante Push/Fold & Reshove Exploitability + Monotonicity
+  // 6. Tournament BB-Ante Push/Fold (SB/BTN/CO/HJ) & Reshove (3 matchups) Exploitability + Monotonicity
   {
     const t0 = Date.now();
-    const sbRows = BBA_PUSHFOLD_TABLE.filter((r) => r.jammerPosition === 'SB').sort((a, b) => a.stackBb - b.stackBb);
-    const btnRows = BBA_PUSHFOLD_TABLE.filter((r) => r.jammerPosition === 'BTN').sort((a, b) => a.stackBb - b.stackBb);
-    const reshoveRows = [...BBA_RESHOVE_TABLE].sort((a, b) => a.stackBb - b.stackBb);
-    const sbMono = sbRows.every((r, i) => i === 0 || r.jamPct <= sbRows[i - 1].jamPct);
-    const btnMono = btnRows.every((r, i) => i === 0 || r.jamPct <= btnRows[i - 1].jamPct);
-    const reshoveMono = reshoveRows.every((r, i) => i === 0 || r.bbReshovePct <= reshoveRows[i - 1].bbReshovePct);
+    const byPos = (pos) =>
+      BBA_PUSHFOLD_TABLE.filter((r) => r.jammerPosition === pos).sort((a, b) => a.stackBb - b.stackBb);
+    const sbRows = byPos('SB');
+    const btnRows = byPos('BTN');
+    const coRows = byPos('CO');
+    const hjRows = byPos('HJ');
+    const isDepthMono = (rows) => rows.every((r, i) => i === 0 || r.jamPct <= rows[i - 1].jamPct);
+    const posOrderMono = [6, 8, 10, 12].every((d) => {
+      const sb = lookupBbaPushFoldRow('SB', d).jamPct;
+      const btn = lookupBbaPushFoldRow('BTN', d).jamPct;
+      const co = lookupBbaPushFoldRow('CO', d).jamPct;
+      const hj = lookupBbaPushFoldRow('HJ', d).jamPct;
+      return sb > btn && btn > co && co > hj;
+    });
+    const reshoveMono = BBA_RESHOVE_MATCHUPS.every((m) => {
+      const rows = BBA_RESHOVE_TABLE.filter((r) => r.matchup === m).sort((a, b) => a.stackBb - b.stackBb);
+      return rows.length >= 3 && rows.every((r, i) => i === 0 || r.bbReshovePct <= rows[i - 1].bbReshovePct);
+    });
+    const reshoveOrderMono = [15, 20, 25].every((d) => {
+      const bbBtn = lookupBbaReshoveRow(d, 'bb_vs_btn').bbReshovePct;
+      const sbBtn = lookupBbaReshoveRow(d, 'sb_vs_btn').bbReshovePct;
+      const bbCo = lookupBbaReshoveRow(d, 'bb_vs_co').bbReshovePct;
+      return bbBtn > sbBtn && sbBtn > bbCo;
+    });
     const maxPfExpl = Math.max(...BBA_PUSHFOLD_TABLE.map((r) => r.exploitabilityBb));
     const maxReshoveExpl = Math.max(...BBA_RESHOVE_TABLE.map((r) => r.exploitabilityBb));
     const passed =
       sbRows.length >= 5 &&
       btnRows.length >= 4 &&
-      reshoveRows.length >= 3 &&
+      coRows.length >= 4 &&
+      hjRows.length >= 4 &&
+      BBA_RESHOVE_TABLE.length >= 9 &&
       TOURNEY_POOL_EQR_TABLE.length >= 9 &&
-      sbMono &&
-      btnMono &&
+      isDepthMono(sbRows) &&
+      isDepthMono(btnRows) &&
+      isDepthMono(coRows) &&
+      isDepthMono(hjRows) &&
+      posOrderMono &&
       reshoveMono &&
-      maxPfExpl < 0.002 &&
-      maxReshoveExpl < 0.002;
+      reshoveOrderMono &&
+      maxPfExpl < 0.001 &&
+      maxReshoveExpl < 0.001;
     pushCheck(
       'tourney_bba_tables',
       passed,
       {
         maxPfExpl,
         maxReshoveExpl,
-        counts: `${sbRows.length} SB / ${btnRows.length} BTN / ${reshoveRows.length} reshove / ${TOURNEY_POOL_EQR_TABLE.length} pool-EQR`,
+        counts: `${sbRows.length} SB / ${btnRows.length} BTN / ${coRows.length} CO / ${hjRows.length} HJ / ${BBA_RESHOVE_TABLE.length} reshove / ${TOURNEY_POOL_EQR_TABLE.length} pool-EQR`,
       },
       Date.now() - t0,
     );
@@ -293,6 +336,76 @@ try {
     }
   }
 
+  // 8. Multi-Seat Offline Preflop EQR DCFR Tables
+  {
+    const t0 = Date.now();
+    const maxEqrExpl = Math.max(...PREFLOP_EQR_SPOTS.map((s) => s.exploitabilityBb));
+    let seatMono = true;
+    for (const format of ['cash', 'tourney_bba']) {
+      for (const stackBb of [40, 100]) {
+        const btn = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'BTN', stackBb, format }).ipOpenPct;
+        const co = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'CO', stackBb, format }).ipOpenPct;
+        const hj = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'HJ', stackBb, format }).ipOpenPct;
+        const utg = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'UTG', stackBb, format }).ipOpenPct;
+        if (!(btn > co && co > hj && hj > utg)) seatMono = false;
+      }
+    }
+    const passed = PREFLOP_EQR_SPOTS.length >= 17 && seatMono && maxEqrExpl < 0.001;
+    pushCheck(
+      'preflop_eqr_multiseat',
+      passed,
+      {
+        spots: PREFLOP_EQR_SPOTS.length,
+        maxEqrExpl,
+        seatMono,
+      },
+      Date.now() - t0,
+    );
+  }
+
+  // 9. Lazy 4-Geometry x 12-Flop Quantized Pack Verification
+  {
+    const t0 = Date.now();
+    const packPath = path.join(ROOT_DIR, 'public', 'assets', 'packs', 'canonical-12-flops-v1.json');
+    const rawBuf = fs.readFileSync(packPath);
+    const gzipBytes = zlib.gzipSync(rawBuf).length;
+    const rawBytes = rawBuf.length;
+    const bundle = JSON.parse(rawBuf.toString('utf8'));
+    const expectedGeos = [
+      'btn_vs_bb_srp_100bb',
+      'tourney_btn_vs_bb_25bb_bba',
+      'co_vs_btn_3bp_40bb',
+      'tourney_sb_vs_bb_20bb_bba',
+    ];
+    const geoIds = (bundle.geometries ?? []).map((g) => g.geometryId);
+    const allFlops = (bundle.geometries ?? []).flatMap((g) => g.flops ?? []);
+    const maxExplPctPot = Math.max(...allFlops.map((f) => f.exploitabilityPctPot));
+    const freqSumsOk = allFlops.every((f) => {
+      const s = f.oopActions.reduce((acc, a) => acc + decodeQuantizedFreqPct(a.qFreq), 0);
+      return s > 97 && s < 103;
+    });
+    const passed =
+      expectedGeos.every((id) => geoIds.includes(id)) &&
+      geoIds.length === 4 &&
+      allFlops.length === 4 * CANONICAL_12_FLOPS.length &&
+      maxExplPctPot < 1.0 &&
+      freqSumsOk &&
+      rawBytes < 30000 &&
+      gzipBytes < 10000;
+    pushCheck(
+      'flop_subset_pack',
+      passed,
+      {
+        geometries: geoIds.length,
+        totalFlops: allFlops.length,
+        maxExplPctPot,
+        rawBytes,
+        gzipBytes,
+      },
+      Date.now() - t0,
+    );
+  }
+
   const allPassed = checks.every((c) => c.passed);
 
   if (jsonMode) {
@@ -315,7 +428,11 @@ try {
                   ? `${c.detail.counts}, maxPfExpl=${c.detail.maxPfExpl}, maxReshoveExpl=${c.detail.maxReshoveExpl}`
                   : c.name === 'icm_malmuth_harville'
                     ? `${c.detail.fixtures} fixtures, maxErr=${c.detail.maxErr}`
-                    : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
+                    : c.name === 'preflop_eqr_multiseat'
+                      ? `${c.detail.spots} spots, seatMono=${c.detail.seatMono}, maxExpl=${c.detail.maxEqrExpl} bb`
+                      : c.name === 'flop_subset_pack'
+                        ? `${c.detail.geometries}x12 flops, maxExpl=${c.detail.maxExplPctPot}% pot, ${c.detail.rawBytes}B raw / ${c.detail.gzipBytes}B gz`
+                        : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
       console.log(`[${status}] ${c.name.padEnd(26)} (${String(c.elapsedMs).padStart(4)}ms) ${summary}`);
     }
     console.log('------------------------------------------------------------------------');

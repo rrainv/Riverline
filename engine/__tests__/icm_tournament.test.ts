@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   BBA_PUSHFOLD_TABLE,
+  BBA_RESHOVE_MATCHUPS,
   BBA_RESHOVE_TABLE,
+  buildEqrAnchoredPreflopRow,
   calculateBubbleFactor,
   calculateIcmEquities,
   computeEffectiveBb,
@@ -11,9 +13,16 @@ import {
   GAME_RULES_FORMATS,
   getTournamentStructurePreset,
   initializeHandFromGameRulesSnapshot,
+  listBbaReshoveRows,
+  lookupAllBbaReshoveMatchups,
   lookupBbaPushFoldRow,
   lookupBbaReshoveRow,
+  lookupMultiSeatPreflopEqrSpot,
+  lookupPreflopEqrSpot,
   lookupTourneyPoolEqrRow,
+  PREFLOP_EQR_PROVENANCE_LEDGER,
+  PREFLOP_EQR_SPOTS,
+  PREFLOP_PACK_PROVENANCE_LEDGER,
   TOURNAMENT_BB_ANTE_GAME_RULES_PRESET,
   TOURNEY_POOL_EQR_TABLE,
 } from '../index';
@@ -127,5 +136,94 @@ describe('Slice 1 Tournament engine, Malmuth-Harville ICM, and offline DCFR BB-a
     const tight40 = lookupTourneyPoolEqrRow(40, 'tight_passive');
     expect(loose40.bbDefendPct).toBeGreaterThan(tight40.bbDefendPct);
     expect(tight40.btnOpenPct).toBeGreaterThanOrEqual(std40.btnOpenPct);
+  });
+
+  it('provides verified CO and HJ BB-ante push/fold tables with < 0.001 bb exploitability and positional monotonicity', () => {
+    expect(BBA_PUSHFOLD_TABLE.every((r) => r.exploitabilityBb < 0.001)).toBe(true);
+    for (const depth of [6, 8, 10, 12]) {
+      const sb = lookupBbaPushFoldRow('SB', depth);
+      const btn = lookupBbaPushFoldRow('BTN', depth);
+      const co = lookupBbaPushFoldRow('CO', depth);
+      const hj = lookupBbaPushFoldRow('HJ', depth);
+      expect(co.jammerPosition).toBe('CO');
+      expect(hj.jammerPosition).toBe('HJ');
+      expect(sb.jamPct).toBeGreaterThan(btn.jamPct);
+      expect(btn.jamPct).toBeGreaterThan(co.jamPct);
+      expect(co.jamPct).toBeGreaterThan(hj.jamPct);
+      expect(co.jamFreqByClass.AA).toBe(1);
+      expect(hj.jamFreqByClass.AA).toBe(1);
+    }
+    expect(lookupBbaPushFoldRow('CO', 6).jamPct).toBeGreaterThan(lookupBbaPushFoldRow('CO', 12).jamPct);
+    expect(lookupBbaPushFoldRow('HJ', 6).jamPct).toBeGreaterThan(lookupBbaPushFoldRow('HJ', 12).jamPct);
+  });
+
+  it('provides verified BB vs BTN, SB vs BTN, and BB vs CO reshove matchups (< 0.001 bb expl) with backwards-compatible defaults', () => {
+    expect(BBA_RESHOVE_MATCHUPS).toEqual(['bb_vs_btn', 'sb_vs_btn', 'bb_vs_co']);
+    expect(BBA_RESHOVE_TABLE.length).toBe(9);
+    expect(BBA_RESHOVE_TABLE.every((r) => r.exploitabilityBb < 0.001)).toBe(true);
+
+    // Default lookup remains bb_vs_btn
+    const def20 = lookupBbaReshoveRow(20);
+    const explicit20 = lookupBbaReshoveRow(20, 'bb_vs_btn');
+    expect(def20.spotId).toBe(explicit20.spotId);
+    expect(def20.matchup).toBe('bb_vs_btn');
+
+    const sbVsBtn20 = lookupBbaReshoveRow(20, 'sb_vs_btn');
+    const bbVsCo20 = lookupBbaReshoveRow(20, 'bb_vs_co');
+    expect(sbVsBtn20.reshoverPosition).toBe('SB');
+    expect(sbVsBtn20.openerPosition).toBe('BTN');
+    expect(bbVsCo20.reshoverPosition).toBe('BB');
+    expect(bbVsCo20.openerPosition).toBe('CO');
+    expect(def20.bbReshovePct).toBeGreaterThan(sbVsBtn20.bbReshovePct);
+    expect(sbVsBtn20.bbReshovePct).toBeGreaterThan(bbVsCo20.bbReshovePct);
+
+    const allAt20 = lookupAllBbaReshoveMatchups(20);
+    expect(allAt20.length).toBe(3);
+    expect(listBbaReshoveRows('sb_vs_btn').length).toBe(3);
+    expect(listBbaReshoveRows('bb_vs_co').length).toBe(3);
+    expect(listBbaReshoveRows().length).toBe(9);
+  });
+
+  it('provides multi-seat offline EQR DCFR spots (BTN/CO/HJ/UTG at 40/100 bb across cash & tourney BBA) wired into preflop-pack', () => {
+    expect(PREFLOP_EQR_SPOTS.length).toBe(17);
+    expect(PREFLOP_EQR_SPOTS.every((s) => s.exploitabilityBb < 0.001)).toBe(true);
+    expect(PREFLOP_EQR_PROVENANCE_LEDGER['preflop-eqr-multiseat-dcfr-v1']).toBeDefined();
+    expect(PREFLOP_PACK_PROVENANCE_LEDGER['preflop-eqr-multiseat-dcfr-v1']).toBeDefined();
+
+    // Backwards-compatible rake lookup preserved
+    expect(lookupPreflopEqrSpot(0.05).spotId).toBe('btn_vs_bb_100bb_raked');
+    expect(lookupPreflopEqrSpot(0).spotId).toBe('btn_vs_bb_100bb_unraked');
+
+    for (const format of ['cash', 'tourney_bba'] as const) {
+      for (const stackBb of [40, 100] as const) {
+        const btn = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'BTN', stackBb, format });
+        const co = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'CO', stackBb, format });
+        const hj = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'HJ', stackBb, format });
+        const utg = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'UTG', stackBb, format });
+        expect(btn.ipOpenPct).toBeGreaterThan(co.ipOpenPct);
+        expect(co.ipOpenPct).toBeGreaterThan(hj.ipOpenPct);
+        expect(hj.ipOpenPct).toBeGreaterThan(utg.ipOpenPct);
+      }
+    }
+
+    const anchoredCoOpener = buildEqrAnchoredPreflopRow({
+      openerPosition: 'CO',
+      stackBb: 40,
+      format: 'tourney_bba',
+      role: 'opener',
+    });
+    expect(anchoredCoOpener.spotId).toBe('co_vs_bb_40bb_tourney_bba');
+    expect(anchoredCoOpener.provenanceId).toBe('preflop-eqr-multiseat-dcfr-v1');
+    expect(anchoredCoOpener.frequencies.AA!.raise).toBe(1);
+    expect(anchoredCoOpener.frequencies['72o']!.fold).toBe(1);
+
+    const anchoredBbDef = buildEqrAnchoredPreflopRow({
+      openerPosition: 'UTG',
+      stackBb: 100,
+      format: 'cash',
+      role: 'bb_defender',
+    });
+    expect(anchoredBbDef.spotId).toBe('utg_vs_bb_100bb_cash');
+    expect(anchoredBbDef.frequencies.AA!.raise).toBe(1);
   });
 });

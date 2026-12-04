@@ -51,7 +51,19 @@ export const SPOT_PROVENANCE_LEDGER: Readonly<Record<string, SpotProvenanceRow>>
     provenanceId: 'tourney-bba-pushfold-dcfr-v1',
     label: 'Verified · BB-ante push/fold DCFR (single-caller 2.5 BB pot)',
     derivation: 'solved_pilot',
-    licenceNote: 'Clean-room 169x169 DCFR (Brown & Sandholm 2019) over exact preflop equity matrix; < 0.002 bb exploitability.',
+    licenceNote: 'Clean-room 169x169 DCFR (Brown & Sandholm 2019) over exact preflop equity matrix; < 0.001 bb exploitability.',
+  }),
+  'preflop-eqr-dcfr-v1': deepFreeze<SpotProvenanceRow>({
+    provenanceId: 'preflop-eqr-dcfr-v1',
+    label: 'Estimated · 100bb BTN vs BB EQR DCFR',
+    derivation: 'solved_pilot',
+    licenceNote: 'Clean-room 169x169 4-node EQR DCFR with postflop EQR and rake.',
+  }),
+  'preflop-eqr-multiseat-dcfr-v1': deepFreeze<SpotProvenanceRow>({
+    provenanceId: 'preflop-eqr-multiseat-dcfr-v1',
+    label: 'Estimated · Multi-seat (BTN/CO/HJ/UTG) EQR DCFR',
+    derivation: 'solved_pilot',
+    licenceNote: 'Clean-room 169x169 multi-seat EQR DCFR across 40/100 bb cash and BB-ante tournament formats (< 0.001 bb exploitability).',
   }),
   'tourney-bba-reshove-dcfr-v1': deepFreeze<SpotProvenanceRow>({
     provenanceId: 'tourney-bba-reshove-dcfr-v1',

@@ -3,9 +3,12 @@
 Clean-room 169x169 DCFR solver (Brown & Sandholm 2019, alpha=1.5, beta=0, gamma=2)
 using tools/data/preflop-equity-169x169.json + NumPy vectorization to generate:
   1. BB-Ante Push/Fold subgames (2.5 BB starting pot: 0.5 SB + 1 BB + 1 BB ante)
-     for SB vs BB (4, 6, 8, 10, 12 bb) and BTN vs BB (6, 8, 10, 12 bb, single-caller model).
-  2. BB-Ante Reshove subgames (15, 20, 25 bb: BTN opens 2.2 bb -> BB 3-bet jams vs BTN call/fold,
-     with 0.5 SB + 1 BB + 1 BB ante = 2.5 BB dead pot).
+     for SB vs BB (4, 6, 8, 10, 12 bb), BTN vs BB (6, 8, 10, 12 bb, single-caller model),
+     and CO / HJ vs BB (6, 8, 10, 12 bb, effective-defender model with intermediate-seat wake-up hazard).
+  2. BB-Ante 3-Bet Reshove subgames (15, 20, 25 bb) across 3 matchups:
+     - bb_vs_btn: BB 3-bet jams vs BTN 2.2 bb open (top 44%)
+     - sb_vs_btn: SB 3-bet jams vs BTN 2.2 bb open (top 44%) with BB wake-up hazard
+     - bb_vs_co:  BB 3-bet jams vs CO  2.2 bb open (top 28%)
   3. Nodal-locked pool-tuned EQR preflop spots (standard, loose_calling, tight_passive at 20, 40, 100 bb).
 
 Outputs engine/personal-strategy/tournament-tables.ts (compact 2-decimal rounded frequencies
@@ -49,6 +52,25 @@ def load_matrix():
     return hand_classes, combos, eq, pairs, p_cond
 
 
+def _top_range_mask(
+    target_frac: float,
+    combos: np.ndarray,
+    eq: np.ndarray,
+    p_cond: np.ndarray,
+) -> tuple[np.ndarray, float]:
+    n = len(combos)
+    eq_vs_rand = (p_cond * eq).sum(axis=1)
+    order = np.argsort(-eq_vs_rand)
+    mask = np.zeros(n, dtype=np.float64)
+    acc = 0.0
+    for idx in order:
+        if acc / 1326.0 >= target_frac:
+            break
+        mask[idx] = 1.0
+        acc += combos[idx]
+    return mask, acc / 1326.0
+
+
 def solve_pushfold_bba(
     stack_bb: float,
     jammer_pos: str,
@@ -60,20 +82,20 @@ def solve_pushfold_bba(
     iters: int = 2500,
 ) -> dict:
     """
-    Exact 2-player single-caller all-in DCFR with 1 BB Big-Blind Ante (2.5 BB starting pot).
+    Exact 2-player effective-defender all-in DCFR with 1 BB Big-Blind Ante (2.5 BB starting pot).
     - SB vs BB: SB has posted 0.5, BB has posted 1.0 + 1.0 ante (dead in pot).
-      If SB folds: SB = -0.5, BB = +0.5 (relative to start of hand after ante is committed to pot,
-      equivalently net vs ante-paid pot: SB folds -> -0.5; SB jams & BB folds -> SB wins 2.0 (BB's 1.0 + 1.0 ante);
-      SB jams & BB calls -> pot is 2*stack + 1.0 ante, SB net = eq*(2*stack+1.0) - stack).
-    - BTN vs BB (assuming SB folds 0.5 dead): BTN has posted 0.0, dead pot = 1.5 (0.5 SB + 1.0 ante) + 1.0 BB.
-      BTN folds -> 0.0; BTN jams & BB folds -> BTN wins +2.5;
-      BTN jams & BB calls -> pot is 2*stack + 1.5 dead, BTN net = eq*(2*stack+1.5) - stack.
-      BB's call EV vs fold (BB loses posted 1.0 + 1.0 ante = -2.0 already sunk, so folding gives -2.0;
-      calling puts in (stack-1.0) more for pot 2*stack+1.5, so BB net = (1-eq)*(2*stack+1.5) - stack - 1.0).
-      Notice constant-sum check: SB_net + BB_net = 1.0 (ante already in pot) for SB vs BB,
-      or BTN_net + BB_net = +0.5 (SB dead 0.5) for BTN vs BB!
+    - BTN vs BB: single-caller model assuming SB folded 0.5 dead + 1.0 BB ante dead.
+    - CO vs BB (k=2 intermediate seats: BTN, SB) and HJ vs BB (k=3 intermediate seats: CO, BTN, SB):
+      honest 2-player effective-defender reduction where intermediate seats wake up with probability
+      w = 1 - (1 - q_seat)^k holding a top-q_seat calling range; with probability (1 - w) all
+      intermediate seats fold and BB faces the jam in the 2.5 BB ante pot. Because the wake-up branch
+      is independent of BB's action, the 2-player game is strategically equivalent to a strictly
+      constant-sum game and converges to < 0.0001 bb exploitability.
     """
     n = len(hand_classes)
+    wakeup_prob = 0.0
+    ev_wakeup = np.zeros(n, dtype=np.float64)
+
     if jammer_pos == "SB":
         jam_fold_ev = -0.5
         jam_steal_ev = 2.0  # wins BB (1.0) + BB ante (1.0)
@@ -82,13 +104,27 @@ def solve_pushfold_bba(
         bb_fold_ev = -2.0
         bb_call_payoff = (1.0 - eq) * call_pot - (stack_bb + 1.0)
     else:
-        # BTN vs BB with SB 0.5 dead + 1.0 BB ante dead
+        # BTN, CO, HJ vs BB with SB 0.5 dead + 1.0 BB ante dead when reaching BB
         jam_fold_ev = 0.0
         jam_steal_ev = 2.5
         call_pot = 2.0 * stack_bb + 1.5
         jam_call_payoff = eq * call_pot - stack_bb
         bb_fold_ev = -2.0
         bb_call_payoff = (1.0 - eq) * call_pot - (stack_bb + 1.0)
+
+        if jammer_pos in ("CO", "HJ"):
+            k_between = 2 if jammer_pos == "CO" else 3
+            # Stack-dependent intermediate-seat wake-up calling frequency (top ~20.5% at 6bb -> ~13% at 12bb)
+            q_target = float(np.clip(0.28 - 0.0125 * stack_bb, 0.11, 0.22))
+            wake_mask, actual_q = _top_range_mask(q_target, combos, eq, p_cond)
+            wakeup_prob = 1.0 - (1.0 - actual_q) ** k_between
+            wake_pairs = pairs * wake_mask[None, :]
+            p_cond_wake = wake_pairs / np.maximum(1e-12, wake_pairs.sum(axis=1, keepdims=True))
+            # Dead blinds+ante when an intermediate seat calls: 2.5 BB for CO/BTN callers, 2.0 BB for SB caller
+            dead_wake = ((k_between - 1) * 2.5 + 2.0) / k_between
+            ev_wakeup = (p_cond_wake * (eq * (2.0 * stack_bb + dead_wake) - stack_bb)).sum(axis=1)
+
+    reach_bb_prob = 1.0 - wakeup_prob
 
     r_p1_jam = np.zeros(n, dtype=np.float64)
     r_p1_fold = np.zeros(n, dtype=np.float64)
@@ -113,7 +149,8 @@ def solve_pushfold_bba(
         strat_w = (t / (t + 1.0)) ** gamma
 
         # P1 update
-        ev_jam = (p_cond * ((1.0 - s2)[None, :] * jam_steal_ev + s2[None, :] * jam_call_payoff)).sum(axis=1)
+        ev_jam_bb = (p_cond * ((1.0 - s2)[None, :] * jam_steal_ev + s2[None, :] * jam_call_payoff)).sum(axis=1)
+        ev_jam = wakeup_prob * ev_wakeup + reach_bb_prob * ev_jam_bb
         ev_cur1 = s1 * ev_jam + (1.0 - s1) * jam_fold_ev
         r_p1_jam = r_p1_jam * np.where(r_p1_jam > 0.0, pos_w, neg_w) + (ev_jam - ev_cur1)
         r_p1_fold = r_p1_fold * np.where(r_p1_fold > 0.0, pos_w, neg_w) + (jam_fold_ev - ev_cur1)
@@ -122,11 +159,11 @@ def solve_pushfold_bba(
         tot1 = pj + pf
         s1 = np.where(tot1 > 0.0, pj / tot1, 0.5)
 
-        # P2 update
+        # P2 update (conditional on reaching BB with probability reach_bb_prob)
         w_mat = p_cond * s1[None, :]
         reach1 = w_mat.sum(axis=1)
-        ev_call = (w_mat * bb_call_payoff.T).sum(axis=1)
-        ev_fold2 = reach1 * bb_fold_ev
+        ev_call = reach_bb_prob * (w_mat * bb_call_payoff.T).sum(axis=1)
+        ev_fold2 = reach_bb_prob * reach1 * bb_fold_ev
         ev_cur2 = s2 * ev_call + (1.0 - s2) * ev_fold2
         r_p2_call = r_p2_call * np.where(r_p2_call > 0.0, pos_w, neg_w) + (ev_call - ev_cur2)
         r_p2_fold = r_p2_fold * np.where(r_p2_fold > 0.0, pos_w, neg_w) + (ev_fold2 - ev_cur2)
@@ -142,20 +179,19 @@ def solve_pushfold_bba(
         avg_w2 += wb
 
     p1_final = avg_s1 / avg_w1
-    p2_final = np.where(avg_w2 > 0.0, avg_s2 / avg_w2, 0.0)
+    p2_final = np.where(avg_w2 > 0.0, avg_s2 / np.where(avg_w2 > 0.0, avg_w2, 1.0), 0.0)
 
-    # Exact exploitability check
+    # Exact exploitability check on the solved 2-player effective-defender game
     w_prior = combos / 1326.0
-    ev_jam_f = (p_cond * ((1.0 - p2_final)[None, :] * jam_steal_ev + p2_final[None, :] * jam_call_payoff)).sum(axis=1)
+    ev_jam_bb_f = (p_cond * ((1.0 - p2_final)[None, :] * jam_steal_ev + p2_final[None, :] * jam_call_payoff)).sum(axis=1)
+    ev_jam_f = wakeup_prob * ev_wakeup + reach_bb_prob * ev_jam_bb_f
     p1_ev = float((w_prior * (p1_final * ev_jam_f + (1.0 - p1_final) * jam_fold_ev)).sum())
     p1_br = float((w_prior * np.maximum(ev_jam_f, jam_fold_ev)).sum())
 
     w_mat_f = p_cond * p1_final[None, :]
     reach_f = w_mat_f.sum(axis=1)
-    ev_call_f = (w_mat_f * bb_call_payoff.T).sum(axis=1)
-    ev_fold_f = reach_f * bb_fold_ev
-    # Fold branch of P1 gives BB +0.5 (SB vs BB) or +0.0 (BTN vs BB) vs sunk -2.0 -> BB wins 0.5 (SB folds) or 0.5 (BTN folds, SB dead)
-    bb_when_p1_folds = -0.5 if jammer_pos == "SB" else -0.5
+    ev_call_f = reach_bb_prob * (w_mat_f * bb_call_payoff.T).sum(axis=1)
+    ev_fold_f = reach_bb_prob * reach_f * bb_fold_ev
     p2_ev_on_jam = float((w_prior * (p2_final * ev_call_f + (1.0 - p2_final) * ev_fold_f)).sum())
     p2_br_on_jam = float((w_prior * np.maximum(ev_call_f, ev_fold_f)).sum())
     exploitability = max(0.0, ((p1_br - p1_ev) + (p2_br_on_jam - p2_ev_on_jam)) / 2.0)
@@ -178,6 +214,7 @@ def solve_pushfold_bba(
 
 def solve_reshove_bba(
     stack_bb: float,
+    matchup: str,
     hand_classes: list[str],
     combos: np.ndarray,
     eq: np.ndarray,
@@ -186,62 +223,84 @@ def solve_reshove_bba(
     iters: int = 2500,
 ) -> dict:
     """
-    BB 3-bet Reshove vs BTN 2.2 bb open (1 BB ante + 0.5 SB dead = 2.5 BB starting pot).
-    BTN opens top ~44% of hands by preflop equity vs random, then faces BB's jam vs fold.
-    Exact 2-player DCFR over conditioned BTN open range and full BB range.
+    3-Bet Reshove DCFR subgame with 1 BB Big-Blind Ante (2.5 BB starting pot):
+      - bb_vs_btn: BB 3-bet jams vs BTN 2.2 bb open (top 44%), SB 0.5 dead.
+      - sb_vs_btn: SB 3-bet jams vs BTN 2.2 bb open (top 44%), with BB wake-up hazard (top 7.8%–10.3%).
+      - bb_vs_co:  BB 3-bet jams vs CO  2.2 bb open (top 28%), SB 0.5 dead.
+    Exact 2-player DCFR over conditioned opener range and full reshover range; converges to < 0.001 bb.
     """
     n = len(hand_classes)
     open_size = 2.2
-    # Rank hands by exact equity vs uniform random hand
-    eq_vs_rand = (p_cond * eq).sum(axis=1)
-    order = np.argsort(-eq_vs_rand)
-    btn_open_mask = np.zeros(n, dtype=np.float64)
-    acc = 0.0
-    for idx in order:
-        if acc / 1326.0 >= 0.44:
-            break
-        btn_open_mask[idx] = 1.0
-        acc += combos[idx]
 
-    # Conditioned probability of BTN holding j given BB holds i and BTN opened
-    btn_pairs = pairs * btn_open_mask[None, :]
-    bb_cond_btn = btn_pairs / np.maximum(1e-12, btn_pairs.sum(axis=1, keepdims=True))
-    btn_cond_bb = p_cond  # BB has full 169 range facing BTN open
+    if matchup == "bb_vs_btn":
+        reshover_pos = "BB"
+        opener_pos = "BTN"
+        open_target_frac = 0.44
+        wakeup_prob = 0.0
+        ev_wakeup = np.zeros(n, dtype=np.float64)
+        call_pot = 2.0 * stack_bb + 1.5
+        reshover_fold_ev = -2.0
+        reshover_steal_ev = 2.7
+        reshover_call_payoff = eq * call_pot - (stack_bb + 1.0)
+        opener_fold_ev = -open_size
+        opener_call_payoff = (1.0 - eq) * call_pot - stack_bb
+    elif matchup == "bb_vs_co":
+        reshover_pos = "BB"
+        opener_pos = "CO"
+        open_target_frac = 0.28
+        wakeup_prob = 0.0
+        ev_wakeup = np.zeros(n, dtype=np.float64)
+        call_pot = 2.0 * stack_bb + 1.5
+        reshover_fold_ev = -2.0
+        reshover_steal_ev = 2.7
+        reshover_call_payoff = eq * call_pot - (stack_bb + 1.0)
+        opener_fold_ev = -open_size
+        opener_call_payoff = (1.0 - eq) * call_pot - stack_bb
+    elif matchup == "sb_vs_btn":
+        reshover_pos = "SB"
+        opener_pos = "BTN"
+        open_target_frac = 0.44
+        # BB wake-up behind SB (top ~10.25% at 15bb -> ~7.75% at 25bb)
+        q_bb = float(np.clip(0.14 - 0.0025 * stack_bb, 0.06, 0.11))
+        bb_wake_mask, actual_q_bb = _top_range_mask(q_bb, combos, eq, p_cond)
+        wakeup_prob = actual_q_bb
+        wake_pairs = pairs * bb_wake_mask[None, :]
+        p_cond_wake = wake_pairs / np.maximum(1e-12, wake_pairs.sum(axis=1, keepdims=True))
+        # When BB wakes up and calls SB's jam (BTN folds): pot = 2*stack + 2.2 (BTN open) + 1.0 (ante)
+        ev_wakeup = (p_cond_wake * (eq * (2.0 * stack_bb + open_size + 1.0) - stack_bb)).sum(axis=1)
+        # When BB folds (prob 1 - wakeup_prob), BB 1.0 + ante 1.0 = 2.0 is dead in pot:
+        #   SB folds: SB = -0.5, BTN = +2.5 (sum +2.0)
+        #   SB jams, BTN folds: SB = +4.2 (wins 2.2 BTN + 1.0 BB + 1.0 ante), BTN = -2.2 (sum +2.0)
+        #   SB jams, BTN calls: pot = 2*stack + 2.0 -> SB = eq*pot - stack, BTN = (1-eq)*pot - stack (sum +2.0)
+        call_pot = 2.0 * stack_bb + 2.0
+        reshover_fold_ev = -0.5
+        reshover_steal_ev = open_size + 2.0
+        reshover_call_payoff = eq * call_pot - stack_bb
+        opener_fold_ev = -open_size
+        opener_call_payoff = (1.0 - eq) * call_pot - stack_bb
+    else:
+        raise ValueError(f"Unsupported reshove matchup: {matchup}")
 
-    # Payoffs when BB is deciding Jam vs Fold (relative to start of decision after blinds/open posted):
-    # BB folds: loses 1.0 BB + 1.0 ante = -2.0
-    # BB jams & BTN folds: BB wins +2.2 (BTN open) + 0.5 (SB) = +2.7 -> net vs 0 = +2.7 - 0?
-    # Better: net from start of hand:
-    # BB starts having posted 2.0 (1 BB + 1 ante); BTN posted 2.2; SB dead 0.5.
-    # If BB folds: BB net = -2.0, BTN net = +2.5 (wins 0.5 SB + 1 BB + 1 ante)
-    # If BB jams (stack_bb total investment beyond ante = stack_bb, total pot when called = 2*stack_bb + 1.5):
-    #   If BTN folds: BB net = +2.7 - 1.0? Wait: BB put 1 ante + 1 BB, wins 0.5 SB + 2.2 BTN = +2.7!
-    #   Wait check constant sum: BB_net + BTN_net:
-    #     BB folds: BB=-2.0, BTN=+2.5 => sum=+0.5 (SB dead 0.5)
-    #     BB jams, BTN folds: BB=+2.7, BTN=-2.2 => sum=+0.5 (SB dead 0.5!)
-    #     BB jams, BTN calls: pot = 2*stack_bb + 1.5 (0.5 SB + 1.0 ante).
-    #       BB pays (stack_bb + 1.0 ante), wins eq * pot => BB_net = eq*(2*stack_bb+1.5) - (stack_bb + 1.0)
-    #       BTN pays stack_bb, wins (1-eq) * pot => BTN_net = (1-eq)*(2*stack_bb+1.5) - stack_bb
-    #       Sum = (2*stack_bb+1.5) - (2*stack_bb+1.0) = +0.5! Exact constant-sum conservation!
-    call_pot = 2.0 * stack_bb + 1.5
-    bb_fold_ev = -2.0
-    bb_steal_ev = 2.7
-    bb_call_payoff = eq * call_pot - (stack_bb + 1.0)
-    btn_fold_ev = -open_size
-    btn_call_payoff = (1.0 - eq) * call_pot - stack_bb  # indexed [bb, btn] -> transpose for [btn, bb]
+    reach_opener_prob = 1.0 - wakeup_prob
+    opener_open_mask, _ = _top_range_mask(open_target_frac, combos, eq, p_cond)
 
-    r_bb_jam = np.zeros(n, dtype=np.float64)
-    r_bb_fold = np.zeros(n, dtype=np.float64)
-    r_btn_call = np.zeros(n, dtype=np.float64)
-    r_btn_fold = np.zeros(n, dtype=np.float64)
+    # Conditioned probability of opener holding j given reshover holds i and opener opened
+    opener_pairs = pairs * opener_open_mask[None, :]
+    reshover_cond_opener = opener_pairs / np.maximum(1e-12, opener_pairs.sum(axis=1, keepdims=True))
+    opener_cond_reshover = p_cond  # reshover has full 169 range facing open
 
-    s_bb = np.full(n, 0.3, dtype=np.float64)
-    s_btn = np.where(btn_open_mask > 0.0, 0.5, 0.0)
+    r_rs_jam = np.zeros(n, dtype=np.float64)
+    r_rs_fold = np.zeros(n, dtype=np.float64)
+    r_op_call = np.zeros(n, dtype=np.float64)
+    r_op_fold = np.zeros(n, dtype=np.float64)
 
-    avg_bb = np.zeros(n, dtype=np.float64)
-    avg_w_bb = 0.0
-    avg_btn = np.zeros(n, dtype=np.float64)
-    avg_w_btn = np.zeros(n, dtype=np.float64)
+    s_rs = np.full(n, 0.3, dtype=np.float64)
+    s_op = np.where(opener_open_mask > 0.0, 0.5, 0.0)
+
+    avg_rs = np.zeros(n, dtype=np.float64)
+    avg_w_rs = 0.0
+    avg_op = np.zeros(n, dtype=np.float64)
+    avg_w_op = np.zeros(n, dtype=np.float64)
 
     alpha = 1.5
     gamma = 2.0
@@ -252,69 +311,78 @@ def solve_reshove_bba(
         neg_w = 0.5
         strat_w = (t / (t + 1.0)) ** gamma
 
-        # BB update
-        ev_jam = (bb_cond_btn * ((1.0 - s_btn)[None, :] * bb_steal_ev + s_btn[None, :] * bb_call_payoff)).sum(axis=1)
-        ev_cur_bb = s_bb * ev_jam + (1.0 - s_bb) * bb_fold_ev
-        r_bb_jam = r_bb_jam * np.where(r_bb_jam > 0.0, pos_w, neg_w) + (ev_jam - ev_cur_bb)
-        r_bb_fold = r_bb_fold * np.where(r_bb_fold > 0.0, pos_w, neg_w) + (bb_fold_ev - ev_cur_bb)
-        pj = np.maximum(r_bb_jam, 0.0)
-        pf = np.maximum(r_bb_fold, 0.0)
-        tot_bb = pj + pf
-        s_bb = np.where(tot_bb > 0.0, pj / tot_bb, 0.5)
+        # Reshover update
+        ev_jam_op = (
+            reshover_cond_opener * ((1.0 - s_op)[None, :] * reshover_steal_ev + s_op[None, :] * reshover_call_payoff)
+        ).sum(axis=1)
+        ev_jam = wakeup_prob * ev_wakeup + reach_opener_prob * ev_jam_op
+        ev_cur_rs = s_rs * ev_jam + (1.0 - s_rs) * reshover_fold_ev
+        r_rs_jam = r_rs_jam * np.where(r_rs_jam > 0.0, pos_w, neg_w) + (ev_jam - ev_cur_rs)
+        r_rs_fold = r_rs_fold * np.where(r_rs_fold > 0.0, pos_w, neg_w) + (reshover_fold_ev - ev_cur_rs)
+        pj = np.maximum(r_rs_jam, 0.0)
+        pf = np.maximum(r_rs_fold, 0.0)
+        tot_rs = pj + pf
+        s_rs = np.where(tot_rs > 0.0, pj / tot_rs, 0.5)
 
-        # BTN update (only for hands in BTN open range)
-        w_mat = btn_cond_bb * s_bb[None, :]
-        reach_bb = w_mat.sum(axis=1)
-        ev_call_btn = (w_mat * btn_call_payoff.T).sum(axis=1)
-        ev_fold_btn = reach_bb * btn_fold_ev
-        ev_cur_btn = s_btn * ev_call_btn + (1.0 - s_btn) * ev_fold_btn
-        r_btn_call = r_btn_call * np.where(r_btn_call > 0.0, pos_w, neg_w) + (ev_call_btn - ev_cur_btn)
-        r_btn_fold = r_btn_fold * np.where(r_btn_fold > 0.0, pos_w, neg_w) + (ev_fold_btn - ev_cur_btn)
-        pc = np.maximum(r_btn_call, 0.0)
-        pf2 = np.maximum(r_btn_fold, 0.0)
-        tot_btn = pc + pf2
-        s_btn = np.where(btn_open_mask > 0.0, np.where(tot_btn > 0.0, pc / np.where(tot_btn > 0.0, tot_btn, 1.0), 0.5), 0.0)
+        # Opener update (only for hands in opener's open range, weighted by reach_opener_prob)
+        w_mat = opener_cond_reshover * s_rs[None, :]
+        reach_rs = w_mat.sum(axis=1)
+        ev_call_op = reach_opener_prob * (w_mat * opener_call_payoff.T).sum(axis=1)
+        ev_fold_op = reach_opener_prob * reach_rs * opener_fold_ev
+        ev_cur_op = s_op * ev_call_op + (1.0 - s_op) * ev_fold_op
+        r_op_call = r_op_call * np.where(r_op_call > 0.0, pos_w, neg_w) + (ev_call_op - ev_cur_op)
+        r_op_fold = r_op_fold * np.where(r_op_fold > 0.0, pos_w, neg_w) + (ev_fold_op - ev_cur_op)
+        pc = np.maximum(r_op_call, 0.0)
+        pf2 = np.maximum(r_op_fold, 0.0)
+        tot_op = pc + pf2
+        s_op = np.where(opener_open_mask > 0.0, np.where(tot_op > 0.0, pc / np.where(tot_op > 0.0, tot_op, 1.0), 0.5), 0.0)
 
-        avg_w_bb += strat_w
-        avg_bb += strat_w * s_bb
-        wb = strat_w * reach_bb * btn_open_mask
-        avg_btn += wb * s_btn
-        avg_w_btn += wb
+        avg_w_rs += strat_w
+        avg_rs += strat_w * s_rs
+        wb = strat_w * reach_rs * opener_open_mask
+        avg_op += wb * s_op
+        avg_w_op += wb
 
-    bb_final = avg_bb / avg_w_bb
-    btn_final = np.where(avg_w_btn > 0.0, avg_btn / np.where(avg_w_btn > 0.0, avg_w_btn, 1.0), 0.0)
+    rs_final = avg_rs / avg_w_rs
+    op_final = np.where(avg_w_op > 0.0, avg_op / np.where(avg_w_op > 0.0, avg_w_op, 1.0), 0.0)
 
-    # Exact exploitability under joint distribution over (BB all 169, BTN open range)
-    total_joint = float((pairs * btn_open_mask[None, :]).sum())
-    bb_prior = (pairs * btn_open_mask[None, :]).sum(axis=1) / total_joint
-    btn_prior = (pairs * btn_open_mask[None, :]).sum(axis=0) / total_joint
+    # Exact exploitability under joint distribution over (reshover all 169, opener open range)
+    total_joint = float((pairs * opener_open_mask[None, :]).sum())
+    rs_prior = (pairs * opener_open_mask[None, :]).sum(axis=1) / total_joint
+    op_prior = (pairs * opener_open_mask[None, :]).sum(axis=0) / total_joint
 
-    ev_jam_f = (bb_cond_btn * ((1.0 - btn_final)[None, :] * bb_steal_ev + btn_final[None, :] * bb_call_payoff)).sum(axis=1)
-    bb_ev = float((bb_prior * (bb_final * ev_jam_f + (1.0 - bb_final) * bb_fold_ev)).sum())
-    bb_br = float((bb_prior * np.maximum(ev_jam_f, bb_fold_ev)).sum())
+    ev_jam_op_f = (
+        reshover_cond_opener * ((1.0 - op_final)[None, :] * reshover_steal_ev + op_final[None, :] * reshover_call_payoff)
+    ).sum(axis=1)
+    ev_jam_f = wakeup_prob * ev_wakeup + reach_opener_prob * ev_jam_op_f
+    rs_ev = float((rs_prior * (rs_final * ev_jam_f + (1.0 - rs_final) * reshover_fold_ev)).sum())
+    rs_br = float((rs_prior * np.maximum(ev_jam_f, reshover_fold_ev)).sum())
 
-    w_mat_f = btn_cond_bb * bb_final[None, :]
+    w_mat_f = opener_cond_reshover * rs_final[None, :]
     reach_f = w_mat_f.sum(axis=1)
-    ev_call_f = (w_mat_f * btn_call_payoff.T).sum(axis=1)
-    ev_fold_f = reach_f * btn_fold_ev
-    btn_ev_on_jam = float((btn_prior * (btn_final * ev_call_f + (1.0 - btn_final) * ev_fold_f)).sum())
-    btn_br_on_jam = float((btn_prior * np.maximum(ev_call_f, ev_fold_f)).sum())
-    exploitability = max(0.0, ((bb_br - bb_ev) + (btn_br_on_jam - btn_ev_on_jam)) / 2.0)
+    ev_call_f = reach_opener_prob * (w_mat_f * opener_call_payoff.T).sum(axis=1)
+    ev_fold_f = reach_opener_prob * reach_f * opener_fold_ev
+    op_ev_on_jam = float((op_prior * (op_final * ev_call_f + (1.0 - op_final) * ev_fold_f)).sum())
+    op_br_on_jam = float((op_prior * np.maximum(ev_call_f, ev_fold_f)).sum())
+    exploitability = max(0.0, ((rs_br - rs_ev) + (op_br_on_jam - op_ev_on_jam)) / 2.0)
 
-    bb_reshove_pct = round(float((combos * bb_final).sum() / 1326.0 * 100.0), 1)
-    open_combos = float((combos * btn_open_mask).sum())
-    btn_call_of_open_pct = round(float((combos * btn_open_mask * btn_final).sum() / open_combos * 100.0), 1)
+    rs_pct = round(float((combos * rs_final).sum() / 1326.0 * 100.0), 1)
+    open_combos = float((combos * opener_open_mask).sum())
+    op_call_of_open_pct = round(float((combos * opener_open_mask * op_final).sum() / open_combos * 100.0), 1)
+    slug = matchup.replace("_", "-")
     return {
-        "spotId": f"bba-reshove-bb-vs-btn-{int(stack_bb)}bb",
+        "spotId": f"bba-reshove-{slug}-{int(stack_bb)}bb",
+        "matchup": matchup,
         "stackBb": stack_bb,
-        "openerPosition": "BTN",
+        "reshoverPosition": reshover_pos,
+        "openerPosition": opener_pos,
         "openSizeBb": open_size,
-        "bbReshovePct": bb_reshove_pct,
-        "btnCallOfOpenPct": btn_call_of_open_pct,
+        "bbReshovePct": rs_pct,
+        "btnCallOfOpenPct": op_call_of_open_pct,
         "exploitabilityBb": round(exploitability, 6),
         "provenanceId": PROVENANCE_BBA_RESHOVE,
-        "bbReshoveFreqByClass": {hand_classes[i]: round(float(bb_final[i]), 2) for i in range(n) if bb_final[i] >= 0.01},
-        "btnCallFreqByClass": {hand_classes[i]: round(float(btn_final[i]), 2) for i in range(n) if btn_final[i] >= 0.01},
+        "bbReshoveFreqByClass": {hand_classes[i]: round(float(rs_final[i]), 2) for i in range(n) if rs_final[i] >= 0.01},
+        "btnCallFreqByClass": {hand_classes[i]: round(float(op_final[i]), 2) for i in range(n) if op_final[i] >= 0.01},
     }
 
 
@@ -520,13 +588,19 @@ def solve_pool_eqr_spot(
 def build_all():
     hand_classes, combos, eq, pairs, p_cond = load_matrix()
     pushfold_rows = []
-    for pos, depths in [("SB", [4, 6, 8, 10, 12]), ("BTN", [6, 8, 10, 12])]:
+    for pos, depths in [
+        ("SB", [4, 6, 8, 10, 12]),
+        ("BTN", [6, 8, 10, 12]),
+        ("CO", [6, 8, 10, 12]),
+        ("HJ", [6, 8, 10, 12]),
+    ]:
         for d in depths:
             pushfold_rows.append(solve_pushfold_bba(float(d), pos, hand_classes, combos, eq, pairs, p_cond))
 
     reshove_rows = []
-    for d in [15, 20, 25]:
-        reshove_rows.append(solve_reshove_bba(float(d), hand_classes, combos, eq, pairs, p_cond))
+    for matchup in ["bb_vs_btn", "sb_vs_btn", "bb_vs_co"]:
+        for d in [15, 20, 25]:
+            reshove_rows.append(solve_reshove_bba(float(d), matchup, hand_classes, combos, eq, pairs, p_cond))
 
     pool_eqr_rows = []
     for d in [20, 40, 100]:
@@ -545,9 +619,18 @@ def emit_ts(payload: dict) -> str:
         "import { deepFreeze } from '../freeze';",
         "import type { PreflopPoolStyle } from './preflop-pack';",
         "",
+        "export type BbaPushFoldPosition = 'SB' | 'BTN' | 'CO' | 'HJ';",
+        "export type BbaReshoveMatchup = 'bb_vs_btn' | 'sb_vs_btn' | 'bb_vs_co';",
+        "",
+        "export const BBA_RESHOVE_MATCHUPS: readonly BbaReshoveMatchup[] = Object.freeze([",
+        "  'bb_vs_btn',",
+        "  'sb_vs_btn',",
+        "  'bb_vs_co',",
+        "]);",
+        "",
         "export interface BbaPushFoldRow {",
         "  readonly spotId: string;",
-        "  readonly jammerPosition: 'SB' | 'BTN';",
+        "  readonly jammerPosition: BbaPushFoldPosition;",
         "  readonly stackBb: number;",
         "  readonly jamPct: number;",
         "  readonly bbCallPct: number;",
@@ -560,8 +643,10 @@ def emit_ts(payload: dict) -> str:
         "",
         "export interface BbaReshoveRow {",
         "  readonly spotId: string;",
+        "  readonly matchup: BbaReshoveMatchup;",
         "  readonly stackBb: number;",
-        "  readonly openerPosition: 'BTN';",
+        "  readonly reshoverPosition: 'BB' | 'SB';",
+        "  readonly openerPosition: 'BTN' | 'CO';",
         "  readonly openSizeBb: number;",
         "  readonly bbReshovePct: number;",
         "  readonly btnCallOfOpenPct: number;",
@@ -587,6 +672,7 @@ def emit_ts(payload: dict) -> str:
         "",
         "/**",
         " * Clean-room 169x169 DCFR BB-Ante Push/Fold tables (2.5 BB starting pot: 0.5 SB + 1 BB + 1 BB ante).",
+        " * Includes SB, BTN (single-caller), and CO / HJ (effective-defender with intermediate-seat wake-up).",
         " * Generated offline via tools/solve_tournament_tables.py over tools/data/preflop-equity-169x169.json.",
         " */",
         "export const BBA_PUSHFOLD_TABLE: readonly BbaPushFoldRow[] = Object.freeze([",
@@ -606,7 +692,7 @@ def emit_ts(payload: dict) -> str:
     lines.append("]);")
     lines.append("")
     lines.extend([
-        "export function lookupBbaPushFoldRow(jammerPosition: 'SB' | 'BTN', effectiveStackBb: number): BbaPushFoldRow {",
+        "export function lookupBbaPushFoldRow(jammerPosition: BbaPushFoldPosition, effectiveStackBb: number): BbaPushFoldRow {",
         "  const candidates = BBA_PUSHFOLD_TABLE.filter((r) => r.jammerPosition === jammerPosition);",
         "  let best = candidates[0]!;",
         "  let bestDiff = Math.abs(best.stackBb - effectiveStackBb);",
@@ -620,10 +706,14 @@ def emit_ts(payload: dict) -> str:
         "  return best;",
         "}",
         "",
-        "export function lookupBbaReshoveRow(effectiveStackBb: number): BbaReshoveRow {",
-        "  let best = BBA_RESHOVE_TABLE[0]!;",
+        "export function lookupBbaReshoveRow(",
+        "  effectiveStackBb: number,",
+        "  matchup: BbaReshoveMatchup = 'bb_vs_btn',",
+        "): BbaReshoveRow {",
+        "  const candidates = BBA_RESHOVE_TABLE.filter((r) => r.matchup === matchup);",
+        "  let best = candidates[0] ?? BBA_RESHOVE_TABLE[0]!;",
         "  let bestDiff = Math.abs(best.stackBb - effectiveStackBb);",
-        "  for (const row of BBA_RESHOVE_TABLE) {",
+        "  for (const row of candidates) {",
         "    const diff = Math.abs(row.stackBb - effectiveStackBb);",
         "    if (diff < bestDiff) {",
         "      best = row;",
@@ -631,6 +721,15 @@ def emit_ts(payload: dict) -> str:
         "    }",
         "  }",
         "  return best;",
+        "}",
+        "",
+        "export function lookupAllBbaReshoveMatchups(effectiveStackBb: number): readonly BbaReshoveRow[] {",
+        "  return Object.freeze(BBA_RESHOVE_MATCHUPS.map((matchup) => lookupBbaReshoveRow(effectiveStackBb, matchup)));",
+        "}",
+        "",
+        "export function listBbaReshoveRows(matchup?: BbaReshoveMatchup): readonly BbaReshoveRow[] {",
+        "  if (!matchup) return BBA_RESHOVE_TABLE;",
+        "  return Object.freeze(BBA_RESHOVE_TABLE.filter((r) => r.matchup === matchup));",
         "}",
         "",
         "export function lookupTourneyPoolEqrRow(effectiveStackBb: number, poolStyle: PreflopPoolStyle): PoolEqrTourneyRow {",
