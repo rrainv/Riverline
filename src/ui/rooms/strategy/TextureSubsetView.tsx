@@ -171,7 +171,7 @@ export function TextureSubsetView({ store }: TextureSubsetViewProps) {
       <Panel
         label={activeGeometry.abstractionLabel}
         title={activeGeometry.label}
-        tier={{ tier: 'verified', detail: 'Lazy quantized DCFR pack' }}
+        tier={{ tier: 'verified', detail: t('strategy.subset.pack.tierDetail') }}
       >
         <div className={styles.colStack}>
           <div className={styles.chipGroup}>
@@ -188,10 +188,10 @@ export function TextureSubsetView({ store }: TextureSubsetViewProps) {
           <div className={styles.subsetTable} role="table" aria-label={activeGeometry.label}>
             <div className={styles.subsetHeaderRow} role="row">
               <span role="columnheader">{t('strategy.subset.col.board')}</span>
-              <span role="columnheader">OOP EV</span>
-              <span role="columnheader">IP EV</span>
-              <span role="columnheader">Expl %</span>
-              <span role="columnheader">OOP Root Mix</span>
+              <span role="columnheader">{t('strategy.subset.pack.col.oopEv')}</span>
+              <span role="columnheader">{t('strategy.subset.pack.col.ipEv')}</span>
+              <span role="columnheader">{t('strategy.subset.pack.col.explPct')}</span>
+              <span role="columnheader">{t('strategy.subset.pack.col.oopMix')}</span>
               <span role="columnheader" />
             </div>
             {activeGeometry.flops.map((frow) => (

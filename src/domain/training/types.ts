@@ -22,6 +22,7 @@ export type TrainingViewId = 'hub' | 'sandbox' | 'drill' | 'duel' | 'orbit' | 'l
 
 export type TrainingPresetId =
   | 'hub'
+  | 'sandbox'
   | 'drill_question'
   | 'drill_answered'
   | 'duel_preflop'

@@ -1859,6 +1859,11 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
         return;
       }
 
+      if (preset === 'sandbox') {
+        activeViewSignal.value = 'sandbox';
+        return;
+      }
+
       if (preset === 'drill_question' || preset === 'drill_answered') {
         activeViewSignal.value = 'drill';
         drillFiltersSignal.value = {

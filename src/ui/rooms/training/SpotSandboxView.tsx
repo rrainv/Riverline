@@ -16,6 +16,12 @@ import { Lamp } from '../../kit/lamp/Lamp';
 import { Panel } from '../../kit/panel/Panel';
 import styles from './SpotSandboxView.module.css';
 
+function localizedPoolLabel(pool: PreflopPoolStyle): string {
+  if (pool === 'loose_calling') return t('settings.game.pool.looseCalling');
+  if (pool === 'tight_passive') return t('settings.game.pool.tightPassive');
+  return t('settings.game.pool.standard');
+}
+
 export function SpotSandboxView() {
   const sandbox = useMemo(() => createSandboxStore(), []);
   const [notice, setNotice] = useState<string | null>(null);
@@ -42,7 +48,7 @@ export function SpotSandboxView() {
   const tableSeats: TableSeat[] = [
     {
       id: 'hero',
-      name: `Hero (${sandbox.positionSignal.value})`,
+      name: t('training.sandbox.heroSeat', { pos: sandbox.positionSignal.value }),
       stack: `${formatNumber(heroStack)} bb`,
       emblem: 'hero',
       isHero: true,
@@ -55,7 +61,7 @@ export function SpotSandboxView() {
     },
     {
       id: 'villain',
-      name: `Villain (${poolStyle})`,
+      name: t('training.sandbox.villainSeat', { pool: localizedPoolLabel(poolStyle) }),
       stack: `${formatNumber(villainStack)} bb`,
       emblem: 'wave',
       isDealer: sandbox.positionSignal.value !== 'BTN',
@@ -72,10 +78,10 @@ export function SpotSandboxView() {
   const boardCards: TableCardSpec[] = visibleBoard.map((c) => ({ card: c, state: 'face' }));
 
   const streetOptions: Array<{ value: SandboxStreetId; label: string }> = [
-    { value: 'preflop', label: 'Preflop' },
-    { value: 'flop', label: 'Flop' },
-    { value: 'turn', label: 'Turn' },
-    { value: 'river', label: 'River' },
+    { value: 'preflop', label: t('training.sandbox.street.preflop') },
+    { value: 'flop', label: t('training.sandbox.street.flop') },
+    { value: 'turn', label: t('training.sandbox.street.turn') },
+    { value: 'river', label: t('training.sandbox.street.river') },
   ];
 
   const poolOptions: Array<{ value: PreflopPoolStyle; label: string }> = [
@@ -116,7 +122,7 @@ export function SpotSandboxView() {
                   setNotice(null);
                 }}
               >
-                {p.label}
+                {t(`training.sandbox.preset.${p.id}` as never)}
               </ChipButton>
             ))}
             <Button variant="secondary" onClick={() => sandbox.randomizeSpot()}>
@@ -139,7 +145,7 @@ export function SpotSandboxView() {
                 sandbox.poolStyleSignal.value = val as PreflopPoolStyle;
               }}
             />
-            <Chip>{gear.label}</Chip>
+            <Chip>{t(`strategy.playbook.tab.${gear.id}` as never)}</Chip>
             <ChipButton
               selected={sandbox.askFirstModeSignal.value}
               onToggle={() => {
@@ -155,7 +161,10 @@ export function SpotSandboxView() {
       </Panel>
 
       <div className={styles.splitGrid}>
-        <Panel label={t('training.sandbox.badge')} title={`Pot ${formatNumber(potBb)} bb`}>
+        <Panel
+          label={t('training.sandbox.badge')}
+          title={t('training.sandbox.potTitle', { pot: formatNumber(potBb) })}
+        >
           <div className={styles.colStack}>
             <FeltTable
               mode="hand"
@@ -168,19 +177,19 @@ export function SpotSandboxView() {
 
             <div className={styles.barRow}>
               <Button variant="secondary" onClick={() => sandbox.submitHeroAction('check')}>
-                Check
+                {t('training.sandbox.action.check')}
               </Button>
               <Button variant="primary" onClick={() => sandbox.submitHeroAction('bet_33')}>
-                Bet 33%
+                {t('training.sandbox.action.bet33')}
               </Button>
               <Button variant="secondary" onClick={() => sandbox.submitHeroAction('bet_75')}>
-                Bet 75%
+                {t('training.sandbox.action.bet75')}
               </Button>
               <Button variant="secondary" onClick={() => sandbox.submitHeroAction('call')}>
-                Call
+                {t('training.sandbox.action.call')}
               </Button>
               <Button variant="secondary" onClick={() => sandbox.submitHeroAction('fold')}>
-                Fold
+                {t('training.sandbox.action.fold')}
               </Button>
               <Button variant="secondary" onClick={() => sandbox.stepVillainBot()}>
                 {t('training.sandbox.stepBot')}
@@ -191,7 +200,9 @@ export function SpotSandboxView() {
                   sandbox.revealVillainSignal.value = !revealVillain;
                 }}
               >
-                {revealVillain ? 'Hide villain' : 'Peek villain'}
+                {revealVillain
+                  ? t('training.sandbox.hideVillain')
+                  : t('training.sandbox.peekVillain')}
               </ChipButton>
             </div>
 
@@ -199,7 +210,7 @@ export function SpotSandboxView() {
               <div className={styles.actionLog}>
                 {actions.map((a, i) => (
                   <Chip key={i}>
-                    <PokerNotation>{`${a.street}: ${a.actor === 'hero' ? 'Hero' : 'Villain'} ${a.label}`}</PokerNotation>
+                    <PokerNotation>{`${t(`training.sandbox.street.${a.street}` as never)}: ${a.actor === 'hero' ? t('training.sandbox.actorHero') : t('training.sandbox.actorVillain')} ${a.label}`}</PokerNotation>
                   </Chip>
                 ))}
               </div>
@@ -225,7 +236,13 @@ export function SpotSandboxView() {
         <div className={styles.colStack}>
           <Panel
             label={t('training.sandbox.teacherTitle')}
-            title={coachVisible ? causal.summary : t('training.sandbox.askFirst')}
+            title={
+              coachVisible
+                ? causal.bullets[0]
+                  ? t(`training.sandbox.causal.${causal.bullets[0].id}.headline` as never, causal.bullets[0].params)
+                  : causal.summary
+                : t('training.sandbox.askFirst')
+            }
             tier={{ tier: causal.tier }}
           >
             {!coachVisible ? (
@@ -242,8 +259,12 @@ export function SpotSandboxView() {
                 </div>
                 {causal.bullets.map((b) => (
                   <div key={b.id} className={styles.wellCard}>
-                    <h4 className={styles.wellTitle}>{b.headline}</h4>
-                    <p className={styles.wellSub}>{b.detail}</p>
+                    <h4 className={styles.wellTitle}>
+                      {t(`training.sandbox.causal.${b.id}.headline` as never, b.params)}
+                    </h4>
+                    <p className={styles.wellSub}>
+                      {t(`training.sandbox.causal.${b.id}.detail` as never, b.params)}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -253,17 +274,24 @@ export function SpotSandboxView() {
           {coachVisible && (
             <Panel
               label={t('training.sandbox.simTitle')}
-              title={simResult ? simResult.disclaimer : t('training.sandbox.runSim')}
-              tier={{ tier: 'estimated', detail: 'vs. opponent model' }}
+              title={
+                simResult
+                  ? t('training.sandbox.simDisclaimer', {
+                      trials: formatNumber(simResult.trials),
+                      pool: localizedPoolLabel(poolStyle),
+                    })
+                  : t('training.sandbox.runSim')
+              }
+              tier={{ tier: 'estimated', detail: t('training.sandbox.simTierDetail') }}
             >
               {simResult ? (
                 <table className={styles.simTable}>
                   <thead>
                     <tr>
-                      <th>Line</th>
-                      <th>Fold %</th>
-                      <th>Win %</th>
-                      <th>Sim Net</th>
+                      <th>{t('training.sandbox.simCol.line')}</th>
+                      <th>{t('training.sandbox.simCol.foldPct')}</th>
+                      <th>{t('training.sandbox.simCol.winPct')}</th>
+                      <th>{t('training.sandbox.simCol.simNet')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -271,11 +299,9 @@ export function SpotSandboxView() {
                       <tr key={line.lineId}>
                         <td>
                           <PokerNotation>
-                            {line.lineId === 'check_call'
-                              ? 'Check'
-                              : line.lineId === 'bet_33'
-                                ? `Bet 33% (${line.betSizeBb} bb)`
-                                : `Bet 75% (${line.betSizeBb} bb)`}
+                            {t(`training.sandbox.simLine.${line.lineId}` as never, {
+                              size: formatNumber(line.betSizeBb),
+                            })}
                           </PokerNotation>
                         </td>
                         <td>{`${formatNumber(line.foldOutPct)}%`}</td>
@@ -291,9 +317,7 @@ export function SpotSandboxView() {
                 </table>
               ) : (
                 <div className={styles.wellCard}>
-                  <p className={styles.wellSub}>
-                    Compare Check, Bet 33%, and Bet 75% across 1,500 seeded Monte Carlo runouts against the active table pool model.
-                  </p>
+                  <p className={styles.wellSub}>{t('training.sandbox.simEmptyHint')}</p>
                 </div>
               )}
             </Panel>

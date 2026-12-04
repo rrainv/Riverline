@@ -77,6 +77,7 @@ function isReviewPresetId(value: unknown): value is ReviewPresetId {
 
 const TRAINING_PRESET_IDS: ReadonlySet<TrainingPresetId> = new Set<TrainingPresetId>([
   'hub',
+  'sandbox',
   'drill_question',
   'drill_answered',
   'duel_preflop',
@@ -387,7 +388,9 @@ export function setTestState(patch: RiverlineTestStateInput): RiverlineTestState
   if (
     patch.strategyPreset === 'spotMap' ||
     patch.strategyPreset === 'builder' ||
-    patch.strategyPreset === 'leakMap'
+    patch.strategyPreset === 'leakMap' ||
+    patch.strategyPreset === 'playbook' ||
+    patch.strategyPreset === 'textureSubset'
   ) {
     const view = patch.strategyPreset;
     void import('./strategy').then((m) => m.getSharedStrategyStore().setActiveView(view));
