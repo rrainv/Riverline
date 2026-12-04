@@ -1,38 +1,11 @@
-import type { HoldemWeightedRange } from '../../engine-api';
+import {
+  CANONICAL_12_FLOPS,
+  type CanonicalFlopSpec,
+  type HoldemWeightedRange,
+} from '../../engine-api';
 import { computePostflopRangeBreakdown } from '../equity/rangeBreakdown';
 
-export interface CanonicalFlopSpec {
-  readonly id: string;
-  readonly cards: readonly [string, string, string];
-  readonly textureTag:
-    | 'ace_high_dry'
-    | 'king_high_two_tone'
-    | 'queen_high_rainbow'
-    | 'monotone_broadway'
-    | 'paired_high'
-    | 'paired_low'
-    | 'connected_mid'
-    | 'low_connected'
-    | 'two_tone_mid'
-    | 'dry_jack_high'
-    | 'wheel_low'
-    | 'broadway_wet';
-}
-
-export const CANONICAL_12_FLOPS: readonly CanonicalFlopSpec[] = [
-  { id: 'A72r', cards: ['As', '7d', '2c'], textureTag: 'ace_high_dry' },
-  { id: 'K83tt', cards: ['Kh', '8h', '3c'], textureTag: 'king_high_two_tone' },
-  { id: 'Q72r', cards: ['Qd', '7s', '2h'], textureTag: 'queen_high_rainbow' },
-  { id: 'KJTm', cards: ['Ks', 'Js', 'Ts'], textureTag: 'monotone_broadway' },
-  { id: 'KK4r', cards: ['Kh', 'Kd', '4c'], textureTag: 'paired_high' },
-  { id: '662tt', cards: ['6s', '6c', '2s'], textureTag: 'paired_low' },
-  { id: 'T97tt', cards: ['Th', '9h', '7d'], textureTag: 'connected_mid' },
-  { id: '764tt', cards: ['7c', '6c', '4d'], textureTag: 'low_connected' },
-  { id: 'J85tt', cards: ['Jd', '8d', '5s'], textureTag: 'two_tone_mid' },
-  { id: 'J42r', cards: ['Js', '4d', '2c'], textureTag: 'dry_jack_high' },
-  { id: '542r', cards: ['5h', '4d', '2s'], textureTag: 'wheel_low' },
-  { id: 'QJTtt', cards: ['Qc', 'Jc', 'Td'], textureTag: 'broadway_wet' },
-];
+export { CANONICAL_12_FLOPS, type CanonicalFlopSpec };
 
 export type TexturePresetId = 'btn_open' | 'co_open' | 'utg_open' | 'bb_defend';
 

@@ -65,6 +65,12 @@ export const SPOT_PROVENANCE_LEDGER: Readonly<Record<string, SpotProvenanceRow>>
     derivation: 'solved_pilot',
     licenceNote: 'Clean-room 4-node 169x169 DCFR with scalar EQR and nodal-locked pool defend assumptions; Estimated tier.',
   }),
+  'flop-subset-12-dcfr-v1': deepFreeze<SpotProvenanceRow>({
+    provenanceId: 'flop-subset-12-dcfr-v1',
+    label: 'Verified · 12-flop canonical subset DCFR pack (lazy asset)',
+    derivation: 'solved_pilot',
+    licenceNote: 'Clean-room DCFR over CANONICAL_12_FLOPS with uint8-quantized frequencies stored outside engine-core.',
+  }),
 });
 
 export function buildSpotRowFromFamilyCutoffs(

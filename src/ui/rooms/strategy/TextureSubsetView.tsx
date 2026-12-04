@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { getSharedEngineClient } from '../../../engine-api';
+import {
+  decodeQuantizedFreqPct,
+  getSharedEngineClient,
+  type QuantizedFlopSubsetBundle,
+} from '../../../engine-api';
 import { parsePlayerHandInput } from '../../../domain/shorthand';
 import type { StrategyStore } from '../../../domain/strategy';
+import { loadCanonicalFlopSubsetPack } from '../../../domain/strategy/flopPackLoader';
 import {
   computeTextureSubsetReport,
   TEXTURE_SUBSET_PRESETS,
@@ -27,7 +32,21 @@ export function TextureSubsetView({ store }: TextureSubsetViewProps) {
   const [activePreset, setActivePreset] = useState<TexturePresetId>('btn_open');
   const [rangeInput, setRangeInput] = useState<string>(TEXTURE_SUBSET_PRESETS.btn_open);
   const [sortBy, setSortBy] = useState<SortKey>('continue');
+  const [flopPack, setFlopPack] = useState<QuantizedFlopSubsetBundle | null>(null);
+  const [selectedGeometryId, setSelectedGeometryId] = useState<
+    'btn_vs_bb_srp_100bb' | 'tourney_btn_vs_bb_25bb_bba'
+  >('tourney_btn_vs_bb_25bb_bba');
   const pendingRange = store.pendingTextureSubsetRangeSignal.value;
+
+  useEffect(() => {
+    let active = true;
+    void loadCanonicalFlopSubsetPack().then((bundle) => {
+      if (active && bundle) setFlopPack(bundle);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!pendingRange) return;
@@ -51,7 +70,13 @@ export function TextureSubsetView({ store }: TextureSubsetViewProps) {
     });
   }, [parsed, sortBy]);
 
+  const activeGeometry = useMemo(
+    () => flopPack?.geometries.find((g) => g.geometryId === selectedGeometryId) ?? flopPack?.geometries[0] ?? null,
+    [flopPack, selectedGeometryId],
+  );
+
   return (
+    <div className={styles.colStack}>
     <Panel
       label={t('strategy.subset.eyebrow')}
       title={t('strategy.subset.heading')}
@@ -141,5 +166,73 @@ export function TextureSubsetView({ store }: TextureSubsetViewProps) {
         </div>
       )}
     </Panel>
+
+    {activeGeometry && (
+      <Panel
+        label={activeGeometry.abstractionLabel}
+        title={activeGeometry.label}
+        tier={{ tier: 'verified', detail: 'Lazy quantized DCFR pack' }}
+      >
+        <div className={styles.colStack}>
+          <div className={styles.chipGroup}>
+            {flopPack!.geometries.map((geo) => (
+              <ChipButton
+                key={geo.geometryId}
+                selected={geo.geometryId === activeGeometry.geometryId}
+                onToggle={() => setSelectedGeometryId(geo.geometryId)}
+              >
+                {geo.label}
+              </ChipButton>
+            ))}
+          </div>
+          <div className={styles.subsetTable} role="table" aria-label={activeGeometry.label}>
+            <div className={styles.subsetHeaderRow} role="row">
+              <span role="columnheader">{t('strategy.subset.col.board')}</span>
+              <span role="columnheader">OOP EV</span>
+              <span role="columnheader">IP EV</span>
+              <span role="columnheader">Expl %</span>
+              <span role="columnheader">OOP Root Mix</span>
+              <span role="columnheader" />
+            </div>
+            {activeGeometry.flops.map((frow) => (
+              <div key={frow.flopId} className={styles.subsetRow} role="row">
+                <span className={styles.subsetBoardCell} role="cell">
+                  <span className={styles.subsetCardsRow}>
+                    {frow.cards.map((card) => (
+                      <PlayingCard key={card} card={card} size="mini" />
+                    ))}
+                  </span>
+                </span>
+                <span role="cell">
+                  <PokerNotation>{`${formatNumber(frow.oopEvBb)} bb`}</PokerNotation>
+                </span>
+                <span role="cell">
+                  <PokerNotation>{`${formatNumber(frow.ipEvBb)} bb`}</PokerNotation>
+                </span>
+                <span role="cell">
+                  <PokerNotation>{`${formatNumber(frow.exploitabilityPctPot)}%`}</PokerNotation>
+                </span>
+                <span role="cell">
+                  <PokerNotation>
+                    {frow.oopActions
+                      .map((a) => `${a.label} ${formatNumber(decodeQuantizedFreqPct(a.qFreq))}%`)
+                      .join(' · ')}
+                  </PokerNotation>
+                </span>
+                <span role="cell">
+                  <Button
+                    variant="secondary"
+                    onClick={() => store.openRangeWalkWithSeed(rangeInput, frow.cards)}
+                  >
+                    {t('strategy.subset.walkBtn')}
+                  </Button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Panel>
+    )}
+    </div>
   );
 }

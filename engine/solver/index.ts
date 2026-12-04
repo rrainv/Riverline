@@ -13,6 +13,15 @@ export {
   type RiverSamplingMode,
   type WeightedRiverCard,
 } from './river-compression';
+export {
+  CANONICAL_12_FLOPS,
+  decodeQuantizedFreqPct,
+  type CanonicalFlopSpec,
+  type QuantizedFlopActionEntry,
+  type QuantizedFlopGeometryPack,
+  type QuantizedFlopPackRow,
+  type QuantizedFlopSubsetBundle,
+} from './flop-subset';
 export { computeKuhnExploitability, solveKuhnDcfr, type KuhnSolveResult } from './kuhn';
 export {
   buildSolvedSpotArtifact,
