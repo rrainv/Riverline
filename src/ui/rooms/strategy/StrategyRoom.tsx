@@ -15,6 +15,7 @@ import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { CommitmentRiverView } from './CommitmentRiverView';
 import { LeakMapView } from './LeakMapView';
 import { PlanBuilderView } from './PlanBuilderView';
+import { PlaybookView } from './PlaybookView';
 import { PostflopSolverView } from './PostflopSolverView';
 import { RangeWalkView } from './RangeWalkView';
 import { SpotMapView } from './SpotMapView';
@@ -83,7 +84,9 @@ export function StrategyRoom({ store, onDrillSpot, onDrillTexture }: StrategyRoo
         </div>
       </div>
 
-      {activeView === 'spotMap' ? (
+      {activeView === 'playbook' ? (
+        <PlaybookView store={store} />
+      ) : activeView === 'spotMap' ? (
         <SpotMapView store={store} />
       ) : activeView === 'builder' ? (
         <PlanBuilderView store={store} onDrillSpot={onDrillSpot} />

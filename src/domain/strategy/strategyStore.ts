@@ -24,6 +24,13 @@ import {
 import { computeMyPlayReport, type MyPlayReport } from '../review/myPlayAnalytics';
 import { activeGameSettingsSignal } from '../gameSettings';
 import { getDefaultStudyRepository, type StudyRepository } from '../storage';
+import {
+  buildEvidenceFromStrategyPack,
+  buildStarterSeedEvidence,
+  exportStrategyPackJson,
+  parseStrategyPackInput,
+  type StarterStrategyProfileId,
+} from './strategyPack';
 
 export interface RangeWalkSeed {
   readonly rangeText: string;
@@ -31,6 +38,7 @@ export interface RangeWalkSeed {
 }
 
 export type StrategyViewId =
+  | 'playbook'
   | 'spotMap'
   | 'builder'
   | 'leakMap'
@@ -89,6 +97,20 @@ export interface StrategyStore {
     handClass: string,
     resolution: 'keep' | 'change' | 'later',
   ) => Promise<void>;
+  seedStarterProfile: (profileId: StarterStrategyProfileId, overwrite?: boolean) => Promise<number>;
+  importStrategyPack: (rawText: string, overwrite?: boolean) => Promise<{
+    readonly ok: boolean;
+    readonly importedCount: number;
+    readonly spotsCount: number;
+    readonly error?: string;
+  }>;
+  exportStrategyPack: (name?: string) => string;
+  pinHandRule: (input: {
+    readonly rowId: StrategySpotRowId;
+    readonly position: string;
+    readonly handClass: string;
+    readonly action: StrategyActionType;
+  }) => Promise<void>;
 }
 
 function nextEvidenceId(): string {
@@ -402,6 +424,63 @@ export function createStrategyStore(options: StrategyStoreOptions = {}): Strateg
           handClass,
           source: 'conflict_resolution',
           action: nextAction,
+        },
+      ]);
+    },
+
+    async seedStarterProfile(profileId, overwrite = false) {
+      const entries = buildStarterSeedEvidence({
+        profileId,
+        tableSize: tableSizeSignal.value,
+        stackDepthBb: stackDepthBbSignal.value,
+        existingEvidence: evidenceSignal.value,
+        overwriteExisting: overwrite,
+      });
+      await appendEvidence(entries);
+      return entries.length;
+    },
+
+    async importStrategyPack(rawText, overwrite = false) {
+      const parsed = parseStrategyPackInput(rawText);
+      if (!parsed.ok) {
+        return { ok: false, importedCount: 0, spotsCount: 0, error: parsed.error };
+      }
+      const entries = buildEvidenceFromStrategyPack({
+        spots: parsed.spots,
+        tableSize: tableSizeSignal.value,
+        stackDepthBb: stackDepthBbSignal.value,
+        existingEvidence: evidenceSignal.value,
+        overwriteExisting: overwrite,
+      });
+      await appendEvidence(entries);
+      return { ok: true, importedCount: entries.length, spotsCount: parsed.spots.length };
+    },
+
+    exportStrategyPack(name = 'Riverline Personal Strategy') {
+      return exportStrategyPackJson({
+        name,
+        tableSize: tableSizeSignal.value,
+        stackDepthBb: stackDepthBbSignal.value,
+        evidence: evidenceSignal.value,
+      });
+    },
+
+    async pinHandRule({ rowId, position, handClass, action }) {
+      const ctx = createStrategyContext({
+        tableSize: tableSizeSignal.value,
+        stackDepthBb: stackDepthBbSignal.value,
+        decisionFamily: decisionFamilyForSpotRow(rowId),
+        position,
+        openerPosition: defaultOpenerForSpotRow(rowId),
+      });
+      await appendEvidence([
+        {
+          evidenceId: nextEvidenceId(),
+          occurredAt: new Date().toISOString(),
+          contextKey: strategyContextKey(ctx),
+          handClass,
+          source: 'matrix',
+          action,
         },
       ]);
     },

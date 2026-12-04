@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import {
   countSetFamiliesInProjection,
   STRATEGY_FAMILIES,
@@ -5,9 +6,10 @@ import {
 } from '../../../engine-api';
 import { t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
-import type { StrategyStore } from '../../../domain/strategy';
+import { STARTER_STRATEGY_PROFILES, type StrategyStore } from '../../../domain/strategy';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
+import { TextField } from '../../kit/input/TextField';
 import { Lamp } from '../../kit/lamp/Lamp';
 import { Panel } from '../../kit/panel/Panel';
 import { cx } from '../../kit/state';
@@ -42,6 +44,8 @@ function spotCellSubLabel(spot: StrategySpotSummary): string {
 }
 
 export function SpotMapView({ store }: SpotMapViewProps) {
+  const [packInput, setPackInput] = useState('');
+  const [packNotice, setPackNotice] = useState<string | null>(null);
   const spotMap = store.spotMapSignal.value;
   const selected = store.selectedSpotSignal.value;
 
@@ -339,6 +343,76 @@ export function SpotMapView({ store }: SpotMapViewProps) {
                 </button>
               );
             })}
+          </div>
+        </Panel>
+        <Panel
+          label={t('strategy.pack.seedEyebrow')}
+          title={t('strategy.pack.title')}
+        >
+          <div className={styles.colStack}>
+            <div className={styles.actionRow}>
+              {STARTER_STRATEGY_PROFILES.map((profile) => (
+                <Button
+                  key={profile.id}
+                  variant="secondary"
+                  onClick={async () => {
+                    const count = await store.seedStarterProfile(profile.id, false);
+                    setPackNotice(t('strategy.playbook.seededNotice', { count }));
+                  }}
+                >
+                  {t(profile.labelKey as never)}
+                </Button>
+              ))}
+              <Button
+                variant="secondary"
+                onClick={() => store.setActiveView('playbook')}
+              >
+                {t('strategy.side.playbook')}
+              </Button>
+            </div>
+            <TextField
+              ariaLabel={t('strategy.pack.importLabel')}
+              placeholder={t('strategy.pack.importPlaceholder')}
+              value={packInput}
+              multiline
+              rows={2}
+              onValueChange={(v) => setPackInput(v)}
+            />
+            <div className={styles.actionRow}>
+              <Button
+                variant="secondary"
+                disabled={!packInput.trim()}
+                onClick={async () => {
+                  const res = await store.importStrategyPack(packInput, false);
+                  if (res.ok) {
+                    setPackNotice(
+                      t('strategy.pack.importedCount', {
+                        count: res.importedCount,
+                        spots: res.spotsCount,
+                      }),
+                    );
+                    setPackInput('');
+                  } else {
+                    setPackNotice(res.error ?? 'Import failed.');
+                  }
+                }}
+              >
+                {t('strategy.pack.importCta')}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const json = store.exportStrategyPack();
+                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                    void navigator.clipboard.writeText(json);
+                  }
+                  setPackNotice(t('strategy.pack.exportedNotice'));
+                }}
+              >
+                {t('strategy.pack.exportCta')}
+              </Button>
+            </div>
+            {packNotice && <p className={styles.footnote}>{packNotice}</p>}
           </div>
         </Panel>
       </div>
