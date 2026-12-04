@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { PreflopPoolStyle } from '../../../engine-api';
 import {
   createSandboxStore,
+  pendingSandboxSeedSignal,
   SANDBOX_PRESETS,
   type SandboxStreetId,
 } from '../../../domain/training/sandboxStore';
@@ -14,7 +15,14 @@ import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FeltTable, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
 import { Lamp } from '../../kit/lamp/Lamp';
 import { Panel } from '../../kit/panel/Panel';
+import { CardPicker } from '../../kit/playing-card/CardPicker';
+import { InlineEquityDrawer } from '../equity/InlineEquityDrawer';
+import { formatCardGlyph } from '../equity/equityFormatters';
 import styles from './SpotSandboxView.module.css';
+
+type CardEditTarget =
+  | { readonly kind: 'hero'; readonly slot: 0 | 1 }
+  | { readonly kind: 'board'; readonly slot: 0 | 1 | 2 | 3 | 4 };
 
 function localizedPoolLabel(pool: PreflopPoolStyle): string {
   if (pool === 'loose_calling') return t('settings.game.pool.looseCalling');
@@ -25,6 +33,16 @@ function localizedPoolLabel(pool: PreflopPoolStyle): string {
 export function SpotSandboxView() {
   const sandbox = useMemo(() => createSandboxStore(), []);
   const [notice, setNotice] = useState<string | null>(null);
+  const [equityDrawerOpen, setEquityDrawerOpen] = useState(false);
+  const [cardPickerTarget, setCardPickerTarget] = useState<CardEditTarget | null>(null);
+
+  const pendingSeed = pendingSandboxSeedSignal.value;
+  useEffect(() => {
+    if (!pendingSeed) return;
+    sandbox.applyExternalSpot(pendingSeed);
+    pendingSandboxSeedSignal.value = null;
+    setNotice(null);
+  }, [pendingSeed, sandbox]);
 
   const heroCards = sandbox.heroCardsSignal.value;
   const villainCards = sandbox.villainCardsSignal.value;
@@ -104,6 +122,37 @@ export function SpotSandboxView() {
     setNotice(t('training.sandbox.pinnedNotice', { hand: handClass, action }));
   };
 
+  const handleSaveToReview = async () => {
+    const savedId = await sandbox.saveToReview();
+    if (savedId) {
+      setNotice(t('training.sandbox.savedNotice'));
+    }
+  };
+
+  const deadCardsForPicker = useMemo(() => {
+    const set = new Set<string>([...heroCards, ...visibleBoard]);
+    return set;
+  }, [heroCards, visibleBoard]);
+
+  const pickerSelectedCard = cardPickerTarget
+    ? cardPickerTarget.kind === 'hero'
+      ? heroCards[cardPickerTarget.slot]
+      : visibleBoard[cardPickerTarget.slot] ?? null
+    : null;
+
+  const priceFacts = useMemo(() => {
+    if (!lastVillainAct || lastVillainAct.amountBb <= 0 || lastVillainAct.street !== street) {
+      return null;
+    }
+    const callBb = lastVillainAct.amountBb;
+    const req = Math.round((callBb / (potBb + callBb)) * 1000) / 10;
+    return {
+      requiredPct: req,
+      callLabel: `${formatNumber(callBb)} bb`,
+      potLabel: `${formatNumber(potBb)} bb`,
+    };
+  }, [lastVillainAct, potBb, street]);
+
   return (
     <div className={styles.sandbox}>
       <Panel
@@ -175,6 +224,30 @@ export function SpotSandboxView() {
               potUnit="bb"
             />
 
+            <div className={styles.cardEditRow}>
+              <span className={styles.cardEditLabel}>{t('training.sandbox.editCardsLabel')}</span>
+              {([0, 1] as const).map((slot) => (
+                <ChipButton
+                  key={`hero-${slot}`}
+                  selected={cardPickerTarget?.kind === 'hero' && cardPickerTarget.slot === slot}
+                  onToggle={() => setCardPickerTarget({ kind: 'hero', slot })}
+                >
+                  <PokerNotation>{formatCardGlyph(heroCards[slot])}</PokerNotation>
+                </ChipButton>
+              ))}
+              {visibleBoard.map((card, idx) => (
+                <ChipButton
+                  key={`board-${idx}`}
+                  selected={cardPickerTarget?.kind === 'board' && cardPickerTarget.slot === idx}
+                  onToggle={() =>
+                    setCardPickerTarget({ kind: 'board', slot: idx as 0 | 1 | 2 | 3 | 4 })
+                  }
+                >
+                  <PokerNotation>{formatCardGlyph(card)}</PokerNotation>
+                </ChipButton>
+              ))}
+            </div>
+
             <div className={styles.barRow}>
               <Button variant="secondary" onClick={() => sandbox.submitHeroAction('check')}>
                 {t('training.sandbox.action.check')}
@@ -219,6 +292,17 @@ export function SpotSandboxView() {
             <div className={styles.barRow}>
               <Button variant="secondary" onClick={() => void handlePinRule()}>
                 {t('training.sandbox.pinRule')}
+              </Button>
+              <Button variant="secondary" onClick={() => void handleSaveToReview()}>
+                {t('training.sandbox.saveReview')}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setEquityDrawerOpen((prev) => !prev);
+                }}
+              >
+                {t('training.sandbox.equityBtn')}
               </Button>
               <Button
                 variant="secondary"
@@ -324,6 +408,38 @@ export function SpotSandboxView() {
           )}
         </div>
       </div>
+      <CardPicker
+        open={cardPickerTarget !== null}
+        onClose={() => setCardPickerTarget(null)}
+        title={
+          cardPickerTarget?.kind === 'hero'
+            ? t('training.sandbox.editHeroCard', { slot: cardPickerTarget.slot + 1 })
+            : t('training.sandbox.editBoardCard', { slot: (cardPickerTarget?.slot ?? 0) + 1 })
+        }
+        deadCards={deadCardsForPicker}
+        selectedCard={pickerSelectedCard}
+        onSelectCard={(card) => {
+          if (!card || !cardPickerTarget) return;
+          if (cardPickerTarget.kind === 'hero') {
+            sandbox.setHeroCard(cardPickerTarget.slot, card);
+          } else {
+            sandbox.setBoardCard(cardPickerTarget.slot, card);
+          }
+          setCardPickerTarget(null);
+        }}
+      />
+
+      <InlineEquityDrawer
+        open={equityDrawerOpen}
+        onToggle={() => setEquityDrawerOpen((prev) => !prev)}
+        onClose={() => setEquityDrawerOpen(false)}
+        heroCards={heroCards}
+        baseBoard={visibleBoard}
+        revealedVillainCards={revealVillain ? villainCards : null}
+        villainLabel={t('training.sandbox.villainSeat', { pool: localizedPoolLabel(poolStyle) })}
+        defaultSource={revealVillain ? 'showed' : 'standard'}
+        priceFacts={priceFacts}
+      />
     </div>
   );
 }

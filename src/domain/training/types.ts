@@ -109,6 +109,12 @@ export interface DuelLiveState {
   readonly completedHands: readonly DuelCompletedHandSummary[];
   readonly finishedMatch: boolean;
   readonly savedToReviewCount: number;
+  readonly isTournament?: boolean;
+  readonly startingStackBb?: number;
+  readonly tournamentLevel?: number;
+  readonly carryHeroStackBb?: number;
+  readonly carryAstraStackBb?: number;
+  readonly tournamentEndReason?: 'none' | 'busted' | 'won';
 }
 
 export interface TrainingWeekStats {

@@ -335,6 +335,14 @@ export function SixMaxOrbitView({ store, onOpenReview }: SixMaxOrbitViewProps) {
               net: <PokerNotation>{signedNet}</PokerNotation>,
             })}
           </Chip>
+          {live.isTournament && (
+            <Chip>
+              {t('training.tourney.badge', {
+                stack: formatNumber(live.startingStackBb ?? 30),
+                level: formatNumber(live.tournamentLevel ?? 1),
+              })}
+            </Chip>
+          )}
         </div>
 
         <div className={styles.actionRow}>

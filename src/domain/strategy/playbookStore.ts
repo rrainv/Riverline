@@ -106,10 +106,18 @@ export function createPlaybookStore() {
 
     const cells: Record<string, PlaybookCellData> = {};
 
-    // <= 12 BB Push/Fold Verified DCFR BB-Ante tables
+    // <= 12 BB Push/Fold Verified DCFR BB-Ante tables (SB, BTN, CO, HJ)
     if (tab === 'push_fold' || sit === 'sb_push' || sit === 'btn_push') {
-      const jamPos: 'SB' | 'BTN' = sit === 'sb_push' || pos === 'SB' ? 'SB' : 'BTN';
-      const row = lookupBbaPushFoldRow(jamPos, Math.min(12, Math.max(4, bb)));
+      const jamPos: 'SB' | 'BTN' | 'CO' | 'HJ' =
+        sit === 'sb_push' || pos === 'SB'
+          ? 'SB'
+          : pos === 'CO'
+            ? 'CO'
+            : pos === 'HJ'
+              ? 'HJ'
+              : 'BTN';
+      const minStack = jamPos === 'SB' ? 4 : 6;
+      const row = lookupBbaPushFoldRow(jamPos, Math.min(12, Math.max(minStack, bb)));
       const isBb = pos === 'BB';
       const map = isBb ? row.bbCallFreqByClass : row.jamFreqByClass;
       for (const hc of PREFLOP_HAND_CLASSES) {

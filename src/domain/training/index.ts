@@ -8,6 +8,18 @@ export {
   type TrainingStoreOptions,
 } from './trainingStore';
 export {
+  createSandboxStore,
+  pendingSandboxSeedSignal,
+  pickConcreteHandForClass,
+  queueSandboxSpot,
+  SANDBOX_PRESETS,
+  type ExternalSandboxSpotInput,
+  type SandboxActionRecord,
+  type SandboxPresetSpec,
+  type SandboxStore,
+  type SandboxStreetId,
+} from './sandboxStore';
+export {
   getOrbitBotStyle,
   getSixMaxPositionLabel,
 } from './orbitStore';

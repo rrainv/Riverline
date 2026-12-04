@@ -3,6 +3,11 @@ import type {
   GameRulesSnapshot,
   PokerState,
 } from '../../engine-api';
+import {
+  activeGameSettingsSignal,
+  isTournamentGameSettings,
+  type CentralGameSettings,
+} from '../gameSettings';
 import type { RecordedActionMeta, SavedHandPayload } from '../storage';
 import {
   ORBIT_BOTS,
@@ -35,21 +40,42 @@ export function getSixMaxPositionLabel(seat: number, buttonSeat: number): string
   return SIX_MAX_POSITION_LABELS[offset] ?? 'BTN';
 }
 
-export function createSixMaxOrbitRules(engine: EngineClient): GameRulesSnapshot {
+export function createSixMaxOrbitRules(
+  engine: EngineClient,
+  settings: CentralGameSettings = activeGameSettingsSignal.value,
+): GameRulesSnapshot {
+  const isTourney = isTournamentGameSettings(settings);
+  const ante =
+    settings.anteMode === 'bb_ante'
+      ? { type: 'big_blind' as const, amountMilliBb: Math.max(100, Math.round(settings.anteBb * 1000)) }
+      : settings.anteMode === 'per_seat'
+        ? { type: 'per_player' as const, amountMilliBb: Math.max(100, Math.round(settings.anteBb * 1000)) }
+        : { type: 'none' as const, amountMilliBb: 0 };
   const res = engine.sync.createGameRulesSnapshot({
     source: { kind: 'direct' },
     setup: { seatedPlayers: 6 },
-    definition: {
-      schemaVersion: 'game-rules-definition/v2',
-      variant: 'no_limit_texas_holdem',
-      format: 'cash',
-      tableSize: { minimumSeated: 2, maximumSeated: 10 },
-      blinds: { smallBlindMilliBb: 500, bigBlindMilliBb: 1000, chipUnitMilliBb: 100 },
-      ante: { type: 'none', amountMilliBb: 0 },
-      straddle: { type: 'none' },
-      collectionPolicy: { type: 'none' },
-      recordedSettlementPolicy: { type: 'source_recorded_rake', rakeModel: 'unknown' },
-    },
+    definition: isTourney
+      ? {
+          schemaVersion: 'game-rules-definition/v1',
+          variant: 'no_limit_texas_holdem',
+          format: 'tournament',
+          tableSize: { minimumSeated: 2, maximumSeated: 10 },
+          blinds: { smallBlindMilliBb: 500, bigBlindMilliBb: 1000, chipUnitMilliBb: 100 },
+          ante,
+          straddle: { type: 'none' },
+          collectionPolicy: { type: 'none' },
+        }
+      : {
+          schemaVersion: 'game-rules-definition/v2',
+          variant: 'no_limit_texas_holdem',
+          format: 'cash',
+          tableSize: { minimumSeated: 2, maximumSeated: 10 },
+          blinds: { smallBlindMilliBb: 500, bigBlindMilliBb: 1000, chipUnitMilliBb: 100 },
+          ante,
+          straddle: { type: 'none' },
+          collectionPolicy: { type: 'none' },
+          recordedSettlementPolicy: { type: 'source_recorded_rake', rakeModel: 'unknown' },
+        },
   });
   if (!res.ok) throw new Error(res.error.message);
   return res.data;
@@ -141,21 +167,41 @@ export function dealSixMaxOrbitHand(
     boardIdx: 2 + ORBIT_BOTS.length * 2,
   });
 
+  const settings = activeGameSettingsSignal.value;
+  const isTournament = prev?.isTournament ?? isTournamentGameSettings(settings);
+  const prevLevel = prev?.tournamentLevel ?? 1;
+  const tournamentLevel = isTournament ? 1 + Math.floor((handNumber - 1) / 3) : 1;
+  const levelStepScale = isTournament && prev && tournamentLevel > prevLevel ? 0.8 : 1;
+  const baseStackBb = prev?.startingStackBb ?? (isTournament ? settings.defaultStackBb : ORBIT_STARTING_STACK_BB);
+
+  const stackForPlayerBb = (playerId: string): number => {
+    if (!isTournament || !prev?.carryStacksByPlayerBb) return baseStackBb;
+    const prevBb = prev.carryStacksByPlayerBb[playerId] ?? baseStackBb;
+    const scaled = roundTenth(prevBb * levelStepScale);
+    if (playerId !== 'hero' && scaled < 3) return baseStackBb;
+    return Math.max(2, scaled);
+  };
+
+  const heroHandStartBb = stackForPlayerBb('hero');
   const players = [
-    { playerId: 'hero', seat: 0, startingStackMilliBb: ORBIT_STARTING_STACK_BB * 1000 },
+    { playerId: 'hero', seat: 0, startingStackMilliBb: Math.round(heroHandStartBb * 1000) },
     ...ORBIT_BOTS.map((bot) => ({
       playerId: bot.playerId,
       seat: bot.seat,
-      startingStackMilliBb: ORBIT_STARTING_STACK_BB * 1000,
+      startingStackMilliBb: Math.round(stackForPlayerBb(bot.playerId) * 1000),
     })),
   ];
 
-  const initRes = engine.sync.initializeRecordedHand({
+  const initPayload = {
     handId,
     rulesSnapshot: rules,
     buttonSeat,
     players,
-  });
+  };
+  const initRes =
+    rules.definition.format === 'tournament'
+      ? engine.sync.initializeHandFromGameRulesSnapshot(initPayload)
+      : engine.sync.initializeRecordedHand(initPayload);
   if (!initRes.ok) throw new Error(initRes.error.message);
 
   const dealRes = engine.sync.applyChance(initRes.data, {
@@ -200,6 +246,13 @@ export function dealSixMaxOrbitHand(
     completedHands: prev ? prev.completedHands : [],
     finishedOrbit: false,
     savedToReviewCount: prev ? prev.savedToReviewCount : null,
+    isTournament,
+    startingStackBb: heroHandStartBb,
+    tournamentLevel,
+    carryStacksByPlayerBb: Object.fromEntries(
+      players.map((p) => [p.playerId, roundTenth(p.startingStackMilliBb / 1000)]),
+    ),
+    tournamentEndReason: 'none',
   };
 }
 
@@ -210,9 +263,10 @@ export function finalizeCompletedOrbitHand(
 ): OrbitLiveState {
   const handId = finalState.handId ?? `orbit-${live.sessionSeed}-h${live.handNumber}`;
   const deckEntry = decksByHandId.get(handId);
+  const handStartBb = live.startingStackBb ?? ORBIT_STARTING_STACK_BB;
   const heroPlayer = finalState.players.find((p) => p.playerId === 'hero');
-  const heroEndBb = heroPlayer ? heroPlayer.currentStackMilliBb / 1000 : ORBIT_STARTING_STACK_BB;
-  const netBb = roundTenth(heroEndBb - ORBIT_STARTING_STACK_BB);
+  const heroEndBb = heroPlayer ? heroPlayer.currentStackMilliBb / 1000 : handStartBb;
+  const netBb = roundTenth(heroEndBb - handStartBb);
   const heroCumulativeNetBb = roundTenth(live.heroCumulativeNetBb + netBb);
   const isShowdown = finalState.terminal.reason === 'showdown';
 
@@ -228,10 +282,10 @@ export function finalizeCompletedOrbitHand(
 
   const payload: SavedHandPayload = {
     handId,
-    tablePreset: 'six_max_100bb',
+    tablePreset: live.isTournament ? 'home_game_50bb' : 'six_max_100bb',
     unitLabel: 'bb',
     seatCount: 6,
-    startingStackBb: ORBIT_STARTING_STACK_BB,
+    startingStackBb: handStartBb,
     heroPlayerId: 'hero',
     heroSeat: 0,
     heroPositionLabel: live.heroPositionLabel,
@@ -290,7 +344,12 @@ export function finalizeCompletedOrbitHand(
   }
 
   const completedHands = [...live.completedHands, handSummary];
-  const finishedOrbit = live.handNumber >= ORBIT_TOTAL_HANDS;
+  const heroBusted = Boolean(live.isTournament) && heroEndBb <= 0.1;
+  const finishedOrbit = live.handNumber >= ORBIT_TOTAL_HANDS || heroBusted;
+  const nextCarryStacks: Record<string, number> = {};
+  for (const p of finalState.players) {
+    nextCarryStacks[p.playerId] = roundTenth(p.currentStackMilliBb / 1000);
+  }
 
   return {
     ...live,
@@ -305,5 +364,7 @@ export function finalizeCompletedOrbitHand(
     botStatsByPlayer: nextBotStats,
     completedHands,
     finishedOrbit,
+    carryStacksByPlayerBb: nextCarryStacks,
+    tournamentEndReason: heroBusted ? 'busted' : 'none',
   };
 }

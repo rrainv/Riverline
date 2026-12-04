@@ -1,5 +1,10 @@
 import { useEffect } from 'preact/hooks';
 import { langSignal, THEME_IDS, updateAppearance } from './domain/appearance';
+import {
+  activeGameSettingsSignal,
+  isTournamentGameSettings,
+  updateGameSettings,
+} from './domain/gameSettings';
 import { getSharedHomeStore } from './domain/home';
 import type { ExternalSolverSpotInput } from './domain/solver';
 import {
@@ -34,6 +39,7 @@ import {
 } from './domain/shellState';
 import {
   CARD_RANKS,
+  deriveStackGear,
   LEARN_CONCEPT_IDS,
   STRATEGY_FAMILIES,
   STRATEGY_STACK_DEPTHS,
@@ -648,6 +654,44 @@ export function App() {
 
   const storageHealth = getStudyStorageHealth();
 
+  const gameSettings = activeGameSettingsSignal.value;
+  const tourneyMode = isTournamentGameSettings(gameSettings);
+  const tourneyGear = tourneyMode ? deriveStackGear(gameSettings.defaultStackBb) : null;
+  const renderTourneyStrip = () =>
+    tourneyMode && tourneyGear ? (
+      <>
+        <span className={shellStyles.pocketHint}>
+          {`${t('rail.pocket.tourneyGear', { bb: formatNumber(gameSettings.defaultStackBb) })} · ${t(`strategy.playbook.tab.${tourneyGear.id}` as never)}`}
+        </span>
+        <div className={shellStyles.pocketChipRow}>
+          <button
+            type="button"
+            className={shellStyles.pocketChipBtn}
+            onClick={() => {
+              updateGameSettings({
+                profileId: gameSettings.profileId,
+                defaultStackBb: Math.max(10, Math.round(gameSettings.defaultStackBb - 5)),
+              });
+            }}
+          >
+            {t('rail.pocket.stackDown')}
+          </button>
+          <button
+            type="button"
+            className={shellStyles.pocketChipBtn}
+            onClick={() => {
+              updateGameSettings({
+                profileId: gameSettings.profileId,
+                defaultStackBb: Math.min(200, Math.round(gameSettings.defaultStackBb + 5)),
+              });
+            }}
+          >
+            {t('rail.pocket.stackUp')}
+          </button>
+        </div>
+      </>
+    ) : null;
+
   const railPocket = (() => {
     if (homeStore) {
       const m = homeStore.studyMomentumSignal.value;
@@ -696,6 +740,7 @@ export function App() {
                 count: formatNumber(trainingStore.missedDrillQueueSignal.value.length),
               })}
             </span>
+            {renderTourneyStrip()}
           </>
         ),
       };
@@ -706,22 +751,25 @@ export function App() {
       return {
         title: t('rail.pocket.context.equity'),
         content: (
-          <div className={shellStyles.pocketChipRow}>
-            {profiles.map((prof) => (
-              <button
-                key={prof.id}
-                type="button"
-                className={shellStyles.pocketChipBtn}
-                onClick={() => {
-                  if (firstVillain) {
-                    equityStore.updatePlayerInput(firstVillain.id, prof.rangeText);
-                  }
-                }}
-              >
-                <bdi>{prof.name}</bdi>
-              </button>
-            ))}
-          </div>
+          <>
+            <div className={shellStyles.pocketChipRow}>
+              {profiles.map((prof) => (
+                <button
+                  key={prof.id}
+                  type="button"
+                  className={shellStyles.pocketChipBtn}
+                  onClick={() => {
+                    if (firstVillain) {
+                      equityStore.updatePlayerInput(firstVillain.id, prof.rangeText);
+                    }
+                  }}
+                >
+                  <bdi>{prof.name}</bdi>
+                </button>
+              ))}
+            </div>
+            {renderTourneyStrip()}
+          </>
         ),
       };
     }
@@ -735,6 +783,7 @@ export function App() {
             <span className={shellStyles.pocketStat}>
               {`${ts}-max · ${bb} bb`}
             </span>
+            {renderTourneyStrip()}
             <div className={shellStyles.pocketChipRow}>
               <button
                 type="button"

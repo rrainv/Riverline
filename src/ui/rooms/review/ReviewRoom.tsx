@@ -1396,6 +1396,38 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       {t('review.actions.playAgainBtn')}
                     </Button>
                   )}
+                  {heroCardsPair && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        const potBb = currentDecision
+                          ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
+                          : 7.5;
+                        const heroAtState = pokerState.players.find(
+                          (p) => p.playerId === record.payload.heroPlayerId,
+                        );
+                        const stackBb = heroAtState
+                          ? Math.max(4, heroAtState.currentStackMilliBb / 1000)
+                          : record.payload.startingStackBb;
+                        const posLabel =
+                          currentDecision?.actionMeta.positionLabel ??
+                          record.payload.heroPositionLabel;
+                        void import('../../../domain/training').then((m) => {
+                          m.queueSandboxSpot({
+                            heroCards: heroCardsPair,
+                            board: [...decisionBoard],
+                            potBb,
+                            stackBb,
+                            position: posLabel,
+                          });
+                          m.getSharedTrainingStore().setActiveView('sandbox');
+                          navigateTo('training');
+                        });
+                      }}
+                    >
+                      {t('training.sandbox.openFromBridge')}
+                    </Button>
+                  )}
                   {currentDecision && (
                     <Button
                       variant="secondary"

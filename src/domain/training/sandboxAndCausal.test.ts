@@ -13,9 +13,11 @@ import {
   GAME_RULES_FORMATS,
   initializeHandFromGameRulesSnapshot,
 } from '../../../engine';
+import { applyGamePreset } from '../gameSettings';
 import { computeMyPlayReport } from '../review/myPlayAnalytics';
-import type { SavedHandRecord } from '../storage';
+import { createMemoryStudyBackend, createStudyRepository, type SavedHandRecord } from '../storage';
 import { createSandboxStore } from './sandboxStore';
+import { createTrainingStore } from './trainingStore';
 
 describe('Slice 3 Spot Sandbox, Causal Teacher, Monte Carlo Simulator, Upgraded Bot & C2 Firewall', () => {
   it('computes deterministic Causal Why-Shift deltas across pool, stack gear, multiway, and ICM', () => {
@@ -176,5 +178,60 @@ describe('Slice 3 Spot Sandbox, Causal Teacher, Monte Carlo Simulator, Upgraded 
     };
     const report = computeMyPlayReport([sandboxRec]);
     expect(report.totalHands).toBe(0);
+  });
+
+  it('supports custom card editing, external bridge seeding, canonical bot step, and Save to Review with C2 exclusion', async () => {
+    const sb = createSandboxStore();
+    sb.applyExternalSpot({
+      handClass: 'AJs',
+      board: ['Ad', '9c', '4h'],
+      potBb: 9,
+      stackBb: 32,
+      position: 'CO',
+      poolStyle: 'loose_calling',
+      bbAnte: true,
+    });
+    expect(sb.heroHandClassSignal.value).toBe('AJs');
+    expect(sb.visibleBoardSignal.value).toEqual(['Ad', '9c', '4h']);
+    expect(sb.stackBbSignal.value).toBe(32);
+
+    // Edit hero card 0 to a card currently on the board -> board resolves collision without duplicates
+    sb.setHeroCard(0, 'Ad');
+    expect(sb.heroCardsSignal.value[0]).toBe('Ad');
+    expect(new Set([...sb.heroCardsSignal.value, ...sb.fullBoardSignal.value, ...sb.villainCardsSignal.value]).size).toBe(9);
+
+    sb.submitHeroAction('bet_33');
+    sb.stepVillainBot();
+    expect(sb.actionsSignal.value.some((a) => a.actor === 'villain')).toBe(true);
+
+    const repo = createStudyRepository(createMemoryStudyBackend());
+    const savedId = await sb.saveToReview(repo);
+    expect(savedId).toBeTruthy();
+    const hands = await repo.listSavedHands();
+    expect(hands).toHaveLength(1);
+    expect(hands[0]!.payload.excludedFromObservedPlay).toBe(true);
+    expect(computeMyPlayReport(hands).totalHands).toBe(0);
+  });
+
+  it('deals Tournament BB-ante stacks in Heads-Up Duel and 6-Max Orbit when tourney preset is active', async () => {
+    applyGamePreset('tourney_30bb');
+    try {
+      const repo = createStudyRepository(createMemoryStudyBackend());
+      const store = createTrainingStore({ repository: repo, instantTimers: true });
+      await store.startHeadsUpDuel(777, 'balanced');
+      const duel = store.duelStateSignal.value!;
+      expect(duel.isTournament).toBe(true);
+      expect(duel.startingStackBb).toBe(30);
+      expect(duel.pokerState.rulesSnapshot?.definition.format).toBe('tournament');
+      expect(duel.pokerState.rulesSnapshot?.definition.ante.type).toBe('big_blind');
+
+      await store.startSixMaxOrbit(888, 'standard_mix');
+      const orbit = store.orbitStateSignal.value!;
+      expect(orbit.isTournament).toBe(true);
+      expect(orbit.startingStackBb).toBe(30);
+      expect(orbit.pokerState.rulesSnapshot?.definition.format).toBe('tournament');
+    } finally {
+      applyGamePreset('online_6max');
+    }
   });
 });

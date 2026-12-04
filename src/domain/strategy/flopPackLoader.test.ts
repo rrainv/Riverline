@@ -20,12 +20,12 @@ describe('Slice 4 Lazy Quantized 12-Flop Subset Pack', () => {
     const loaded = await loadCanonicalFlopSubsetPack(fakeFetch);
     expect(loaded).not.toBeNull();
     expect(loaded!.schemaVersion).toBe(1);
-    expect(loaded!.geometries.length).toBe(2);
+    expect(loaded!.geometries.length).toBe(4);
 
     for (const geo of loaded!.geometries) {
       expect(geo.flops.length).toBe(CANONICAL_12_FLOPS.length);
       for (const row of geo.flops) {
-        expect(row.exploitabilityPctPot).toBeLessThan(2.5);
+        expect(row.exploitabilityPctPot).toBeLessThan(1.0);
         const pctSum = row.oopActions.reduce((acc, a) => acc + decodeQuantizedFreqPct(a.qFreq), 0);
         expect(pctSum).toBeGreaterThan(97);
         expect(pctSum).toBeLessThan(103);
