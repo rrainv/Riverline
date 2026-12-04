@@ -47,6 +47,24 @@ export const SPOT_PROVENANCE_LEDGER: Readonly<Record<string, SpotProvenanceRow>>
     derivation: 'interpolated',
     licenceNote: 'Linear strength-space interpolation between authored stack anchors.',
   }),
+  'tourney-bba-pushfold-dcfr-v1': deepFreeze<SpotProvenanceRow>({
+    provenanceId: 'tourney-bba-pushfold-dcfr-v1',
+    label: 'Verified · BB-ante push/fold DCFR (single-caller 2.5 BB pot)',
+    derivation: 'solved_pilot',
+    licenceNote: 'Clean-room 169x169 DCFR (Brown & Sandholm 2019) over exact preflop equity matrix; < 0.002 bb exploitability.',
+  }),
+  'tourney-bba-reshove-dcfr-v1': deepFreeze<SpotProvenanceRow>({
+    provenanceId: 'tourney-bba-reshove-dcfr-v1',
+    label: 'Verified · BB-ante 3-bet reshove DCFR (vs 2.2 bb BTN open)',
+    derivation: 'solved_pilot',
+    licenceNote: 'Clean-room 169x169 DCFR over exact preflop equity matrix; < 0.002 bb exploitability under stated open-vs-jam subgame.',
+  }),
+  'tourney-pool-eqr-dcfr-v1': deepFreeze<SpotProvenanceRow>({
+    provenanceId: 'tourney-pool-eqr-dcfr-v1',
+    label: 'Estimated · nodal-locked pool EQR preflop DCFR',
+    derivation: 'solved_pilot',
+    licenceNote: 'Clean-room 4-node 169x169 DCFR with scalar EQR and nodal-locked pool defend assumptions; Estimated tier.',
+  }),
 });
 
 export function buildSpotRowFromFamilyCutoffs(

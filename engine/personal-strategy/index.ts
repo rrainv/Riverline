@@ -10,3 +10,4 @@ export * from './spot-map';
 export * from './spot-registry';
 export * from './pool-adjust';
 export * from './preflop-eqr';
+export * from './tournament-tables';
