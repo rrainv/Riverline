@@ -1,5 +1,12 @@
 import { deepFreeze } from '../freeze';
 import { PREFLOP_HAND_CLASSES } from '../hand-class';
+import {
+  lookupMultiSeatPreflopEqrSpot,
+  PREFLOP_EQR_PROVENANCE_LEDGER,
+  type PreflopEqrFormat,
+  type PreflopEqrProvenanceId,
+  type PreflopEqrSeat,
+} from './preflop-eqr';
 
 export type PreflopPoolStyle = 'standard' | 'loose_calling' | 'tight_passive';
 export type PreflopAnchorStackBb = 30 | 60 | 100 | 200;
@@ -143,4 +150,68 @@ export function buildPreflopAnchorRow(params: {
   }
 
   return deepFreeze(out);
+}
+
+export interface PreflopEqrAnchoredRow {
+  readonly spotId: string;
+  readonly label: string;
+  readonly openerPosition: PreflopEqrSeat;
+  readonly format: PreflopEqrFormat;
+  readonly stackBb: number;
+  readonly role: 'opener' | 'bb_defender';
+  readonly provenanceId: PreflopEqrProvenanceId;
+  readonly exploitabilityBb: number;
+  readonly frequencies: Readonly<Record<string, PreflopHandActionMix>>;
+}
+
+export const PREFLOP_PACK_PROVENANCE_LEDGER = Object.freeze({
+  'model-estimated-homegame-v1': Object.freeze({
+    provenanceId: 'model-estimated-homegame-v1' as const,
+    label: 'Estimated · Riverline 6-max reference',
+    derivation: 'authored' as const,
+    licenceNote: 'Clean-room author-tuned reference cutoffs; Estimated only, never optimal.',
+  }),
+  ...PREFLOP_EQR_PROVENANCE_LEDGER,
+});
+
+/**
+ * Builds a normalized 169-class action mix directly from an offline-solved
+ * multi-seat 169x169 EQR DCFR table (`PREFLOP_EQR_SPOTS`).
+ */
+export function buildEqrAnchoredPreflopRow(params: {
+  readonly openerPosition: PreflopEqrSeat;
+  readonly stackBb: number;
+  readonly format?: PreflopEqrFormat;
+  readonly role: 'opener' | 'bb_defender';
+  readonly rakePct?: number;
+}): PreflopEqrAnchoredRow {
+  const spot = lookupMultiSeatPreflopEqrSpot({
+    openerPosition: params.openerPosition,
+    stackBb: params.stackBb,
+    format: params.format,
+    rakePct: params.rakePct,
+  });
+  const frequencies: Record<string, PreflopHandActionMix> = {};
+  for (const hc of PREFLOP_HAND_CLASSES) {
+    if (params.role === 'opener') {
+      const r = clamp01(spot.ipOpenFreqByClass[hc] ?? 0);
+      frequencies[hc] = normalizeMix(r, 0, 1 - r);
+    } else {
+      const r = clamp01(spot.oopThreeBetFreqByClass[hc] ?? 0);
+      const c = clamp01(spot.oopCallFreqByClass[hc] ?? 0);
+      const f = Math.max(0, 1 - r - c);
+      frequencies[hc] = normalizeMix(r, c, f);
+    }
+  }
+  return deepFreeze({
+    spotId: spot.spotId,
+    label: spot.label,
+    openerPosition: spot.openerPosition,
+    format: spot.format,
+    stackBb: spot.stackBb,
+    role: params.role,
+    provenanceId: spot.provenanceId,
+    exploitabilityBb: spot.exploitabilityBb,
+    frequencies,
+  });
 }
