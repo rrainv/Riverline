@@ -38,6 +38,7 @@ export * from './privacy-fences';
 export * from './private-cards';
 export * from './private-reveal';
 export * from './range-analysis';
+export * from './range-histogram';
 export * from './recorded-settlement';
 export * from './runout-explorer';
 export * from './schema';

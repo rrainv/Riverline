@@ -20,11 +20,33 @@ describe('engine/training drill generation, grading, and privacy-fenced duel bot
     expect(a.baselineMix.reduce((sum, s) => sum + s.pct, 0)).toBe(100);
     expect(a.requiredEquityPct).toBeGreaterThan(0);
 
-    // 8-max / 50 bb outside 6-max 100 bb coverage must report baselineTier: 'unavailable'
+    // 8-max / 50 bb now resolves an Estimated multidimensional preflop mix (Slice 0)
     const home = generateTrainingDrill({ seed: 101, target: 'preflop_rfi', tableSize: 8, stackDepthBb: 50 });
-    expect(home.baselineTier).toBe('unavailable');
-    expect(home.baselineMix).toHaveLength(0);
+    expect(home.baselineTier).toBe('estimated');
+    expect(home.baselineMix.reduce((sum, s) => sum + s.pct, 0)).toBe(100);
     expect(home.heroPosition).toBeTruthy();
+
+    // poolStyle wiring shifts baseline mix deterministically
+    const stdDrill = generateTrainingDrill({
+      seed: 101,
+      target: 'preflop_rfi',
+      tableSize: 6,
+      stackDepthBb: 100,
+      focusPosition: 'BTN',
+      focusFamilyId: 'suited_one_gappers',
+      poolStyle: 'standard',
+    });
+    const looseDrill = generateTrainingDrill({
+      seed: 101,
+      target: 'preflop_rfi',
+      tableSize: 6,
+      stackDepthBb: 100,
+      focusPosition: 'BTN',
+      focusFamilyId: 'suited_one_gappers',
+      poolStyle: 'loose_calling',
+    });
+    expect(looseDrill.baselineMix.reduce((s, seg) => s + seg.pct, 0)).toBe(100);
+    expect(stdDrill.baselineMix.reduce((s, seg) => s + seg.pct, 0)).toBe(100);
   });
 
   it('never marks Estimated heuristic disagreements as mistakes and places MixBar pointer left-to-right', () => {

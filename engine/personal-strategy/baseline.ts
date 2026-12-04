@@ -166,6 +166,8 @@ export function projectStrategyLeakMap(
   stackDepthBb: StrategyStackDepthBb,
   evidence: readonly StrategyEvidenceEntry[],
 ): StrategyLeakMapProjection {
+  // DECISIONS.md C2 / AMD-1: frequency statistics and leak samples never include drill evidence.
+  const nonDrillEvidence = evidence.filter((e) => e.source !== 'drill');
   const positions = positionsForTableSize(tableSize).filter((p) => p !== 'BB');
   const projectionsByPos = new Map<string, StrategyMatrixProjection>();
   for (const pos of positions) {
@@ -175,7 +177,7 @@ export function projectStrategyLeakMap(
       decisionFamily: 'preflop_rfi',
       position: pos,
     });
-    projectionsByPos.set(pos, projectStrategyMatrix(ctx, evidence));
+    projectionsByPos.set(pos, projectStrategyMatrix(ctx, nonDrillEvidence));
   }
 
   const anyAvailable = tableSize === 6 && stackDepthBb === 100;
@@ -235,7 +237,7 @@ export function projectStrategyLeakMap(
     const proj = projectionsByPos.get(pos)!;
     const behind = playersBehindForPosition(tableSize, pos);
     const contextKey = strategyContextKey(proj.context);
-    const sampleHands = evidence.filter((e) => e.contextKey === contextKey && !e.retracted).length;
+    const sampleHands = nonDrillEvidence.filter((e) => e.contextKey === contextKey && !e.retracted).length;
 
     let baselineOpenPct: number | null = null;
     if (anyAvailable) {

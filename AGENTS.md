@@ -4,7 +4,7 @@ Rules for any AI agent working in this repository. Read at the start of every se
 
 ## 1. What this is
 
-Riverline is a local-first study workstation for No-Limit Hold'em: **the honest poker coach for the hands you actually play.** The loop it serves: record a real hand, review it (decisions apart from luck, against your own plan and a baseline), drill the gap. Desktop-first web app, installable, in English, Russian and Hebrew (right-to-left is first-class). Free for everything local. Not a solver, not real-time assistance, not real-money play.
+Riverline is a local-first study workstation and interactive sandbox for No-Limit Hold'em (cash games and tournaments): **the honest poker coach and playground for the spots you study and the hands you actually play.** It serves a dual-entry loop: (1) play and explore spots immediately with zero logged hands (Spot Sandbox, Tournament Playbook, Equity, Duel/Orbit, local Postflop Solver) and (2) record a real hand, review it (decisions apart from luck, against your own plan and a baseline), and drill the gap. Sandbox/drill hands stay strictly isolated from Observed Play (`DECISIONS.md` `C2`, `AMD-1`). Desktop-first web app, installable, in English, Russian and Hebrew (right-to-left is first-class). Free for everything local. Not real-time assistance, not real-money play, no runtime LLM.
 
 There is one human, **the owner**. The owner decides product questions and judges the result. Every document is a guide; the owner's word is final.
 
@@ -149,7 +149,7 @@ Both `audit:layout` and `audit:theme` accept `--room=<room[,room2]>` and `--only
 
 ## 13. Hard nos (reasons in `docs/DECISIONS.md`)
 
-Equity Layout B · poker maths in UI · a second engine for anything · porting the old `logic.js`, stylesheet or markup · source-shape tests · fake GTO, mastery, EV loss, personality labels, numeric confidence · streaks and engagement theatre · casino styling · real-time assistance · LLM or solver at runtime · synthesized placeholder sounds · a playful mascot or star-shaped bot marks · phone-first design · automatically changing the user's plan · cloud accounts or social features early · cutting the dock, the table-as-menu, XP and achievements, or the Lamp's moods · a ticket per bug.
+Equity Layout B · poker maths in UI · a second engine for anything · porting the old `logic.js`, stylesheet or markup · source-shape tests · fake GTO, mastery, EV loss, personality labels, numeric confidence · streaks and engagement theatre · casino styling · real-time assistance · runtime LLM (local Web Worker postflop solver allowed per G1b/AMD-3) · synthesized placeholder sounds · a playful mascot or star-shaped bot marks · phone-first design · automatically changing the user's plan · cloud accounts or social features early · cutting the dock, the table-as-menu, XP and achievements, or the Lamp's moods · a ticket per bug.
 
 ## 14. Where things are
 

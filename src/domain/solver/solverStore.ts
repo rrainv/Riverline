@@ -124,6 +124,12 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   const activeInspectionSignal = signal<SolvedNodeInspection | null>(null);
   const selectedHandClassSignal = signal<string | null>(null);
   const matrixFilterSignal = signal<SolverMatrixFilterId>('all');
+  let conditionedRiverOverride: {
+    readonly riverCard: string;
+    readonly oopMap: Readonly<Record<string, number>>;
+    readonly ipMap: Readonly<Record<string, number>>;
+    readonly lineSummary: string;
+  } | null = null;
 
   function setBoardCard(slotIndex: number, card: string | null) {
     const next = [...boardSignal.value];
@@ -178,8 +184,21 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     const board = boardSignal.value;
     const dead = deadCardsSignal.value;
     const blocked = new Set([...board, ...dead]);
-    const oopMap = parseRangeToComboWeights(oopRangeTextSignal.value, blocked);
-    const ipMap = parseRangeToComboWeights(ipRangeTextSignal.value, blocked);
+    const useConditionedOverride =
+      streetSignal.value === 'river' &&
+      conditionedRiverOverride !== null &&
+      board.length === 5 &&
+      board[4] === conditionedRiverOverride.riverCard;
+    const activeConditionedLine = useConditionedOverride
+      ? conditionedRiverOverride!.lineSummary
+      : null;
+    const oopMap = useConditionedOverride
+      ? conditionedRiverOverride!.oopMap
+      : parseRangeToComboWeights(oopRangeTextSignal.value, blocked);
+    const ipMap = useConditionedOverride
+      ? conditionedRiverOverride!.ipMap
+      : parseRangeToComboWeights(ipRangeTextSignal.value, blocked);
+    conditionedRiverOverride = null;
 
     if (Object.keys(oopMap).length === 0 || Object.keys(ipMap).length === 0) {
       statusSignal.value = 'error';
@@ -239,7 +258,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           oopEvBb: res.oopEvBb,
           ipEvBb: res.ipEvBb,
           exploitabilityPctPot: res.exploitabilityPctPot,
-          abstractionLabel: `River · ${menuCfg.label}`,
+          abstractionLabel: activeConditionedLine
+            ? `River (${activeConditionedLine}) · ${menuCfg.label}`
+            : `River · ${menuCfg.label}`,
         };
         if (res.rootInspection) {
           activeInspectionSignal.value = res.rootInspection;
@@ -342,12 +363,26 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     selectedHandClassSignal.value = next.matrix169[0]?.handClass ?? null;
   }
 
-  function openRiverRunout(riverCard: string) {
+  async function openRiverRunout(riverCard: string) {
     const base = boardSignal.value.slice(0, 4);
     if (base.length !== 4) return;
+    const currentNodeId = nodePathSignal.value.at(-1)?.nodeId ?? 0;
+    const conditioned = await client.getConditionedRiverSpot(currentNodeId, riverCard);
+    if (conditioned) {
+      potBbSignal.value = conditioned.potBb;
+      effectiveStackBbSignal.value = conditioned.effectiveStackBb;
+      conditionedRiverOverride = {
+        riverCard,
+        oopMap: conditioned.oopRangeByCombo,
+        ipMap: conditioned.ipRangeByCombo,
+        lineSummary: conditioned.lineSummary,
+      };
+    } else {
+      conditionedRiverOverride = null;
+    }
     streetSignal.value = 'river';
     boardSignal.value = [...base, riverCard];
-    void confirmAndSolve();
+    await confirmAndSolve();
   }
 
   function getRangeHitComparison() {

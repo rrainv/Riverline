@@ -253,4 +253,40 @@ describe('personal-strategy clean-room engine', () => {
     expect(facingOpen.available).toBe(true);
     expect(facingOpen.derivation).toBe('authored');
   });
+
+  it('excludes drill evidence from Leak Map sampleHands and projections (C2 / AMD-1)', () => {
+    const ctx = createStrategyContext({
+      tableSize: 6,
+      stackDepthBb: 100,
+      decisionFamily: 'preflop_rfi',
+      position: 'UTG',
+    });
+    const key = strategyContextKey(ctx);
+    const drillOnly: StrategyEvidenceEntry[] = [
+      {
+        evidenceId: 'd-1',
+        occurredAt: '2026-12-03T10:00:00Z',
+        contextKey: key,
+        handClass: 'AA',
+        source: 'drill',
+        action: 'raise',
+      },
+      {
+        evidenceId: 'd-2',
+        occurredAt: '2026-12-03T10:01:00Z',
+        contextKey: key,
+        handClass: 'KK',
+        source: 'drill',
+        action: 'raise',
+      },
+    ];
+    const leakMap = projectStrategyLeakMap(6, 100, drillOnly);
+    const utgFooter = leakMap.columnFooters.find((f) => f.position === 'UTG')!;
+    expect(utgFooter.sampleHands).toBe(0);
+    expect(utgFooter.openCombos).toBe(0);
+
+    const poolAdjusted = querySpotBaselineRegistry(ctx, 'loose_calling');
+    expect(poolAdjusted.available).toBe(true);
+    expect(poolAdjusted.qualifier).toContain('loose-calling');
+  });
 });

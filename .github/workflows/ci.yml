@@ -42,6 +42,9 @@ jobs:
       - name: Golden numbers harness
         run: npm run golden
 
+      - name: Solver benchmark harness
+        run: npm run benchmark:solver
+
       - name: No raw values check
         run: npm run check:raw
 

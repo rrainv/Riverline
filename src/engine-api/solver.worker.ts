@@ -10,6 +10,7 @@ import {
   type RiverSubgameSpec,
   type SolvedNodeInspection,
   type SolvedRootActionSummary,
+  type TurnConditionedRiverSpot,
   type TurnRiverRunoutImpact,
   type TurnSolverSession,
   type TurnSubgameSpec,
@@ -36,6 +37,12 @@ export type SolverWorkerRequest =
       readonly type: 'solver/inspect';
       readonly requestId: string;
       readonly nodeId: number;
+    }
+  | {
+      readonly type: 'solver/conditioned_river';
+      readonly requestId: string;
+      readonly nodeId: number;
+      readonly riverCard: string;
     }
   | {
       readonly type: 'solver/cancel';
@@ -75,6 +82,11 @@ export type SolverWorkerResponse =
       readonly inspection: SolvedNodeInspection | null;
     }
   | {
+      readonly type: 'solver/conditioned_river_result';
+      readonly requestId: string;
+      readonly spot: TurnConditionedRiverSpot | null;
+    }
+  | {
       readonly type: 'solver/error';
       readonly requestId: string;
       readonly code: 'over_memory' | 'bad_spec' | 'internal';
@@ -107,6 +119,20 @@ export function createSolverWorkerRuntime(post: (msg: SolverWorkerResponse) => v
         post({ type: 'solver/inspect_result', requestId: msg.requestId, inspection });
       } catch {
         post({ type: 'solver/inspect_result', requestId: msg.requestId, inspection: null });
+      }
+      return;
+    }
+
+    if (msg.type === 'solver/conditioned_river') {
+      if (!activeTurnSession) {
+        post({ type: 'solver/conditioned_river_result', requestId: msg.requestId, spot: null });
+        return;
+      }
+      try {
+        const spot = activeTurnSession.getConditionedRiverSpot(msg.nodeId, msg.riverCard);
+        post({ type: 'solver/conditioned_river_result', requestId: msg.requestId, spot });
+      } catch {
+        post({ type: 'solver/conditioned_river_result', requestId: msg.requestId, spot: null });
       }
       return;
     }

@@ -41,6 +41,7 @@ export {
   estimateSubgameMemoryBytes,
   MAX_SOLVER_MEMORY_BYTES,
   solveTurnSubgame,
+  type TurnConditionedRiverSpot,
   type TurnRiverRunoutImpact,
   type TurnSolveResult,
   type TurnSolverSession,

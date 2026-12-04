@@ -7,6 +7,8 @@ import { getHoldemCombosForHandClass, HOLDEM_DECK } from '../holdem-combos';
 import { initializeRecordedHand } from '../initialize-hand';
 import { getLegalActionSpec } from '../legal-actions';
 import { getEstimatedBaselineCutoff } from '../personal-strategy/baseline';
+import { adjustFrequencyForPoolStyle } from '../personal-strategy/pool-adjust';
+import type { PreflopPoolStyle } from '../personal-strategy/preflop-pack';
 import { querySpotBaselineRegistry } from '../personal-strategy/spot-registry';
 import {
   createStrategyContext,
@@ -334,24 +336,24 @@ function computeBaselineMix(
   stackDepthBb: StrategyStackDepthBb,
   target: TrainingDrillTarget,
   heroPosition: string,
+  openerPosition: string | null,
   handClass: string,
   raisePresetsBb: readonly number[],
+  poolStyle: PreflopPoolStyle = 'standard',
 ): {
   readonly tier: 'estimated' | 'unavailable';
   readonly segments: readonly TrainingDrillMixSegment[];
 } {
-  if (tableSize !== 6) {
-    return { tier: 'unavailable', segments: [] };
-  }
-
-  if (stackDepthBb !== 100) {
+  if (tableSize !== 6 || stackDepthBb !== 100) {
     const reg = querySpotBaselineRegistry(
       createStrategyContext({
         tableSize,
         stackDepthBb,
         decisionFamily: target,
         position: heroPosition,
+        openerPosition,
       }),
+      poolStyle,
     );
     const freq = reg.available ? reg.row?.frequencies[handClass] : undefined;
     if (freq) {
@@ -400,6 +402,11 @@ function computeBaselineMix(
       else raisePct = 0;
     } else {
       raisePct = strength >= 21 ? 85 : strength >= 16 ? 40 : 0;
+    }
+    if (poolStyle !== 'standard') {
+      raisePct = Math.round(
+        adjustFrequencyForPoolStyle(raisePct / 100, 'first_in', poolStyle).adjustedFreq * 100,
+      );
     }
     const foldPct = 100 - raisePct;
     const segments: TrainingDrillMixSegment[] = [];
@@ -556,13 +563,16 @@ export function generateTrainingDrill(
       ? roundTenth(callEconomics.requiredRawEquity * 100)
       : 0;
   const raisePresetsBb = deriveRaisePresetsBb(spot.target, state);
+  const poolStyle: PreflopPoolStyle = request.poolStyle ?? 'standard';
   const baseline = computeBaselineMix(
     tableSize,
     stackDepthBb,
     spot.target,
     spot.heroPosition,
+    spot.openerPosition,
     handClass,
     raisePresetsBb,
+    poolStyle,
   );
   const strategyContext = createStrategyContext({
     tableSize,

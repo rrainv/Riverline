@@ -1,8 +1,10 @@
 import { deepFreeze } from '../freeze';
 import { createStrategyContext, strategyContextKey } from './context';
 import { getStrategyFamily, STRATEGY_FAMILIES } from './families';
+import { adjustFrequencyForPoolStyle } from './pool-adjust';
 import { queryMultidimensionalPreflop } from './preflop-interpolator';
-import type { StrategyContext, StrategyFamilyId } from './types';
+import type { PreflopPoolStyle } from './preflop-pack';
+import type { StrategyContext, StrategyFamilyId, StrategySpotRowId } from './types';
 
 export interface SpotFrequencyMix {
   readonly raise: number;
@@ -185,16 +187,58 @@ REGISTRY_ROWS.set(
   }),
 );
 
-export function querySpotBaselineRegistry(context: StrategyContext): SpotBaselineQueryResult {
+function spotRowIdForContext(context: StrategyContext): StrategySpotRowId {
+  if (context.decisionFamily === 'preflop_rfi') return 'first_in';
+  if (context.decisionFamily === 'preflop_facing_3bet') return 'facing_3bet';
+  if (context.openerPosition === 'CO' || context.openerPosition === 'BTN' || context.openerPosition === 'SB') {
+    return 'facing_late_open';
+  }
+  return 'facing_early_open';
+}
+
+function applyPoolStyleToRow(
+  row: SpotBaselineRow,
+  context: StrategyContext,
+  poolStyle: PreflopPoolStyle,
+): SpotBaselineRow {
+  if (poolStyle === 'standard') return row;
+  const rowId = spotRowIdForContext(context);
+  const adjusted: Record<string, SpotFrequencyMix> = {};
+  for (const [hc, mix] of Object.entries(row.frequencies)) {
+    const res = adjustFrequencyForPoolStyle(mix.raise, rowId, poolStyle);
+    const nextRaise = res.adjustedFreq;
+    const rem = Math.max(0, 1 - nextRaise);
+    const prevRem = mix.call + mix.fold;
+    const nextCall =
+      prevRem > 0 ? Math.round((mix.call / prevRem) * rem * 1000) / 1000 : 0;
+    const nextFold = Math.max(0, Math.round((1 - nextRaise - nextCall) * 1000) / 1000);
+    adjusted[hc] = Object.freeze({ raise: nextRaise, call: nextCall, fold: nextFold });
+  }
+  return deepFreeze({
+    ...row,
+    frequencies: adjusted,
+  });
+}
+
+export function querySpotBaselineRegistry(
+  context: StrategyContext,
+  poolStyle: PreflopPoolStyle = 'standard',
+): SpotBaselineQueryResult {
   const key = strategyContextKey(context);
+  const poolSuffix =
+    poolStyle === 'loose_calling'
+      ? ' · loose-calling pool'
+      : poolStyle === 'tight_passive'
+        ? ' · tight-passive pool'
+        : '';
   const direct = REGISTRY_ROWS.get(key);
   if (direct) {
     return {
       available: true,
       tier: 'estimated',
-      qualifier: SPOT_PROVENANCE_LEDGER[direct.provenanceId]!.label,
+      qualifier: `${SPOT_PROVENANCE_LEDGER[direct.provenanceId]!.label}${poolSuffix}`,
       derivation: 'authored',
-      row: direct,
+      row: applyPoolStyleToRow(direct, context, poolStyle),
     };
   }
 
@@ -212,12 +256,13 @@ export function querySpotBaselineRegistry(context: StrategyContext): SpotBaselin
       const val = interpolateFamilyCutoff(40, low[spec.id], 60, high[spec.id], 50);
       if (val !== null) interpCutoffs[spec.id] = val;
     }
+    const baseRow = buildSpotRowFromFamilyCutoffs(key, 50, 'model-interpolated-stack-v1', interpCutoffs);
     return {
       available: true,
       tier: 'estimated',
-      qualifier: 'Estimated · interpolated 40-60 bb',
+      qualifier: `Estimated · interpolated 40-60 bb${poolSuffix}`,
       derivation: 'interpolated',
-      row: buildSpotRowFromFamilyCutoffs(key, 50, 'model-interpolated-stack-v1', interpCutoffs),
+      row: applyPoolStyleToRow(baseRow, context, poolStyle),
     };
   }
 
@@ -227,11 +272,12 @@ export function querySpotBaselineRegistry(context: StrategyContext): SpotBaselin
     spotClass: context.decisionFamily,
     position: context.position,
     openerPosition: context.openerPosition,
+    poolStyle,
   });
   return {
     available: md.available,
     tier: md.tier,
-    qualifier: md.qualifier,
+    qualifier: `${md.qualifier}${poolSuffix}`,
     derivation: md.derivation === 'interpolated' ? 'interpolated' : 'authored',
     row: deepFreeze({
       contextKey: key,
