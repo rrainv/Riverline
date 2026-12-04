@@ -110,6 +110,14 @@ export const GAME_SETTINGS_PRESETS: readonly CentralGameSettings[] = Object.free
 
 export const DEFAULT_GAME_SETTINGS: CentralGameSettings = GAME_SETTINGS_PRESETS[0]!;
 
+export function isTournamentGameSettings(settings: CentralGameSettings): boolean {
+  return (
+    settings.anteMode === 'bb_ante' ||
+    settings.profileId.includes('tourney') ||
+    settings.profileId.includes('mtt')
+  );
+}
+
 function clampNumber(v: unknown, min: number, max: number, fallback: number): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
   return Math.max(min, Math.min(max, v));

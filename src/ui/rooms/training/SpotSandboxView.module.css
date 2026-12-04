@@ -110,3 +110,18 @@
   font-size: var(--fs-small);
   color: var(--accent-text);
 }
+
+.cardEditRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.cardEditLabel {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text3);
+}

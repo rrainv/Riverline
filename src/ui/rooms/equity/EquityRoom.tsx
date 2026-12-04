@@ -25,6 +25,7 @@ import {
   parsePlayerHandInput,
 } from '../../../domain/shorthand';
 import type { ExternalSolverSpotInput } from '../../../domain/solver';
+import { navigateTo } from '../../../domain/shellState';
 import { getSharedStrategyStore } from '../../../domain/strategy';
 import { CATEGORY_BY_RANK, createStrategyContext, getSharedEngineClient, type HandCategory } from '../../../engine-api';
 import { formatNumber, formatPercent, t, tNodes } from '../../../i18n';
@@ -436,6 +437,32 @@ export function EquityRoom({
                 {t('equity.actions.drillThis')}
               </Button>
             )}
+            {(() => {
+              const p0 = players[0];
+              if (!p0) return null;
+              const p0Parsed = parsePlayerHandInput(p0.rawInput, { engine: getSharedEngineClient() });
+              if (!p0Parsed.ok || p0Parsed.kind !== 'exact') return null;
+              const heroPair: readonly [string, string] = [p0Parsed.cards[0]!, p0Parsed.cards[1]!];
+              return (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    void import('../../../domain/training').then((m) => {
+                      m.queueSandboxSpot({
+                        heroCards: heroPair,
+                        board: [...effBoard],
+                        potBb: potBeforeBetBb,
+                        stackBb: remainingStackBb,
+                      });
+                      m.getSharedTrainingStore().setActiveView('sandbox');
+                      navigateTo('training');
+                    });
+                  }}
+                >
+                  {t('training.sandbox.openFromBridge')}
+                </Button>
+              );
+            })()}
             {onSolveSpot && (effBoard.length === 4 || effBoard.length === 5) && players.length >= 2 && (
               <Button
                 variant="secondary"

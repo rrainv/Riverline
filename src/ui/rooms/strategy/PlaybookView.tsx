@@ -11,6 +11,7 @@ import {
   type PlaybookTabId,
   type StrategyStore,
 } from '../../../domain/strategy';
+import { navigateTo } from '../../../domain/shellState';
 import { formatNumber, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
@@ -533,6 +534,25 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                   }}
                 >
                   {t('strategy.playbook.pinHand', { hand: selectedHandClass })}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    void import('../../../domain/training').then((m) => {
+                      m.queueSandboxSpot({
+                        handClass: selectedHandClass,
+                        stackBb: effectiveBb,
+                        position,
+                        poolStyle,
+                        bbAnte: true,
+                        bubbleFactor: 1.0,
+                      });
+                      m.getSharedTrainingStore().setActiveView('sandbox');
+                      navigateTo('training');
+                    });
+                  }}
+                >
+                  {t('training.sandbox.openFromBridge')}
                 </Button>
               </div>
               {seedNotice && <p className={styles.noticeLine}>{seedNotice}</p>}

@@ -2,16 +2,78 @@ import { computed, signal } from '@preact/signals';
 import {
   computeCausalWhyShift,
   deriveStackGear,
+  getSharedEngineClient,
   HOLDEM_DECK,
+  POKER_ACTION_SCHEMA_VERSION,
   preflopHandClassForCards,
   simulateSpotLines,
   type CausalWhyShiftReport,
+  type DuelBotStyleId,
+  type EngineClient,
+  type PokerState,
   type PreflopPoolStyle,
   type SpotSimulationResult,
 } from '../../engine-api';
 import { activeGameSettingsSignal } from '../gameSettings';
+import {
+  getDefaultStudyRepository,
+  type SavedHandPayload,
+  type StudyRepository,
+} from '../storage';
+import { formatShorthandForDuel, nextId, toRecordedActions } from './trainingHelpers';
 
 export type SandboxStreetId = 'preflop' | 'flop' | 'turn' | 'river';
+
+export interface ExternalSandboxSpotInput {
+  readonly heroCards?: readonly [string, string];
+  readonly handClass?: string;
+  readonly board?: readonly string[];
+  readonly potBb?: number;
+  readonly stackBb?: number;
+  readonly position?: string;
+  readonly poolStyle?: PreflopPoolStyle;
+  readonly bbAnte?: boolean;
+  readonly bubbleFactor?: number;
+  readonly playersInPot?: number;
+  readonly street?: SandboxStreetId;
+}
+
+export const pendingSandboxSeedSignal = signal<ExternalSandboxSpotInput | null>(null);
+
+export function queueSandboxSpot(input: ExternalSandboxSpotInput): void {
+  pendingSandboxSeedSignal.value = input;
+}
+
+export function pickConcreteHandForClass(
+  handClass: string,
+  blocked: ReadonlySet<string> = new Set(),
+): readonly [string, string] {
+  const r1 = handClass[0] ?? 'A';
+  const r2 = handClass[1] ?? 'K';
+  const suited = handClass[2] === 's';
+  const suits = ['s', 'h', 'd', 'c'] as const;
+  if (r1 === r2) {
+    const avail = suits.map((s) => `${r1}${s}`).filter((c) => !blocked.has(c));
+    if (avail.length >= 2) return [avail[0]!, avail[1]!];
+  } else if (suited) {
+    for (const s of suits) {
+      const c1 = `${r1}${s}`;
+      const c2 = `${r2}${s}`;
+      if (!blocked.has(c1) && !blocked.has(c2)) return [c1, c2];
+    }
+  } else {
+    for (const s1 of suits) {
+      for (const s2 of suits) {
+        if (s1 === s2) continue;
+        const c1 = `${r1}${s1}`;
+        const c2 = `${r2}${s2}`;
+        if (!blocked.has(c1) && !blocked.has(c2)) return [c1, c2];
+      }
+    }
+  }
+  const fallback = HOLDEM_DECK.filter((c) => !blocked.has(c));
+  return [fallback[0] ?? 'As', fallback[1] ?? 'Kd'];
+}
 
 export interface SandboxPresetSpec {
   readonly id: string;
@@ -246,14 +308,355 @@ export function createSandboxStore() {
     userHasActedSignal.value = true;
   }
 
-  function stepVillainBot() {
+  function pickUnusedCard(blocked: ReadonlySet<string>): string {
+    for (const c of HOLDEM_DECK) {
+      if (!blocked.has(c)) return c;
+    }
+    return '2c';
+  }
+
+  function setHeroCard(slot: 0 | 1, card: string) {
+    const currentHero = [...heroCardsSignal.value] as [string, string];
+    if (currentHero[slot] === card) return;
+    const otherSlot = slot === 0 ? 1 : 0;
+    if (currentHero[otherSlot] === card) {
+      currentHero[otherSlot] = currentHero[slot]!;
+    }
+    currentHero[slot] = card;
+
+    const used = new Set<string>(currentHero);
+    const nextBoard = [...fullBoardSignal.value] as [string, string, string, string, string];
+    for (let i = 0; i < nextBoard.length; i += 1) {
+      if (used.has(nextBoard[i]!)) {
+        nextBoard[i] = pickUnusedCard(new Set([...used, ...nextBoard, ...villainCardsSignal.value]));
+      }
+      used.add(nextBoard[i]!);
+    }
+    const nextVillain = [...villainCardsSignal.value] as [string, string];
+    for (let i = 0; i < nextVillain.length; i += 1) {
+      if (used.has(nextVillain[i]!)) {
+        nextVillain[i] = pickUnusedCard(new Set([...used, ...nextVillain]));
+      }
+      used.add(nextVillain[i]!);
+    }
+
+    heroCardsSignal.value = currentHero;
+    fullBoardSignal.value = nextBoard;
+    villainCardsSignal.value = nextVillain;
+    actionsSignal.value = [];
+    simResultSignal.value = null;
+  }
+
+  function setBoardCard(slot: 0 | 1 | 2 | 3 | 4, card: string) {
+    const nextBoard = [...fullBoardSignal.value] as [string, string, string, string, string];
+    if (nextBoard[slot] === card) return;
+    if (heroCardsSignal.value.includes(card)) return;
+    const existingIdx = nextBoard.indexOf(card);
+    if (existingIdx >= 0 && existingIdx !== slot) {
+      nextBoard[existingIdx] = nextBoard[slot]!;
+    }
+    nextBoard[slot] = card;
+
+    const used = new Set<string>([...heroCardsSignal.value, ...nextBoard]);
+    const nextVillain = [...villainCardsSignal.value] as [string, string];
+    for (let i = 0; i < nextVillain.length; i += 1) {
+      if (used.has(nextVillain[i]!)) {
+        nextVillain[i] = pickUnusedCard(new Set([...used, ...nextVillain]));
+      }
+      used.add(nextVillain[i]!);
+    }
+
+    fullBoardSignal.value = nextBoard;
+    villainCardsSignal.value = nextVillain;
+    actionsSignal.value = [];
+    simResultSignal.value = null;
+  }
+
+  function applyExternalSpot(input: ExternalSandboxSpotInput) {
+    const used = new Set<string>();
+    const inputBoard = (input.board ?? []).slice(0, 5);
+    for (const c of inputBoard) used.add(c);
+
+    let hero: readonly [string, string];
+    if (input.heroCards && !used.has(input.heroCards[0]) && !used.has(input.heroCards[1])) {
+      hero = input.heroCards;
+    } else if (input.handClass) {
+      hero = pickConcreteHandForClass(input.handClass, used);
+    } else {
+      hero = heroCardsSignal.value;
+    }
+    used.add(hero[0]);
+    used.add(hero[1]);
+
+    const boardFull: string[] = [...inputBoard];
+    while (boardFull.length < 5) {
+      const c = pickUnusedCard(used);
+      boardFull.push(c);
+      used.add(c);
+    }
+    const v1 = pickUnusedCard(used);
+    used.add(v1);
+    const v2 = pickUnusedCard(used);
+    used.add(v2);
+
+    presetIdSignal.value = 'custom';
+    heroCardsSignal.value = hero;
+    villainCardsSignal.value = [v1, v2];
+    fullBoardSignal.value = [
+      boardFull[0]!,
+      boardFull[1]!,
+      boardFull[2]!,
+      boardFull[3]!,
+      boardFull[4]!,
+    ];
+    const inferredStreet: SandboxStreetId =
+      input.street ??
+      (inputBoard.length >= 5
+        ? 'river'
+        : inputBoard.length === 4
+          ? 'turn'
+          : inputBoard.length === 3
+            ? 'flop'
+            : 'preflop');
+    streetSignal.value = inferredStreet;
+    basePotBbSignal.value = Math.max(1.5, round1(input.potBb ?? 6.5));
+    stackBbSignal.value = Math.max(4, round1(input.stackBb ?? activeGameSettingsSignal.value.defaultStackBb));
+    positionSignal.value = input.position ?? 'BTN';
+    poolStyleSignal.value = input.poolStyle ?? activeGameSettingsSignal.value.poolStyle ?? 'standard';
+    bbAnteSignal.value = input.bbAnte ?? activeGameSettingsSignal.value.anteMode === 'bb_ante';
+    bubbleFactorSignal.value = Math.max(1, input.bubbleFactor ?? 1);
+    playersInPotSignal.value = Math.max(2, Math.round(input.playersInPot ?? 2));
+    actionsSignal.value = [];
+    userHasActedSignal.value = false;
+    revealVillainSignal.value = false;
+    simResultSignal.value = null;
+  }
+
+  function buildCanonicalStateForCurrentStreet(
+    engine: EngineClient,
+    replayCurrentStreetHeroBet = true,
+  ): PokerState | null {
+    const stackMilliBb = Math.max(3_000, Math.round(stackBbSignal.value * 1000));
+    const isTourney = bbAnteSignal.value;
+    const rulesRes = engine.sync.createGameRulesSnapshot({
+      source: { kind: 'direct' },
+      setup: { seatedPlayers: 2 },
+      definition: isTourney
+        ? {
+            schemaVersion: 'game-rules-definition/v1',
+            variant: 'no_limit_texas_holdem',
+            format: 'tournament',
+            tableSize: { minimumSeated: 2, maximumSeated: 10 },
+            blinds: { smallBlindMilliBb: 500, bigBlindMilliBb: 1000, chipUnitMilliBb: 100 },
+            ante: { type: 'big_blind', amountMilliBb: 1000 },
+            straddle: { type: 'none' },
+            collectionPolicy: { type: 'none' },
+          }
+        : {
+            schemaVersion: 'game-rules-definition/v2',
+            variant: 'no_limit_texas_holdem',
+            format: 'cash',
+            tableSize: { minimumSeated: 2, maximumSeated: 10 },
+            blinds: { smallBlindMilliBb: 500, bigBlindMilliBb: 1000, chipUnitMilliBb: 100 },
+            ante: { type: 'none', amountMilliBb: 0 },
+            straddle: { type: 'none' },
+            collectionPolicy: { type: 'none' },
+            recordedSettlementPolicy: { type: 'source_recorded_rake', rakeModel: 'unknown' },
+          },
+    });
+    if (!rulesRes.ok) return null;
+
+    const buttonSeat = positionSignal.value === 'BB' ? 1 : 0;
+    const initPayload = {
+      handId: `sandbox-${simSeedSignal.value}`,
+      rulesSnapshot: rulesRes.data,
+      buttonSeat,
+      players: [
+        { playerId: 'hero', seat: 0, startingStackMilliBb: stackMilliBb },
+        { playerId: 'villain', seat: 1, startingStackMilliBb: stackMilliBb },
+      ],
+    };
+    const initRes = isTourney
+      ? engine.sync.initializeHandFromGameRulesSnapshot(initPayload)
+      : engine.sync.initializeRecordedHand(initPayload);
+    if (!initRes.ok) return null;
+
+    const dealRes = engine.sync.applyChance(initRes.data, {
+      type: 'deal_hole',
+      cardsByPlayer: {
+        hero: [...heroCardsSignal.value],
+        villain: [...villainCardsSignal.value],
+      },
+      hiddenPlayerIds: [],
+    });
+    if (!dealRes.ok) return null;
+
+    let state = dealRes.data;
+    const targetStreet = streetSignal.value;
+    const board = fullBoardSignal.value;
+
+    // Advance preflop cleanly if target street is postflop
+    if (targetStreet !== 'preflop') {
+      const preflopSteps = 2;
+      for (let i = 0; i < preflopSteps && !state.terminal.isTerminal && state.street === 'preflop'; i += 1) {
+        const actor = state.actingPlayerId;
+        if (!actor) break;
+        const legal = engine.sync.legalActions(state);
+        if (!legal.ok) break;
+        const actType = legal.data.call.available
+          ? 'call'
+          : legal.data.check.available
+            ? 'check'
+            : null;
+        if (!actType) break;
+        const next = engine.sync.applyAction(state, {
+          schemaVersion: POKER_ACTION_SCHEMA_VERSION,
+          playerId: actor,
+          type: actType,
+          amountToMilliBb: null,
+        });
+        if (!next.ok) break;
+        state = next.data;
+      }
+      if (state.pendingChance?.type === 'deal_flop') {
+        const fRes = engine.sync.applyChance(state, {
+          type: 'deal_flop',
+          cards: [board[0]!, board[1]!, board[2]!],
+        });
+        if (fRes.ok) state = fRes.data;
+      }
+    }
+
+    const advanceStreet = (streetName: 'flop' | 'turn', chanceType: 'deal_turn' | 'deal_river', card: string) => {
+      for (let i = 0; i < 2 && !state.terminal.isTerminal && state.street === streetName && !state.pendingChance; i += 1) {
+        const actor = state.actingPlayerId;
+        if (!actor) break;
+        const next = engine.sync.applyAction(state, {
+          schemaVersion: POKER_ACTION_SCHEMA_VERSION,
+          playerId: actor,
+          type: 'check',
+          amountToMilliBb: null,
+        });
+        if (!next.ok) break;
+        state = next.data;
+      }
+      if (state.pendingChance?.type === chanceType) {
+        const cRes = engine.sync.applyChance(state, { type: chanceType, cards: [card] });
+        if (cRes.ok) state = cRes.data;
+      }
+    };
+
+    if (targetStreet === 'turn' || targetStreet === 'river') {
+      advanceStreet('flop', 'deal_turn', board[3]!);
+    }
+    if (targetStreet === 'river') {
+      advanceStreet('turn', 'deal_river', board[4]!);
+    }
+
+    // If hero acted on current street, replay so villain is next to act
+    if (replayCurrentStreetHeroBet && !state.terminal.isTerminal && !state.pendingChance) {
+      const lastHero = [...actionsSignal.value].reverse().find(
+        (a) => a.actor === 'hero' && a.street === targetStreet,
+      );
+      if (state.actingPlayerId === 'hero' && lastHero) {
+        const legal = engine.sync.legalActions(state);
+        if (legal.ok) {
+          let actType: 'check' | 'bet' | 'raise' | 'call' | 'all_in' | 'fold' = 'check';
+          let amountToMilliBb: number | null = null;
+          if (lastHero.amountBb > 0 && legal.data.bet.available) {
+            actType = 'bet';
+            amountToMilliBb = Math.max(
+              legal.data.bet.minToMilliBb ?? 1000,
+              Math.min(legal.data.bet.maxToMilliBb ?? stackMilliBb, Math.round(lastHero.amountBb * 1000)),
+            );
+          } else if (lastHero.amountBb > 0 && legal.data.raise.available) {
+            actType = 'raise';
+            amountToMilliBb = Math.max(
+              legal.data.raise.minToMilliBb ?? 2000,
+              Math.min(legal.data.raise.maxToMilliBb ?? stackMilliBb, Math.round(lastHero.amountBb * 1000)),
+            );
+          } else if (lastHero.amountBb > 0 && legal.data.allIn.available) {
+            actType = 'all_in';
+            amountToMilliBb = legal.data.allIn.amountToMilliBb;
+          } else if (legal.data.call.available) {
+            actType = 'call';
+          }
+          const applied = engine.sync.applyAction(state, {
+            schemaVersion: POKER_ACTION_SCHEMA_VERSION,
+            playerId: 'hero',
+            type: actType,
+            amountToMilliBb,
+          });
+          if (applied.ok) state = applied.data;
+        }
+      }
+    }
+
+    return state;
+  }
+
+  function stepVillainBot(engine: EngineClient = getSharedEngineClient()) {
     const pot = currentPotBbSignal.value;
     const rem = villainRemainingStackBbSignal.value;
+    const pool = poolStyleSignal.value;
+    const botStyle: DuelBotStyleId =
+      pool === 'loose_calling'
+        ? 'loose_aggressive'
+        : pool === 'tight_passive'
+          ? 'tight_aggressive'
+          : 'balanced';
+
+    const state = buildCanonicalStateForCurrentStreet(engine, true);
+    if (state && !state.terminal.isTerminal && state.actingPlayerId === 'villain') {
+      const infoRes = engine.sync.projectOpponentInformation({
+        pokerState: state,
+        actorSeat: 1,
+        ownCards: villainCardsSignal.value,
+      });
+      if (infoRes.ok) {
+        const botRes = engine.sync.chooseDuelBotAction({
+          actorInfo: infoRes.data,
+          seed: simSeedSignal.value + actionsSignal.value.length * 37,
+          style: botStyle,
+          poolStyle: pool,
+        });
+        if (botRes.ok) {
+          const act = botRes.data.action;
+          let label = 'Check';
+          let amountBb = 0;
+          if (act.type === 'fold') {
+            label = 'Fold';
+          } else if (act.type === 'call') {
+            const lastHero = [...actionsSignal.value].reverse().find(
+              (a) => a.actor === 'hero' && a.street === streetSignal.value,
+            );
+            amountBb = Math.min(rem, lastHero?.amountBb ?? round1(pot * 0.33));
+            label = `Call ${amountBb} bb`;
+          } else if (act.type === 'bet' || act.type === 'raise' || act.type === 'all_in') {
+            const rawBb = act.amountToMilliBb !== null ? round1(act.amountToMilliBb / 1000) : round1(pot * 0.5);
+            amountBb = Math.min(rem, Math.max(1, rawBb));
+            label = act.type === 'all_in' ? `All-in ${amountBb} bb` : `Bet ${amountBb} bb`;
+          }
+          const nextPot = round1(pot + amountBb);
+          actionsSignal.value = [
+            ...actionsSignal.value,
+            {
+              street: streetSignal.value,
+              actor: 'villain',
+              label,
+              amountBb,
+              potAfterBb: nextPot,
+            },
+          ];
+          return;
+        }
+      }
+    }
+
+    // Fallback when villain already acted or street is closed
     const lastHero = [...actionsSignal.value].reverse().find(
       (a) => a.actor === 'hero' && a.street === streetSignal.value,
     );
-    const pool = poolStyleSignal.value;
-
     let label = 'Check';
     let amountBb = 0;
     if (lastHero && lastHero.amountBb > 0) {
@@ -266,10 +669,7 @@ export function createSandboxStore() {
     } else if (pool === 'standard') {
       amountBb = Math.min(rem, round1(Math.max(1, pot * 0.5)));
       label = `Bet ${amountBb} bb`;
-    } else {
-      label = 'Check';
     }
-
     const nextPot = round1(pot + amountBb);
     actionsSignal.value = [
       ...actionsSignal.value,
@@ -281,6 +681,37 @@ export function createSandboxStore() {
         potAfterBb: nextPot,
       },
     ];
+  }
+
+  async function saveToReview(
+    repository: StudyRepository = getDefaultStudyRepository(),
+    engine: EngineClient = getSharedEngineClient(),
+  ): Promise<string | null> {
+    const state = buildCanonicalStateForCurrentStreet(engine, true);
+    if (!state) return null;
+    const handId = nextId('sandbox-hand');
+    const buttonSeat = positionSignal.value === 'BB' ? 1 : 0;
+    const payload: SavedHandPayload = {
+      handId,
+      tablePreset: bbAnteSignal.value ? 'home_game_50bb' : 'six_max_100bb',
+      unitLabel: 'bb',
+      seatCount: 2,
+      startingStackBb: round1(stackBbSignal.value),
+      heroPlayerId: 'hero',
+      heroSeat: 0,
+      heroPositionLabel: positionSignal.value,
+      heroCards: heroCardsSignal.value,
+      pokerState: state,
+      recordedActions: toRecordedActions(state, buttonSeat),
+      heroNotes: [],
+      handNote: `Sandbox (${poolStyleSignal.value}, ${round1(stackBbSignal.value)} bb)`,
+      shorthandLine: formatShorthandForDuel(state),
+      savedKind: 'completed_hand',
+      tags: ['study'],
+      excludedFromObservedPlay: true,
+    };
+    await repository.saveHand(payload);
+    return handId;
   }
 
   function randomizeSpot() {
@@ -350,9 +781,13 @@ export function createSandboxStore() {
     coachVisibleSignal,
 
     loadPreset,
+    applyExternalSpot,
+    setHeroCard,
+    setBoardCard,
     rewindToStreet,
     submitHeroAction,
     stepVillainBot,
+    saveToReview,
     randomizeSpot,
     runMonteCarloSimulation,
   };

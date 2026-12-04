@@ -2253,6 +2253,17 @@ export interface MessageCatalogue {
   'training.sandbox.causal.multiway-tax.detail': string;
   'training.sandbox.causal.icm-bubble.headline': string;
   'training.sandbox.causal.icm-bubble.detail': string;
+  'training.sandbox.editCardsLabel': string;
+  'training.sandbox.editHeroCard': string;
+  'training.sandbox.editBoardCard': string;
+  'training.sandbox.equityBtn': string;
+  'training.sandbox.openFromBridge': string;
+  'training.tourney.badge': string;
+  'training.tourney.survivalBusted': string;
+  'training.tourney.survivalWon': string;
+  'rail.pocket.tourneyGear': string;
+  'rail.pocket.stackDown': string;
+  'rail.pocket.stackUp': string;
 }
 
 export type MessageKey = keyof MessageCatalogue;

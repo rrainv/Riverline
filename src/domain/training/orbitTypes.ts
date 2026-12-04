@@ -109,4 +109,9 @@ export interface OrbitLiveState {
   readonly completedHands: readonly OrbitCompletedHandSummary[];
   readonly finishedOrbit: boolean;
   readonly savedToReviewCount: number | null;
+  readonly isTournament?: boolean;
+  readonly startingStackBb?: number;
+  readonly tournamentLevel?: number;
+  readonly carryStacksByPlayerBb?: Readonly<Record<string, number>>;
+  readonly tournamentEndReason?: 'none' | 'busted';
 }

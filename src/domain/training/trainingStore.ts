@@ -25,7 +25,7 @@ import {
   type TrainingGradeOutput,
 } from '../../engine-api';
 import { readTableBeatMs } from '../../ui/kit/state';
-import { activeGameSettingsSignal } from '../gameSettings';
+import { activeGameSettingsSignal, isTournamentGameSettings } from '../gameSettings';
 import type { BoardTextureTagId } from '../equity/boardTexture';
 import { computeTrainingWeekStats } from '../home/weeklySummary';
 import { parsePlayerHandInput } from '../shorthand';
@@ -236,7 +236,6 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
   let orbitRunToken = 0;
   const activeTimers = new Set<ReturnType<typeof setTimeout>>();
   const duelDecksByHandId = new Map<string, { readonly deck: string[]; readonly boardIdx: number; readonly astraCards: readonly [string, string] }>();
-  let duelRulesCache: GameRulesSnapshot | null = null;
   const orbitDecksByHandId = new Map<string, OrbitDeckEntry>();
   let orbitRulesCache: GameRulesSnapshot | null = null;
 
@@ -261,24 +260,41 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
   }
 
   function getDuelRules(): GameRulesSnapshot {
-    if (duelRulesCache) return duelRulesCache;
+    const settings = activeGameSettingsSignal.value;
+    const isTourney = isTournamentGameSettings(settings);
+    const ante =
+      settings.anteMode === 'bb_ante'
+        ? { type: 'big_blind' as const, amountMilliBb: Math.max(100, Math.round(settings.anteBb * 1000)) }
+        : settings.anteMode === 'per_seat'
+          ? { type: 'per_player' as const, amountMilliBb: Math.max(100, Math.round(settings.anteBb * 1000)) }
+          : { type: 'none' as const, amountMilliBb: 0 };
     const res = engine.sync.createGameRulesSnapshot({
       source: { kind: 'direct' },
       setup: { seatedPlayers: 2 },
-      definition: {
-        schemaVersion: 'game-rules-definition/v2',
-        variant: 'no_limit_texas_holdem',
-        format: 'cash',
-        tableSize: { minimumSeated: 2, maximumSeated: 10 },
-        blinds: { smallBlindMilliBb: 500, bigBlindMilliBb: 1000, chipUnitMilliBb: 100 },
-        ante: { type: 'none', amountMilliBb: 0 },
-        straddle: { type: 'none' },
-        collectionPolicy: { type: 'none' },
-        recordedSettlementPolicy: { type: 'source_recorded_rake', rakeModel: 'unknown' },
-      },
+      definition: isTourney
+        ? {
+            schemaVersion: 'game-rules-definition/v1',
+            variant: 'no_limit_texas_holdem',
+            format: 'tournament',
+            tableSize: { minimumSeated: 2, maximumSeated: 10 },
+            blinds: { smallBlindMilliBb: 500, bigBlindMilliBb: 1000, chipUnitMilliBb: 100 },
+            ante,
+            straddle: { type: 'none' },
+            collectionPolicy: { type: 'none' },
+          }
+        : {
+            schemaVersion: 'game-rules-definition/v2',
+            variant: 'no_limit_texas_holdem',
+            format: 'cash',
+            tableSize: { minimumSeated: 2, maximumSeated: 10 },
+            blinds: { smallBlindMilliBb: 500, bigBlindMilliBb: 1000, chipUnitMilliBb: 100 },
+            ante,
+            straddle: { type: 'none' },
+            collectionPolicy: { type: 'none' },
+            recordedSettlementPolicy: { type: 'source_recorded_rake', rakeModel: 'unknown' },
+          },
     });
     if (!res.ok) throw new Error(res.error.message);
-    duelRulesCache = res.data;
     return res.data;
   }
 
@@ -453,16 +469,35 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
     const astraCards: readonly [string, string] = [deck[2]!, deck[3]!];
     duelDecksByHandId.set(handId, { deck, boardIdx: 4, astraCards });
 
+    const settings = activeGameSettingsSignal.value;
+    const isTournament = priorState?.isTournament ?? isTournamentGameSettings(settings);
+    const prevLevel = priorState?.tournamentLevel ?? 1;
+    const tournamentLevel = isTournament ? 1 + Math.floor((handNumber - 1) / 3) : 1;
+    const levelScale = isTournament && priorState && tournamentLevel > prevLevel ? 0.8 : 1;
+    const baseStackBb = isTournament ? settings.defaultStackBb : DUEL_STARTING_STACK_BB;
+    const heroStartBb =
+      isTournament && priorState?.carryHeroStackBb !== undefined
+        ? Math.max(2, roundTenth(priorState.carryHeroStackBb * levelScale))
+        : baseStackBb;
+    const astraStartBb =
+      isTournament && priorState?.carryAstraStackBb !== undefined
+        ? Math.max(2, roundTenth(priorState.carryAstraStackBb * levelScale))
+        : baseStackBb;
+
     const rules = getDuelRules();
-    const initRes = engine.sync.initializeRecordedHand({
+    const initPayload = {
       handId,
       rulesSnapshot: rules,
       buttonSeat,
       players: [
-        { playerId: 'hero', seat: 0, startingStackMilliBb: DUEL_STARTING_STACK_BB * 1000 },
-        { playerId: 'astra', seat: 1, startingStackMilliBb: DUEL_STARTING_STACK_BB * 1000 },
+        { playerId: 'hero', seat: 0, startingStackMilliBb: Math.round(heroStartBb * 1000) },
+        { playerId: 'astra', seat: 1, startingStackMilliBb: Math.round(astraStartBb * 1000) },
       ],
-    });
+    };
+    const initRes =
+      rules.definition.format === 'tournament'
+        ? engine.sync.initializeHandFromGameRulesSnapshot(initPayload)
+        : engine.sync.initializeRecordedHand(initPayload);
     if (!initRes.ok) throw new Error(initRes.error.message);
 
     const dealRes = engine.sync.applyChance(initRes.data, {
@@ -521,6 +556,12 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
       completedHands: priorState?.completedHands ?? [],
       finishedMatch: false,
       savedToReviewCount: priorState?.savedToReviewCount ?? 0,
+      isTournament,
+      startingStackBb: heroStartBb,
+      tournamentLevel,
+      carryHeroStackBb: heroStartBb,
+      carryAstraStackBb: astraStartBb,
+      tournamentEndReason: 'none',
     };
   }
 
@@ -566,17 +607,20 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
     const deckEntry = duelDecksByHandId.get(handId);
     const astraCards = deckEntry?.astraCards ?? (['2c', '3d'] as const);
     const heroPlayer = finalState.players.find((p) => p.playerId === 'hero')!;
+    const astraPlayer = finalState.players.find((p) => p.playerId === 'astra')!;
+    const handStartBb = live.startingStackBb ?? DUEL_STARTING_STACK_BB;
     const heroEndBb = roundTenth(heroPlayer.currentStackMilliBb / 1000);
-    const netBb = roundTenth(heroEndBb - DUEL_STARTING_STACK_BB);
+    const astraEndBb = roundTenth(astraPlayer.currentStackMilliBb / 1000);
+    const netBb = roundTenth(heroEndBb - handStartBb);
     const heroCumulativeNetBb = roundTenth(live.heroCumulativeNetBb + netBb);
     const isShowdown = finalState.terminal.reason === 'showdown';
 
     const payload: SavedHandPayload = {
       handId,
-      tablePreset: 'six_max_100bb',
+      tablePreset: live.isTournament ? 'home_game_50bb' : 'six_max_100bb',
       unitLabel: 'bb',
       seatCount: 2,
-      startingStackBb: DUEL_STARTING_STACK_BB,
+      startingStackBb: handStartBb,
       heroPlayerId: 'hero',
       heroSeat: 0,
       heroPositionLabel: live.heroIsButton ? 'BTN' : 'BB',
@@ -601,7 +645,15 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
 
     const nextBotStats = recordBotStatsForHand(live.botStats, finalState);
     const completedHands = [...live.completedHands, handSummary];
-    const finishedMatch = live.handNumber >= DUEL_TOTAL_HANDS;
+    const tournamentEndReason: 'none' | 'busted' | 'won' = live.isTournament
+      ? heroEndBb <= 0.1
+        ? 'busted'
+        : astraEndBb <= 0.1
+          ? 'won'
+          : 'none'
+      : 'none';
+    const finishedMatch =
+      live.handNumber >= DUEL_TOTAL_HANDS || tournamentEndReason !== 'none';
 
     if (finishedMatch) {
       const sessionPayload: TrainingSessionPayload = {
@@ -632,6 +684,9 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
       botStats: nextBotStats,
       completedHands,
       finishedMatch,
+      carryHeroStackBb: heroEndBb,
+      carryAstraStackBb: astraEndBb,
+      tournamentEndReason,
     };
   }
 
@@ -814,8 +869,7 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
   }
 
   function getOrbitRules(): GameRulesSnapshot {
-    if (orbitRulesCache) return orbitRulesCache;
-    orbitRulesCache = createSixMaxOrbitRules(engine);
+    orbitRulesCache = createSixMaxOrbitRules(engine, activeGameSettingsSignal.value);
     return orbitRulesCache;
   }
 

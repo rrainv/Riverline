@@ -33,9 +33,7 @@ export function TextureSubsetView({ store }: TextureSubsetViewProps) {
   const [rangeInput, setRangeInput] = useState<string>(TEXTURE_SUBSET_PRESETS.btn_open);
   const [sortBy, setSortBy] = useState<SortKey>('continue');
   const [flopPack, setFlopPack] = useState<QuantizedFlopSubsetBundle | null>(null);
-  const [selectedGeometryId, setSelectedGeometryId] = useState<
-    'btn_vs_bb_srp_100bb' | 'tourney_btn_vs_bb_25bb_bba'
-  >('tourney_btn_vs_bb_25bb_bba');
+  const [selectedGeometryId, setSelectedGeometryId] = useState<string>('tourney_btn_vs_bb_25bb_bba');
   const pendingRange = store.pendingTextureSubsetRangeSignal.value;
 
   useEffect(() => {
