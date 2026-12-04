@@ -35,10 +35,14 @@ export interface PlaybookCellData {
 export interface PlaybookMatrixSnapshot {
   readonly tier: 'verified' | 'estimated';
   readonly sourceLabel: string;
+  readonly sourceKey: string;
+  readonly sourceParams: Readonly<Record<string, string | number>>;
   readonly summaryPct: number;
   readonly secondaryPct: number | null;
   readonly cells: Readonly<Record<string, PlaybookCellData>>;
   readonly poolDeltaNote: string;
+  readonly poolNoteKey: string;
+  readonly poolNoteParams: Readonly<Record<string, string | number>>;
 }
 
 export function classifyPlaybookHandGroup(handClass: string): PlaybookHandGroupId | 'other' {
@@ -93,7 +97,7 @@ export function createPlaybookStore() {
   const autoGearSignal = computed(() => deriveStackGear(effectiveBbSignal.value));
   const startingPotBbSignal = computed(() => computeStartingPotBb(currentLevelSignal.value));
 
-  const matrixSnapshotSignal = computed<PlaybookMatrixSnapshot>(() => {
+  const matrixSnapshotSignal = computed<PlaybookMatrixSnapshot>((): PlaybookMatrixSnapshot => {
     const tab = activeTabSignal.value;
     const bb = Math.max(3, effectiveBbSignal.value || 20);
     const pos = positionSignal.value;
@@ -123,6 +127,8 @@ export function createPlaybookStore() {
       return {
         tier: 'verified',
         sourceLabel: `${jamPos} vs BB · ${row.stackBb} BB · BB ante 2.5 BB pot (expl ${row.exploitabilityBb.toFixed(5)} bb)`,
+        sourceKey: 'strategy.playbook.source.pushFold',
+        sourceParams: { pos: jamPos, stack: row.stackBb, expl: row.exploitabilityBb.toFixed(5) },
         summaryPct: isBb ? row.bbCallPct : row.jamPct,
         secondaryPct: isBb ? row.jamPct : row.bbCallPct,
         cells,
@@ -132,6 +138,13 @@ export function createPlaybookStore() {
             : pool === 'tight_passive'
               ? 'Tight-passive BB over-folds: every suited connector and ace-x gains steal EV in a 2.5 BB ante pot.'
               : 'Balanced 2.5 BB starting pot equilibrium under single-caller BB-ante model.',
+        poolNoteKey:
+          pool === 'loose_calling'
+            ? 'strategy.playbook.poolNote.pfLoose'
+            : pool === 'tight_passive'
+              ? 'strategy.playbook.poolNote.pfTight'
+              : 'strategy.playbook.poolNote.pfStd',
+        poolNoteParams: {},
       };
     }
 
@@ -153,6 +166,8 @@ export function createPlaybookStore() {
       return {
         tier: 'verified',
         sourceLabel: `BB 3-bet jam vs BTN ${row.openSizeBb} bb open · ${row.stackBb} BB (expl ${row.exploitabilityBb.toFixed(5)} bb)`,
+        sourceKey: 'strategy.playbook.source.reshove',
+        sourceParams: { open: row.openSizeBb, stack: row.stackBb, expl: row.exploitabilityBb.toFixed(5) },
         summaryPct: row.bbReshovePct,
         secondaryPct: row.btnCallOfOpenPct,
         cells,
@@ -162,6 +177,13 @@ export function createPlaybookStore() {
             : pool === 'tight_passive'
               ? 'Against tight openers who fold to 3-bet jams, A5s, KJs, and mid pairs print immediate fold equity.'
               : 'Verified 169x169 DCFR reshove equilibrium against a 44% BTN open.',
+        poolNoteKey:
+          pool === 'loose_calling'
+            ? 'strategy.playbook.poolNote.rsLoose'
+            : pool === 'tight_passive'
+              ? 'strategy.playbook.poolNote.rsTight'
+              : 'strategy.playbook.poolNote.rsStd',
+        poolNoteParams: {},
       };
     }
 
@@ -182,16 +204,29 @@ export function createPlaybookStore() {
           group: classifyPlaybookHandGroup(hc),
         };
       }
+      const deltaSigned = `${deltaOpen >= 0 ? '+' : ''}${deltaOpen}`;
       return {
         tier: 'estimated',
         sourceLabel: `BTN RFI · ${row.stackBb} BB · ${pool} pool EQR DCFR`,
+        sourceKey: 'strategy.playbook.source.poolEqr',
+        sourceParams: { stack: row.stackBb, pool },
         summaryPct: row.btnOpenPct,
         secondaryPct: row.bbDefendPct,
         cells,
         poolDeltaNote:
           pool === 'standard'
             ? `Standard BB-ante EQR model: BTN opens ${row.btnOpenPct}% and BB defends ${row.bbDefendPct}% (3-bets ${row.bbThreeBetPct}%).`
-            : `Pool shift vs Standard: BTN open moves ${deltaOpen >= 0 ? '+' : ''}${deltaOpen}% (BB defends ${row.bbDefendPct}%, 3-bets ${row.bbThreeBetPct}%).`,
+            : `Pool shift vs Standard: BTN open moves ${deltaSigned}% (BB defends ${row.bbDefendPct}%, 3-bets ${row.bbThreeBetPct}%).`,
+        poolNoteKey:
+          pool === 'standard'
+            ? 'strategy.playbook.poolNote.eqrStd'
+            : 'strategy.playbook.poolNote.eqrShift',
+        poolNoteParams: {
+          openPct: row.btnOpenPct,
+          defendPct: row.bbDefendPct,
+          threeBetPct: row.bbThreeBetPct,
+          delta: deltaSigned,
+        },
       };
     }
 
@@ -224,6 +259,8 @@ export function createPlaybookStore() {
     return {
       tier: 'estimated',
       sourceLabel: `${pos} · ${Math.round(bb)} BB · ${md.qualifier}`,
+      sourceKey: 'strategy.playbook.source.multiPos',
+      sourceParams: { pos, stack: Math.round(bb), qualifier: md.qualifier },
       summaryPct: Math.round((activeCombos / 1326) * 1000) / 10,
       secondaryPct: null,
       cells,
@@ -233,6 +270,13 @@ export function createPlaybookStore() {
           : pool === 'tight_passive'
             ? 'Tight-passive pool: steal blinds and big-blind antes aggressively from CO, BTN, and SB.'
             : 'Standard anchor reference adjusted by seats behind and stack depth.',
+      poolNoteKey:
+        pool === 'loose_calling'
+          ? 'strategy.playbook.poolNote.genLoose'
+          : pool === 'tight_passive'
+            ? 'strategy.playbook.poolNote.genTight'
+            : 'strategy.playbook.poolNote.genStd',
+      poolNoteParams: {},
     };
   });
 

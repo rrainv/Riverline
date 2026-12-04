@@ -27,55 +27,20 @@ export interface PlaybookViewProps {
   readonly store: StrategyStore;
 }
 
-const POSTFLOP_QA_ITEMS = [
-  {
-    id: 'dry-top-pair',
-    question: 'Top pair or overpair on a dry flop (e.g. K72 rainbow) vs 1 caller?',
-    doThis: 'Bet 33% to 50% pot for value across 2 streets. Keep weaker pairs and Ace-high calling.',
-    why: 'On dry disconnected boards, your value range dominates and loose-passive pools call wide with second pair and gutshots.',
-    pitfall: 'Checking back top pair too often to trap, or sizing 100% pot and folding out every worse pair.',
-  },
-  {
-    id: 'wet-check-raise',
-    question: 'Facing a flop check-raise on a wet board (e.g. J97 two-tone) vs a loose-passive opponent?',
-    doThis: 'Fold one-pair hands without strong redraws. Continue only with two pair+, sets, and high-equity combo draws.',
-    why: 'Loose-passive tournament pools heavily under-bluff flop check-raises, weighting their raise range strongly toward two pair+.',
-    pitfall: 'Calling off 40 BB with bare top pair weak kicker because the pot looks large.',
-  },
-  {
-    id: 'multiway-cbet',
-    question: 'C-betting a 3-way or 4-way flop after opening preflop?',
-    doThis: 'Tighten c-bets sharply: bet strong top pairs, two pair+, and nut draws; check back medium pairs and pure air.',
-    why: 'Defense burden is shared across multiple callers, so pure air c-bets lose fold equity quickly.',
-    pitfall: 'Auto-c-betting A-high or underpairs into 3 callers and burning 25% of a tournament stack.',
-  },
-  {
-    id: 'limpers-pot',
-    question: 'Multiple limpers before you in Deep (40+ BB) or Middle (26 to 39 BB) gear?',
-    doThis: 'Iso-raise value broadways and high pairs to 3.5x + 1x per limper; overlimp suited aces and small pairs in late position.',
-    why: 'Large iso-raises punish loose limpers with position and initiative while suited hands realize equity cheaply multiway.',
-    pitfall: 'Min-raising over 3 limpers, giving every limper 5-to-1 odds to call and play 5-way out of control.',
-  },
-] as const;
+const POSTFLOP_QA_IDS = ['dry_top_pair', 'wet_check_raise', 'multiway_cbet', 'limpers_pot'] as const;
 
-const GROUP_EXPLANATIONS: Readonly<Record<PlaybookHandGroupId, { readonly why: string; readonly pitfall: string }>> = {
-  pairs: {
-    why: 'Pairs hold strong raw all-in equity in short stacks and set-mining / overpair strength in deep gears.',
-    pitfall: 'Overplaying 22 to 55 from early position into frequent multiway callers or reshove stacks behind.',
-  },
-  suited_aces: {
-    why: 'Suited aces block villain AA/AK and flop nut flush draws that play cleanly in both 2.5 BB ante pots and deep SPR.',
-    pitfall: 'Treating weak suited aces (A2s to A5s) as pure value traps when called by dominating big aces.',
-  },
-  broadways: {
-    why: 'High cards make top pairs that collect two streets of value against loose-calling pools.',
-    pitfall: 'Calling offsuit broadways (KJo, QJo, ATo) vs tight early-position opens where reverse implied odds hurt.',
-  },
-  suited_connectors: {
-    why: 'Suited connectors realize equity well in position with playability across connected flops and turn barrels.',
-    pitfall: 'Opening low suited connectors from UTG at 15 to 25 BB when reshove stacks sit in CO, BTN, and blinds.',
-  },
-};
+function poolLabel(pool: PreflopPoolStyle): string {
+  if (pool === 'loose_calling') return t('settings.game.pool.looseCalling');
+  if (pool === 'tight_passive') return t('settings.game.pool.tightPassive');
+  return t('settings.game.pool.standard');
+}
+
+function actionLabelForPrimary(primary: 'raise' | 'jam' | 'call' | 'fold'): string {
+  if (primary === 'jam') return t('strategy.playbook.action.jam');
+  if (primary === 'raise') return t('strategy.solver.action.raise');
+  if (primary === 'call') return t('strategy.solver.action.call');
+  return t('strategy.solver.action.fold');
+}
 
 export function PlaybookView({ store }: PlaybookViewProps) {
   const playbook = useMemo(() => createPlaybookStore(), []);
@@ -132,7 +97,14 @@ export function PlaybookView({ store }: PlaybookViewProps) {
   const selectedCell = snapshot.cells[selectedHandClass] ?? snapshot.cells.AA!;
   const selectedGroupKey: PlaybookHandGroupId =
     selectedCell.group === 'other' ? 'broadways' : selectedCell.group;
-  const groupCopy = GROUP_EXPLANATIONS[highlightedGroup ?? selectedGroupKey];
+  const activeGroupKey = highlightedGroup ?? selectedGroupKey;
+  const localizedSourceLabel = t(snapshot.sourceKey as never, {
+    ...snapshot.sourceParams,
+    ...(snapshot.sourceParams.pool
+      ? { pool: poolLabel(snapshot.sourceParams.pool as PreflopPoolStyle) }
+      : {}),
+  });
+  const localizedPoolNote = t(snapshot.poolNoteKey as never, snapshot.poolNoteParams);
 
   const mixSegments = useMemo<MixSegment[]>(() => {
     const segs: MixSegment[] = [];
@@ -145,7 +117,7 @@ export function PlaybookView({ store }: PlaybookViewProps) {
     if (selectedCell.primaryPct > 0) {
       segs.push({
         id: 'primary',
-        label: selectedCell.primaryLabel === 'jam' ? 'Jam' : t('strategy.solver.action.raise'),
+        label: selectedCell.primaryLabel === 'jam' ? t('strategy.playbook.action.jam') : t('strategy.solver.action.raise'),
         pct: selectedCell.primaryPct,
         tone: 'raise2',
       });
@@ -182,10 +154,15 @@ export function PlaybookView({ store }: PlaybookViewProps) {
         title={t('strategy.playbook.title')}
         tier={
           activeTab === 'bubble'
-            ? { tier: icmResult.tier, detail: icmResult.exact ? 'Malmuth-Harville exact' : 'MC' }
+            ? {
+                tier: icmResult.tier,
+                detail: icmResult.exact
+                  ? t('strategy.playbook.icm.tierExact')
+                  : t('strategy.playbook.icm.tierMc'),
+              }
             : activeTab === 'postflop'
-              ? { tier: 'estimated', detail: 'Playbook guide' }
-              : { tier: snapshot.tier, detail: snapshot.sourceLabel }
+              ? { tier: 'estimated', detail: t('strategy.playbook.postflop.tierGuide') }
+              : { tier: snapshot.tier, detail: localizedSourceLabel }
         }
       >
         <div className={styles.colStack}>
@@ -230,7 +207,7 @@ export function PlaybookView({ store }: PlaybookViewProps) {
               <span className={styles.bbBig}>
                 <PokerNotation>{`${formatNumber(effectiveBb)} BB`}</PokerNotation>
               </span>
-              <Chip>{autoGear.label}</Chip>
+              <Chip>{t(`strategy.playbook.tab.${autoGear.id}` as never)}</Chip>
               <Chip>
                 <PokerNotation>{t('strategy.playbook.startingPot', { pot: formatNumber(startingPotBb) })}</PokerNotation>
               </Chip>
@@ -238,7 +215,7 @@ export function PlaybookView({ store }: PlaybookViewProps) {
 
             <div className={styles.levelRow}>
               <Button variant="secondary" onClick={() => playbook.stepLevel(-1)}>
-                - Lv
+                {t('strategy.playbook.levelDown')}
               </Button>
               <Chip>
                 <PokerNotation>
@@ -251,7 +228,7 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                 </PokerNotation>
               </Chip>
               <Button variant="secondary" onClick={() => playbook.stepLevel(1)}>
-                + Lv
+                {t('strategy.playbook.levelUp')}
               </Button>
             </div>
           </div>
@@ -276,23 +253,31 @@ export function PlaybookView({ store }: PlaybookViewProps) {
       </Panel>
 
       {activeTab === 'postflop' ? (
-        <Panel label={t('strategy.playbook.tab.postflop')} title="Postflop Decision Tree">
+        <Panel label={t('strategy.playbook.tab.postflop')} title={t('strategy.playbook.postflop.title')}>
           <div className={styles.colStack}>
-            {POSTFLOP_QA_ITEMS.map((item, idx) => (
-              <details key={item.id} className={styles.qaDetails} open={idx === 0}>
-                <summary className={styles.qaSummary}>{item.question}</summary>
+            {POSTFLOP_QA_IDS.map((qaId, idx) => (
+              <details key={qaId} className={styles.qaDetails} open={idx === 0}>
+                <summary className={styles.qaSummary}>
+                  {t(`strategy.playbook.postflop.qa.${qaId}.q` as never)}
+                </summary>
                 <div className={styles.qaBody}>
                   <div className={styles.wellCard}>
                     <h4 className={styles.wellTitle}>{t('strategy.playbook.doThis')}</h4>
-                    <p className={styles.wellBody}>{item.doThis}</p>
+                    <p className={styles.wellBody}>
+                      {t(`strategy.playbook.postflop.qa.${qaId}.doThis` as never)}
+                    </p>
                   </div>
                   <div className={styles.wellCard}>
                     <h4 className={styles.wellTitle}>{t('strategy.playbook.whyGroup')}</h4>
-                    <p className={styles.wellSub}>{item.why}</p>
+                    <p className={styles.wellSub}>
+                      {t(`strategy.playbook.postflop.qa.${qaId}.why` as never)}
+                    </p>
                   </div>
                   <div className={styles.pitfallCard}>
                     <h4 className={styles.wellTitle}>{t('strategy.playbook.commonPitfall')}</h4>
-                    <p className={styles.wellSub}>{item.pitfall}</p>
+                    <p className={styles.wellSub}>
+                      {t(`strategy.playbook.postflop.qa.${qaId}.pitfall` as never)}
+                    </p>
                   </div>
                 </div>
               </details>
@@ -304,7 +289,12 @@ export function PlaybookView({ store }: PlaybookViewProps) {
           <Panel
             label={t('strategy.playbook.tab.bubble')}
             title={t('strategy.playbook.icm.title')}
-            tier={{ tier: icmResult.tier, detail: icmResult.exact ? 'Malmuth-Harville exact' : 'MC' }}
+            tier={{
+              tier: icmResult.tier,
+              detail: icmResult.exact
+                ? t('strategy.playbook.icm.tierExact')
+                : t('strategy.playbook.icm.tierMc'),
+            }}
           >
             <div className={styles.colStack}>
               <div className={styles.gearBar}>
@@ -312,19 +302,19 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                   selected={icmStacks.length === 4}
                   onToggle={() => playbook.setIcmPayoutPreset('sng_3')}
                 >
-                  4-Handed Stone Bubble (50/30/20)
+                  {t('strategy.playbook.icm.preset.sng_3')}
                 </ChipButton>
                 <ChipButton
                   selected={icmStacks.length === 6 && playbook.icmPayoutsSignal.value.length === 4}
                   onToggle={() => playbook.setIcmPayoutPreset('bubble_4')}
                 >
-                  6-Handed Top 4 Paid
+                  {t('strategy.playbook.icm.preset.bubble_4')}
                 </ChipButton>
                 <ChipButton
                   selected={icmStacks.length === 6 && playbook.icmPayoutsSignal.value.length === 6}
                   onToggle={() => playbook.setIcmPayoutPreset('pagum_ft')}
                 >
-                  Final Table Top 6 Paid
+                  {t('strategy.playbook.icm.preset.pagum_ft')}
                 </ChipButton>
               </div>
 
@@ -371,14 +361,14 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                     <tr key={idx}>
                       <td>
                         {idx === playbook.icmHeroIndexSignal.value
-                          ? `Seat ${idx + 1} (Hero)`
+                          ? t('strategy.playbook.icm.seatHero', { seat: idx + 1 })
                           : idx === playbook.icmVillainIndexSignal.value
-                            ? `Seat ${idx + 1} (Villain)`
-                            : `Seat ${idx + 1}`}
+                            ? t('strategy.playbook.icm.seatVillain', { seat: idx + 1 })
+                            : t('strategy.playbook.icm.seatOther', { seat: idx + 1 })}
                       </td>
                       <td>
                         <Stepper
-                          ariaLabel={`Seat ${idx + 1} stack`}
+                          ariaLabel={t('strategy.playbook.icm.seatStackAria', { seat: idx + 1 })}
                           value={st}
                           min={0}
                           max={2_000_000}
@@ -395,7 +385,7 @@ export function PlaybookView({ store }: PlaybookViewProps) {
             </div>
           </Panel>
 
-          <Panel label={t('strategy.playbook.icm.bubbleFactor')} title="Bubble Confrontation Impact">
+          <Panel label={t('strategy.playbook.icm.bubbleFactor')} title={t('strategy.playbook.icm.impactTitle')}>
             <div className={styles.colStack}>
               <div className={styles.factRow}>
                 <FactTile
@@ -426,7 +416,9 @@ export function PlaybookView({ store }: PlaybookViewProps) {
               <div className={styles.pitfallCard}>
                 <h4 className={styles.wellTitle}>{t('strategy.playbook.commonPitfall')}</h4>
                 <p className={styles.wellSub}>
-                  Calling off medium stacks against the chip leader on the stone bubble using Chip-EV pot odds ignores the +{formatNumber(bubbleFactor.riskPremiumPct)}% ICM risk premium while short stacks remain alive.
+                  {t('strategy.playbook.icm.bubblePitfall', {
+                    premium: formatNumber(bubbleFactor.riskPremiumPct),
+                  })}
                 </p>
               </div>
             </div>
@@ -435,8 +427,11 @@ export function PlaybookView({ store }: PlaybookViewProps) {
       ) : (
         <div className={styles.splitGrid}>
           <Panel
-            label={snapshot.sourceLabel}
-            title={`${position} · ${formatNumber(snapshot.summaryPct)}% active`}
+            label={localizedSourceLabel}
+            title={t('strategy.playbook.activeTitle', {
+              pos: position,
+              pct: formatNumber(snapshot.summaryPct),
+            })}
             tier={{ tier: snapshot.tier }}
           >
             <div className={styles.colStack}>
@@ -458,7 +453,7 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                       playbook.situationSignal.value = 'bb_reshove';
                     }}
                   >
-                    BB 3-Bet Reshove vs BTN
+                    {t('strategy.playbook.bbReshoveBtn')}
                   </ChipButton>
                 )}
               </div>
@@ -484,7 +479,7 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                 <h4 className={styles.wellTitle}>{t('strategy.playbook.doThis')}</h4>
                 <p className={styles.wellBody}>
                   <PokerNotation>{selectedHandClass}</PokerNotation>
-                  {`: ${selectedCell.primaryLabel.toUpperCase()} (${selectedCell.primaryPct > 0 ? selectedCell.primaryPct : selectedCell.callPct > 0 ? selectedCell.callPct : selectedCell.foldPct}%)`}
+                  {`: ${actionLabelForPrimary(selectedCell.primaryLabel)} (${selectedCell.primaryPct > 0 ? selectedCell.primaryPct : selectedCell.callPct > 0 ? selectedCell.callPct : selectedCell.foldPct}%)`}
                 </p>
               </div>
 
@@ -504,17 +499,21 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                     </ChipButton>
                   ))}
                 </div>
-                <p className={styles.wellSub}>{groupCopy.why}</p>
+                <p className={styles.wellSub}>
+                  {t(`strategy.playbook.group.${activeGroupKey}.why` as never)}
+                </p>
               </div>
 
               <div className={styles.pitfallCard}>
                 <h4 className={styles.wellTitle}>{t('strategy.playbook.commonPitfall')}</h4>
-                <p className={styles.wellSub}>{groupCopy.pitfall}</p>
+                <p className={styles.wellSub}>
+                  {t(`strategy.playbook.group.${activeGroupKey}.pitfall` as never)}
+                </p>
               </div>
 
               <div className={styles.wellCard}>
                 <h4 className={styles.wellTitle}>{t('strategy.playbook.poolShift')}</h4>
-                <p className={styles.wellSub}>{snapshot.poolDeltaNote}</p>
+                <p className={styles.wellSub}>{localizedPoolNote}</p>
               </div>
 
               <div className={styles.gearBar}>
@@ -530,10 +529,10 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                       handClass: selectedHandClass,
                       action: selectedCell.primaryLabel === 'fold' ? 'fold' : 'raise',
                     });
-                    setSeedNotice(`Pinned ${selectedHandClass} to your Spot Map.`);
+                    setSeedNotice(t('strategy.playbook.pinnedHandNotice', { hand: selectedHandClass }));
                   }}
                 >
-                  {`Pin ${selectedHandClass}`}
+                  {t('strategy.playbook.pinHand', { hand: selectedHandClass })}
                 </Button>
               </div>
               {seedNotice && <p className={styles.noticeLine}>{seedNotice}</p>}

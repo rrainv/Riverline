@@ -2,7 +2,7 @@
 
 Updated at the end of every session. The next session starts here.
 
-**Last updated:** 2026-12-04, Revival Roadmap Slices 0–4 on `feat/riverline-revival` (Governance `AMD-1..4`, Tournament Engine + ICM + Offline DCFR BB-Ante Tables, Pagum Playbook UX + Strategy Packs, Spot Sandbox + Causal Why-Shift Teacher + MC Line Simulator + Upgraded Bot, & Lazy Quantized 12-Flop Subset Pack)
+**Last updated:** 2026-12-04, merged Revival Roadmap Slices 0–4 to `main` (`76f1463`; Governance `AMD-1..4`, Tournament Engine + ICM + Offline DCFR BB-Ante Tables, Pagum Playbook UX + Strategy Packs, Spot Sandbox + Causal Why-Shift Teacher + MC Line Simulator + Upgraded Bot, & Lazy Quantized 12-Flop Subset Pack)
 
 ## What is true now
 - **Release Polish, Idea 3 Turn->River Deep Mode, Study Packs & Preflop EQR (`engine/solver/river-compression.ts`, `engine/solver/turn-subgame.ts`, `engine/solver/best-response.ts`, `engine/personal-strategy/pool-adjust.ts`, `engine/personal-strategy/preflop-eqr.ts`, `engine/training/collections.ts`, `src/ui/rooms/training/HandReadingDrillView.tsx`):**
