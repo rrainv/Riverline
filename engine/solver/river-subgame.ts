@@ -470,6 +470,7 @@ export function createRiverSolverSession(
   const actionCfvsByNode = new Map<number, readonly Float64Array[]>();
   const nextReachByNode = new Map<number, Float64Array>();
   const oppChildCfvByNode = new Map<number, Float64Array>();
+  const lockedStratByNode = new Map<number, Float64Array>();
 
   for (const node of nodes) {
     if (!node.terminal) {
@@ -484,6 +485,30 @@ export function createRiverSolverSession(
       );
       nextReachByNode.set(node.id, new Float64Array(R));
       oppChildCfvByNode.set(node.id, new Float64Array(R));
+    }
+  }
+
+  if (spec.nodeLocks && spec.nodeLocks.length > 0) {
+    for (const lock of spec.nodeLocks) {
+      const node = nodes[lock.nodeId];
+      if (!node || node.terminal) continue;
+      const numActions = node.actions.length;
+      if (lock.actionFrequencies.length !== numActions) continue;
+      const norm = new Float64Array(numActions);
+      let sum = 0;
+      for (let a = 0; a < numActions; a += 1) {
+        const v = Math.max(0, lock.actionFrequencies[a] ?? 0);
+        norm[a] = v;
+        sum += v;
+      }
+      if (sum <= 0) {
+        norm.fill(1 / numActions);
+      } else {
+        for (let a = 0; a < numActions; a += 1) {
+          norm[a] = norm[a]! / sum;
+        }
+      }
+      lockedStratByNode.set(lock.nodeId, norm);
     }
   }
 
@@ -536,7 +561,16 @@ export function createRiverSolverSession(
     const reg = regretsByNode.get(nodeId)!;
     const cum = cumStratByNode.get(nodeId)!;
     const sigma = sigmaByNode.get(nodeId)!;
-    currentStrategy(reg, numActions, sigma);
+    const locked = lockedStratByNode.get(nodeId);
+    if (locked) {
+      for (let a = 0; a < numActions; a += 1) {
+        const base = a * R;
+        const f = locked[a]!;
+        for (let i = 0; i < R; i += 1) sigma[base + i] = f;
+      }
+    } else {
+      currentStrategy(reg, numActions, sigma);
+    }
 
     if (node.player === traverser) {
       const actionCfvs = actionCfvsByNode.get(nodeId)!;
@@ -564,13 +598,15 @@ export function createRiverSolverSession(
         }
       }
 
-      for (let a = 0; a < numActions; a += 1) {
-        const childCfv = actionCfvs[a]!;
-        const base = a * R;
-        for (let i = 0; i < R; i += 1) {
-          const prev = reg[base + i]!;
-          const discounted = prev >= 0 ? prev * posDisc : prev * negDisc;
-          reg[base + i] = discounted + (childCfv[i]! - outCfv[i]!);
+      if (!locked) {
+        for (let a = 0; a < numActions; a += 1) {
+          const childCfv = actionCfvs[a]!;
+          const base = a * R;
+          for (let i = 0; i < R; i += 1) {
+            const prev = reg[base + i]!;
+            const discounted = prev >= 0 ? prev * posDisc : prev * negDisc;
+            reg[base + i] = discounted + (childCfv[i]! - outCfv[i]!);
+          }
         }
       }
     } else {
@@ -627,14 +663,23 @@ export function createRiverSolverSession(
     for (const node of nodes) {
       if (node.terminal) continue;
       const numActions = node.actions.length;
-      const cum = cumStratByNode.get(node.id)!;
       const avg = new Float64Array(numActions * R);
-      const uniform = 1 / numActions;
-      for (let i = 0; i < R; i += 1) {
-        let sum = 0;
-        for (let a = 0; a < numActions; a += 1) sum += cum[a * R + i]!;
+      const locked = lockedStratByNode.get(node.id);
+      if (locked) {
         for (let a = 0; a < numActions; a += 1) {
-          avg[a * R + i] = sum <= 0 ? uniform : cum[a * R + i]! / sum;
+          const base = a * R;
+          const f = locked[a]!;
+          for (let i = 0; i < R; i += 1) avg[base + i] = f;
+        }
+      } else {
+        const cum = cumStratByNode.get(node.id)!;
+        const uniform = 1 / numActions;
+        for (let i = 0; i < R; i += 1) {
+          let sum = 0;
+          for (let a = 0; a < numActions; a += 1) sum += cum[a * R + i]!;
+          for (let a = 0; a < numActions; a += 1) {
+            avg[a * R + i] = sum <= 0 ? uniform : cum[a * R + i]! / sum;
+          }
         }
       }
       avgStrategyByNode.set(node.id, avg);

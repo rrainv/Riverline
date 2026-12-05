@@ -69,4 +69,5 @@ export {
   type SolvedRootActionSummary,
   type SolvedSpotArtifact,
   type SolverActionKind,
+  type SolverNodeLock,
 } from './types';

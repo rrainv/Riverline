@@ -93,6 +93,28 @@ try {
       ipRange: ipBbSrp,
       iterations: 360,
     },
+    {
+      geometryId: 'btn_vs_bb_3bp_100bb',
+      label: 'Cash 100bb · BTN vs BB 3-Bet Pot (Check / 33% / 75%)',
+      potBb: 18.0,
+      effectiveStackBb: 91.0,
+      abstractionLabel: '12-flop stratified 2-street DCFR · 100bb 3BP · 33% / 75% / All-in',
+      betMenu: { betPcts: [0.33, 0.75], raisePcts: [], raiseCap: 0, includeAllIn: true },
+      oopRange: oop3bp,
+      ipRange: ip3bp,
+      iterations: 360,
+    },
+    {
+      geometryId: 'utg_vs_bb_srp_100bb',
+      label: 'Cash 100bb · UTG vs BB SRP (Check / 33% / 75%)',
+      potBb: 5.5,
+      effectiveStackBb: 97.5,
+      abstractionLabel: '12-flop stratified 2-street DCFR · 100bb UTG vs BB · 33% / 75% / All-in',
+      betMenu: { betPcts: [0.33, 0.75], raisePcts: [], raiseCap: 0, includeAllIn: true },
+      oopRange: ip3bp,
+      ipRange: ipBbSrp,
+      iterations: 360,
+    },
   ];
 
   const geometries = [];

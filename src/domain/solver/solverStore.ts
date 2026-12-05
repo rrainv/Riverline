@@ -1,22 +1,26 @@
 import { signal } from '@preact/signals';
 import { classifyComboAgainstBoard } from '../equity/rangeBreakdown';
 import { activeGameSettingsSignal } from '../gameSettings';
+import type {
+  PreflopPoolStyle,
+  RiverBetMenu,
+  SolvedNodeInspection,
+  SolvedRootActionSummary,
+  SolverClient,
+  SolverNodeLock,
+  TurnRiverRunoutImpact,
+} from '../../engine-api';
 import {
   getSharedEngineClient,
   getSharedSolverClient,
   HOLDEM_COMBOS,
   HOLDEM_DECK,
-  type PreflopPoolStyle,
-  type RiverBetMenu,
-  type SolvedNodeInspection,
-  type SolvedRootActionSummary,
-  type SolverClient,
-  type TurnRiverRunoutImpact,
 } from '../../engine-api';
 import { parsePlayerHandInput } from '../shorthand';
 
 export type SolverBetMenuPresetId = 'lean' | 'standard' | 'rich';
 export type SolverMatrixFilterId = 'all' | 'bet_raise' | 'check_call' | 'fold' | 'close_calls';
+export type SolverExploitPresetId = 'gto' | 'calling_station' | 'nit' | 'maniac';
 
 export interface ExternalSolverSpotInput {
   readonly sourceRoomLabel: string;
@@ -124,6 +128,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   const activeInspectionSignal = signal<SolvedNodeInspection | null>(null);
   const selectedHandClassSignal = signal<string | null>(null);
   const matrixFilterSignal = signal<SolverMatrixFilterId>('all');
+  const nodeLocksSignal = signal<readonly SolverNodeLock[]>([]);
+  const exploitPresetSignal = signal<SolverExploitPresetId>('gto');
+  const baselineGtoEvSignal = signal<{ readonly oopEvBb: number; readonly ipEvBb: number } | null>(null);
   let conditionedRiverOverride: {
     readonly riverCard: string;
     readonly oopMap: Readonly<Record<string, number>>;
@@ -232,6 +239,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             oopRangeByCombo: oopMap,
             ipRangeByCombo: ipMap,
             betMenu: menuCfg.menu,
+            nodeLocks: nodeLocksSignal.value,
           },
           {
             params: { iterations: 280 },
@@ -262,6 +270,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             ? `River (${activeConditionedLine}) · ${menuCfg.label}`
             : `River · ${menuCfg.label}`,
         };
+        if (nodeLocksSignal.value.length === 0) {
+          baselineGtoEvSignal.value = { oopEvBb: res.oopEvBb, ipEvBb: res.ipEvBb };
+        }
         if (res.rootInspection) {
           activeInspectionSignal.value = res.rootInspection;
           selectedHandClassSignal.value = res.rootInspection.matrix169[0]?.handClass ?? null;
@@ -288,6 +299,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             ipRangeByCombo: ipMap,
             turnBetMenu: menuCfg.menu,
             riverSamplingMode: samplingMode,
+            nodeLocks: nodeLocksSignal.value,
           },
           {
             params: { iterations: turnIters },
@@ -324,6 +336,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           turnRootActions: res.turnRootActions,
           riverRunouts: res.riverRunouts,
         };
+        if (nodeLocksSignal.value.length === 0) {
+          baselineGtoEvSignal.value = { oopEvBb: res.oopEvBb, ipEvBb: res.ipEvBb };
+        }
         if (res.rootInspection) {
           activeInspectionSignal.value = res.rootInspection;
           selectedHandClassSignal.value = res.rootInspection.matrix169[0]?.handClass ?? null;
@@ -420,6 +435,46 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     };
   }
 
+  async function setCustomNodeLock(nodeId: number, actionFrequencies: readonly number[]) {
+    const rest = nodeLocksSignal.value.filter((l) => l.nodeId !== nodeId);
+    nodeLocksSignal.value = [...rest, { nodeId, actionFrequencies }];
+    await confirmAndSolve();
+  }
+
+  async function clearNodeLocks() {
+    nodeLocksSignal.value = [];
+    exploitPresetSignal.value = 'gto';
+    await confirmAndSolve();
+  }
+
+  async function applyExploitPreset(preset: SolverExploitPresetId) {
+    exploitPresetSignal.value = preset;
+    if (preset === 'gto') {
+      await clearNodeLocks();
+      return;
+    }
+    const cur = activeInspectionSignal.value;
+    if (!cur || cur.actions.length === 0) return;
+
+    const weights = cur.actions.map((act) => {
+      if (preset === 'calling_station') {
+        if (act.kind === 'fold') return 0.05;
+        if (act.kind === 'call' || act.kind === 'check') return 0.85;
+        return 0.1;
+      }
+      if (preset === 'nit') {
+        if (act.kind === 'fold') return 0.82;
+        if (act.kind === 'call' || act.kind === 'check') return 0.16;
+        return 0.02;
+      }
+      // maniac
+      if (act.kind === 'fold') return 0.08;
+      if (act.kind === 'call' || act.kind === 'check') return 0.22;
+      return 0.7;
+    });
+    await setCustomNodeLock(cur.nodeId, weights);
+  }
+
   return {
     streetSignal,
     boardSignal,
@@ -442,6 +497,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     activeInspectionSignal,
     selectedHandClassSignal,
     matrixFilterSignal,
+    nodeLocksSignal,
+    exploitPresetSignal,
+    baselineGtoEvSignal,
     setBoardCard,
     addDeadCard,
     removeDeadCard,
@@ -454,6 +512,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     cancelSolve,
     navigateToChild,
     navigateToBreadcrumb,
+    setCustomNodeLock,
+    clearNodeLocks,
+    applyExploitPreset,
   };
 }
 

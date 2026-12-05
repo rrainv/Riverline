@@ -2,7 +2,7 @@
 
 Updated at the end of every session. The next session starts here.
 
-**Last updated:** 2026-12-04, Phase 2A–2C on `feat/phase-2-polish-and-depth` (Playwright audits & full EN/RU/HE i18n for Playbook/Sandbox/Flop Subset, upgraded Spot Sandbox + Cross-Room Bridges + Tournament Duel/Orbit & SideRail strip, expanded CO/HJ Push-Fold, 3-Matchup Reshove, 17-Spot Multi-Seat EQR DCFR, & 4-Geometry `< 1.0%` pot Lazy Flop Pack)
+**Last updated:** 2026-12-05, Phase 3 on `feat/phase-3-exploit-audio-joy` (Exploit Lab Interactive Node-Locking, 6-Geometry `< 1.0%` pot Lazy Flop Pack, 5-Cue Acoustic Table Audio, "Show Me Why" Hand Explainer, Personal Pinboard, & 5-Spot Mixed Gauntlet)
 
 ## What is true now
 - **Release Polish, Idea 3 Turn->River Deep Mode, Study Packs & Preflop EQR (`engine/solver/river-compression.ts`, `engine/solver/turn-subgame.ts`, `engine/solver/best-response.ts`, `engine/personal-strategy/pool-adjust.ts`, `engine/personal-strategy/preflop-eqr.ts`, `engine/training/collections.ts`, `src/ui/rooms/training/HandReadingDrillView.tsx`):**

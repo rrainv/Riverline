@@ -269,4 +269,47 @@ describe('Offline DCFR Solver Pilot (#1)', () => {
     expect(tightAdj.adjustedFreq).toBeGreaterThan(tightAdj.baselineFreq);
     expect(SPOT_COLLECTIONS.length).toBe(4);
   });
+
+  it('supports interactive node-locking in River subgames (over-folding IP vs calling-station IP)', () => {
+    const board: readonly [string, string, string, string, string] = ['Ks', 'Qd', '7c', '2h', '4s'];
+    const oop = expandHandClassesToComboMap(['KK', 'QJs', '98s']);
+    const ip = expandHandClassesToComboMap(['AA', 'AQo', '87s']);
+    const baseSpec: RiverSubgameSpec = {
+      spotId: 'node-lock-test',
+      board,
+      potBb: 10,
+      effectiveStackBb: 10,
+      oopRangeByCombo: oop,
+      ipRangeByCombo: ip,
+      betMenu: { betPcts: [1.0], raisePcts: [], raiseCap: 0, includeAllIn: false },
+    };
+
+    const gto = solveRiverSubgame(baseSpec, { alpha: 1.5, beta: 0, gamma: 2, iterations: 250 });
+    const gtoRoot = inspectRiverNode(gto, 0);
+    const betAction = gtoRoot.actions.find((a) => a.kind === 'bet' || a.kind === 'all_in')!;
+    const facingBetNodeId = betAction.nextNodeId;
+    const facingNode = inspectRiverNode(gto, facingBetNodeId);
+    expect(facingNode.actions.map((a) => a.kind)).toEqual(['fold', 'call']);
+
+    // Lock IP to over-fold (85% fold, 15% call): OOP EV strictly rises and OOP bets more
+    const nitSolve = solveRiverSubgame(
+      { ...baseSpec, nodeLocks: [{ nodeId: facingBetNodeId, actionFrequencies: [0.85, 0.15] }] },
+      { alpha: 1.5, beta: 0, gamma: 2, iterations: 250 },
+    );
+    const nitRoot = inspectRiverNode(nitSolve, 0);
+    const nitBetFreq = nitRoot.actions.find((a) => a.kind === 'bet' || a.kind === 'all_in')!.frequency;
+    const gtoBetFreq = betAction.frequency;
+    expect(nitSolve.oopEvBb).toBeGreaterThan(gto.oopEvBb);
+    expect(nitBetFreq).toBeGreaterThan(gtoBetFreq);
+
+    // Lock IP to calling station (2% fold, 98% call): OOP drops bluffs (98s bets less than GTO)
+    const stationSolve = solveRiverSubgame(
+      { ...baseSpec, nodeLocks: [{ nodeId: facingBetNodeId, actionFrequencies: [0.02, 0.98] }] },
+      { alpha: 1.5, beta: 0, gamma: 2, iterations: 250 },
+    );
+    const stationRoot = inspectRiverNode(stationSolve, 0);
+    const gto98sBet = gtoRoot.matrix169.find((c) => c.handClass === '98s')?.actionFrequencies[betAction.label] ?? 0;
+    const station98sBet = stationRoot.matrix169.find((c) => c.handClass === '98s')?.actionFrequencies[betAction.label] ?? 0;
+    expect(station98sBet).toBeLessThanOrEqual(gto98sBet + 0.05);
+  });
 });

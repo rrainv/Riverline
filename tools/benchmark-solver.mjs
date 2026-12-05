@@ -376,6 +376,8 @@ try {
       'tourney_btn_vs_bb_25bb_bba',
       'co_vs_btn_3bp_40bb',
       'tourney_sb_vs_bb_20bb_bba',
+      'btn_vs_bb_3bp_100bb',
+      'utg_vs_bb_srp_100bb',
     ];
     const geoIds = (bundle.geometries ?? []).map((g) => g.geometryId);
     const allFlops = (bundle.geometries ?? []).flatMap((g) => g.flops ?? []);
@@ -386,8 +388,8 @@ try {
     });
     const passed =
       expectedGeos.every((id) => geoIds.includes(id)) &&
-      geoIds.length === 4 &&
-      allFlops.length === 4 * CANONICAL_12_FLOPS.length &&
+      geoIds.length === 6 &&
+      allFlops.length === 6 * CANONICAL_12_FLOPS.length &&
       maxExplPctPot < 1.0 &&
       freqSumsOk &&
       rawBytes < 30000 &&
