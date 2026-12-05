@@ -53,7 +53,9 @@ export type FlopPackGeometryId =
   | 'btn_vs_bb_srp_100bb'
   | 'tourney_btn_vs_bb_25bb_bba'
   | 'co_vs_btn_3bp_40bb'
-  | 'tourney_sb_vs_bb_20bb_bba';
+  | 'tourney_sb_vs_bb_20bb_bba'
+  | 'btn_vs_bb_3bp_100bb'
+  | 'utg_vs_bb_srp_100bb';
 
 export interface QuantizedFlopGeometryPack {
   readonly geometryId: FlopPackGeometryId;

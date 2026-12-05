@@ -19,6 +19,11 @@ export interface RiverBetMenu {
   readonly includeAllIn: boolean;
 }
 
+export interface SolverNodeLock {
+  readonly nodeId: number;
+  readonly actionFrequencies: readonly number[];
+}
+
 export interface RiverSubgameSpec {
   readonly spotId: string;
   readonly board: readonly [string, string, string, string, string];
@@ -30,6 +35,7 @@ export interface RiverSubgameSpec {
   readonly oopRangeByCombo: Readonly<Record<string, number>>;
   readonly ipRangeByCombo: Readonly<Record<string, number>>;
   readonly betMenu: RiverBetMenu;
+  readonly nodeLocks?: readonly SolverNodeLock[];
 }
 
 export type SolverActionKind = 'check' | 'call' | 'fold' | 'bet' | 'raise' | 'all_in';

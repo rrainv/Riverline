@@ -20,7 +20,7 @@ describe('Slice 4 Lazy Quantized 12-Flop Subset Pack', () => {
     const loaded = await loadCanonicalFlopSubsetPack(fakeFetch);
     expect(loaded).not.toBeNull();
     expect(loaded!.schemaVersion).toBe(1);
-    expect(loaded!.geometries.length).toBe(4);
+    expect(loaded!.geometries.length).toBe(6);
 
     for (const geo of loaded!.geometries) {
       expect(geo.flops.length).toBe(CANONICAL_12_FLOPS.length);

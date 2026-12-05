@@ -19,6 +19,7 @@ import {
   type RiverSubgameSpec,
   type SolvedNodeInspection,
   type SolvedRootActionSummary,
+  type SolverNodeLock,
 } from './types';
 
 export interface TurnSubgameSpec {
@@ -37,6 +38,7 @@ export interface TurnSubgameSpec {
   readonly useAllRivers?: boolean;
   readonly riverSamplingMode?: RiverSamplingMode;
   readonly fastRiverTargetCount?: number;
+  readonly nodeLocks?: readonly SolverNodeLock[];
 }
 
 export interface TurnRiverRunoutImpact {
@@ -658,7 +660,20 @@ export function createTurnSolverSession(
     const reg = regretsByNode.get(nodeId)!;
     const cum = cumStratByNode.get(nodeId)!;
     const sigma = sigmaByNode.get(nodeId)!;
-    currentStrategy(reg, numActions, R, sigma);
+    const lockedLock = spec.nodeLocks?.find(
+      (l) => l.nodeId === nodeId && l.actionFrequencies.length === numActions,
+    );
+    if (lockedLock) {
+      let sum = 0;
+      for (let a = 0; a < numActions; a += 1) sum += Math.max(0, lockedLock.actionFrequencies[a] ?? 0);
+      for (let a = 0; a < numActions; a += 1) {
+        const f = sum <= 0 ? 1 / numActions : Math.max(0, lockedLock.actionFrequencies[a] ?? 0) / sum;
+        const base = a * R;
+        for (let i = 0; i < R; i += 1) sigma[base + i] = f;
+      }
+    } else {
+      currentStrategy(reg, numActions, R, sigma);
+    }
 
     if (node.player === traverser) {
       const actionCfvs = actionCfvsByNode.get(nodeId)!;
@@ -685,13 +700,15 @@ export function createTurnSolverSession(
           outCfv[i] = outCfv[i]! + sigma[a * R + i]! * childCfv[i]!;
         }
       }
-      for (let a = 0; a < numActions; a += 1) {
-        const childCfv = actionCfvs[a]!;
-        const base = a * R;
-        for (let i = 0; i < R; i += 1) {
-          const prev = reg[base + i]!;
-          const discounted = prev >= 0 ? prev * posDisc : prev * negDisc;
-          reg[base + i] = discounted + (childCfv[i]! - outCfv[i]!);
+      if (!lockedLock) {
+        for (let a = 0; a < numActions; a += 1) {
+          const childCfv = actionCfvs[a]!;
+          const base = a * R;
+          for (let i = 0; i < R; i += 1) {
+            const prev = reg[base + i]!;
+            const discounted = prev >= 0 ? prev * posDisc : prev * negDisc;
+            reg[base + i] = discounted + (childCfv[i]! - outCfv[i]!);
+          }
         }
       }
     } else {
