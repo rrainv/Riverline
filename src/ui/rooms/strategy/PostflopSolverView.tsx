@@ -3,6 +3,7 @@ import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
 import {
   getSharedSolverStore,
   type SolverBetMenuPresetId,
+  type SolverExploitPresetId,
   type SolverMatrixFilterId,
 } from '../../../domain/solver';
 import {
@@ -16,7 +17,13 @@ import {
   type PostflopSizePreset,
   type StrategyStore,
 } from '../../../domain/strategy';
-import { lookupPreflopEqrSpot, PUSHFOLD_REFERENCE_TABLE, SOLVED_PILOT_SPOTS } from '../../../engine-api';
+import {
+  explainHandClassDecision,
+  lookupPreflopEqrSpot,
+  PUSHFOLD_REFERENCE_TABLE,
+  SOLVED_PILOT_SPOTS,
+} from '../../../engine-api';
+import { addPinnedNote } from '../../../domain/notes/pinboardStore';
 import { formatNumber, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
@@ -74,6 +81,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const nodePath = solver.nodePathSignal.value;
   const selectedHandClass = solver.selectedHandClassSignal.value;
   const matrixFilter = solver.matrixFilterSignal.value;
+  const exploitPreset = solver.exploitPresetSignal.value;
+  const nodeLocks = solver.nodeLocksSignal.value;
+  const baselineGtoEv = solver.baselineGtoEvSignal.value;
 
   const activePilotSpot =
     SOLVED_PILOT_SPOTS.find((s) => s.spotId === selectedSpotId) ?? SOLVED_PILOT_SPOTS[0];
@@ -522,6 +532,41 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   </div>
                 </PanelSection>
 
+                <PanelSection label={t('strategy.solver.exploit.heading')}>
+                  <div className={styles.chipGroup}>
+                    {(
+                      [
+                        ['gto', 'strategy.solver.exploit.gto'],
+                        ['calling_station', 'strategy.solver.exploit.station'],
+                        ['nit', 'strategy.solver.exploit.nit'],
+                        ['maniac', 'strategy.solver.exploit.maniac'],
+                      ] as const
+                    ).map(([pid, key]) => (
+                      <ChipButton
+                        key={pid}
+                        selected={exploitPreset === pid}
+                        onToggle={() => void solver.applyExploitPreset(pid as SolverExploitPresetId)}
+                      >
+                        {t(key)}
+                      </ChipButton>
+                    ))}
+                    {nodeLocks.length > 0 && (
+                      <Button variant="secondary" onClick={() => void solver.clearNodeLocks()}>
+                        {t('strategy.solver.exploit.clear')}
+                      </Button>
+                    )}
+                    {nodeLocks.length > 0 && baselineGtoEv && evSummary && (
+                      <Chip>
+                        <PokerNotation>
+                          {t('strategy.solver.exploit.deltaEv', {
+                            delta: `${evSummary.oopEvBb - baselineGtoEv.oopEvBb >= 0 ? '+' : ''}${formatNumber(Math.round((evSummary.oopEvBb - baselineGtoEv.oopEvBb) * 100) / 100)}`,
+                          })}
+                        </PokerNotation>
+                      </Chip>
+                    )}
+                  </div>
+                </PanelSection>
+
                 <PanelSection label={t('strategy.solver.matrixHeading')}>
                   <div className={styles.chipGroup}>
                     {(
@@ -567,7 +612,49 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       {selectedCellSummary.isCloseCall && (
                         <Chip>{t('strategy.solver.closeCallBadge')}</Chip>
                       )}
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          const domFreq = Math.round(
+                            (selectedCellSummary.actionFrequencies[selectedCellSummary.dominantActionLabel] ?? 0.5) * 100,
+                          );
+                          const why = explainHandClassDecision({
+                            handClass: selectedCellSummary.handClass,
+                            position: inspection.player === 0 ? 'OOP' : 'IP',
+                            stackBb: solver.effectiveStackBbSignal.value,
+                            dominantAction: selectedCellSummary.dominantActionLabel,
+                            dominantPct: domFreq,
+                            isCloseCall: selectedCellSummary.isCloseCall,
+                          });
+                          addPinnedNote({
+                            title: `${selectedCellSummary.handClass} · ${board.join(' ')}`,
+                            body: t(`strategy.explainer.${why.reasonId}` as never, why.params),
+                            sourceRoom: 'solver',
+                            handClass: selectedCellSummary.handClass,
+                          });
+                        }}
+                      >
+                        {t('pinboard.pinBtn')}
+                      </Button>
                     </div>
+                    {(() => {
+                      const domFreq = Math.round(
+                        (selectedCellSummary.actionFrequencies[selectedCellSummary.dominantActionLabel] ?? 0.5) * 100,
+                      );
+                      const why = explainHandClassDecision({
+                        handClass: selectedCellSummary.handClass,
+                        position: inspection.player === 0 ? 'OOP' : 'IP',
+                        stackBb: solver.effectiveStackBbSignal.value,
+                        dominantAction: selectedCellSummary.dominantActionLabel,
+                        dominantPct: domFreq,
+                        isCloseCall: selectedCellSummary.isCloseCall,
+                      });
+                      return (
+                        <p className={styles.eyebrow}>
+                          {t(`strategy.explainer.${why.reasonId}` as never, why.params)}
+                        </p>
+                      );
+                    })()}
                     <div className={styles.colStack}>
                       {selectedCellCombos.map((c) => (
                         <div key={c.comboId} className={styles.rulesBar}>

@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'preact/hooks';
 import {
+  explainHandClassDecision,
   PREFLOP_HAND_CLASSES,
   PREFLOP_MATRIX_RANKS,
   TOURNAMENT_STRUCTURE_PRESETS,
   type PreflopPoolStyle,
 } from '../../../engine-api';
+import { addPinnedNote } from '../../../domain/notes/pinboardStore';
 import {
   createPlaybookStore,
   type PlaybookHandGroupId,
@@ -482,6 +484,26 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                   <PokerNotation>{selectedHandClass}</PokerNotation>
                   {`: ${actionLabelForPrimary(selectedCell.primaryLabel)} (${selectedCell.primaryPct > 0 ? selectedCell.primaryPct : selectedCell.callPct > 0 ? selectedCell.callPct : selectedCell.foldPct}%)`}
                 </p>
+                {(() => {
+                  const pct =
+                    selectedCell.primaryPct > 0
+                      ? selectedCell.primaryPct
+                      : selectedCell.callPct > 0
+                        ? selectedCell.callPct
+                        : selectedCell.foldPct;
+                  const why = explainHandClassDecision({
+                    handClass: selectedHandClass,
+                    position,
+                    stackBb: effectiveBb,
+                    dominantAction: selectedCell.primaryLabel,
+                    dominantPct: pct,
+                  });
+                  return (
+                    <p className={styles.wellSub}>
+                      {t(`strategy.explainer.${why.reasonId}` as never, why.params)}
+                    </p>
+                  );
+                })()}
               </div>
 
               <div className={styles.wellCard}>
@@ -553,6 +575,33 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                   }}
                 >
                   {t('training.sandbox.openFromBridge')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    const pct =
+                      selectedCell.primaryPct > 0
+                        ? selectedCell.primaryPct
+                        : selectedCell.callPct > 0
+                          ? selectedCell.callPct
+                          : selectedCell.foldPct;
+                    const why = explainHandClassDecision({
+                      handClass: selectedHandClass,
+                      position,
+                      stackBb: effectiveBb,
+                      dominantAction: selectedCell.primaryLabel,
+                      dominantPct: pct,
+                    });
+                    addPinnedNote({
+                      title: `${position} · ${selectedHandClass} (${Math.round(effectiveBb)} BB)`,
+                      body: t(`strategy.explainer.${why.reasonId}` as never, why.params),
+                      sourceRoom: 'playbook',
+                      handClass: selectedHandClass,
+                    });
+                    setSeedNotice(t('pinboard.pinnedNotice'));
+                  }}
+                >
+                  {t('pinboard.pinBtn')}
                 </Button>
               </div>
               {seedNotice && <p className={styles.noticeLine}>{seedNotice}</p>}

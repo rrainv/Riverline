@@ -1,6 +1,7 @@
 import type { TrainingStore } from '../../../domain/training';
 import { t } from '../../../i18n';
 import { HeadsUpDuelView } from './HeadsUpDuelView';
+import { GauntletView } from './GauntletView';
 import { HandReadingDrillView } from './HandReadingDrillView';
 import { LimpLabView } from './LimpLabView';
 import { QuickDrillView } from './QuickDrillView';
@@ -30,6 +31,8 @@ export function TrainingRoom({ store, onOpenReview }: TrainingRoomProps) {
         <TrainingHubView store={store} />
       ) : activeView === 'sandbox' ? (
         <SpotSandboxView />
+      ) : activeView === 'gauntlet' ? (
+        <GauntletView />
       ) : activeView === 'duel' ? (
         <HeadsUpDuelView store={store} onOpenReview={onOpenReview} />
       ) : activeView === 'orbit' ? (

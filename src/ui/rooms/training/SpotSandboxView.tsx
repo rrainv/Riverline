@@ -7,6 +7,8 @@ import {
   type SandboxStreetId,
 } from '../../../domain/training/sandboxStore';
 import { getSharedStrategyStore } from '../../../domain/strategy';
+import { addPinnedNote } from '../../../domain/notes/pinboardStore';
+import { playTableSound } from '../../../domain/audio/tableAudio';
 import { formatNumber, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
@@ -174,7 +176,13 @@ export function SpotSandboxView() {
                 {t(`training.sandbox.preset.${p.id}` as never)}
               </ChipButton>
             ))}
-            <Button variant="secondary" onClick={() => sandbox.randomizeSpot()}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                playTableSound('card');
+                sandbox.randomizeSpot();
+              }}
+            >
               {t('training.sandbox.randomize')}
             </Button>
           </div>
@@ -249,19 +257,49 @@ export function SpotSandboxView() {
             </div>
 
             <div className={styles.barRow}>
-              <Button variant="secondary" onClick={() => sandbox.submitHeroAction('check')}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  playTableSound('check');
+                  sandbox.submitHeroAction('check');
+                }}
+              >
                 {t('training.sandbox.action.check')}
               </Button>
-              <Button variant="primary" onClick={() => sandbox.submitHeroAction('bet_33')}>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  playTableSound('chip');
+                  sandbox.submitHeroAction('bet_33');
+                }}
+              >
                 {t('training.sandbox.action.bet33')}
               </Button>
-              <Button variant="secondary" onClick={() => sandbox.submitHeroAction('bet_75')}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  playTableSound('chip');
+                  sandbox.submitHeroAction('bet_75');
+                }}
+              >
                 {t('training.sandbox.action.bet75')}
               </Button>
-              <Button variant="secondary" onClick={() => sandbox.submitHeroAction('call')}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  playTableSound('chip');
+                  sandbox.submitHeroAction('call');
+                }}
+              >
                 {t('training.sandbox.action.call')}
               </Button>
-              <Button variant="secondary" onClick={() => sandbox.submitHeroAction('fold')}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  playTableSound('fold');
+                  sandbox.submitHeroAction('fold');
+                }}
+              >
                 {t('training.sandbox.action.fold')}
               </Button>
               <Button variant="secondary" onClick={() => sandbox.stepVillainBot()}>
@@ -292,6 +330,23 @@ export function SpotSandboxView() {
             <div className={styles.barRow}>
               <Button variant="secondary" onClick={() => void handlePinRule()}>
                 {t('training.sandbox.pinRule')}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const firstBullet = causal.bullets[0];
+                  addPinnedNote({
+                    title: `${handClass} · ${sandbox.positionSignal.value} (${formatNumber(sandbox.stackBbSignal.value)} BB)`,
+                    body: firstBullet
+                      ? t(`training.sandbox.causal.${firstBullet.id}.headline` as never, firstBullet.params)
+                      : causal.summary,
+                    sourceRoom: 'sandbox',
+                    handClass,
+                  });
+                  setNotice(t('pinboard.pinnedNotice'));
+                }}
+              >
+                {t('pinboard.pinBtn')}
               </Button>
               <Button variant="secondary" onClick={() => void handleSaveToReview()}>
                 {t('training.sandbox.saveReview')}

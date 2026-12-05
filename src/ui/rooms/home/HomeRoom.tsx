@@ -7,6 +7,10 @@ import type {
   HomeStore,
 } from '../../../domain/home';
 import { computeWeeklyStudyLetter } from '../../../domain/home/weeklyLetter';
+import {
+  pinnedNotesSignal,
+  removePinnedNote,
+} from '../../../domain/notes/pinboardStore';
 import { customVillainProfilesSignal } from '../../../domain/profiles/villainProfiles';
 import type { SavedObjectTagId } from '../../../domain/storage';
 import type { StrategyFamilyId, StrategySpotRowId } from '../../../engine-api';
@@ -27,7 +31,7 @@ import styles from './HomeRoom.module.css';
 export interface HomeRoomProps {
   readonly store: HomeStore;
   readonly onOpenTraining: (
-    mode: 'hub' | 'sandbox' | 'quick_drill' | 'duel' | 'leak_lab',
+    mode: 'hub' | 'sandbox' | 'gauntlet' | 'quick_drill' | 'duel' | 'leak_lab',
     leak?: { readonly position: string; readonly familyId: StrategyFamilyId },
   ) => void;
   readonly onOpenStrategy: (
@@ -733,7 +737,31 @@ export function HomeRoom({
                           </span>
                         )}
                       </div>
+                      <Button variant="secondary" onClick={() => onOpenTraining('gauntlet')}>
+                        {t('home.gauntletCta')}
+                      </Button>
                     </PanelSection>
+
+                    {pinnedNotesSignal.value.length > 0 && (
+                      <PanelSection label={t('home.pinboard.heading')}>
+                        <div className={styles.habitMeta}>
+                          {pinnedNotesSignal.value.slice(0, 5).map((note) => (
+                            <div key={note.id} className={styles.habitRow}>
+                              <div className={styles.habitMeta}>
+                                <span className={styles.habitLine}>{note.title}</span>
+                                <span className={styles.habitSub}>{note.body}</span>
+                              </div>
+                              <Button
+                                variant="secondary"
+                                onClick={() => removePinnedNote(note.id)}
+                              >
+                                {t('home.pinboard.removeBtn')}
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      </PanelSection>
+                    )}
 
                     {regulars.length > 0 && (
                       <PanelSection label={t('home.regulars.heading')}>

@@ -9,6 +9,10 @@ import {
   bumpSessionPadVersion,
   updateAppearance,
 } from '../../../domain/appearance';
+import {
+  clearPinnedNotes,
+  reloadPinnedNotes,
+} from '../../../domain/notes/pinboardStore';
 import { reloadVillainProfiles } from '../../../domain/profiles/villainProfiles';
 import { resetSharedReviewStore } from '../../../domain/review';
 import {
@@ -58,6 +62,7 @@ function resetAllSharedStores(): void {
   resetSharedHomeStore();
   resetSharedLearnStore();
   reloadVillainProfiles();
+  reloadPinnedNotes();
 }
 
 export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
@@ -200,6 +205,7 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
     setWiping(true);
     try {
       await repo.clearAllData();
+      clearPinnedNotes();
       updateAppearance({ playerName: '', dailyStudyGoal: 10 });
       bumpSessionPadVersion();
       resetAllSharedStores();
