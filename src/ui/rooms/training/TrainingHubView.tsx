@@ -164,6 +164,14 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
               <Button
                 variant="secondary"
                 onClick={() => {
+                  store.setActiveView('gauntlet');
+                }}
+              >
+                {t('training.rail.gauntlet')}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
                   void store.startPreGameWarmUp();
                 }}
               >

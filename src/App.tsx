@@ -530,6 +530,14 @@ export function App() {
                   },
                 },
                 {
+                  id: 'gauntlet',
+                  label: t('training.rail.gauntlet'),
+                  active: trainingStore.activeViewSignal.value === 'gauntlet',
+                  onSelect: () => {
+                    trainingStore.setActiveView('gauntlet');
+                  },
+                },
+                {
                   id: 'drill',
                   label: t('training.rail.drill'),
                   active: trainingStore.activeViewSignal.value === 'drill',
@@ -873,6 +881,10 @@ export function App() {
                 }
                 if (mode === 'sandbox') {
                   tr.setActiveView('sandbox');
+                  return;
+                }
+                if (mode === 'gauntlet') {
+                  tr.setActiveView('gauntlet');
                   return;
                 }
                 if (mode === 'quick_drill') return tr.openQuickDrill();
