@@ -81,7 +81,13 @@ export function SettingsMotionSection() {
         <div className={styles.section}>
           <div className={styles.sectionHeaderRow}>
             <div className={styles.sectionLabel}>{t('settings.sound.label')}</div>
-            <Button variant="secondary" onClick={() => playTableSound('chip', true)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                playTableSound('card', true);
+                window.setTimeout(() => playTableSound('chip', true), 120);
+              }}
+            >
               {t('settings.sound.testBtn')}
             </Button>
           </div>

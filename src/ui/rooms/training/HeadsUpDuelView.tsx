@@ -6,6 +6,7 @@ import {
   shortcutsSignal,
 } from '../../../domain/appearance';
 import type { DuelActionBubble, TrainingStore } from '../../../domain/training';
+import { playTableSound } from '../../../domain/audio/tableAudio';
 import type { DuelBotStyleId, HandCategory } from '../../../engine-api';
 import { formatNumber, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
@@ -658,6 +659,13 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                   onResetSizes={() => store.resetDuelSizes()}
                   confirmLabel={t('training.duel.confirmAction')}
                   onConfirm={() => {
+                    playTableSound(
+                      selectedTicket === 'fold'
+                        ? 'fold'
+                        : selectedTicket === 'check'
+                          ? 'check'
+                          : 'chip',
+                    );
                     void store.confirmDuelAction();
                   }}
                   confirmDisabled={!selectedTicket}
@@ -898,6 +906,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                   <Button
                     variant="primary"
                     onClick={() => {
+                      playTableSound('card');
                       void store.dealNextDuelHand();
                     }}
                   >

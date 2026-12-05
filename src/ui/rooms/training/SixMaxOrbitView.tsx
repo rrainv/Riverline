@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { shortcutsSignal } from '../../../domain/appearance';
+import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
   ORBIT_BOTS,
   getOrbitBotStyle,
@@ -441,6 +442,13 @@ export function SixMaxOrbitView({ store, onOpenReview }: SixMaxOrbitViewProps) {
                   onResetSizes={() => store.resetOrbitSizes()}
                   confirmLabel={t('training.duel.confirmAction')}
                   onConfirm={() => {
+                    playTableSound(
+                      selectedTicket === 'fold'
+                        ? 'fold'
+                        : selectedTicket === 'check'
+                          ? 'check'
+                          : 'chip',
+                    );
                     void store.confirmOrbitAction();
                   }}
                   confirmDisabled={!selectedTicket}
@@ -552,6 +560,7 @@ export function SixMaxOrbitView({ store, onOpenReview }: SixMaxOrbitViewProps) {
                   <Button
                     variant="primary"
                     onClick={() => {
+                      playTableSound('card');
                       void store.dealNextOrbitHand();
                     }}
                   >
