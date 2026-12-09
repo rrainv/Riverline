@@ -19,8 +19,8 @@ BIN_PATH = os.path.join(OUT_DIR, "cfv-leaf-v1.bin")
 META_PATH = os.path.join(OUT_DIR, "cfv-leaf-v1.meta.json")
 
 IN_DIM = 26
-H1_DIM = 64
-H2_DIM = 64
+H1_DIM = 96
+H2_DIM = 96
 OUT_DIM = 20
 NUM_DECILES = 10
 
@@ -121,9 +121,9 @@ def main():
     m = [np.zeros_like(p) for p in params]
     v = [np.zeros_like(p) for p in params]
 
-    epochs = 260
-    batch_size = 64
-    base_lr = 4e-3
+    epochs = 180
+    batch_size = 128
+    base_lr = 3.5e-3
     weight_decay = 1e-4
     step = 0
     best_val_ev_mae = 1e9
@@ -179,12 +179,12 @@ def main():
                 v_hat = v[i] / bc2
                 params[i] -= lr * m_hat / (np.sqrt(v_hat) + 1e-8)
 
-        if epoch % 20 == 0 or epoch == epochs:
+        if epoch % 15 == 0 or epoch == epochs:
             ev_mae, dec_mae, r2 = evaluate_metrics(params, X_va, Y_va, oop_va, ip_va)
             if ev_mae < best_val_ev_mae:
                 best_val_ev_mae = ev_mae
                 best_params = [p.copy() for p in params]
-            if epoch % 65 == 0 or epoch == epochs:
+            if epoch % 45 == 0 or epoch == epochs:
                 print(
                     f"Epoch {epoch:3d}/{epochs} | valEvMAE={ev_mae:.2f}% pot | valDecileMAE={dec_mae:.2f}% pot | R2={r2:.4f}"
                 )

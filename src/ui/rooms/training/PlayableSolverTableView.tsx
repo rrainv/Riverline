@@ -1,6 +1,7 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import { addPinnedNote } from '../../../domain/notes/pinboardStore';
+import { getSharedFullHandSolverStore } from '../../../domain/training/fullHandSolverStore';
 import {
   getSharedPlayableSolverTableStore,
   PLAYABLE_TABLE_SCENARIOS,
@@ -31,12 +32,17 @@ function localizeAction(raw: string): string {
 
 export function PlayableSolverTableView() {
   const store = getSharedPlayableSolverTableStore();
+  const fullHand = getSharedFullHandSolverStore();
+  const [tableMode, setTableMode] = useState<'rapid_5' | 'full_hand'>('rapid_5');
 
   useEffect(() => {
     if (store.handsSignal.value.length === 0) {
       store.dealSession(1);
     }
-  }, [store]);
+    if (!fullHand.stateSignal.value) {
+      fullHand.dealNewHand(1, store.opponentSignal.value);
+    }
+  }, [store, fullHand]);
 
   const scenario = store.activeScenarioSignal.value;
   const opponent = store.opponentSignal.value;
@@ -62,22 +68,41 @@ export function PlayableSolverTableView() {
       >
         <p className={styles.eyebrow}>{t('training.solverTable.subtitle')}</p>
 
-        <PanelSection label={t('training.solverTable.scenarioHeading')}>
-          <div className={styles.chipRow}>
-            {PLAYABLE_TABLE_SCENARIOS.map((sc) => (
-              <ChipButton
-                key={sc.id}
-                selected={!custom && scenario.id === sc.id}
-                onToggle={() => {
-                  playTableSound('card');
-                  store.selectScenario(sc.id);
-                }}
-              >
-                {t(sc.labelKey as never)}
-              </ChipButton>
-            ))}
-          </div>
-        </PanelSection>
+        <div className={styles.chipRow}>
+          <SegmentedControl<'rapid_5' | 'full_hand'>
+            ariaLabel={t('training.solverTable.title')}
+            value={tableMode}
+            onChange={(m) => {
+              setTableMode(m);
+              if (m === 'full_hand' && !fullHand.stateSignal.value) {
+                fullHand.dealNewHand(1, opponent);
+              }
+            }}
+            options={[
+              { value: 'rapid_5', label: t('training.solverTable.modeRapid5') },
+              { value: 'full_hand', label: t('training.solverTable.modeFullHand') },
+            ]}
+          />
+        </div>
+
+        {tableMode === 'rapid_5' && (
+          <PanelSection label={t('training.solverTable.scenarioHeading')}>
+            <div className={styles.chipRow}>
+              {PLAYABLE_TABLE_SCENARIOS.map((sc) => (
+                <ChipButton
+                  key={sc.id}
+                  selected={!custom && scenario.id === sc.id}
+                  onToggle={() => {
+                    playTableSound('card');
+                    store.selectScenario(sc.id);
+                  }}
+                >
+                  {t(sc.labelKey as never)}
+                </ChipButton>
+              ))}
+            </div>
+          </PanelSection>
+        )}
 
         <PanelSection label={t('training.solverTable.opponentHeading')}>
           <div className={styles.chipRow}>
@@ -96,27 +121,152 @@ export function PlayableSolverTableView() {
                 onToggle={() => {
                   playTableSound('confirm');
                   store.selectOpponent(oppId as PlayableTableOpponentId);
+                  fullHand.dealNewHand(fullHand.seedSignal.value + 1, oppId as PlayableTableOpponentId);
                 }}
               >
                 {t(key)}
               </ChipButton>
             ))}
-            <SegmentedControl<PlayableTableCoachMode>
-              ariaLabel={t('training.solverTable.coachModeAria')}
-              value={coachMode}
-              onChange={(m) => {
-                store.coachModeSignal.value = m;
-              }}
-              options={[
-                { value: 'live_coach', label: t('training.solverTable.coachLive') },
-                { value: 'play_blind', label: t('training.solverTable.coachBlind') },
-              ]}
-            />
+            {tableMode === 'rapid_5' && (
+              <SegmentedControl<PlayableTableCoachMode>
+                ariaLabel={t('training.solverTable.coachModeAria')}
+                value={coachMode}
+                onChange={(m) => {
+                  store.coachModeSignal.value = m;
+                }}
+                options={[
+                  { value: 'live_coach', label: t('training.solverTable.coachLive') },
+                  { value: 'play_blind', label: t('training.solverTable.coachBlind') },
+                ]}
+              />
+            )}
           </div>
         </PanelSection>
       </Panel>
 
-      {isComplete ? (
+      {tableMode === 'full_hand' && fullHand.stateSignal.value ? (
+        (() => {
+          const fh = fullHand.stateSignal.value!;
+          return (
+            <Panel
+              title={t('training.solverTable.fullHandTitle')}
+              tier={{
+                tier: 'estimated',
+                detail: `${fh.street.toUpperCase()} · ${fh.potBb} bb / ${fh.stackBb} bb`,
+              }}
+            >
+              <div className={styles.chipRow}>
+                {fh.board.map((c, idx) => (
+                  <PlayingCard key={`fh-b-${idx}-${c}`} card={c} size="small" />
+                ))}
+              </div>
+
+              <PanelSection label={t('training.solverTable.yourHandHeading')}>
+                <div className={styles.chipRow}>
+                  <PlayingCard card={fh.heroCards[0]} />
+                  <PlayingCard card={fh.heroCards[1]} />
+                  {fh.street === 'showdown' && (
+                    <Chip>
+                      <PokerNotation>
+                        {`${t('training.solverTable.villainHandLabel')}: ${fh.villainCards.join(' ')}`}
+                      </PokerNotation>
+                    </Chip>
+                  )}
+                </div>
+              </PanelSection>
+
+              {fh.street !== 'showdown' ? (
+                <PanelSection label={t('strategy.solver.actionsHeading')}>
+                  <div className={styles.chipRow}>
+                    {fh.options.map((opt) => (
+                      <Button
+                        key={`fh-opt-${opt.label}`}
+                        variant="secondary"
+                        onClick={() => {
+                          playTableSound(
+                            opt.kind === 'check' ? 'check' : opt.kind === 'fold' ? 'fold' : 'chip',
+                          );
+                          fullHand.submitStreetAction(opt.label);
+                        }}
+                      >
+                        {localizeAction(opt.label)}
+                      </Button>
+                    ))}
+                    {fh.history.length > 0 && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          playTableSound('confirm');
+                          fullHand.rewindLastStreet();
+                        }}
+                      >
+                        {t('training.solverTable.rewindBtn')}
+                      </Button>
+                    )}
+                  </div>
+                </PanelSection>
+              ) : (
+                <div className={styles.chipRow}>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      playTableSound('card');
+                      fullHand.dealNewHand(fullHand.seedSignal.value + 1, opponent);
+                    }}
+                  >
+                    {t('training.solverTable.dealNextFullHandBtn')}
+                  </Button>
+                  {fh.history.length > 0 && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        playTableSound('confirm');
+                        fullHand.rewindLastStreet();
+                      }}
+                    >
+                      {t('training.solverTable.rewindBtn')}
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {fh.history.length > 0 && (
+                <PanelSection label={t('training.solverTable.streetLedgerHeading')}>
+                  <FactTileRow>
+                    <FactTile
+                      label={t('strategy.solver.quiz.totalLoss')}
+                      value={fullHand.totalEvLossBbSignal.value}
+                      decimals={2}
+                      unit="bb"
+                      instant
+                    />
+                  </FactTileRow>
+                  <div className={styles.colStack}>
+                    {fh.history.map((rec, idx) => (
+                      <div key={`fh-hist-${idx}-${rec.street}`} className={styles.chipRow}>
+                        <Chip>{rec.street.toUpperCase()}</Chip>
+                        <Chip>{localizeAction(rec.chosenLabel)}</Chip>
+                        <Chip>
+                          <PokerNotation>
+                            {t('strategy.solver.quiz.evLoss', {
+                              loss: formatNumber(rec.evLossBb, { maximumFractionDigits: 2 }),
+                            })}
+                          </PokerNotation>
+                        </Chip>
+                        <Chip>
+                          {t('training.solverTable.solverPrefers', {
+                            action: localizeAction(rec.bestActionLabel),
+                          })}
+                        </Chip>
+                      </div>
+                    ))}
+                  </div>
+                </PanelSection>
+              )}
+            </Panel>
+          );
+        })()
+      ) : isComplete ? (
         <Panel
           title={t('training.solverTable.debriefTitle')}
           tier={{ tier: 'estimated', detail: t('training.solverTable.debriefTier') }}

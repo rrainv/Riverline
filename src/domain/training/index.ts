@@ -63,3 +63,11 @@ export {
   type PlayableTableOpponentId,
   type PlayableTableScenario,
 } from './playableSolverTableStore';
+export {
+  createFullHandSolverStore,
+  getSharedFullHandSolverStore,
+  type FullHandSolverStore,
+  type FullHandState,
+  type FullHandStreet,
+  type FullHandStreetRecord,
+} from './fullHandSolverStore';

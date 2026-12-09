@@ -248,6 +248,23 @@ pub unsafe extern "C" fn river_compute_best_response(
     dst[5] = br.exploitability_pct_pot;
 }
 
+/// Writes exact per-combo root EVs (in bb) for OOP and IP into `out_oop_ptr` and `out_ip_ptr` (each length `r`).
+#[no_mangle]
+pub unsafe extern "C" fn river_compute_root_combo_evs(
+    handle: *mut RiverSolverCore,
+    out_oop_ptr: *mut f64,
+    out_ip_ptr: *mut f64,
+    r: usize,
+) {
+    if handle.is_null() || out_oop_ptr.is_null() || out_ip_ptr.is_null() || r == 0 {
+        return;
+    }
+    let (oop_ev, ip_ev) = (&mut *handle).compute_root_combo_evs();
+    let n = r.min(oop_ev.len()).min(ip_ev.len());
+    slice::from_raw_parts_mut(out_oop_ptr, n).copy_from_slice(&oop_ev[..n]);
+    slice::from_raw_parts_mut(out_ip_ptr, n).copy_from_slice(&ip_ev[..n]);
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn river_destroy(handle: *mut RiverSolverCore) {
     if !handle.is_null() {

@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "modelId": "cfv-leaf-net-v1",
-  "architecture": "ResMLP(26->64->64->20)",
+  "architecture": "ResMLP(26->96->96->20)",
   "quantization": "int8-per-layer-scale",
-  "paramCount": 7188,
-  "byteLength": 7668,
-  "trainSamples": 3400,
-  "valSamples": 600,
-  "fp32ValEvMaePctPot": 3.221,
-  "quantizedValEvMaePctPot": 3.314,
-  "quantizedValDecileMaePctPot": 8.743,
-  "quantizedValR2": 0.9637,
-  "trainElapsedSec": 5.22
+  "paramCount": 13844,
+  "byteLength": 14516,
+  "trainSamples": 21250,
+  "valSamples": 3750,
+  "fp32ValEvMaePctPot": 2.917,
+  "quantizedValEvMaePctPot": 3.064,
+  "quantizedValDecileMaePctPot": 9.386,
+  "quantizedValR2": 0.9641,
+  "trainElapsedSec": 35.44
 }

@@ -18,10 +18,11 @@ const TARGET_SAMPLES = sampleArg ? Math.max(200, Number(sampleArg.split('=')[1])
 const tmpBundlePath = path.join(os.tmpdir(), `riverline-gen-cfv-${process.pid}.mjs`);
 
 const HAND_CLASS_POOL = [
-  'AA', 'KK', 'QQ', 'JJ', 'TT', '99', '88', '77', '66', '55',
-  'AKs', 'AQs', 'AJs', 'ATs', 'A9s', 'A5s', 'A4s',
-  'KQs', 'KJs', 'KTs', 'QJs', 'QTs', 'JTs', 'T9s', '98s', '87s', '76s', '65s',
-  'AKo', 'AQo', 'AJo', 'KQo', 'KJo', 'QJo',
+  'AA', 'KK', 'QQ', 'JJ', 'TT', '99', '88', '77', '66', '55', '44', '33', '22',
+  'AKs', 'AQs', 'AJs', 'ATs', 'A9s', 'A8s', 'A7s', 'A6s', 'A5s', 'A4s', 'A3s', 'A2s',
+  'KQs', 'KJs', 'KTs', 'K9s', 'QJs', 'QTs', 'Q9s', 'JTs', 'J9s', 'T9s', 'T8s',
+  '98s', '97s', '87s', '86s', '76s', '65s', '54s',
+  'AKo', 'AQo', 'AJo', 'ATo', 'KQo', 'KJo', 'KTo', 'QJo', 'QTo', 'JTo',
 ];
 
 function makePrng(seedInit) {
@@ -85,22 +86,42 @@ try {
     }
     const board = [deck[0], deck[1], deck[2], deck[3], deck[4]];
 
-    // Sample 4..8 hand classes for OOP and IP independently
+    // Sample 4..10 hand classes with mixed archetypes (random, polarized, linear)
     const pickClasses = () => {
-      const k = 4 + Math.floor(rand() * 5);
+      const mode = rand();
+      const k = 4 + Math.floor(rand() * 7);
       const chosen = new Set();
-      while (chosen.size < k) {
-        chosen.add(HAND_CLASS_POOL[Math.floor(rand() * HAND_CLASS_POOL.length)]);
+      if (mode < 0.35) {
+        // Polarized: mix top 12 + bottom 16
+        while (chosen.size < k) {
+          const idx =
+            rand() < 0.5
+              ? Math.floor(rand() * 14)
+              : HAND_CLASS_POOL.length - 1 - Math.floor(rand() * 18);
+          chosen.add(HAND_CLASS_POOL[idx]);
+        }
+      } else if (mode < 0.65) {
+        // Capped / mid-strength bluff-catcher range
+        while (chosen.size < k) {
+          const idx = 4 + Math.floor(rand() * (HAND_CLASS_POOL.length - 8));
+          chosen.add(HAND_CLASS_POOL[idx]);
+        }
+      } else {
+        while (chosen.size < k) {
+          chosen.add(HAND_CLASS_POOL[Math.floor(rand() * HAND_CLASS_POOL.length)]);
+        }
       }
       return [...chosen];
     };
 
     const oopMap = expandHandClassesToComboMap(pickClasses());
     const ipMap = expandHandClassesToComboMap(pickClasses());
-    const potBb = Math.round((6 + rand() * 30) * 2) / 2;
-    const spr = 0.4 + rand() * 4.6;
-    const effectiveStackBb = Math.max(2, Math.round(potBb * spr * 2) / 2);
+    const potBb = Math.round((4 + rand() * 36) * 2) / 2;
+    const spr = 0.25 + rand() * 7.25;
+    const effectiveStackBb = Math.max(1.5, Math.round(potBb * spr * 2) / 2);
 
+    const menuChoice = rand();
+    const betPcts = menuChoice < 0.33 ? [0.33, 0.75] : menuChoice < 0.67 ? [0.5, 1.0] : [0.75, 1.25];
     const spec = {
       spotId: `cfv-gen-${samples.length}`,
       board,
@@ -108,7 +129,7 @@ try {
       effectiveStackBb,
       oopRangeByCombo: oopMap,
       ipRangeByCombo: ipMap,
-      betMenu: { betPcts: [0.5, 1.0], raisePcts: [], raiseCap: 0, includeAllIn: true },
+      betMenu: { betPcts, raisePcts: [], raiseCap: 0, includeAllIn: true },
     };
 
     try {
@@ -116,15 +137,14 @@ try {
         alpha: 1.5,
         beta: 0,
         gamma: 2,
-        iterations: 120,
+        iterations: 100,
       });
-      sess.stepIterations(120);
+      sess.stepIterations(100);
       const br = sess.computeExploitability();
+      const { oopEvByCombo, ipEvByCombo } = sess.getRootComboEvs();
       const internal = sess.getInternalState();
       sess.dispose();
 
-      // Compute exact per-combo EV at root (OOP) and extract features
-      const rootOop = inspectRiverNode(internal, 0);
       const { combos } = internal;
       const featObj = extractCfvLeafFeatures({
         board,
@@ -135,12 +155,6 @@ try {
         ipWeights: combos.ipPrior,
       });
 
-      // Map OOP combo EVs from root inspection to deciles
-      const oopEvByComboId = new Map();
-      for (const list of Object.values(rootOop.combosByHandClass)) {
-        for (const c of list) oopEvByComboId.set(c.comboId, c.evBb);
-      }
-
       const oopDecEvSum = new Float64Array(CFV_NUM_DECILES);
       const oopDecW = new Float64Array(CFV_NUM_DECILES);
       const ipDecEvSum = new Float64Array(CFV_NUM_DECILES);
@@ -150,15 +164,12 @@ try {
         const d = featObj.comboDecile[i];
         const ow = combos.oopPrior[i];
         if (ow > 0) {
-          const ev = oopEvByComboId.get(combos.comboIds[i]) ?? br.oopEvBb;
-          oopDecEvSum[d] += ow * (ev / potBb);
+          oopDecEvSum[d] += ow * (oopEvByCombo[i] / potBb);
           oopDecW[d] += ow;
         }
         const iw = combos.ipPrior[i];
         if (iw > 0) {
-          // Approximate IP decile EV via showdown-weighted shift anchored to exact range IP EV
-          const pct = (d + 0.5) / CFV_NUM_DECILES;
-          ipDecEvSum[d] += iw * ((br.ipEvBb / potBb) + (pct - 0.5) * 0.4);
+          ipDecEvSum[d] += iw * (ipEvByCombo[i] / potBb);
           ipDecW[d] += iw;
         }
       }
@@ -179,7 +190,7 @@ try {
         explPctPot: Number(br.exploitabilityPctPot.toFixed(3)),
       });
 
-      if (samples.length % 200 === 0) {
+      if (samples.length % 2500 === 0) {
         console.log(`Generated ${samples.length}/${TARGET_SAMPLES} WASM DCFR spots (${Date.now() - t0} ms)...`);
       }
     } catch {

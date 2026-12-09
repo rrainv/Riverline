@@ -528,6 +528,106 @@ impl RiverSolverCore {
         (oop_sum / self.normalization_z, ip_sum / self.normalization_z)
     }
 
+    /// Computes exact per-combo EV (in bb) at the root for both OOP and IP under the current average strategy,
+    /// normalized by each combo's exact valid disjoint opponent prior weight.
+    pub fn compute_root_combo_evs(&mut self) -> (Vec<f64>, Vec<f64>) {
+        let n_nodes = self.nodes.len();
+        let avg_by_node: Vec<Vec<f64>> = (0..n_nodes)
+            .map(|id| self.avg_strategy_for_node(id))
+            .collect();
+
+        fn rec(
+            this: &mut RiverSolverCore,
+            avg_by_node: &[Vec<f64>],
+            node_id: usize,
+            traverser: u8,
+            opp_reach: &[f64],
+        ) -> Vec<f64> {
+            let r = this.r;
+            if this.nodes[node_id].is_terminal {
+                let mut out = vec![0.0; r];
+                this.eval_terminal_cfv(node_id, traverser, opp_reach, &mut out);
+                return out;
+            }
+            let na = this.nodes[node_id].action_next.len();
+            let player = this.nodes[node_id].player;
+            let avg = &avg_by_node[node_id];
+            let mut out = vec![0.0; r];
+            if player == traverser {
+                for a in 0..na {
+                    let next_id = this.nodes[node_id].action_next[a];
+                    let child = rec(this, avg_by_node, next_id, traverser, opp_reach);
+                    let base = a * r;
+                    for i in 0..r {
+                        out[i] += avg[base + i] * child[i];
+                    }
+                }
+            } else {
+                for a in 0..na {
+                    let base = a * r;
+                    let mut next_opp = vec![0.0; r];
+                    for j in 0..r {
+                        next_opp[j] = opp_reach[j] * avg[base + j];
+                    }
+                    let next_id = this.nodes[node_id].action_next[a];
+                    let child = rec(this, avg_by_node, next_id, traverser, &next_opp);
+                    for i in 0..r {
+                        out[i] += child[i];
+                    }
+                }
+            }
+            out
+        }
+
+        let r = self.r;
+        let ip_p = self.ip_prior.clone();
+        let oop_p = self.oop_prior.clone();
+        let oop_cfv = rec(self, &avg_by_node, 0, 0, &ip_p);
+        let ip_cfv = rec(self, &avg_by_node, 0, 1, &oop_p);
+
+        // Compute exact valid disjoint opponent mass per combo in O(R) via inclusion-exclusion
+        let mut ip_card = [0.0; 52];
+        let mut oop_card = [0.0; 52];
+        let mut ip_total = 0.0;
+        let mut oop_total = 0.0;
+        for j in 0..r {
+            let c0 = self.card0[j] as usize;
+            let c1 = self.card1[j] as usize;
+            let iw = ip_p[j];
+            if iw > 0.0 {
+                ip_total += iw;
+                ip_card[c0] += iw;
+                ip_card[c1] += iw;
+            }
+            let ow = oop_p[j];
+            if ow > 0.0 {
+                oop_total += ow;
+                oop_card[c0] += ow;
+                oop_card[c1] += ow;
+            }
+        }
+
+        let mut oop_ev = vec![0.0; r];
+        let mut ip_ev = vec![0.0; r];
+        for i in 0..r {
+            let c0 = self.card0[i] as usize;
+            let c1 = self.card1[i] as usize;
+            let valid_ip = ip_total - ip_card[c0] - ip_card[c1] + ip_p[i];
+            let valid_oop = oop_total - oop_card[c0] - oop_card[c1] + oop_p[i];
+            oop_ev[i] = if valid_ip > 1e-12 {
+                oop_cfv[i] / valid_ip
+            } else {
+                0.0
+            };
+            ip_ev[i] = if valid_oop > 1e-12 {
+                ip_cfv[i] / valid_oop
+            } else {
+                0.0
+            };
+        }
+        (oop_ev, ip_ev)
+    }
+
     /// Independent O(R^2) explicit-pairwise best-response verifier (matches `best-response.ts`).
     pub fn compute_best_response(&mut self) -> RiverBestResponse {
         let n_nodes = self.nodes.len();

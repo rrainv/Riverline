@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createFullHandSolverStore } from './fullHandSolverStore';
 import {
   createPlayableSolverTableStore,
   PLAYABLE_TABLE_SCENARIOS,
@@ -39,5 +40,32 @@ describe('Playable Solver Table Store', () => {
     expect(store.isCompleteSignal.value).toBe(true);
     expect(store.alignedCountSignal.value).toBe(5);
     expect(store.biggestMistakeSignal.value).not.toBeNull();
+  });
+
+  it('plays a continuous Flop -> Turn -> River hand with 3-street EV-loss ledger and rewind', () => {
+    const fh = createFullHandSolverStore();
+    fh.dealNewHand(1, 'gto');
+    expect(fh.stateSignal.value?.street).toBe('flop');
+    expect(fh.stateSignal.value?.board.length).toBe(3);
+
+    // Check flop -> advances to turn
+    fh.submitStreetAction('Check');
+    expect(fh.stateSignal.value?.street).toBe('turn');
+    expect(fh.stateSignal.value?.board.length).toBe(4);
+    expect(fh.stateSignal.value?.history.length).toBe(1);
+
+    // Rewind back to flop
+    fh.rewindLastStreet();
+    expect(fh.stateSignal.value?.street).toBe('flop');
+    expect(fh.stateSignal.value?.history.length).toBe(0);
+
+    // Play Flop -> Turn -> River to showdown
+    fh.submitStreetAction('Check');
+    fh.submitStreetAction('Check');
+    fh.submitStreetAction('Check');
+    expect(fh.stateSignal.value?.street).toBe('showdown');
+    expect(fh.stateSignal.value?.board.length).toBe(5);
+    expect(fh.stateSignal.value?.history.length).toBe(3);
+    expect(fh.totalEvLossBbSignal.value).toBeGreaterThanOrEqual(0);
   });
 });

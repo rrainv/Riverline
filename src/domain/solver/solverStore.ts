@@ -273,7 +273,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           exploitabilityPctPot: res.exploitabilityPctPot,
         };
         const leafTag = res.usedNeuralLeaf
-          ? 'Neural CFV leaf (3.31% pot MAE)'
+          ? 'Neural CFV leaf (3.06% pot MAE)'
           : 'Stratified equity leaf';
         evSummarySignal.value = {
           oopEvBb: res.oopEvBb,
