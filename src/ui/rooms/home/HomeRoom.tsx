@@ -31,7 +31,7 @@ import styles from './HomeRoom.module.css';
 export interface HomeRoomProps {
   readonly store: HomeStore;
   readonly onOpenTraining: (
-    mode: 'hub' | 'sandbox' | 'gauntlet' | 'quick_drill' | 'duel' | 'leak_lab',
+    mode: 'hub' | 'sandbox' | 'gauntlet' | 'solver_table' | 'quick_drill' | 'duel' | 'leak_lab',
     leak?: { readonly position: string; readonly familyId: StrategyFamilyId },
   ) => void;
   readonly onOpenStrategy: (
@@ -425,7 +425,10 @@ export function HomeRoom({
             >
               <p className={styles.firstVisitBody}>{t('home.firstVisit.body')}</p>
               <div className={styles.actionRow}>
-                <Button variant="primary" onClick={() => onOpenTraining('sandbox')}>
+                <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
+                  {t('home.solverTableCta')}
+                </Button>
+                <Button variant="secondary" onClick={() => onOpenTraining('sandbox')}>
                   {t('home.firstVisit.sandboxCta')}
                 </Button>
                 <Button variant="secondary" onClick={() => onOpenStrategy('playbook')}>

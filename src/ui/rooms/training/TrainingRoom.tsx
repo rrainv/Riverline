@@ -4,6 +4,7 @@ import { HeadsUpDuelView } from './HeadsUpDuelView';
 import { GauntletView } from './GauntletView';
 import { HandReadingDrillView } from './HandReadingDrillView';
 import { LimpLabView } from './LimpLabView';
+import { PlayableSolverTableView } from './PlayableSolverTableView';
 import { QuickDrillView } from './QuickDrillView';
 import { SixMaxOrbitView } from './SixMaxOrbitView';
 import { SpotSandboxView } from './SpotSandboxView';
@@ -33,6 +34,8 @@ export function TrainingRoom({ store, onOpenReview }: TrainingRoomProps) {
         <SpotSandboxView />
       ) : activeView === 'gauntlet' ? (
         <GauntletView />
+      ) : activeView === 'solver_table' ? (
+        <PlayableSolverTableView />
       ) : activeView === 'duel' ? (
         <HeadsUpDuelView store={store} onOpenReview={onOpenReview} />
       ) : activeView === 'orbit' ? (

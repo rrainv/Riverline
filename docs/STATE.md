@@ -2,9 +2,20 @@
 
 Updated at the end of every session. The next session starts here.
 
-**Last updated:** 2026-12-10, M1 Rust/WASM Solver Core (`G1c`) on `feat/m1-rust-wasm-solver` (Zero-dependency Rust/WASM DCFR kernel, lazy worker bridge, bit-exact 7-card eval & `4.09e-9` bb parity)
+**Last updated:** 2026-12-10, M2 on `feat/m2-playable-table-strategy-tester` (Playable Solver Table with Live Coach / Play Blind / Rewind, & "Test My Strategy" 4-Texture Node-Lock Leak Engine)
 
 ## What is true now
+- **M2 — Playable Solver Table & "Test My Strategy" Node-Lock Leak Engine (`src/domain/strategy/strategyTester.ts`, `src/domain/training/playableSolverTableStore.ts`, `src/ui/rooms/training/PlayableSolverTableView.tsx`, `src/ui/rooms/strategy/PostflopSolverView.tsx`, `src/ui/rooms/home/HomeRoom.tsx`):**
+  - **"Test My Strategy" (`strategyTester.ts`):** Compiles editable `PostflopPlaybook` rules (`dry`, `wet`, `paired`, `monotone`) into bucket-stratified `SolverNodeLock` configs, runs 4 canonical DCFR texture benchmarks (using Rust/WASM `G1c` when cached, TS fallback otherwise), measures exact EV loss vs GTO (`bb` and `bb/100`) and pool edge vs `Realistic Rec` / `Calling Station` / `Nit` / `Maniac`, and provides 1-click **"Apply fix"** buttons on the top 3 leaks inside `/strategy` Playbook tab.
+  - **Playable Solver Table (`playableSolverTableStore.ts` + `PlayableSolverTableView.tsx`):** Flagship **"Play vs Solver"** mode in `/training` (plus Home first-visit CTA and Training SideRail/Hub buttons) covering 5 Cash & Tournament (20 bb BB-Ante + 15 bb Stone Bubble ICM) scenarios against GTO or bucket-locked pool archetypes, with **`Live Coach`** (exact EV loss `-X.XX bb`, solver mix chips, plain-English "Why", **"Rewind & try another line"**, pin takeaway) and **`Play Blind`** (5-hand session debrief + biggest single-hand leak). Full EN/RU/HE i18n parity.
+  - **Gates (post-final code edit on `feat/m2-playable-table-strategy-tester`, all exit 0):**
+    - `npm run typecheck`: `tsc --noEmit && tsc -p engine --noEmit` -> exit 0
+    - `npm run check:raw`: `check-no-raw-values: ok` -> exit 0
+    - `npm run golden`: `2 passed (2)` files, `5 passed (5)` tests -> exit 0
+    - `npm test`: `95 passed (95)` files, `350 passed (350)` tests -> exit 0
+    - `npm run build`: `0` warnings, `engine-core` `418.95 kB` (`108.15 kB` gz) -> exit 0
+    - `npm run audit:layout -- --room=home,training,strategy --no-build`: `396 states | failures: 0 | page errors: 0` -> exit 0
+    - `npm run audit:theme -- --room=home,training,strategy --no-build`: `22 runs | failed runs: 0 | page errors: 0` -> exit 0
 - **M1 — Rust/WASM Solver Core (`G1c`, `crates/riverline-solver/`, `public/assets/wasm/riverline-solver.wasm`, `src/engine-api/wasm-solver.ts`, `src/engine-api/solver.worker.ts`):**
   - Built a zero-dependency Rust crate (`crates/riverline-solver/`) compiled to `wasm32-unknown-unknown` (`54,299 B` raw / `21,448 B` gz, rebuildable via `npm run build:wasm`) implementing bit-exact 7-card hand evaluation (`eval.rs`), zero-alloc River DCFR with O(R) inclusion-exclusion terminal evaluation, bucket-aware node-locking, and independent O(R^2) pairwise best-response verification (`river.rs`).
   - Wired lazy background loading (`loadWasmSolver()`) into `solver.worker.ts` with automatic fallback to the TypeScript reference solver (`engine/solver/`) when WASM is unavailable, plus explicit `dispose()` cleanup on new solves.

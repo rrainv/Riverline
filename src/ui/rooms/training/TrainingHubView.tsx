@@ -162,6 +162,14 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
           <PanelSection label={t('training.hub.prepHeading')}>
             <div className={styles.filterGroup}>
               <Button
+                variant="primary"
+                onClick={() => {
+                  store.setActiveView('solver_table');
+                }}
+              >
+                {t('training.rail.solverTable')}
+              </Button>
+              <Button
                 variant="secondary"
                 onClick={() => {
                   store.setActiveView('gauntlet');

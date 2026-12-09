@@ -530,6 +530,14 @@ export function App() {
                   },
                 },
                 {
+                  id: 'solver_table',
+                  label: t('training.rail.solverTable'),
+                  active: trainingStore.activeViewSignal.value === 'solver_table',
+                  onSelect: () => {
+                    trainingStore.setActiveView('solver_table');
+                  },
+                },
+                {
                   id: 'gauntlet',
                   label: t('training.rail.gauntlet'),
                   active: trainingStore.activeViewSignal.value === 'gauntlet',
@@ -885,6 +893,10 @@ export function App() {
                 }
                 if (mode === 'gauntlet') {
                   tr.setActiveView('gauntlet');
+                  return;
+                }
+                if (mode === 'solver_table') {
+                  tr.setActiveView('solver_table');
                   return;
                 }
                 if (mode === 'quick_drill') return tr.openQuickDrill();
