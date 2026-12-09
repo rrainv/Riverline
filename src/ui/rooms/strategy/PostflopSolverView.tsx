@@ -255,6 +255,19 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   <ChipButton
                     selected={false}
                     onToggle={() => {
+                      solver.streetSignal.value = 'flop';
+                      solver.boardSignal.value = ['As', '7d', '2c'];
+                      solver.oopRangeTextSignal.value = 'AA, AKs, AQs, KQs, 77, QJs, 98s';
+                      solver.ipRangeTextSignal.value = 'AJo, ATo, KJs, QJs, JJ, TT, 87s';
+                      solver.potBbSignal.value = 6;
+                      solver.effectiveStackBbSignal.value = 45;
+                    }}
+                  >
+                    {t('strategy.solver.tplFlopCbet')}
+                  </ChipButton>
+                  <ChipButton
+                    selected={false}
+                    onToggle={() => {
                       solver.streetSignal.value = 'river';
                       solver.boardSignal.value = ['Ks', 'Qd', '7c', '2h', '4s'];
                       solver.oopRangeTextSignal.value = 'QQ, JJ, TT, AQo, KJs';
@@ -264,6 +277,19 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     }}
                   >
                     {t('strategy.solver.tplBtnCbet')}
+                  </ChipButton>
+                  <ChipButton
+                    selected={false}
+                    onToggle={() => {
+                      solver.streetSignal.value = 'flop';
+                      solver.boardSignal.value = ['As', '7d', '2c'];
+                      solver.oopRangeTextSignal.value = 'AA, AKs, AQs, KQs, 77, QJs, 98s';
+                      solver.ipRangeTextSignal.value = 'AJo, ATo, KJs, QJs, JJ, TT, 87s';
+                      solver.potBbSignal.value = 6;
+                      solver.effectiveStackBbSignal.value = 45;
+                    }}
+                  >
+                    {t('strategy.solver.tplFlopCbet')}
                   </ChipButton>
                   <ChipButton
                     selected={false}
@@ -294,6 +320,19 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   <ChipButton
                     selected={false}
                     onToggle={() => {
+                      solver.streetSignal.value = 'flop';
+                      solver.boardSignal.value = ['As', '7d', '2c'];
+                      solver.oopRangeTextSignal.value = 'AA, AKs, AQs, KQs, 77, QJs, 98s';
+                      solver.ipRangeTextSignal.value = 'AJo, ATo, KJs, QJs, JJ, TT, 87s';
+                      solver.potBbSignal.value = 6;
+                      solver.effectiveStackBbSignal.value = 45;
+                    }}
+                  >
+                    {t('strategy.solver.tplFlopCbet')}
+                  </ChipButton>
+                  <ChipButton
+                    selected={false}
+                    onToggle={() => {
                       solver.streetSignal.value = 'river';
                       solver.boardSignal.value = ['Qc', '8h', '4d', '4s', '2c'];
                       solver.oopRangeTextSignal.value = 'AQo, KQo, JJ, TT, 99';
@@ -307,18 +346,21 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 </div>
               </PanelSection>
               <div className={styles.rulesControls}>
-                <SegmentedControl<'river' | 'turn'>
+                <SegmentedControl<'flop' | 'turn' | 'river'>
                   ariaLabel={t('strategy.solver.streetAria')}
                   value={street}
                   onChange={(s) => {
                     solver.streetSignal.value = s;
-                    if (s === 'turn' && board.length > 4) {
+                    if (s === 'flop' && board.length > 3) {
+                      solver.boardSignal.value = board.slice(0, 3);
+                    } else if (s === 'turn' && board.length > 4) {
                       solver.boardSignal.value = board.slice(0, 4);
                     }
                   }}
                   options={[
-                    { value: 'river', label: t('recorder.street.river') },
+                    { value: 'flop', label: t('recorder.street.flop') },
                     { value: 'turn', label: t('recorder.street.turn') },
+                    { value: 'river', label: t('recorder.street.river') },
                   ]}
                 />
                 <SegmentedControl<SolverBetMenuPresetId>
@@ -360,7 +402,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               <PanelSection label={t('strategy.solver.boardAndDeadHeading')}>
                 <div className={styles.solverBoardRow}>
                   <div className={styles.solverFeltStrip}>
-                    {Array.from({ length: street === 'turn' ? 4 : 5 }).map((_, idx) => {
+                    {Array.from({ length: street === 'flop' ? 3 : street === 'turn' ? 4 : 5 }).map((_, idx) => {
                       const card = board[idx];
                       return (
                         <button

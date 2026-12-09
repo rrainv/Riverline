@@ -76,6 +76,7 @@ try {
     buildSolvedSpotArtifact,
     calculateIcmEquities,
     computeRiverBestResponse,
+    createFlopSolverSession,
     createRiverSolverSession,
     createWasmRiverSolverSession,
     decodeQuantizedFreqPct,
@@ -506,6 +507,46 @@ try {
     );
   }
 
+  // 14. Depth-Limited Flop DCFR with Neural CFV Leaf Net (M4)
+  {
+    const t0 = Date.now();
+    const binBuf = fs.readFileSync(path.join(ROOT_DIR, 'public/assets/models/cfv-leaf-v1.bin'));
+    const ab = binBuf.buffer.slice(binBuf.byteOffset, binBuf.byteOffset + binBuf.byteLength);
+    const model = parseCfvLeafNetBinary(ab);
+    const flopSpec = {
+      spotId: 'bench-flop-a72r',
+      flopBoard: ['As', '7d', '2c'],
+      potBb: 6,
+      effectiveStackBb: 45,
+      oopRangeByCombo: expandHandClassesToComboMap(['AA', 'AKs', 'AQs', '77', 'QJs', '98s']),
+      ipRangeByCombo: expandHandClassesToComboMap(['AJo', 'ATo', 'KJs', 'JJ', 'TT', '87s']),
+      flopBetMenu: { betPcts: [0.33, 0.75], raisePcts: [], raiseCap: 0, includeAllIn: true },
+    };
+    const sess = createFlopSolverSession(
+      flopSpec,
+      { alpha: 1.5, beta: 0, gamma: 2, iterations: 100 },
+      (inp) => predictCfvLeaf(model, inp),
+    );
+    sess.stepIterations(100);
+    const br = sess.computeExploitability();
+    const elapsedMs = Date.now() - t0;
+    const passed =
+      sess.usedNeuralLeaf &&
+      Number.isFinite(br.oopEvBb) &&
+      Number.isFinite(br.ipEvBb) &&
+      elapsedMs < 1500;
+    pushCheck(
+      'flop_depth_limited_cfv',
+      passed,
+      {
+        oopEvBb: Number(br.oopEvBb.toFixed(3)),
+        ipEvBb: Number(br.ipEvBb.toFixed(3)),
+        usedNeuralLeaf: sess.usedNeuralLeaf,
+      },
+      elapsedMs,
+    );
+  }
+
   const allPassed = checks.every((c) => c.passed);
 
   if (jsonMode) {
@@ -536,7 +577,9 @@ try {
                           ? `maxDiff=${c.detail.maxEvDiff}, wasm=${c.detail.wasmMs}ms vs ts=${c.detail.tsMs}ms, ${c.detail.wasmBytes}B raw / ${c.detail.wasmGzipBytes}B gz`
                           : c.name === 'neural_cfv_leaf_net'
                             ? `valEvMAE=${c.detail.valEvMaePctPot}% pot, R2=${c.detail.valR2}, zeroSumErr=${c.detail.zeroSumErr}, ${c.detail.rawBytes}B raw / ${c.detail.gzBytes}B gz`
-                            : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
+                            : c.name === 'flop_depth_limited_cfv'
+                              ? `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, neuralLeaf=${c.detail.usedNeuralLeaf}`
+                              : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
       console.log(`[${status}] ${c.name.padEnd(26)} (${String(c.elapsedMs).padStart(4)}ms) ${summary}`);
     }
     console.log('------------------------------------------------------------------------');

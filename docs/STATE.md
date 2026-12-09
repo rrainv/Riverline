@@ -2,9 +2,20 @@
 
 Updated at the end of every session. The next session starts here.
 
-**Last updated:** 2026-12-10, M3 Local Neural CFV Leaf Net on `feat/m3-neural-cfv-leaf-net` (4,000-spot WASM DCFR dataset, ResMLP int8 binary `7,668 B`, `3.314%` pot held-out EV MAE, `R² = 0.9637`, zero-sum projection)
+**Last updated:** 2026-12-10, M4 Depth-Limited Flop Solver on `feat/m4-depth-limited-flop-solver` (Custom 3-card Flop DCFR in `26 ms` using Neural CFV Leaf Net, bucket-aware node-locking, GTO Diff Heatmap, and 5-Hand Quiz)
 
 ## What is true now
+- **M4 — Live Depth-Limited Flop Solver (`engine/solver/flop-subgame.ts`, `src/engine-api/solver.worker.ts`, `src/engine-api/solver-client.ts`, `src/domain/solver/solverStore.ts`, `src/ui/rooms/strategy/PostflopSolverView.tsx`):**
+  - Built `createFlopSolverSession` solving any custom 3-card Flop betting tree via alternating DCFR (`100–120` iterations, `26 ms` on `As 7d 2c`) while valuing Turn/River continuation leaf nodes with the lazy-loaded `7.6 KB` quantized Neural CFV Leaf Net (`3.314%` pot held-out EV MAE) blended with exact card-removal showdown equity.
+  - Full compatibility with `inspectRiverNode`, `computeRiverBestResponse`, uniform & bucket-aware `nodeLocks`, GTO-vs-Exploit Diff Heatmap, and 5-Hand Solver Quiz (`actionEvsBb`).
+  - Added 3-way **Flop / Turn / River** selector + `"Flop C-Bet (A-7-2r)"` template chip in `PostflopSolverView.tsx` with EN/RU/HE i18n.
+  - **Gates (post-final code edit on `feat/m4-depth-limited-flop-solver`, all exit 0):**
+    - `npm run typecheck`: `tsc --noEmit && tsc -p engine --noEmit` -> exit 0
+    - `npm run check:raw`: `check-no-raw-values: ok` -> exit 0
+    - `npm run golden`: `2 passed (2)` files, `5 passed (5)` tests -> exit 0
+    - `npm test`: `97 passed (97)` files, `352 passed (352)` tests -> exit 0
+    - `npm run build`: `0` warnings, `engine-core` `431.14 kB` (`111.75 kB` gz) -> exit 0
+    - `npm run benchmark:solver`: `14/14` checks passed (`flop_depth_limited_cfv`: `26 ms`, `neuralLeaf=true`) -> exit 0
 - **M3 — Local Neural CFV Leaf Net (`engine/solver/cfv-features.ts`, `tools/generate-cfv-dataset.mjs`, `tools/train_cfv_net.py`, `public/assets/models/cfv-leaf-v1.bin`, `src/engine-api/cfv-leaf-net.ts`):**
   - Shared 26-dimensional permutation-invariant feature extractor (`extractCfvLeafFeatures`: 6 board/SPR scalars + 10 OOP & 10 IP decile strength masses) used identically across offline data generation and runtime inference.
   - Offline WASM `G1c` dataset generator (`tools/generate-cfv-dataset.mjs`) solves 4,000 diverse 120-iteration River DCFR spots in `15.3 s`; pure-NumPy trainer (`tools/train_cfv_net.py`) trains a `ResMLP(26->64->64->20)` (`7,188` params) with AdamW + cosine LR + range-EV conservation loss and exports `int8` per-layer quantized weights (`public/assets/models/cfv-leaf-v1.bin`, `7,668 B` raw / `5,802 B` gz) + calibration metadata (`cfv-leaf-v1.meta.json`: held-out `3.314%` pot EV MAE, `R² = 0.9637` on 600 unseen spots).

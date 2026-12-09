@@ -2364,6 +2364,7 @@ export const en: MessageCatalogue = {
   'strategy.tester.topLeaksHeading': 'Top adjustments by EV impact',
   'strategy.tester.poolDelta': '{delta} bb vs pool',
   'strategy.tester.applyFixBtn': 'Apply fix ({pct}%)',
+  'strategy.solver.tplFlopCbet': 'Flop C-Bet (A-7-2r)',
   'strategy.explainer.mixed_indifferent': '{hand} sits right on the indifference border ({pct}% {action}), so either play has nearly identical EV.',
   'strategy.explainer.premium_value': '{hand} is a top-tier value hand from {pos} at {stackBb} BB and plays for maximum pot growth.',
   'strategy.explainer.blocker_jam': '{hand} blocks Villain continuing Ace/King combos at {stackBb} BB while keeping strong live equity when called.',

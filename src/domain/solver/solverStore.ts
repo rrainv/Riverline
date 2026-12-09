@@ -108,7 +108,7 @@ function parseRangeToComboWeights(rawInput: string, blockedCards: ReadonlySet<st
 }
 
 export function createSolverStore(client: SolverClient = getSharedSolverClient()) {
-  const streetSignal = signal<'river' | 'turn'>('river');
+  const streetSignal = signal<'flop' | 'turn' | 'river'>('river');
   const boardSignal = signal<readonly string[]>(['Ks', 'Qd', '7c', '2h', '4s']);
   const deadCardsSignal = signal<readonly string[]>([]);
   const oopRangeTextSignal = signal<string>('QQ, JJ, TT, AQo, KJs');
@@ -152,7 +152,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       while (next.length <= slotIndex) next.push('2c');
       next[slotIndex] = card;
     }
-    boardSignal.value = next.slice(0, streetSignal.value === 'turn' ? 4 : 5);
+    const maxLen = streetSignal.value === 'flop' ? 3 : streetSignal.value === 'turn' ? 4 : 5;
+    boardSignal.value = next.slice(0, maxLen);
   }
 
   function addDeadCard(card: string) {
@@ -173,7 +174,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
 
   function loadExternalSpot(input: ExternalSolverSpotInput) {
     const cleanBoard = input.board.slice(0, 5);
-    streetSignal.value = cleanBoard.length === 4 ? 'turn' : 'river';
+    streetSignal.value =
+      cleanBoard.length === 3 ? 'flop' : cleanBoard.length === 4 ? 'turn' : 'river';
     boardSignal.value = cleanBoard;
     deadCardsSignal.value = (input.deadCards ?? []).filter((c) => !cleanBoard.includes(c));
     oopRangeTextSignal.value = input.oopRangeText;
@@ -227,7 +229,69 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     selectedHandClassSignal.value = null;
 
     try {
-      if (streetSignal.value === 'river') {
+      if (streetSignal.value === 'flop') {
+        if (board.length !== 3) {
+          statusSignal.value = 'error';
+          errorMessageSignal.value = 'Flop solve requires 3 board cards.';
+          return;
+        }
+        const flopIters = 120;
+        progressSignal.value = { iteration: 0, maxIterations: flopIters, elapsedMs: 0, exploitabilityPctPot: null };
+        const res = await client.startFlopSolve(
+          {
+            spotId: `custom-flop-${Date.now()}`,
+            flopBoard: [board[0]!, board[1]!, board[2]!],
+            deadCards: dead,
+            potBb: potBbSignal.value,
+            effectiveStackBb: effectiveStackBbSignal.value,
+            rakePct: rakePctSignal.value / 100,
+            rakeCapBb: rakeCapBbSignal.value,
+            oopRangeByCombo: oopMap,
+            ipRangeByCombo: ipMap,
+            flopBetMenu: menuCfg.menu,
+            nodeLocks: nodeLocksSignal.value,
+          },
+          {
+            params: { iterations: flopIters },
+            targetExploitabilityPct: 0.5,
+            onProgress(p) {
+              progressSignal.value = {
+                iteration: p.iteration,
+                maxIterations: p.maxIterations,
+                elapsedMs: p.elapsedMs,
+                exploitabilityPctPot: p.exploitabilityPctPot,
+              };
+              if (p.rootInspection) activeInspectionSignal.value = p.rootInspection;
+            },
+          },
+        );
+        statusSignal.value = res.stopReason === 'cancelled' ? 'cancelled' : 'solved';
+        progressSignal.value = {
+          iteration: res.iteration,
+          maxIterations: flopIters,
+          elapsedMs: res.elapsedMs,
+          exploitabilityPctPot: res.exploitabilityPctPot,
+        };
+        const leafTag = res.usedNeuralLeaf
+          ? 'Neural CFV leaf (3.31% pot MAE)'
+          : 'Stratified equity leaf';
+        evSummarySignal.value = {
+          oopEvBb: res.oopEvBb,
+          ipEvBb: res.ipEvBb,
+          exploitabilityPctPot: res.exploitabilityPctPot,
+          abstractionLabel: `Flop · ${leafTag} · ${menuCfg.label}`,
+        };
+        if (nodeLocksSignal.value.length === 0) {
+          baselineGtoEvSignal.value = { oopEvBb: res.oopEvBb, ipEvBb: res.ipEvBb };
+          baselineGtoInspectionsSignal.value = res.rootInspection
+            ? { [res.rootInspection.nodeId]: res.rootInspection }
+            : {};
+        }
+        if (res.rootInspection) {
+          activeInspectionSignal.value = res.rootInspection;
+          selectedHandClassSignal.value = res.rootInspection.matrix169[0]?.handClass ?? null;
+        }
+      } else if (streetSignal.value === 'river') {
         if (board.length !== 5) {
           statusSignal.value = 'error';
           errorMessageSignal.value = 'River solve requires 5 board cards.';

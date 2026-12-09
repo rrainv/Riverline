@@ -2394,6 +2394,7 @@ export const ru: MessageCatalogue = {
   'strategy.tester.topLeaksHeading': 'Главные правки по EV',
   'strategy.tester.poolDelta': '{delta} бб к пулу',
   'strategy.tester.applyFixBtn': 'Применить ({pct}%)',
+  'strategy.solver.tplFlopCbet': 'Флоп контбет (A-7-2r)',
   'strategy.explainer.mixed_indifferent': '{hand} находится на границе безразличия ({pct}% {action}), поэтому оба варианта имеют почти равное EV.',
   'strategy.explainer.premium_value': '{hand} является премиум-велью рукой с {pos} на {stackBb} бб и играет на максимальный рост банка.',
   'strategy.explainer.blocker_jam': '{hand} блокирует коллы с тузом/королем при {stackBb} бб, сохраняя живое эквити при колле.',

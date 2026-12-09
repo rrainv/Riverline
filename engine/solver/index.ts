@@ -23,6 +23,13 @@ export {
   type QuantizedFlopSubsetBundle,
 } from './flop-subset';
 export {
+  buildFlopComboContext,
+  createFlopSolverSession,
+  type FlopLeafEvaluator,
+  type FlopSolverSession,
+  type FlopSubgameSpec,
+} from './flop-subgame';
+export {
   CFV_FEATURE_DIM,
   CFV_NUM_DECILES,
   CFV_OUTPUT_DIM,

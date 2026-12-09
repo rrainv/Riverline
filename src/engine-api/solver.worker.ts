@@ -1,10 +1,12 @@
 import {
+  createFlopSolverSession,
   createRiverSolverSession,
   createTurnSolverSession,
   estimateSubgameMemoryBytes,
   inspectRiverNode,
   MAX_SOLVER_MEMORY_BYTES,
   type DcfrParams,
+  type FlopSubgameSpec,
   type RiverSamplingMode,
   type RiverSolverSession,
   type RiverSubgameSpec,
@@ -16,6 +18,11 @@ import {
   type TurnSubgameSpec,
 } from '../../engine';
 import {
+  getCachedCfvLeafNet,
+  loadCfvLeafNet,
+  predictCfvLeaf,
+} from './cfv-leaf-net';
+import {
   createWasmRiverSolverSession,
   getCachedWasmSolver,
   loadWasmSolver,
@@ -23,6 +30,14 @@ import {
 } from './wasm-solver';
 
 export type SolverWorkerRequest =
+  | {
+      readonly type: 'solver/start';
+      readonly requestId: string;
+      readonly street: 'flop';
+      readonly spec: FlopSubgameSpec;
+      readonly params?: Partial<DcfrParams>;
+      readonly targetExploitabilityPct?: number;
+    }
   | {
       readonly type: 'solver/start';
       readonly requestId: string;
@@ -81,6 +96,7 @@ export type SolverWorkerResponse =
       readonly compressedRiverCount?: number;
       readonly samplingMode?: RiverSamplingMode | 'custom_subset';
       readonly riverRunouts?: readonly TurnRiverRunoutImpact[];
+      readonly usedNeuralLeaf?: boolean;
     }
   | {
       readonly type: 'solver/inspect_result';
@@ -105,8 +121,9 @@ export function createSolverWorkerRuntime(post: (msg: SolverWorkerResponse) => v
   let activeRiverSession: (RiverSolverSession & { dispose?: () => void }) | null = null;
   let activeTurnSession: TurnSolverSession | null = null;
 
-  // Warm the lazy Rust/WASM G1c kernel in the background; falls back cleanly to TS if unavailable.
+  // Warm the lazy Rust/WASM G1c kernel and Neural CFV Leaf Net in the background; falls back cleanly to TS if unavailable.
   void loadWasmSolver();
+  void loadCfvLeafNet();
 
   function handleMessage(msg: SolverWorkerRequest): void {
     if (msg.type === 'solver/cancel') {
@@ -157,7 +174,82 @@ export function createSolverWorkerRuntime(post: (msg: SolverWorkerResponse) => v
 
     const startMs = Date.now();
     try {
-      if (msg.street === 'river') {
+      if (msg.street === 'flop') {
+        const params: DcfrParams = {
+          alpha: msg.params?.alpha ?? 1.5,
+          beta: msg.params?.beta ?? 0,
+          gamma: msg.params?.gamma ?? 2,
+          iterations: msg.params?.iterations ?? 120,
+        };
+        const targetExploit = msg.targetExploitabilityPct ?? 0.5;
+        const cfvNet = getCachedCfvLeafNet();
+        const session = createFlopSolverSession(
+          msg.spec,
+          params,
+          cfvNet ? (inp) => predictCfvLeaf(cfvNet, inp) : null,
+        );
+        activeRiverSession = session;
+
+        const runFlopChunk = () => {
+          if (activeRequestId !== msg.requestId) return;
+          if (cancelledRequestId === msg.requestId) {
+            const internal = session.getInternalState();
+            const br = session.computeExploitability();
+            post({
+              type: 'solver/result',
+              requestId: msg.requestId,
+              stopReason: 'cancelled',
+              iteration: session.getIteration(),
+              elapsedMs: Date.now() - startMs,
+              oopEvBb: Math.round(br.oopEvBb * 1000) / 1000,
+              ipEvBb: Math.round(br.ipEvBb * 1000) / 1000,
+              exploitabilityPctPot: Math.round(br.exploitabilityPctPot * 1000) / 1000,
+              rootInspection: inspectRiverNode(internal, 0),
+              usedNeuralLeaf: session.usedNeuralLeaf,
+            });
+            return;
+          }
+
+          const chunkStart = Date.now();
+          while (session.getIteration() < params.iterations && Date.now() - chunkStart < 12) {
+            session.stepIterations(10);
+          }
+
+          const internal = session.getInternalState();
+          const br = session.computeExploitability();
+          const exploitPct = Math.round(br.exploitabilityPctPot * 1000) / 1000;
+          const rootInspection = inspectRiverNode(internal, 0);
+
+          if (session.getIteration() >= params.iterations || exploitPct <= targetExploit) {
+            post({
+              type: 'solver/result',
+              requestId: msg.requestId,
+              stopReason: exploitPct <= targetExploit ? 'converged' : 'max_iterations',
+              iteration: session.getIteration(),
+              elapsedMs: Date.now() - startMs,
+              oopEvBb: Math.round(br.oopEvBb * 1000) / 1000,
+              ipEvBb: Math.round(br.ipEvBb * 1000) / 1000,
+              exploitabilityPctPot: exploitPct,
+              rootInspection,
+              usedNeuralLeaf: session.usedNeuralLeaf,
+            });
+            return;
+          }
+
+          post({
+            type: 'solver/progress',
+            requestId: msg.requestId,
+            iteration: session.getIteration(),
+            maxIterations: params.iterations,
+            elapsedMs: Date.now() - startMs,
+            exploitabilityPctPot: exploitPct,
+            rootInspection,
+          });
+          setTimeout(runFlopChunk, 0);
+        };
+
+        setTimeout(runFlopChunk, 0);
+      } else if (msg.street === 'river') {
         const mem = estimateSubgameMemoryBytes({
           potBb: msg.spec.potBb,
           effectiveStackBb: msg.spec.effectiveStackBb,
