@@ -2,9 +2,20 @@
 
 Updated at the end of every session. The next session starts here.
 
-**Last updated:** 2026-12-10, M2 on `feat/m2-playable-table-strategy-tester` (Playable Solver Table with Live Coach / Play Blind / Rewind, & "Test My Strategy" 4-Texture Node-Lock Leak Engine)
+**Last updated:** 2026-12-10, M3 Local Neural CFV Leaf Net on `feat/m3-neural-cfv-leaf-net` (4,000-spot WASM DCFR dataset, ResMLP int8 binary `7,668 B`, `3.314%` pot held-out EV MAE, `R² = 0.9637`, zero-sum projection)
 
 ## What is true now
+- **M3 — Local Neural CFV Leaf Net (`engine/solver/cfv-features.ts`, `tools/generate-cfv-dataset.mjs`, `tools/train_cfv_net.py`, `public/assets/models/cfv-leaf-v1.bin`, `src/engine-api/cfv-leaf-net.ts`):**
+  - Shared 26-dimensional permutation-invariant feature extractor (`extractCfvLeafFeatures`: 6 board/SPR scalars + 10 OOP & 10 IP decile strength masses) used identically across offline data generation and runtime inference.
+  - Offline WASM `G1c` dataset generator (`tools/generate-cfv-dataset.mjs`) solves 4,000 diverse 120-iteration River DCFR spots in `15.3 s`; pure-NumPy trainer (`tools/train_cfv_net.py`) trains a `ResMLP(26->64->64->20)` (`7,188` params) with AdamW + cosine LR + range-EV conservation loss and exports `int8` per-layer quantized weights (`public/assets/models/cfv-leaf-v1.bin`, `7,668 B` raw / `5,802 B` gz) + calibration metadata (`cfv-leaf-v1.meta.json`: held-out `3.314%` pot EV MAE, `R² = 0.9637` on 600 unseen spots).
+  - Zero-dependency inference kernel (`cfv-leaf-net.ts`) enforces exact zero-sum pot conservation (`zeroSumErr = 5.92e-9`) with `< 0.05 ms` latency and zero JS bundle impact (`engine-core` unchanged at `418.95 kB`).
+  - **Gates (post-final code edit on `feat/m3-neural-cfv-leaf-net`, all exit 0):**
+    - `npm run typecheck`: `tsc --noEmit && tsc -p engine --noEmit` -> exit 0
+    - `npm run check:raw`: `check-no-raw-values: ok` -> exit 0
+    - `npm run golden`: `2 passed (2)` files, `5 passed (5)` tests -> exit 0
+    - `npm test`: `96 passed (96)` files, `351 passed (351)` tests -> exit 0
+    - `npm run build`: `0` warnings, `engine-core` `418.95 kB` (`108.15 kB` gz) -> exit 0
+    - `npm run benchmark:solver`: `13/13` checks passed (`neural_cfv_leaf_net`: `valEvMAE=3.314% pot, R2=0.9637, zeroSumErr=5.92e-9, 7668B raw / 5802B gz`) -> exit 0
 - **M2 — Playable Solver Table & "Test My Strategy" Node-Lock Leak Engine (`src/domain/strategy/strategyTester.ts`, `src/domain/training/playableSolverTableStore.ts`, `src/ui/rooms/training/PlayableSolverTableView.tsx`, `src/ui/rooms/strategy/PostflopSolverView.tsx`, `src/ui/rooms/home/HomeRoom.tsx`):**
   - **"Test My Strategy" (`strategyTester.ts`):** Compiles editable `PostflopPlaybook` rules (`dry`, `wet`, `paired`, `monotone`) into bucket-stratified `SolverNodeLock` configs, runs 4 canonical DCFR texture benchmarks (using Rust/WASM `G1c` when cached, TS fallback otherwise), measures exact EV loss vs GTO (`bb` and `bb/100`) and pool edge vs `Realistic Rec` / `Calling Station` / `Nit` / `Maniac`, and provides 1-click **"Apply fix"** buttons on the top 3 leaks inside `/strategy` Playbook tab.
   - **Playable Solver Table (`playableSolverTableStore.ts` + `PlayableSolverTableView.tsx`):** Flagship **"Play vs Solver"** mode in `/training` (plus Home first-visit CTA and Training SideRail/Hub buttons) covering 5 Cash & Tournament (20 bb BB-Ante + 15 bb Stone Bubble ICM) scenarios against GTO or bucket-locked pool archetypes, with **`Live Coach`** (exact EV loss `-X.XX bb`, solver mix chips, plain-English "Why", **"Rewind & try another line"**, pin takeaway) and **`Play Blind`** (5-hand session debrief + biggest single-hand leak). Full EN/RU/HE i18n parity.

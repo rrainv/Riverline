@@ -49,6 +49,10 @@ try {
           instantiateWasmSolverFromBytes,
           createWasmRiverSolverSession,
         } from './src/engine-api/wasm-solver.ts';
+        export {
+          parseCfvLeafNetBinary,
+          predictCfvLeaf,
+        } from './src/engine-api/cfv-leaf-net.ts';
       `,
       resolveDir: ROOT_DIR,
       loader: 'ts',
@@ -68,6 +72,7 @@ try {
     CANONICAL_12_FLOPS,
     PREFLOP_EQR_SPOTS,
     TOURNEY_POOL_EQR_TABLE,
+    buildRiverComboContext,
     buildSolvedSpotArtifact,
     calculateIcmEquities,
     computeRiverBestResponse,
@@ -77,6 +82,8 @@ try {
     expandHandClassesToComboMap,
     HOLDEM_COMBOS,
     instantiateWasmSolverFromBytes,
+    parseCfvLeafNetBinary,
+    predictCfvLeaf,
     lookupBbaPushFoldRow,
     lookupBbaReshoveRow,
     lookupMultiSeatPreflopEqrSpot,
@@ -458,6 +465,47 @@ try {
     );
   }
 
+  // 13. Quantized Neural CFV Leaf Net (M3) Calibration & Zero-Sum Conservation
+  {
+    const t0 = Date.now();
+    const binPath = path.join(ROOT_DIR, 'public/assets/models/cfv-leaf-v1.bin');
+    const metaPath = path.join(ROOT_DIR, 'public/assets/models/cfv-leaf-v1.meta.json');
+    const binBuf = fs.readFileSync(binPath);
+    const gzBytes = zlib.gzipSync(binBuf).length;
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    const ab = binBuf.buffer.slice(binBuf.byteOffset, binBuf.byteOffset + binBuf.byteLength);
+    const model = parseCfvLeafNetBinary(ab);
+
+    const spec = PILOT_SPOT_SPECS[0].spec;
+    const ctx = buildRiverComboContext(spec);
+    const pred = predictCfvLeaf(model, {
+      board: spec.board,
+      potBb: spec.potBb,
+      effectiveStackBb: spec.effectiveStackBb,
+      scores: ctx.scores,
+      oopWeights: ctx.oopPrior,
+      ipWeights: ctx.ipPrior,
+    });
+    const zeroSumErr = Math.abs(pred.oopEvBb + pred.ipEvBb - spec.potBb);
+    const passed =
+      binBuf.length < 25000 &&
+      zeroSumErr < 1e-4 &&
+      meta.quantizedValEvMaePctPot < 4.0 &&
+      meta.quantizedValR2 > 0.94;
+    pushCheck(
+      'neural_cfv_leaf_net',
+      passed,
+      {
+        valEvMaePctPot: meta.quantizedValEvMaePctPot,
+        valR2: meta.quantizedValR2,
+        zeroSumErr: Number(zeroSumErr.toExponential(2)),
+        rawBytes: binBuf.length,
+        gzBytes,
+      },
+      Date.now() - t0,
+    );
+  }
+
   const allPassed = checks.every((c) => c.passed);
 
   if (jsonMode) {
@@ -486,7 +534,9 @@ try {
                         ? `${c.detail.geometries}x12 flops, maxExpl=${c.detail.maxExplPctPot}% pot, ${c.detail.rawBytes}B raw / ${c.detail.gzipBytes}B gz`
                         : c.name === 'wasm_g1c_parity_speed'
                           ? `maxDiff=${c.detail.maxEvDiff}, wasm=${c.detail.wasmMs}ms vs ts=${c.detail.tsMs}ms, ${c.detail.wasmBytes}B raw / ${c.detail.wasmGzipBytes}B gz`
-                          : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
+                          : c.name === 'neural_cfv_leaf_net'
+                            ? `valEvMAE=${c.detail.valEvMaePctPot}% pot, R2=${c.detail.valR2}, zeroSumErr=${c.detail.zeroSumErr}, ${c.detail.rawBytes}B raw / ${c.detail.gzBytes}B gz`
+                            : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
       console.log(`[${status}] ${c.name.padEnd(26)} (${String(c.elapsedMs).padStart(4)}ms) ${summary}`);
     }
     console.log('------------------------------------------------------------------------');
