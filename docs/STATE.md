@@ -2,9 +2,20 @@
 
 Updated at the end of every session. The next session starts here.
 
-**Last updated:** 2026-12-10, M4 Depth-Limited Flop Solver on `feat/m4-depth-limited-flop-solver` (Custom 3-card Flop DCFR in `26 ms` using Neural CFV Leaf Net, bucket-aware node-locking, GTO Diff Heatmap, and 5-Hand Quiz)
+**Last updated:** 2026-12-10, v2 Math & Playable Table Upgrade on `feat/v2-math-wasm-turn-cfv-table` (25,000-spot Exact OOP+IP WASM Dataset, 96-wide ResMLP `3.064%` pot MAE, Continuous Flop->Turn->River Playable Table)
 
 ## What is true now
+- **v2 Math & Playable Table Upgrade (`crates/riverline-solver/`, `tools/generate-cfv-dataset.mjs`, `tools/train_cfv_net.py`, `public/assets/models/cfv-leaf-v1.bin`, `src/domain/training/fullHandSolverStore.ts`, `src/ui/rooms/training/PlayableSolverTableView.tsx`):**
+  - **Exact OOP+IP WASM Combo EV Extraction (`river_compute_root_combo_evs`):** Added O(R) inclusion-exclusion normalized per-combo OOP and IP root EV extraction directly inside `crates/riverline-solver/src/river.rs` (`58,514 B` raw / `22,382 B` gz).
+  - **25,000-Spot Exact Dataset & 96-Wide ResMLP (`cfv-leaf-v1.bin`):** Generated 25,000 polarized/capped/linear River DCFR spots in `93.2 s` (`21,250` train / `3,750` held-out val) and trained `ResMLP(26->96->96->20)` (`13,844` params, `14,516 B` raw / `9,901 B` gz), lowering held-out EV MAE to `3.064%` pot (`R² = 0.9641`, `zeroSumErr = 6.84e-9`).
+  - **Continuous Flop -> Turn -> River Playable Table (`fullHandSolverStore.ts` + `PlayableSolverTableView.tsx`):** Added **`Full Hand (Flop -> River)`** mode alongside `5-Hand Rapid` with live Flop/Turn/River solving, opponent responses, villain showdown reveal, **"Rewind & try another line"** per street, and a 3-street EV-loss ledger in EN/RU/HE.
+  - **Gates (post-final code edit on `feat/v2-math-wasm-turn-cfv-table`, all exit 0):**
+    - `npm run typecheck`: `tsc --noEmit && tsc -p engine --noEmit` -> exit 0
+    - `npm run check:raw`: `check-no-raw-values: ok` -> exit 0
+    - `npm run golden`: `2 passed (2)` files, `5 passed (5)` tests -> exit 0
+    - `npm test`: `97 passed (97)` files, `353 passed (353)` tests -> exit 0
+    - `npm run build`: `0` warnings, `engine-core` `431.51 kB` (`111.84 kB` gz) -> exit 0
+    - `npm run benchmark:solver`: `14/14` checks passed (`wasm_g1c_parity_speed`: `18ms vs 31ms`, `neural_cfv_leaf_net`: `valEvMAE=3.064% pot, R2=0.9641`, `flop_depth_limited_cfv`: `28ms`) -> exit 0
 - **M4 — Live Depth-Limited Flop Solver (`engine/solver/flop-subgame.ts`, `src/engine-api/solver.worker.ts`, `src/engine-api/solver-client.ts`, `src/domain/solver/solverStore.ts`, `src/ui/rooms/strategy/PostflopSolverView.tsx`):**
   - Built `createFlopSolverSession` solving any custom 3-card Flop betting tree via alternating DCFR (`100–120` iterations, `26 ms` on `As 7d 2c`) while valuing Turn/River continuation leaf nodes with the lazy-loaded `7.6 KB` quantized Neural CFV Leaf Net (`3.314%` pot held-out EV MAE) blended with exact card-removal showdown equity.
   - Full compatibility with `inspectRiverNode`, `computeRiverBestResponse`, uniform & bucket-aware `nodeLocks`, GTO-vs-Exploit Diff Heatmap, and 5-Hand Solver Quiz (`actionEvsBb`).

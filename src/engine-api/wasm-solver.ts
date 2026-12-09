@@ -60,6 +60,7 @@ export interface WasmSolverExports {
   river_get_iteration(handle: number): number;
   river_copy_avg_strategy(handle: number, nodeId: number, outPtr: number, outLen: number): number;
   river_compute_best_response(handle: number, out6Ptr: number): void;
+  river_compute_root_combo_evs(handle: number, outOopPtr: number, outIpPtr: number, r: number): void;
   river_destroy(handle: number): void;
 }
 
@@ -122,6 +123,7 @@ function normalizeActionVec(raw: readonly number[], numActions: number): Float64
 }
 
 export interface WasmRiverSolverSession extends RiverSolverSession {
+  getRootComboEvs(): { readonly oopEvByCombo: Float64Array; readonly ipEvByCombo: Float64Array };
   dispose(): void;
 }
 
@@ -356,6 +358,16 @@ export function createWasmRiverSolverSession(
     },
     getInternalState,
     computeExploitability,
+    getRootComboEvs() {
+      const oopPtrOut = wasm.wasm_alloc_f64(R);
+      const ipPtrOut = wasm.wasm_alloc_f64(R);
+      wasm.river_compute_root_combo_evs(handle, oopPtrOut, ipPtrOut, R);
+      const oopEvByCombo = new Float64Array(new Float64Array(wasm.memory.buffer, oopPtrOut, R));
+      const ipEvByCombo = new Float64Array(new Float64Array(wasm.memory.buffer, ipPtrOut, R));
+      wasm.wasm_free_f64(oopPtrOut, R);
+      wasm.wasm_free_f64(ipPtrOut, R);
+      return { oopEvByCombo, ipEvByCombo };
+    },
     dispose() {
       if (!disposed) {
         disposed = true;

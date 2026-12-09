@@ -2326,6 +2326,12 @@ export interface MessageCatalogue {
   'strategy.tester.poolDelta': string;
   'strategy.tester.applyFixBtn': string;
   'strategy.solver.tplFlopCbet': string;
+  'training.solverTable.modeRapid5': string;
+  'training.solverTable.modeFullHand': string;
+  'training.solverTable.fullHandTitle': string;
+  'training.solverTable.villainHandLabel': string;
+  'training.solverTable.streetLedgerHeading': string;
+  'training.solverTable.dealNextFullHandBtn': string;
   'strategy.explainer.mixed_indifferent': string;
   'strategy.explainer.premium_value': string;
   'strategy.explainer.blocker_jam': string;
