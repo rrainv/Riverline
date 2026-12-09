@@ -2382,6 +2382,7 @@ export const he: MessageCatalogue = {
   'strategy.tester.topLeaksHeading': 'ההתאמות החשובות ביותר',
   'strategy.tester.poolDelta': '{delta} bb מול השדה',
   'strategy.tester.applyFixBtn': 'החל תיקון ({pct}%)',
+  'strategy.solver.tplFlopCbet': 'סי-בט פלופ (A-7-2r)',
   'strategy.explainer.mixed_indifferent': '{hand} יושב על גבול האדישות ({pct}% {action}), כך שלשתי הפעולות יש EV כמעט זהה.',
   'strategy.explainer.premium_value': '{hand} היא יד ערך מובילה מ-{pos} בעומק {stackBb} BB ומשחקת לבניית קופה מקסימלית.',
   'strategy.explainer.blocker_jam': '{hand} חוסם קולים של אס/מלך אצל היריב ב-{stackBb} BB ושומר על אקוויטי חי בהשוואה.',

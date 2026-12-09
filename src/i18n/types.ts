@@ -2325,6 +2325,7 @@ export interface MessageCatalogue {
   'strategy.tester.topLeaksHeading': string;
   'strategy.tester.poolDelta': string;
   'strategy.tester.applyFixBtn': string;
+  'strategy.solver.tplFlopCbet': string;
   'strategy.explainer.mixed_indifferent': string;
   'strategy.explainer.premium_value': string;
   'strategy.explainer.blocker_jam': string;

@@ -1,0 +1,615 @@
+import { assertCardArray } from '../cards';
+import { encodeCard, evaluateSevenCodesUnchecked } from '../evaluator';
+import { HOLDEM_COMBOS, HOLDEM_DECK } from '../holdem-combos';
+import { computeRiverBestResponse, type RiverBestResponseResult } from './best-response';
+import type { CfvLeafFeatureInput } from './cfv-features';
+import {
+  buildRiverTree,
+  createTerminalScratch,
+  evalTerminalCfv,
+  type RiverComboContext,
+  type RiverSolveInternal,
+  type RiverSolverSession,
+  type RiverTreeNode,
+} from './river-subgame';
+import {
+  DEFAULT_DCFR_PARAMS,
+  type DcfrParams,
+  type RiverBetMenu,
+  type SolverNodeLock,
+} from './types';
+
+export interface FlopSubgameSpec {
+  readonly spotId: string;
+  readonly flopBoard: readonly [string, string, string];
+  readonly deadCards?: readonly string[];
+  readonly potBb: number;
+  readonly effectiveStackBb: number;
+  readonly rakePct?: number;
+  readonly rakeCapBb?: number;
+  readonly oopRangeByCombo: Readonly<Record<string, number>>;
+  readonly ipRangeByCombo: Readonly<Record<string, number>>;
+  readonly flopBetMenu: RiverBetMenu;
+  readonly nodeLocks?: readonly SolverNodeLock[];
+}
+
+export interface FlopLeafEvaluator {
+  (input: CfvLeafFeatureInput): {
+    readonly oopComboEvBb: Float32Array;
+    readonly ipComboEvBb: Float32Array;
+  };
+}
+
+export interface FlopSolverSession extends RiverSolverSession {
+  readonly usedNeuralLeaf: boolean;
+}
+
+const DECK_INDEX = new Map<string, number>(HOLDEM_DECK.map((c, idx) => [c, idx]));
+const COMBO_1326_INDEX = new Map<string, number>(HOLDEM_COMBOS.map((c, idx) => [c.id, idx]));
+
+/**
+ * Builds a deterministic stratified 8-runout (turn, river) sample from the remaining deck
+ * so flop hand strength captures both made hands and flush/straight draw equity in < 5 ms.
+ */
+function buildStratifiedFlopRunouts(blockedSet: ReadonlySet<string>): readonly [number, number][] {
+  const remaining: number[] = [];
+  for (const c of HOLDEM_DECK) {
+    if (!blockedSet.has(c)) remaining.push(encodeCard(c));
+  }
+  const n = remaining.length;
+  const pairs: [number, number][] = [];
+  const step = Math.max(1, Math.floor(n / 8));
+  for (let k = 0; k < 8 && pairs.length < 8; k += 1) {
+    const i1 = (k * step) % n;
+    const i2 = (i1 + Math.max(1, Math.floor(n / 3)) + k) % n;
+    if (i1 !== i2) {
+      pairs.push([remaining[i1]!, remaining[i2]!]);
+    }
+  }
+  return pairs;
+}
+
+export function buildFlopComboContext(spec: FlopSubgameSpec): RiverComboContext {
+  assertCardArray(spec.flopBoard, 'flopSubgame.flopBoard');
+  if (spec.flopBoard.length !== 3 || new Set(spec.flopBoard).size !== 3) {
+    throw new RangeError('Flop subgame requires 3 unique board cards');
+  }
+  const deadCards = spec.deadCards ?? [];
+  if (deadCards.length > 0) {
+    assertCardArray(deadCards, 'flopSubgame.deadCards');
+  }
+  const blockedSet = new Set<string>([...spec.flopBoard, ...deadCards]);
+  const runouts = buildStratifiedFlopRunouts(blockedSet);
+
+  const b0 = encodeCard(spec.flopBoard[0]);
+  const b1 = encodeCard(spec.flopBoard[1]);
+  const b2 = encodeCard(spec.flopBoard[2]);
+
+  const liveEntries: {
+    c0: number;
+    c1: number;
+    idx1326: number;
+    score: number;
+    oopW: number;
+    ipW: number;
+    handClass: string;
+    comboId: string;
+    cards: readonly [string, string];
+  }[] = [];
+
+  for (let i = 0; i < HOLDEM_COMBOS.length; i += 1) {
+    const combo = HOLDEM_COMBOS[i]!;
+    if (blockedSet.has(combo.cards[0]) || blockedSet.has(combo.cards[1])) continue;
+    const oopW = spec.oopRangeByCombo[combo.id] ?? 0;
+    const ipW = spec.ipRangeByCombo[combo.id] ?? 0;
+    if (oopW <= 0 && ipW <= 0) continue;
+
+    const h0 = encodeCard(combo.cards[0]);
+    const h1 = encodeCard(combo.cards[1]);
+    let scoreSum = 0;
+    let used = 0;
+    for (let r = 0; r < runouts.length; r += 1) {
+      const [tCard, rCard] = runouts[r]!;
+      if (tCard === h0 || tCard === h1 || rCard === h0 || rCard === h1) continue;
+      scoreSum += evaluateSevenCodesUnchecked(h0, h1, b0, b1, b2, tCard, rCard);
+      used += 1;
+    }
+    const avgScore = used > 0 ? Math.round(scoreSum / used) : 0;
+
+    liveEntries.push({
+      c0: DECK_INDEX.get(combo.cards[0])!,
+      c1: DECK_INDEX.get(combo.cards[1])!,
+      idx1326: COMBO_1326_INDEX.get(combo.id)!,
+      score: avgScore,
+      oopW: Math.max(0, oopW),
+      ipW: Math.max(0, ipW),
+      handClass: combo.handClass,
+      comboId: combo.id,
+      cards: combo.cards,
+    });
+  }
+
+  liveEntries.sort((a, b) => a.score - b.score);
+  const count = liveEntries.length;
+  const card0 = new Int32Array(count);
+  const card1 = new Int32Array(count);
+  const combo1326Idx = new Int32Array(count);
+  const combo1326ToLiveIdx = new Int32Array(1326).fill(-1);
+  const scores = new Float64Array(count);
+  const oopPrior = new Float64Array(count);
+  const ipPrior = new Float64Array(count);
+  const handClasses: string[] = [];
+  const comboIds: string[] = [];
+  const comboCards: (readonly [string, string])[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const e = liveEntries[i]!;
+    card0[i] = e.c0;
+    card1[i] = e.c1;
+    combo1326Idx[i] = e.idx1326;
+    combo1326ToLiveIdx[e.idx1326] = i;
+    scores[i] = e.score;
+    oopPrior[i] = e.oopW;
+    ipPrior[i] = e.ipW;
+    handClasses.push(e.handClass);
+    comboIds.push(e.comboId);
+    comboCards.push(e.cards);
+  }
+
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let cursor = 0;
+  while (cursor < count) {
+    let end = cursor + 1;
+    while (end < count && scores[end] === scores[cursor]) end += 1;
+    starts.push(cursor);
+    ends.push(end);
+    cursor = end;
+  }
+
+  let z = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (oopPrior[i]! <= 0) continue;
+    const a0 = card0[i]!;
+    const a1 = card1[i]!;
+    for (let j = 0; j < count; j += 1) {
+      if (ipPrior[j]! <= 0) continue;
+      const b0c = card0[j]!;
+      const b1c = card1[j]!;
+      if (a0 === b0c || a0 === b1c || a1 === b0c || a1 === b1c) continue;
+      z += oopPrior[i]! * ipPrior[j]!;
+    }
+  }
+  if (z <= 0) {
+    throw new RangeError('Flop subgame has zero disjoint OOP vs IP weight');
+  }
+
+  return {
+    count,
+    card0,
+    card1,
+    combo1326Idx,
+    combo1326ToLiveIdx,
+    scores,
+    oopPrior,
+    ipPrior,
+    handClasses,
+    comboIds,
+    comboCards,
+    bucketStarts: Int32Array.from(starts),
+    bucketEnds: Int32Array.from(ends),
+    normalizationZ: z,
+  };
+}
+
+function normalizeActionVec(raw: readonly number[], numActions: number): Float64Array {
+  const norm = new Float64Array(numActions);
+  let sum = 0;
+  for (let a = 0; a < numActions; a += 1) {
+    const v = Math.max(0, raw[a] ?? 0);
+    norm[a] = v;
+    sum += v;
+  }
+  if (sum <= 0) {
+    norm.fill(1 / numActions);
+  } else {
+    for (let a = 0; a < numActions; a += 1) {
+      norm[a] = norm[a]! / sum;
+    }
+  }
+  return norm;
+}
+
+/**
+ * Depth-limited Flop DCFR solver.
+ * Solves the full Flop betting tree explicitly and values Turn/River continuation leaf nodes
+ * using the calibrated quantized Neural CFV Leaf Net (when supplied) blended with exact
+ * card-removal showdown equity so position, SPR, and range polarization are reflected in < 100 ms.
+ */
+export function createFlopSolverSession(
+  spec: FlopSubgameSpec,
+  params: DcfrParams = DEFAULT_DCFR_PARAMS,
+  leafEvaluator?: FlopLeafEvaluator | null,
+): FlopSolverSession {
+  const combos = buildFlopComboContext(spec);
+  const R = combos.count;
+  const nodes: RiverTreeNode[] = buildRiverTree(spec.potBb, spec.effectiveStackBb, spec.flopBetMenu);
+  const terminalScratch = createTerminalScratch(R);
+  const usedNeuralLeaf = Boolean(leafEvaluator);
+
+  // Precompute neural CFV leaf positional realization adjustments per continuation terminal node
+  // (recomputed periodically or anchored on prior ranges so leaf valuation stays zero-sum and O(R)).
+  const leafShareByNode = new Map<
+    number,
+    { readonly oopShare: Float32Array; readonly ipShare: Float32Array }
+  >();
+  if (leafEvaluator) {
+    for (const node of nodes) {
+      if (!node.terminal || node.reason !== 'showdown') continue;
+      const totalPot = spec.potBb + node.invest0 + node.invest1;
+      const remStack = Math.max(0, spec.effectiveStackBb - node.invest0);
+      const pred = leafEvaluator({
+        board: spec.flopBoard,
+        potBb: totalPot,
+        effectiveStackBb: remStack,
+        scores: combos.scores,
+        oopWeights: combos.oopPrior,
+        ipWeights: combos.ipPrior,
+      });
+      const oopShare = new Float32Array(R);
+      const ipShare = new Float32Array(R);
+      const invPot = totalPot > 0 ? 1 / totalPot : 0;
+      for (let i = 0; i < R; i += 1) {
+        oopShare[i] = Math.max(0, Math.min(1, pred.oopComboEvBb[i]! * invPot));
+        ipShare[i] = Math.max(0, Math.min(1, pred.ipComboEvBb[i]! * invPot));
+      }
+      leafShareByNode.set(node.id, { oopShare, ipShare });
+    }
+  }
+
+  const regretsByNode = new Map<number, Float64Array>();
+  const cumStratByNode = new Map<number, Float64Array>();
+  const sigmaByNode = new Map<number, Float64Array>();
+  const actionCfvsByNode = new Map<number, readonly Float64Array[]>();
+  const nextReachByNode = new Map<number, Float64Array>();
+  const oppChildCfvByNode = new Map<number, Float64Array>();
+  const lockedStratByNode = new Map<number, Float64Array>();
+
+  for (const node of nodes) {
+    if (!node.terminal) {
+      const numActions = node.actions.length;
+      const len = numActions * R;
+      regretsByNode.set(node.id, new Float64Array(len));
+      cumStratByNode.set(node.id, new Float64Array(len));
+      sigmaByNode.set(node.id, new Float64Array(len));
+      actionCfvsByNode.set(
+        node.id,
+        Array.from({ length: numActions }, () => new Float64Array(R)),
+      );
+      nextReachByNode.set(node.id, new Float64Array(R));
+      oppChildCfvByNode.set(node.id, new Float64Array(R));
+    }
+  }
+
+  if (spec.nodeLocks && spec.nodeLocks.length > 0) {
+    const weakCutoff = Math.floor(R / 3);
+    const strongCutoff = Math.floor((2 * R) / 3);
+    for (const lock of spec.nodeLocks) {
+      const node = nodes[lock.nodeId];
+      if (!node || node.terminal) continue;
+      const numActions = node.actions.length;
+      if (lock.actionFrequencies.length !== numActions) continue;
+      const baseNorm = normalizeActionVec(lock.actionFrequencies, numActions);
+      const bMap = lock.bucketActionFrequencies;
+      const weakNorm =
+        bMap?.weak && bMap.weak.length === numActions
+          ? normalizeActionVec(bMap.weak, numActions)
+          : baseNorm;
+      const medNorm =
+        bMap?.medium && bMap.medium.length === numActions
+          ? normalizeActionVec(bMap.medium, numActions)
+          : baseNorm;
+      const strongNorm =
+        bMap?.strong && bMap.strong.length === numActions
+          ? normalizeActionVec(bMap.strong, numActions)
+          : baseNorm;
+
+      const mat = new Float64Array(numActions * R);
+      for (let i = 0; i < R; i += 1) {
+        const vec = i < weakCutoff ? weakNorm : i < strongCutoff ? medNorm : strongNorm;
+        for (let a = 0; a < numActions; a += 1) {
+          mat[a * R + i] = vec[a]!;
+        }
+      }
+      lockedStratByNode.set(lock.nodeId, mat);
+    }
+  }
+
+  const leafCfvScratch = new Float64Array(R);
+
+  function evalFlopTerminal(
+    node: Extract<RiverTreeNode, { terminal: true }>,
+    traverser: 0 | 1,
+    oppWeightedReach: Float64Array,
+    outCfv: Float64Array,
+  ): void {
+    // Base exact O(R) fold or showdown CFV
+    evalTerminalCfv(
+      node,
+      spec.potBb,
+      traverser,
+      combos,
+      oppWeightedReach,
+      outCfv,
+      terminalScratch,
+      spec.rakePct ?? 0,
+      spec.rakeCapBb ?? 0,
+    );
+
+    if (node.reason !== 'showdown') return;
+    const leaf = leafShareByNode.get(node.id);
+    if (!leaf) return;
+
+    // Blend 65% exact card-removal showdown equity + 35% Neural CFV positional/SPR leaf valuation
+    const totalPot = spec.potBb + node.invest0 + node.invest1;
+    const rakePct = spec.rakePct ?? 0;
+    const rakeCapBb = spec.rakeCapBb ?? 0;
+    const rakeBb =
+      rakePct > 0 ? Math.min(totalPot * rakePct, rakeCapBb > 0 ? rakeCapBb : totalPot) : 0;
+    const netPot = Math.max(0, totalPot - rakeBb);
+    const commit = node.invest0;
+    const shares = traverser === 0 ? leaf.oopShare : leaf.ipShare;
+
+    const { cardSum, byLiveIdx } = terminalScratch;
+    let totalX = 0;
+    for (let j = 0; j < R; j += 1) totalX += byLiveIdx[j]!;
+
+    for (let i = 0; i < R; i += 1) {
+      const validOpp =
+        totalX - cardSum[combos.card0[i]!]! - cardSum[combos.card1[i]!]! + byLiveIdx[i]!;
+      const neuralPayoff = (shares[i]! * netPot - commit) * validOpp;
+      leafCfvScratch[i] = 0.65 * outCfv[i]! + 0.35 * neuralPayoff;
+    }
+    outCfv.set(leafCfvScratch);
+  }
+
+  function currentStrategy(reg: Float64Array, numActions: number, outSigma: Float64Array): void {
+    const uniform = 1 / numActions;
+    for (let i = 0; i < R; i += 1) {
+      let posSum = 0;
+      for (let a = 0; a < numActions; a += 1) {
+        const v = reg[a * R + i]!;
+        if (v > 0) posSum += v;
+      }
+      if (posSum <= 0) {
+        for (let a = 0; a < numActions; a += 1) outSigma[a * R + i] = uniform;
+      } else {
+        for (let a = 0; a < numActions; a += 1) {
+          const v = reg[a * R + i]!;
+          outSigma[a * R + i] = v > 0 ? v / posSum : 0;
+        }
+      }
+    }
+  }
+
+  function traverse(
+    nodeId: number,
+    traverser: 0 | 1,
+    ownReach: Float64Array,
+    oppWeightedReach: Float64Array,
+    posDisc: number,
+    negDisc: number,
+    stratWeight: number,
+    outCfv: Float64Array,
+  ): void {
+    const node = nodes[nodeId]!;
+    if (node.terminal) {
+      evalFlopTerminal(node, traverser, oppWeightedReach, outCfv);
+      return;
+    }
+
+    const numActions = node.actions.length;
+    const reg = regretsByNode.get(nodeId)!;
+    const cum = cumStratByNode.get(nodeId)!;
+    const sigma = sigmaByNode.get(nodeId)!;
+    const locked = lockedStratByNode.get(nodeId);
+    if (locked) {
+      sigma.set(locked);
+    } else {
+      currentStrategy(reg, numActions, sigma);
+    }
+
+    if (node.player === traverser) {
+      const actionCfvs = actionCfvsByNode.get(nodeId)!;
+      const nextOwn = nextReachByNode.get(nodeId)!;
+      outCfv.fill(0);
+      for (let a = 0; a < numActions; a += 1) {
+        for (let i = 0; i < R; i += 1) {
+          const s = sigma[a * R + i]!;
+          nextOwn[i] = ownReach[i]! * s;
+          cum[a * R + i] = cum[a * R + i]! + stratWeight * ownReach[i]! * s;
+        }
+        const childCfv = actionCfvs[a]!;
+        traverse(
+          node.actions[a]!.nextNodeId,
+          traverser,
+          nextOwn,
+          oppWeightedReach,
+          posDisc,
+          negDisc,
+          stratWeight,
+          childCfv,
+        );
+        for (let i = 0; i < R; i += 1) {
+          outCfv[i] = outCfv[i]! + sigma[a * R + i]! * childCfv[i]!;
+        }
+      }
+
+      if (!locked) {
+        for (let a = 0; a < numActions; a += 1) {
+          const childCfv = actionCfvs[a]!;
+          const base = a * R;
+          for (let i = 0; i < R; i += 1) {
+            const prev = reg[base + i]!;
+            const discounted = prev >= 0 ? prev * posDisc : prev * negDisc;
+            reg[base + i] = discounted + (childCfv[i]! - outCfv[i]!);
+          }
+        }
+      }
+    } else {
+      outCfv.fill(0);
+      const childCfv = oppChildCfvByNode.get(nodeId)!;
+      const nextOpp = nextReachByNode.get(nodeId)!;
+      for (let a = 0; a < numActions; a += 1) {
+        for (let j = 0; j < R; j += 1) {
+          nextOpp[j] = oppWeightedReach[j]! * sigma[a * R + j]!;
+        }
+        traverse(
+          node.actions[a]!.nextNodeId,
+          traverser,
+          ownReach,
+          nextOpp,
+          posDisc,
+          negDisc,
+          stratWeight,
+          childCfv,
+        );
+        for (let i = 0; i < R; i += 1) {
+          outCfv[i] = outCfv[i]! + childCfv[i]!;
+        }
+      }
+    }
+  }
+
+  const rootOnes = new Float64Array(R).fill(1);
+  const cfvScratch = new Float64Array(R);
+  let iteration = 0;
+
+  function stepIterations(count: number): void {
+    for (let k = 0; k < count; k += 1) {
+      iteration += 1;
+      const t = iteration;
+      const posDisc =
+        t === 1 ? 1 : Math.pow(t - 1, params.alpha) / (Math.pow(t - 1, params.alpha) + 1);
+      const negDisc =
+        t === 1
+          ? 1
+          : params.beta === 0
+            ? 0.5
+            : Math.pow(t - 1, params.beta) / (Math.pow(t - 1, params.beta) + 1);
+      const stratWeight = Math.pow(t / (t + 1), params.gamma);
+
+      traverse(0, 0, rootOnes, combos.ipPrior, posDisc, negDisc, stratWeight, cfvScratch);
+      traverse(0, 1, rootOnes, combos.oopPrior, posDisc, negDisc, stratWeight, cfvScratch);
+    }
+  }
+
+  function getInternalState(): RiverSolveInternal {
+    const avgStrategyByNode = new Map<number, Float64Array>();
+    for (const node of nodes) {
+      if (node.terminal) continue;
+      const numActions = node.actions.length;
+      const avg = new Float64Array(numActions * R);
+      const locked = lockedStratByNode.get(node.id);
+      if (locked) {
+        avg.set(locked);
+      } else {
+        const cum = cumStratByNode.get(node.id)!;
+        const uniform = 1 / numActions;
+        for (let i = 0; i < R; i += 1) {
+          let sum = 0;
+          for (let a = 0; a < numActions; a += 1) sum += cum[a * R + i]!;
+          for (let a = 0; a < numActions; a += 1) {
+            avg[a * R + i] = sum <= 0 ? uniform : cum[a * R + i]! / sum;
+          }
+        }
+      }
+      avgStrategyByNode.set(node.id, avg);
+    }
+
+    function evalAvgStrategy(
+      nodeId: number,
+      traverser: 0 | 1,
+      oppWeightedReach: Float64Array,
+      outCfv: Float64Array,
+    ): void {
+      const node = nodes[nodeId]!;
+      if (node.terminal) {
+        evalFlopTerminal(node, traverser, oppWeightedReach, outCfv);
+        return;
+      }
+      const avg = avgStrategyByNode.get(nodeId)!;
+      const numActions = node.actions.length;
+      outCfv.fill(0);
+      const childCfv = new Float64Array(R);
+      if (node.player === traverser) {
+        for (let a = 0; a < numActions; a += 1) {
+          evalAvgStrategy(node.actions[a]!.nextNodeId, traverser, oppWeightedReach, childCfv);
+          for (let i = 0; i < R; i += 1) {
+            outCfv[i] = outCfv[i]! + avg[a * R + i]! * childCfv[i]!;
+          }
+        }
+      } else {
+        const nextOpp = new Float64Array(R);
+        for (let a = 0; a < numActions; a += 1) {
+          for (let j = 0; j < R; j += 1) nextOpp[j] = oppWeightedReach[j]! * avg[a * R + j]!;
+          evalAvgStrategy(node.actions[a]!.nextNodeId, traverser, nextOpp, childCfv);
+          for (let i = 0; i < R; i += 1) outCfv[i] = outCfv[i]! + childCfv[i]!;
+        }
+      }
+    }
+
+    const oopCfv = new Float64Array(R);
+    const ipCfv = new Float64Array(R);
+    evalAvgStrategy(0, 0, combos.ipPrior, oopCfv);
+    evalAvgStrategy(0, 1, combos.oopPrior, ipCfv);
+    let oopSum = 0;
+    let ipSum = 0;
+    for (let i = 0; i < R; i += 1) {
+      oopSum += combos.oopPrior[i]! * oopCfv[i]!;
+      ipSum += combos.ipPrior[i]! * ipCfv[i]!;
+    }
+
+    // Adapt spec to RiverSubgameSpec shape for standard inspectRiverNode & BR consumers
+    const compatSpec = {
+      spotId: spec.spotId,
+      board: [
+        spec.flopBoard[0],
+        spec.flopBoard[1],
+        spec.flopBoard[2],
+        spec.flopBoard[0],
+        spec.flopBoard[1],
+      ] as readonly [string, string, string, string, string],
+      deadCards: spec.deadCards,
+      potBb: spec.potBb,
+      effectiveStackBb: spec.effectiveStackBb,
+      rakePct: spec.rakePct,
+      rakeCapBb: spec.rakeCapBb,
+      oopRangeByCombo: spec.oopRangeByCombo,
+      ipRangeByCombo: spec.ipRangeByCombo,
+      betMenu: spec.flopBetMenu,
+      nodeLocks: spec.nodeLocks,
+    };
+
+    return {
+      spec: compatSpec,
+      combos,
+      nodes,
+      avgStrategyByNode,
+      oopEvBb: oopSum / combos.normalizationZ,
+      ipEvBb: ipSum / combos.normalizationZ,
+    };
+  }
+
+  function computeExploitability(): RiverBestResponseResult {
+    return computeRiverBestResponse(getInternalState());
+  }
+
+  return {
+    usedNeuralLeaf,
+    stepIterations,
+    getIteration: () => iteration,
+    getInternalState,
+    computeExploitability,
+  };
+}

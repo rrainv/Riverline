@@ -1,5 +1,6 @@
 import type {
   DcfrParams,
+  FlopSubgameSpec,
   RiverSamplingMode,
   RiverSubgameSpec,
   SolvedNodeInspection,
@@ -36,9 +37,18 @@ export interface SolverCompletionResult {
   readonly compressedRiverCount?: number;
   readonly samplingMode?: RiverSamplingMode | 'custom_subset';
   readonly riverRunouts?: readonly TurnRiverRunoutImpact[];
+  readonly usedNeuralLeaf?: boolean;
 }
 
 export interface SolverClient {
+  startFlopSolve(
+    spec: FlopSubgameSpec,
+    options?: {
+      readonly params?: Partial<DcfrParams>;
+      readonly targetExploitabilityPct?: number;
+      readonly onProgress?: (progress: SolverProgressSnapshot) => void;
+    },
+  ): Promise<SolverCompletionResult>;
   startRiverSolve(
     spec: RiverSubgameSpec,
     options?: {
@@ -127,6 +137,7 @@ export function createSolverClient(): SolverClient {
         compressedRiverCount: msg.compressedRiverCount,
         samplingMode: msg.samplingMode,
         riverRunouts: msg.riverRunouts,
+        usedNeuralLeaf: msg.usedNeuralLeaf,
       });
       return;
     }
@@ -158,6 +169,7 @@ export function createSolverClient(): SolverClient {
 
   function startSolve(
     reqWithoutId:
+      | Omit<Extract<SolverWorkerRequest, { type: 'solver/start'; street: 'flop' }>, 'requestId'>
       | Omit<Extract<SolverWorkerRequest, { type: 'solver/start'; street: 'river' }>, 'requestId'>
       | Omit<Extract<SolverWorkerRequest, { type: 'solver/start'; street: 'turn' }>, 'requestId'>,
     onProgress?: (progress: SolverProgressSnapshot) => void,
@@ -177,6 +189,18 @@ export function createSolverClient(): SolverClient {
   }
 
   return {
+    startFlopSolve(spec, options) {
+      return startSolve(
+        {
+          type: 'solver/start',
+          street: 'flop',
+          spec,
+          params: options?.params,
+          targetExploitabilityPct: options?.targetExploitabilityPct,
+        },
+        options?.onProgress,
+      );
+    },
     startRiverSolve(spec, options) {
       return startSolve(
         {
