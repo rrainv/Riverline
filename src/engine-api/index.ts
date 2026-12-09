@@ -14,6 +14,14 @@ export {
   type WasmSolverExports,
 } from './wasm-solver';
 export {
+  getCachedCfvLeafNet,
+  loadCfvLeafNet,
+  parseCfvLeafNetBinary,
+  predictCfvLeaf,
+  type CfvLeafNetModel,
+  type CfvLeafPrediction,
+} from './cfv-leaf-net';
+export {
   HOLDEM_COMBOS,
   BBA_PUSHFOLD_TABLE,
   BBA_RESHOVE_TABLE,

@@ -22,6 +22,14 @@ export {
   type QuantizedFlopPackRow,
   type QuantizedFlopSubsetBundle,
 } from './flop-subset';
+export {
+  CFV_FEATURE_DIM,
+  CFV_NUM_DECILES,
+  CFV_OUTPUT_DIM,
+  extractCfvLeafFeatures,
+  type CfvLeafFeatureInput,
+  type CfvLeafFeatures,
+} from './cfv-features';
 export { computeKuhnExploitability, solveKuhnDcfr, type KuhnSolveResult } from './kuhn';
 export {
   buildSolvedSpotArtifact,

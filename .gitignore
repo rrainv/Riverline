@@ -20,3 +20,4 @@ Thumbs.db
 __pycache__/
 *.pyc
 crates/*/target/
+tools/data/cfv-river-dataset-v1.json
