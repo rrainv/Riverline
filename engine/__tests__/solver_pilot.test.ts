@@ -312,4 +312,65 @@ describe('Offline DCFR Solver Pilot (#1)', () => {
     const station98sBet = stationRoot.matrix169.find((c) => c.handClass === '98s')?.actionFrequencies[betAction.label] ?? 0;
     expect(station98sBet).toBeLessThanOrEqual(gto98sBet + 0.05);
   });
+
+  it('supports bucket-aware node-locking (strong/medium/weak terciles) and exposes per-action actionEvsBb', () => {
+    const board: readonly [string, string, string, string, string] = ['Ks', 'Qd', '7c', '2h', '4s'];
+    const oop = expandHandClassesToComboMap(['KK', 'QJs', '98s']);
+    const ip = expandHandClassesToComboMap(['AA', 'AQo', '87s']);
+    const baseSpec: RiverSubgameSpec = {
+      spotId: 'bucket-lock-test',
+      board,
+      potBb: 10,
+      effectiveStackBb: 10,
+      oopRangeByCombo: oop,
+      ipRangeByCombo: ip,
+      betMenu: { betPcts: [1.0], raisePcts: [], raiseCap: 0, includeAllIn: false },
+    };
+
+    const gto = solveRiverSubgame(baseSpec, { alpha: 1.5, beta: 0, gamma: 2, iterations: 220 });
+    const gtoRoot = inspectRiverNode(gto, 0);
+    const betAction = gtoRoot.actions.find((a) => a.kind === 'bet' || a.kind === 'all_in')!;
+    const facingBetNodeId = betAction.nextNodeId;
+
+    // Verify per-action actionEvsBb are populated and finite on both matrix cells and combos
+    for (const cell of gtoRoot.matrix169) {
+      expect(cell.actionEvsBb).toBeDefined();
+      for (const act of gtoRoot.actions) {
+        expect(Number.isFinite(cell.actionEvsBb![act.label])).toBe(true);
+      }
+    }
+    const allCombos = Object.values(gtoRoot.combosByHandClass).flat();
+    expect(allCombos.length).toBeGreaterThan(0);
+    for (const combo of allCombos) {
+      expect(combo.actionEvsBb).toBeDefined();
+      for (const act of gtoRoot.actions) {
+        expect(Number.isFinite(combo.actionEvsBb![act.label])).toBe(true);
+      }
+    }
+
+    // Bucket-aware lock: strong calls 100%, medium calls 50%, weak folds 100%
+    const recSolve = solveRiverSubgame(
+      {
+        ...baseSpec,
+        nodeLocks: [
+          {
+            nodeId: facingBetNodeId,
+            actionFrequencies: [0.5, 0.5],
+            bucketActionFrequencies: {
+              strong: [0.0, 1.0],
+              medium: [0.5, 0.5],
+              weak: [1.0, 0.0],
+            },
+          },
+        ],
+      },
+      { alpha: 1.5, beta: 0, gamma: 2, iterations: 220 },
+    );
+    const recFacing = inspectRiverNode(recSolve, facingBetNodeId);
+    const aaCell = recFacing.matrix169.find((c) => c.handClass === 'AA')!;
+    const lowCell = recFacing.matrix169.find((c) => c.handClass === '87s')!;
+    // Strong AA must call near 100%; weak 87s must fold near 100%
+    expect(aaCell.actionFrequencies['Call'] ?? 0).toBeGreaterThan(0.95);
+    expect(lowCell.actionFrequencies['Fold'] ?? 0).toBeGreaterThan(0.95);
+  });
 });

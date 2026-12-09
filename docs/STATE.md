@@ -2,9 +2,21 @@
 
 Updated at the end of every session. The next session starts here.
 
-**Last updated:** 2026-12-05, Phase 3 on `feat/phase-3-exploit-audio-joy` (Exploit Lab Interactive Node-Locking, 6-Geometry `< 1.0%` pot Lazy Flop Pack, 5-Cue Acoustic Table Audio, "Show Me Why" Hand Explainer, Personal Pinboard, & 5-Spot Mixed Gauntlet)
+**Last updated:** 2026-12-10, Phase 4 on `feat/phase-4-solver-exploit-quiz` (Bucket-Aware Node-Locking, GTO-vs-Exploit Diff Heatmap, & Exact-EV-Loss 5-Hand Solver Node Quiz)
 
 ## What is true now
+- **Phase 4 — Bucket-Aware Exploit Lab, GTO-vs-Exploit Diff Heatmap & Solver Node Quiz (`engine/solver/`, `src/domain/solver/solverStore.ts`, `src/domain/solver/solverQuizStore.ts`, `src/ui/rooms/strategy/PostflopSolverView.tsx`):**
+  - **Bucket-Aware Node-Locking (`SolverHandBucketId = 'strong' | 'medium' | 'weak'`):** Upgraded `SolverNodeLock` with `bucketActionFrequencies` partitioned by live combo showdown-strength terciles in `river-subgame.ts` and `turn-subgame.ts`, added the **`Realistic Rec`** preset (strong calls/bets, medium calls, weak folds) plus bucket-scoped per-action `%` steppers (`All hands`, `Strong (top 1/3)`, `Medium (mid 1/3)`, `Weak (bottom 1/3)`) and **"Lock & Re-solve"** in `PostflopSolverView.tsx`.
+  - **GTO-vs-Exploit Diff Heatmap (`matrixViewModeSignal`):** Cached unlocked GTO node inspections in `solverStore.ts` (`baselineGtoInspectionsSignal`) and added a **`Mix` / `Diff vs GTO`** toggle on the 13×13 `HeatGrid` highlighting per-hand aggressive (`+X%`) and passive (`-X%`) shifts vs the GTO baseline.
+  - **Solver Node Quiz Mode (`solverQuizStore.ts` + `tree-inspector.ts` `actionEvsBb`):** Exposed exact per-action combo EVs (`actionEvsBb`) from DCFR CFV traversal and wired a 1-click **"Quiz me (5 hands)"** flow on any solved Turn/River node with stratified 5-hand selection, acoustic table cues, instant solver-mix + **exact EV loss (`-X.XX bb`)** + plain-English `explainHandClassDecision` feedback, and a 5-hand summary with zero streak/XP gimmicks. Full EN/RU/HE i18n parity.
+  - **Gates (post-final code edit on `feat/phase-4-solver-exploit-quiz`, all exit 0):**
+    - `npm run typecheck`: `tsc --noEmit && tsc -p engine --noEmit` -> exit 0
+    - `npm run check:raw`: `check-no-raw-values: ok` -> exit 0
+    - `npm run golden`: `2 passed (2)` files, `5 passed (5)` tests -> exit 0
+    - `npm test`: `92 passed (92)` files, `346 passed (346)` tests -> exit 0
+    - `npm run build`: `0` warnings, `engine-core` `414.82 kB` (`106.63 kB` gz) -> exit 0
+    - `npm run benchmark:solver`: `11/11` checks passed -> exit 0
+    - `npm run audit:layout -- --no-build` & `npm run audit:theme -- --no-build`: `42/42` runs, `0` failed runs, `0` page errors -> exit 0
 - **Release Polish, Idea 3 Turn->River Deep Mode, Study Packs & Preflop EQR (`engine/solver/river-compression.ts`, `engine/solver/turn-subgame.ts`, `engine/solver/best-response.ts`, `engine/personal-strategy/pool-adjust.ts`, `engine/personal-strategy/preflop-eqr.ts`, `engine/training/collections.ts`, `src/ui/rooms/training/HandReadingDrillView.tsx`):**
   - **Central Game Settings Cleanup:** Unified `activeGameSettingsSignal` into Strategy (`Game rules` link), Hand Recorder (`Sync from game rules` + `Game rules`), and Training (`drillFiltersSignal` initialization), replacing `"8-max home game"` labels with `"8-max"`.
   - **Idea 3 Turn->River Deep Mode:** Added exact suit-isomorphic river compression (`compressIsomorphicRivers`) and weight-conserving stratified sampling (`buildStratifiedRiverSubset`), `Float32Array` river-subtree buffers + `evaluateSevenCodesUnchecked` integer evaluation + pre-allocated eval scratch pools, independent 2-street pairwise best-response verification (`computeTurnBestResponsePairwise`), full Turn node/matrix inspection (`inspectNode`), `getRiverRunouts()` EV shifts with 1-click **"Open river"**, and `Fast (16 weighted)` vs `Exact (isomorphic)` toggle in `PostflopSolverView`.

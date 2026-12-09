@@ -90,6 +90,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       evWeightedSum: number;
       evGapSum: number;
       actionWeightedSum: Record<string, number>;
+      actionEvWeightedSum: Record<string, number>;
       anyCloseCall: boolean;
     }
   >();
@@ -99,6 +100,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
     if (w <= 0) continue;
     const hc = handClasses[i]!;
     const actionFreqs: Record<string, number> = {};
+    const actionEvsByLabel: Record<string, number> = {};
     const actionEvs: number[] = [];
     let comboEv = 0;
     let mixedCount = 0;
@@ -110,6 +112,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       if (freq >= 0.2) mixedCount += 1;
       const aEv = actionCfvs[a]![i]! / validOppByCombo[i]!;
       actionEvs.push(aEv);
+      actionEvsByLabel[label] = Math.round(aEv * 100) / 100;
       comboEv += nodeAvg[a * R + i]! * aEv;
     }
 
@@ -124,6 +127,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       handClass: hc,
       weight: w,
       actionFrequencies: actionFreqs,
+      actionEvsBb: actionEvsByLabel,
       evBb: Math.round(comboEv * 100) / 100,
       evGapBb,
       isCloseCall,
@@ -137,6 +141,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       evWeightedSum: 0,
       evGapSum: 0,
       actionWeightedSum: {},
+      actionEvWeightedSum: {},
       anyCloseCall: false,
     };
     agg.combos += 1;
@@ -147,6 +152,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
     for (let a = 0; a < numActions; a += 1) {
       const label = node.actions[a]!.label;
       agg.actionWeightedSum[label] = (agg.actionWeightedSum[label] ?? 0) + w * nodeAvg[a * R + i]!;
+      agg.actionEvWeightedSum[label] = (agg.actionEvWeightedSum[label] ?? 0) + w * actionEvs[a]!;
     }
     classAgg.set(hc, agg);
   }
@@ -154,12 +160,15 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
   const matrix169: SolvedMatrixCell[] = [];
   for (const [handClass, agg] of classAgg.entries()) {
     const freqs: Record<string, number> = {};
+    const classActionEvs: Record<string, number> = {};
     let dominantActionLabel = actions[0]?.label ?? 'Check';
     let bestFreq = -1;
     let mixedCount = 0;
     for (const act of actions) {
       const f = agg.weightSum > 0 ? Math.round(((agg.actionWeightedSum[act.label] ?? 0) / agg.weightSum) * 1000) / 1000 : 0;
       freqs[act.label] = f;
+      const evMean = agg.weightSum > 0 ? (agg.actionEvWeightedSum[act.label] ?? 0) / agg.weightSum : 0;
+      classActionEvs[act.label] = Math.round(evMean * 100) / 100;
       if (f >= 0.2) mixedCount += 1;
       if (f > bestFreq) {
         bestFreq = f;
@@ -171,6 +180,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       handClass,
       combos: agg.combos,
       actionFrequencies: freqs,
+      actionEvsBb: classActionEvs,
       dominantActionLabel,
       evBb: agg.weightSum > 0 ? Math.round((agg.evWeightedSum / agg.weightSum) * 100) / 100 : 0,
       evGapBb,

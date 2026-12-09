@@ -439,6 +439,7 @@ export function createTurnSolverSession(
   const actionCfvsByNode = new Map<number, readonly Float64Array[]>();
   const nextReachByNode = new Map<number, Float64Array>();
   const oppChildCfvByNode = new Map<number, Float64Array>();
+  const lockedTurnStratByNode = new Map<number, Float64Array>();
 
   for (const node of turnNodes) {
     if (!node.terminal) {
@@ -452,6 +453,63 @@ export function createTurnSolverSession(
       );
       nextReachByNode.set(node.id, new Float64Array(R));
       oppChildCfvByNode.set(node.id, new Float64Array(R));
+    }
+  }
+
+  if (spec.nodeLocks && spec.nodeLocks.length > 0) {
+    const strengthSum = new Float64Array(R);
+    const strengthCount = new Float64Array(R);
+    for (const rb of riverBoardsBase) {
+      const rc = rb.ctx.count;
+      const denom = Math.max(1, rc - 1);
+      for (let i = 0; i < rc; i += 1) {
+        const ti = rb.riverToTurnIdx[i]!;
+        strengthSum[ti] = strengthSum[ti]! + i / denom;
+        strengthCount[ti] = strengthCount[ti]! + 1;
+      }
+    }
+    const order = Array.from({ length: R }, (_, i) => i).sort((a, b) => {
+      const sa = strengthCount[a]! > 0 ? strengthSum[a]! / strengthCount[a]! : 0.5;
+      const sb = strengthCount[b]! > 0 ? strengthSum[b]! / strengthCount[b]! : 0.5;
+      return sa - sb;
+    });
+    const bucketByCombo = new Uint8Array(R);
+    const weakCut = Math.floor(R / 3);
+    const strongCut = Math.floor((2 * R) / 3);
+    for (let rank = 0; rank < R; rank += 1) {
+      bucketByCombo[order[rank]!] = rank < weakCut ? 0 : rank < strongCut ? 1 : 2;
+    }
+
+    const normVec = (raw: readonly number[], n: number): Float64Array => {
+      const out = new Float64Array(n);
+      let s = 0;
+      for (let a = 0; a < n; a += 1) {
+        const v = Math.max(0, raw[a] ?? 0);
+        out[a] = v;
+        s += v;
+      }
+      if (s <= 0) out.fill(1 / n);
+      else for (let a = 0; a < n; a += 1) out[a] = out[a]! / s;
+      return out;
+    };
+
+    for (const lock of spec.nodeLocks) {
+      const node = turnNodes[lock.nodeId];
+      if (!node || node.terminal) continue;
+      const n = node.actions.length;
+      if (lock.actionFrequencies.length !== n) continue;
+      const base = normVec(lock.actionFrequencies, n);
+      const bMap = lock.bucketActionFrequencies;
+      const wVec = bMap?.weak && bMap.weak.length === n ? normVec(bMap.weak, n) : base;
+      const mVec = bMap?.medium && bMap.medium.length === n ? normVec(bMap.medium, n) : base;
+      const sVec = bMap?.strong && bMap.strong.length === n ? normVec(bMap.strong, n) : base;
+      const mat = new Float64Array(n * R);
+      for (let i = 0; i < R; i += 1) {
+        const b = bucketByCombo[i]!;
+        const vec = b === 0 ? wVec : b === 1 ? mVec : sVec;
+        for (let a = 0; a < n; a += 1) mat[a * R + i] = vec[a]!;
+      }
+      lockedTurnStratByNode.set(lock.nodeId, mat);
     }
   }
 
@@ -660,17 +718,9 @@ export function createTurnSolverSession(
     const reg = regretsByNode.get(nodeId)!;
     const cum = cumStratByNode.get(nodeId)!;
     const sigma = sigmaByNode.get(nodeId)!;
-    const lockedLock = spec.nodeLocks?.find(
-      (l) => l.nodeId === nodeId && l.actionFrequencies.length === numActions,
-    );
-    if (lockedLock) {
-      let sum = 0;
-      for (let a = 0; a < numActions; a += 1) sum += Math.max(0, lockedLock.actionFrequencies[a] ?? 0);
-      for (let a = 0; a < numActions; a += 1) {
-        const f = sum <= 0 ? 1 / numActions : Math.max(0, lockedLock.actionFrequencies[a] ?? 0) / sum;
-        const base = a * R;
-        for (let i = 0; i < R; i += 1) sigma[base + i] = f;
-      }
+    const lockedMat = lockedTurnStratByNode.get(nodeId);
+    if (lockedMat) {
+      sigma.set(lockedMat);
     } else {
       currentStrategy(reg, numActions, R, sigma);
     }
@@ -700,7 +750,7 @@ export function createTurnSolverSession(
           outCfv[i] = outCfv[i]! + sigma[a * R + i]! * childCfv[i]!;
         }
       }
-      if (!lockedLock) {
+      if (!lockedMat) {
         for (let a = 0; a < numActions; a += 1) {
           const childCfv = actionCfvs[a]!;
           const base = a * R;

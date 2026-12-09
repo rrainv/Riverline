@@ -81,6 +81,7 @@ export {
   type SolvedNodeInspection,
   type SolvedRootActionSummary,
   type SolvedSpotArtifact,
+  type SolverHandBucketId,
   type SolverNodeLock,
   type SpotBaselineQueryResult,
   type SpotCollectionSpec,

@@ -488,27 +488,56 @@ export function createRiverSolverSession(
     }
   }
 
+  function normalizeActionVec(raw: readonly number[], numActions: number): Float64Array {
+    const norm = new Float64Array(numActions);
+    let sum = 0;
+    for (let a = 0; a < numActions; a += 1) {
+      const v = Math.max(0, raw[a] ?? 0);
+      norm[a] = v;
+      sum += v;
+    }
+    if (sum <= 0) {
+      norm.fill(1 / numActions);
+    } else {
+      for (let a = 0; a < numActions; a += 1) {
+        norm[a] = norm[a]! / sum;
+      }
+    }
+    return norm;
+  }
+
   if (spec.nodeLocks && spec.nodeLocks.length > 0) {
+    const weakCutoff = Math.floor(R / 3);
+    const strongCutoff = Math.floor((2 * R) / 3);
     for (const lock of spec.nodeLocks) {
       const node = nodes[lock.nodeId];
       if (!node || node.terminal) continue;
       const numActions = node.actions.length;
       if (lock.actionFrequencies.length !== numActions) continue;
-      const norm = new Float64Array(numActions);
-      let sum = 0;
-      for (let a = 0; a < numActions; a += 1) {
-        const v = Math.max(0, lock.actionFrequencies[a] ?? 0);
-        norm[a] = v;
-        sum += v;
-      }
-      if (sum <= 0) {
-        norm.fill(1 / numActions);
-      } else {
+      const baseNorm = normalizeActionVec(lock.actionFrequencies, numActions);
+      const bMap = lock.bucketActionFrequencies;
+      const weakNorm =
+        bMap?.weak && bMap.weak.length === numActions
+          ? normalizeActionVec(bMap.weak, numActions)
+          : baseNorm;
+      const medNorm =
+        bMap?.medium && bMap.medium.length === numActions
+          ? normalizeActionVec(bMap.medium, numActions)
+          : baseNorm;
+      const strongNorm =
+        bMap?.strong && bMap.strong.length === numActions
+          ? normalizeActionVec(bMap.strong, numActions)
+          : baseNorm;
+
+      // Per-combo locked strategy matrix (numActions x R); combos are sorted weak -> strong by score
+      const mat = new Float64Array(numActions * R);
+      for (let i = 0; i < R; i += 1) {
+        const vec = i < weakCutoff ? weakNorm : i < strongCutoff ? medNorm : strongNorm;
         for (let a = 0; a < numActions; a += 1) {
-          norm[a] = norm[a]! / sum;
+          mat[a * R + i] = vec[a]!;
         }
       }
-      lockedStratByNode.set(lock.nodeId, norm);
+      lockedStratByNode.set(lock.nodeId, mat);
     }
   }
 
@@ -563,11 +592,7 @@ export function createRiverSolverSession(
     const sigma = sigmaByNode.get(nodeId)!;
     const locked = lockedStratByNode.get(nodeId);
     if (locked) {
-      for (let a = 0; a < numActions; a += 1) {
-        const base = a * R;
-        const f = locked[a]!;
-        for (let i = 0; i < R; i += 1) sigma[base + i] = f;
-      }
+      sigma.set(locked);
     } else {
       currentStrategy(reg, numActions, sigma);
     }
@@ -666,11 +691,7 @@ export function createRiverSolverSession(
       const avg = new Float64Array(numActions * R);
       const locked = lockedStratByNode.get(node.id);
       if (locked) {
-        for (let a = 0; a < numActions; a += 1) {
-          const base = a * R;
-          const f = locked[a]!;
-          for (let i = 0; i < R; i += 1) avg[base + i] = f;
-        }
+        avg.set(locked);
       } else {
         const cum = cumStratByNode.get(node.id)!;
         const uniform = 1 / numActions;

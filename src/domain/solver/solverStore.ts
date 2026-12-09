@@ -7,6 +7,7 @@ import type {
   SolvedNodeInspection,
   SolvedRootActionSummary,
   SolverClient,
+  SolverHandBucketId,
   SolverNodeLock,
   TurnRiverRunoutImpact,
 } from '../../engine-api';
@@ -20,7 +21,9 @@ import { parsePlayerHandInput } from '../shorthand';
 
 export type SolverBetMenuPresetId = 'lean' | 'standard' | 'rich';
 export type SolverMatrixFilterId = 'all' | 'bet_raise' | 'check_call' | 'fold' | 'close_calls';
-export type SolverExploitPresetId = 'gto' | 'calling_station' | 'nit' | 'maniac';
+export type SolverMatrixViewModeId = 'mix' | 'diff_vs_gto';
+export type SolverLockBucketScopeId = 'all' | SolverHandBucketId;
+export type SolverExploitPresetId = 'gto' | 'realistic_rec' | 'calling_station' | 'nit' | 'maniac';
 
 export interface ExternalSolverSpotInput {
   readonly sourceRoomLabel: string;
@@ -128,9 +131,12 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   const activeInspectionSignal = signal<SolvedNodeInspection | null>(null);
   const selectedHandClassSignal = signal<string | null>(null);
   const matrixFilterSignal = signal<SolverMatrixFilterId>('all');
+  const matrixViewModeSignal = signal<SolverMatrixViewModeId>('mix');
+  const lockBucketScopeSignal = signal<SolverLockBucketScopeId>('all');
   const nodeLocksSignal = signal<readonly SolverNodeLock[]>([]);
   const exploitPresetSignal = signal<SolverExploitPresetId>('gto');
   const baselineGtoEvSignal = signal<{ readonly oopEvBb: number; readonly ipEvBb: number } | null>(null);
+  const baselineGtoInspectionsSignal = signal<Readonly<Record<number, SolvedNodeInspection>>>({});
   let conditionedRiverOverride: {
     readonly riverCard: string;
     readonly oopMap: Readonly<Record<string, number>>;
@@ -272,6 +278,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
         };
         if (nodeLocksSignal.value.length === 0) {
           baselineGtoEvSignal.value = { oopEvBb: res.oopEvBb, ipEvBb: res.ipEvBb };
+          baselineGtoInspectionsSignal.value = res.rootInspection
+            ? { [res.rootInspection.nodeId]: res.rootInspection }
+            : {};
         }
         if (res.rootInspection) {
           activeInspectionSignal.value = res.rootInspection;
@@ -338,6 +347,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
         };
         if (nodeLocksSignal.value.length === 0) {
           baselineGtoEvSignal.value = { oopEvBb: res.oopEvBb, ipEvBb: res.ipEvBb };
+          baselineGtoInspectionsSignal.value = res.rootInspection
+            ? { [res.rootInspection.nodeId]: res.rootInspection }
+            : {};
         }
         if (res.rootInspection) {
           activeInspectionSignal.value = res.rootInspection;
@@ -363,6 +375,12 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     if (!act || act.isTerminal) return;
     const next = await client.inspectNode(act.nextNodeId);
     if (!next) return;
+    if (nodeLocksSignal.value.length === 0) {
+      baselineGtoInspectionsSignal.value = {
+        ...baselineGtoInspectionsSignal.value,
+        [next.nodeId]: next,
+      };
+    }
     nodePathSignal.value = [...nodePathSignal.value, { nodeId: act.nextNodeId, label: act.label }];
     activeInspectionSignal.value = next;
     selectedHandClassSignal.value = next.matrix169[0]?.handClass ?? null;
@@ -435,15 +453,38 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     };
   }
 
-  async function setCustomNodeLock(nodeId: number, actionFrequencies: readonly number[]) {
+  async function setCustomNodeLock(
+    nodeId: number,
+    actionFrequencies: readonly number[],
+    bucketScope: SolverLockBucketScopeId = 'all',
+  ) {
+    const existing = nodeLocksSignal.value.find((l) => l.nodeId === nodeId);
     const rest = nodeLocksSignal.value.filter((l) => l.nodeId !== nodeId);
-    nodeLocksSignal.value = [...rest, { nodeId, actionFrequencies }];
+    if (bucketScope === 'all') {
+      nodeLocksSignal.value = [...rest, { nodeId, actionFrequencies }];
+    } else {
+      const baseFreqs = existing?.actionFrequencies ?? actionFrequencies;
+      const mergedBuckets: Partial<Record<SolverHandBucketId, readonly number[]>> = {
+        ...(existing?.bucketActionFrequencies ?? {}),
+        [bucketScope]: actionFrequencies,
+      };
+      nodeLocksSignal.value = [
+        ...rest,
+        {
+          nodeId,
+          actionFrequencies: baseFreqs,
+          bucketActionFrequencies: mergedBuckets,
+        },
+      ];
+    }
     await confirmAndSolve();
   }
 
   async function clearNodeLocks() {
     nodeLocksSignal.value = [];
     exploitPresetSignal.value = 'gto';
+    matrixViewModeSignal.value = 'mix';
+    lockBucketScopeSignal.value = 'all';
     await confirmAndSolve();
   }
 
@@ -455,6 +496,29 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     }
     const cur = activeInspectionSignal.value;
     if (!cur || cur.actions.length === 0) return;
+
+    if (preset === 'realistic_rec') {
+      const buildWeights = (foldW: number, passiveW: number, aggroW: number) =>
+        cur.actions.map((act) => {
+          if (act.kind === 'fold') return foldW;
+          if (act.kind === 'call' || act.kind === 'check') return passiveW;
+          return aggroW;
+        });
+      const strong = buildWeights(0, 0.35, 0.65);
+      const medium = buildWeights(0.1, 0.85, 0.05);
+      const weak = buildWeights(0.9, 0.08, 0.02);
+      const rest = nodeLocksSignal.value.filter((l) => l.nodeId !== cur.nodeId);
+      nodeLocksSignal.value = [
+        ...rest,
+        {
+          nodeId: cur.nodeId,
+          actionFrequencies: medium,
+          bucketActionFrequencies: { strong, medium, weak },
+        },
+      ];
+      await confirmAndSolve();
+      return;
+    }
 
     const weights = cur.actions.map((act) => {
       if (preset === 'calling_station') {
@@ -472,7 +536,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       if (act.kind === 'call' || act.kind === 'check') return 0.22;
       return 0.7;
     });
-    await setCustomNodeLock(cur.nodeId, weights);
+    await setCustomNodeLock(cur.nodeId, weights, 'all');
   }
 
   return {
@@ -497,9 +561,12 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     activeInspectionSignal,
     selectedHandClassSignal,
     matrixFilterSignal,
+    matrixViewModeSignal,
+    lockBucketScopeSignal,
     nodeLocksSignal,
     exploitPresetSignal,
     baselineGtoEvSignal,
+    baselineGtoInspectionsSignal,
     setBoardCard,
     addDeadCard,
     removeDeadCard,
