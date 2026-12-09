@@ -53,3 +53,13 @@ export type {
   TrainingViewId,
   TrainingWeekStats,
 } from './types';
+export {
+  createPlayableSolverTableStore,
+  getSharedPlayableSolverTableStore,
+  PLAYABLE_TABLE_SCENARIOS,
+  type PlayableSolverTableStore,
+  type PlayableTableAnswer,
+  type PlayableTableCoachMode,
+  type PlayableTableOpponentId,
+  type PlayableTableScenario,
+} from './playableSolverTableStore';

@@ -16,10 +16,13 @@ import {
   POSTFLOP_RULE_TEXTURES,
   postflopPlaybookSignal,
   resetPostflopPlaybook,
+  runStrategyPlaybookTest,
   updatePostflopRule,
   type PostflopRuleTextureId,
   type PostflopSizePreset,
   type StrategyStore,
+  type StrategyTestOpponentId,
+  type StrategyTestReport,
 } from '../../../domain/strategy';
 import {
   explainHandClassDecision,
@@ -72,6 +75,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [boardPickerSlot, setBoardPickerSlot] = useState<number | null>(null);
   const [deadPickerOpen, setDeadPickerOpen] = useState(false);
   const [customLockPcts, setCustomLockPcts] = useState<number[]>([]);
+  const [testOpponent, setTestOpponent] = useState<StrategyTestOpponentId>('realistic_rec');
+  const [testReport, setTestReport] = useState<StrategyTestReport | null>(null);
   const quizStore = useMemo(() => createSolverQuizStore(), []);
 
   void postflopPlaybookSignal.value;
@@ -1109,6 +1114,113 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           </div>
 
           <div className={styles.colStack}>
+            <Panel
+              title={t('strategy.tester.heading')}
+              tier={{
+                tier: 'estimated',
+                detail: testReport
+                  ? t('strategy.tester.tierRan', { ms: formatNumber(testReport.elapsedMs) })
+                  : t('strategy.tester.tierIdle'),
+              }}
+            >
+              <p className={styles.eyebrow}>{t('strategy.tester.subtitle')}</p>
+              <div className={styles.chipGroup}>
+                {(
+                  [
+                    ['realistic_rec', 'strategy.solver.exploit.realisticRec'],
+                    ['gto', 'strategy.solver.exploit.gto'],
+                    ['calling_station', 'strategy.solver.exploit.station'],
+                    ['nit', 'strategy.solver.exploit.nit'],
+                    ['maniac', 'strategy.solver.exploit.maniac'],
+                  ] as const
+                ).map(([oid, key]) => (
+                  <ChipButton
+                    key={`test-opp-${oid}`}
+                    selected={testOpponent === oid}
+                    onToggle={() => setTestOpponent(oid as StrategyTestOpponentId)}
+                  >
+                    {t(key)}
+                  </ChipButton>
+                ))}
+              </div>
+              <div className={styles.rulesControls}>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    playTableSound('confirm');
+                    setTestReport(runStrategyPlaybookTest(testOpponent));
+                  }}
+                >
+                  {t('strategy.tester.runBtn')}
+                </Button>
+              </div>
+
+              {testReport && (
+                <div className={styles.colStack}>
+                  <FactTileRow>
+                    <FactTile
+                      label={t('strategy.tester.totalLossLabel')}
+                      value={testReport.totalEvLossVsGtoBb}
+                      decimals={2}
+                      unit="bb"
+                      instant
+                    />
+                    <FactTile
+                      label={t('strategy.tester.avgBb100Label')}
+                      value={testReport.avgEvLossBb100}
+                      decimals={1}
+                      unit="bb/100"
+                      instant
+                    />
+                  </FactTileRow>
+
+                  <PanelSection label={t('strategy.tester.topLeaksHeading')}>
+                    <div className={styles.colStack}>
+                      {testReport.topLeaks.map((spot) => (
+                        <div key={`leak-${spot.texture}`} className={styles.rulesBar}>
+                          <div className={styles.chipGroup}>
+                            <Chip>{t(`training.drill.texture.${spot.texture}` as 'training.drill.texture.dry')}</Chip>
+                            <Chip>
+                              <PokerNotation>
+                                {`${spot.yourBetPct}% vs GTO ${spot.gtoBetPct}%`}
+                              </PokerNotation>
+                            </Chip>
+                            <Chip>
+                              <PokerNotation>
+                                {`-${formatNumber(spot.evLossBb100, { maximumFractionDigits: 1 })} bb/100`}
+                              </PokerNotation>
+                            </Chip>
+                            {testReport.opponentArchetype !== 'gto' && (
+                              <Chip>
+                                <PokerNotation>
+                                  {t('strategy.tester.poolDelta', {
+                                    delta: `${spot.poolDeltaBb >= 0 ? '+' : ''}${formatNumber(spot.poolDeltaBb, { maximumFractionDigits: 2 })}`,
+                                  })}
+                                </PokerNotation>
+                              </Chip>
+                            )}
+                          </div>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              updatePostflopRule(spot.texture, spot.recommendedLineId, {
+                                targetFreqPct: spot.recommendedPct,
+                              });
+                              setTestReport(runStrategyPlaybookTest(testOpponent));
+                            }}
+                          >
+                            {t('strategy.tester.applyFixBtn', {
+                              pct: formatNumber(spot.recommendedPct),
+                            })}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </PanelSection>
+                </div>
+              )}
+            </Panel>
+
             <Panel
               title={t('strategy.pushfold.heading')}
               tier={{ tier: 'estimated', detail: t('strategy.pushfold.tierDetail') }}
