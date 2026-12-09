@@ -6,6 +6,14 @@ export {
   type SolverProgressSnapshot,
 } from './solver-client';
 export {
+  createWasmRiverSolverSession,
+  getCachedWasmSolver,
+  instantiateWasmSolverFromBytes,
+  loadWasmSolver,
+  type WasmRiverSolverSession,
+  type WasmSolverExports,
+} from './wasm-solver';
+export {
   HOLDEM_COMBOS,
   BBA_PUSHFOLD_TABLE,
   BBA_RESHOVE_TABLE,
