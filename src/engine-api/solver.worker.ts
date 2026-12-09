@@ -15,6 +15,12 @@ import {
   type TurnSolverSession,
   type TurnSubgameSpec,
 } from '../../engine';
+import {
+  createWasmRiverSolverSession,
+  getCachedWasmSolver,
+  loadWasmSolver,
+  type WasmRiverSolverSession,
+} from './wasm-solver';
 
 export type SolverWorkerRequest =
   | {
@@ -96,8 +102,11 @@ export type SolverWorkerResponse =
 export function createSolverWorkerRuntime(post: (msg: SolverWorkerResponse) => void) {
   let activeRequestId: string | null = null;
   let cancelledRequestId: string | null = null;
-  let activeRiverSession: RiverSolverSession | null = null;
+  let activeRiverSession: (RiverSolverSession & { dispose?: () => void }) | null = null;
   let activeTurnSession: TurnSolverSession | null = null;
+
+  // Warm the lazy Rust/WASM G1c kernel in the background; falls back cleanly to TS if unavailable.
+  void loadWasmSolver();
 
   function handleMessage(msg: SolverWorkerRequest): void {
     if (msg.type === 'solver/cancel') {
@@ -140,6 +149,9 @@ export function createSolverWorkerRuntime(post: (msg: SolverWorkerResponse) => v
     // solver/start
     activeRequestId = msg.requestId;
     cancelledRequestId = null;
+    if (activeRiverSession?.dispose) {
+      activeRiverSession.dispose();
+    }
     activeRiverSession = null;
     activeTurnSession = null;
 
@@ -170,7 +182,10 @@ export function createSolverWorkerRuntime(post: (msg: SolverWorkerResponse) => v
           iterations: msg.params?.iterations ?? 300,
         };
         const targetExploit = msg.targetExploitabilityPct ?? 0.25;
-        const session = createRiverSolverSession(msg.spec, params);
+        const wasm = getCachedWasmSolver();
+        const session: WasmRiverSolverSession | RiverSolverSession = wasm
+          ? createWasmRiverSolverSession(wasm, msg.spec, params)
+          : createRiverSolverSession(msg.spec, params);
         activeRiverSession = session;
 
         const runChunk = () => {

@@ -45,6 +45,10 @@ try {
           lookupMultiSeatPreflopEqrSpot,
         } from './engine/personal-strategy/preflop-eqr.ts';
         export { calculateIcmEquities } from './engine/icm.ts';
+        export {
+          instantiateWasmSolverFromBytes,
+          createWasmRiverSolverSession,
+        } from './src/engine-api/wasm-solver.ts';
       `,
       resolveDir: ROOT_DIR,
       loader: 'ts',
@@ -67,9 +71,12 @@ try {
     buildSolvedSpotArtifact,
     calculateIcmEquities,
     computeRiverBestResponse,
+    createRiverSolverSession,
+    createWasmRiverSolverSession,
     decodeQuantizedFreqPct,
     expandHandClassesToComboMap,
     HOLDEM_COMBOS,
+    instantiateWasmSolverFromBytes,
     lookupBbaPushFoldRow,
     lookupBbaReshoveRow,
     lookupMultiSeatPreflopEqrSpot,
@@ -408,6 +415,49 @@ try {
     );
   }
 
+  // 12. Rust/WASM G1c River Solver Parity & Speedup
+  {
+    const t0 = Date.now();
+    const wasmPath = path.join(ROOT_DIR, 'public/assets/wasm/riverline-solver.wasm');
+    const wasmBytes = fs.readFileSync(wasmPath);
+    const wasmGzipBytes = zlib.gzipSync(wasmBytes).length;
+    const wasm = await instantiateWasmSolverFromBytes(wasmBytes);
+    const spec = PILOT_SPOT_SPECS[0].spec;
+    const params = { alpha: 1.5, beta: 0, gamma: 2, iterations: 300 };
+
+    const tsStart = Date.now();
+    const tsSess = createRiverSolverSession(spec, params);
+    tsSess.stepIterations(300);
+    const tsBr = tsSess.computeExploitability();
+    const tsMs = Math.max(1, Date.now() - tsStart);
+
+    const wasmStart = Date.now();
+    const wasmSess = createWasmRiverSolverSession(wasm, spec, params);
+    wasmSess.stepIterations(300);
+    const wasmBr = wasmSess.computeExploitability();
+    const wasmMs = Math.max(1, Date.now() - wasmStart);
+    wasmSess.dispose();
+
+    const maxEvDiff = Math.max(
+      Math.abs(wasmBr.oopEvBb - tsBr.oopEvBb),
+      Math.abs(wasmBr.ipEvBb - tsBr.ipEvBb),
+      Math.abs(wasmBr.exploitabilityPctPot - tsBr.exploitabilityPctPot),
+    );
+    const passed = maxEvDiff < 1e-6 && wasmBytes.length < 150000;
+    pushCheck(
+      'wasm_g1c_parity_speed',
+      passed,
+      {
+        maxEvDiff: Number(maxEvDiff.toExponential(2)),
+        wasmMs,
+        tsMs,
+        wasmBytes: wasmBytes.length,
+        wasmGzipBytes,
+      },
+      Date.now() - t0,
+    );
+  }
+
   const allPassed = checks.every((c) => c.passed);
 
   if (jsonMode) {
@@ -434,7 +484,9 @@ try {
                       ? `${c.detail.spots} spots, seatMono=${c.detail.seatMono}, maxExpl=${c.detail.maxEqrExpl} bb`
                       : c.name === 'flop_subset_pack'
                         ? `${c.detail.geometries}x12 flops, maxExpl=${c.detail.maxExplPctPot}% pot, ${c.detail.rawBytes}B raw / ${c.detail.gzipBytes}B gz`
-                        : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
+                        : c.name === 'wasm_g1c_parity_speed'
+                          ? `maxDiff=${c.detail.maxEvDiff}, wasm=${c.detail.wasmMs}ms vs ts=${c.detail.tsMs}ms, ${c.detail.wasmBytes}B raw / ${c.detail.wasmGzipBytes}B gz`
+                          : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
       console.log(`[${status}] ${c.name.padEnd(26)} (${String(c.elapsedMs).padStart(4)}ms) ${summary}`);
     }
     console.log('------------------------------------------------------------------------');

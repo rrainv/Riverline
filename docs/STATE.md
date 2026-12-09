@@ -2,9 +2,19 @@
 
 Updated at the end of every session. The next session starts here.
 
-**Last updated:** 2026-12-10, Phase 4 on `feat/phase-4-solver-exploit-quiz` (Bucket-Aware Node-Locking, GTO-vs-Exploit Diff Heatmap, & Exact-EV-Loss 5-Hand Solver Node Quiz)
+**Last updated:** 2026-12-10, M1 Rust/WASM Solver Core (`G1c`) on `feat/m1-rust-wasm-solver` (Zero-dependency Rust/WASM DCFR kernel, lazy worker bridge, bit-exact 7-card eval & `4.09e-9` bb parity)
 
 ## What is true now
+- **M1 — Rust/WASM Solver Core (`G1c`, `crates/riverline-solver/`, `public/assets/wasm/riverline-solver.wasm`, `src/engine-api/wasm-solver.ts`, `src/engine-api/solver.worker.ts`):**
+  - Built a zero-dependency Rust crate (`crates/riverline-solver/`) compiled to `wasm32-unknown-unknown` (`54,299 B` raw / `21,448 B` gz, rebuildable via `npm run build:wasm`) implementing bit-exact 7-card hand evaluation (`eval.rs`), zero-alloc River DCFR with O(R) inclusion-exclusion terminal evaluation, bucket-aware node-locking, and independent O(R^2) pairwise best-response verification (`river.rs`).
+  - Wired lazy background loading (`loadWasmSolver()`) into `solver.worker.ts` with automatic fallback to the TypeScript reference solver (`engine/solver/`) when WASM is unavailable, plus explicit `dispose()` cleanup on new solves.
+  - **Gates (post-final code edit on `feat/m1-rust-wasm-solver`, all exit 0):**
+    - `npm run typecheck`: `tsc --noEmit && tsc -p engine --noEmit` -> exit 0
+    - `npm run check:raw`: `check-no-raw-values: ok` -> exit 0
+    - `npm run golden`: `2 passed (2)` files, `5 passed (5)` tests -> exit 0
+    - `npm test`: `93 passed (93)` files, `348 passed (348)` tests (including `wasm-solver.test.ts` 2,000-hand bit-exact eval + unlocked/bucket-locked River DCFR parity) -> exit 0
+    - `npm run build`: `0` warnings, `engine-core` `418.91 kB` (`108.13 kB` gz) -> exit 0
+    - `npm run benchmark:solver`: `12/12` checks passed (`wasm_g1c_parity_speed`: `maxDiff=4.09e-9`, `wasm=19ms vs ts=27ms`, `54299B raw / 21448B gz`) -> exit 0
 - **Phase 4 — Bucket-Aware Exploit Lab, GTO-vs-Exploit Diff Heatmap & Solver Node Quiz (`engine/solver/`, `src/domain/solver/solverStore.ts`, `src/domain/solver/solverQuizStore.ts`, `src/ui/rooms/strategy/PostflopSolverView.tsx`):**
   - **Bucket-Aware Node-Locking (`SolverHandBucketId = 'strong' | 'medium' | 'weak'`):** Upgraded `SolverNodeLock` with `bucketActionFrequencies` partitioned by live combo showdown-strength terciles in `river-subgame.ts` and `turn-subgame.ts`, added the **`Realistic Rec`** preset (strong calls/bets, medium calls, weak folds) plus bucket-scoped per-action `%` steppers (`All hands`, `Strong (top 1/3)`, `Medium (mid 1/3)`, `Weak (bottom 1/3)`) and **"Lock & Re-solve"** in `PostflopSolverView.tsx`.
   - **GTO-vs-Exploit Diff Heatmap (`matrixViewModeSignal`):** Cached unlocked GTO node inspections in `solverStore.ts` (`baselineGtoInspectionsSignal`) and added a **`Mix` / `Diff vs GTO`** toggle on the 13×13 `HeatGrid` highlighting per-hand aggressive (`+X%`) and passive (`-X%`) shifts vs the GTO baseline.
