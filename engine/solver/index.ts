@@ -69,5 +69,6 @@ export {
   type SolvedRootActionSummary,
   type SolvedSpotArtifact,
   type SolverActionKind,
+  type SolverHandBucketId,
   type SolverNodeLock,
 } from './types';

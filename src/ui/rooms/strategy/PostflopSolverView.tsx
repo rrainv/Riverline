@@ -1,10 +1,14 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { playTableSound } from '../../../domain/audio/tableAudio';
 import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
 import {
+  createSolverQuizStore,
   getSharedSolverStore,
   type SolverBetMenuPresetId,
   type SolverExploitPresetId,
+  type SolverLockBucketScopeId,
   type SolverMatrixFilterId,
+  type SolverMatrixViewModeId,
 } from '../../../domain/solver';
 import {
   getPostflopRule,
@@ -67,6 +71,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [selectedSpotId, setSelectedSpotId] = useState<string>(SOLVED_PILOT_SPOTS[0]?.spotId ?? '');
   const [boardPickerSlot, setBoardPickerSlot] = useState<number | null>(null);
   const [deadPickerOpen, setDeadPickerOpen] = useState(false);
+  const [customLockPcts, setCustomLockPcts] = useState<number[]>([]);
+  const quizStore = useMemo(() => createSolverQuizStore(), []);
 
   void postflopPlaybookSignal.value;
 
@@ -81,15 +87,31 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const nodePath = solver.nodePathSignal.value;
   const selectedHandClass = solver.selectedHandClassSignal.value;
   const matrixFilter = solver.matrixFilterSignal.value;
+  const matrixViewMode = solver.matrixViewModeSignal.value;
+  const lockBucketScope = solver.lockBucketScopeSignal.value;
   const exploitPreset = solver.exploitPresetSignal.value;
   const nodeLocks = solver.nodeLocksSignal.value;
   const baselineGtoEv = solver.baselineGtoEvSignal.value;
+  const baselineGtoInspections = solver.baselineGtoInspectionsSignal.value;
+
+  const baselineInspection = inspection ? (baselineGtoInspections[inspection.nodeId] ?? null) : null;
+  const canShowDiff = nodeLocks.length > 0 && baselineInspection !== null;
+
+  useEffect(() => {
+    if (!inspection) {
+      setCustomLockPcts([]);
+      return;
+    }
+    setCustomLockPcts(inspection.actions.map((a) => Math.round(a.frequency * 100)));
+  }, [inspection?.nodeId, inspection?.actions.length]);
 
   const activePilotSpot =
     SOLVED_PILOT_SPOTS.find((s) => s.spotId === selectedSpotId) ?? SOLVED_PILOT_SPOTS[0];
 
   // Build 13x13 HeatGrid rows from active SolvedNodeInspection
   const cellMap = new Map((inspection?.matrix169 ?? []).map((c) => [c.handClass, c]));
+  const baselineCellMap = new Map((baselineInspection?.matrix169 ?? []).map((c) => [c.handClass, c]));
+  const isDiffMode = matrixViewMode === 'diff_vs_gto' && canShowDiff;
   const gridRows: HeatGridRow[] = inspection
     ? RANKS_DESC.map((r1, rIdx) => ({
         id: r1,
@@ -120,6 +142,35 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
             (matrixFilter === 'check_call' && checkCallFreq >= 0.25) ||
             (matrixFilter === 'fold' && foldFreq >= 0.25) ||
             (matrixFilter === 'close_calls' && cell.isCloseCall);
+
+          if (isDiffMode) {
+            const baseCell = baselineCellMap.get(hc);
+            const gtoBetFreq = baseCell
+              ? Object.entries(baseCell.actionFrequencies)
+                  .filter(([lbl]) => lbl.startsWith('Bet') || lbl.startsWith('Raise') || lbl.startsWith('All-in'))
+                  .reduce((s, [, f]) => s + f, 0)
+              : 0;
+            const deltaPct = Math.round((betFreq - gtoBetFreq) * 100);
+            const diffTone: HeatTone = !passesFilter
+              ? 'neutral'
+              : deltaPct >= 15
+                ? 'overHigh'
+                : deltaPct >= 5
+                  ? 'overLow'
+                  : deltaPct <= -15
+                    ? 'underHigh'
+                    : deltaPct <= -5
+                      ? 'underLow'
+                      : 'neutral';
+            const signed = `${deltaPct > 0 ? '+' : ''}${deltaPct}%`;
+            return {
+              id: hc,
+              label: hc,
+              subLabel: signed,
+              tone: diffTone,
+              ariaLabel: `${hc}: ${signed} vs GTO, EV ${cell.evBb} bb`,
+            };
+          }
 
           const tone: HeatTone = !passesFilter
             ? 'neutral'
@@ -497,7 +548,145 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           </div>
 
           <div className={styles.colStack}>
-            {inspection ? (
+            {quizStore.openSignal.value && quizStore.currentHandSignal.value ? (
+              (() => {
+                const hand = quizStore.currentHandSignal.value!;
+                const ans = quizStore.currentAnswerSignal.value;
+                const totalHands = quizStore.handsSignal.value.length;
+                const isDone = quizStore.isCompleteSignal.value;
+                const domFreq = Math.round(
+                  (hand.options.find((o) => o.label === hand.bestActionLabel)?.frequency ?? 0.5) * 100,
+                );
+                const why = explainHandClassDecision({
+                  handClass: hand.handClass,
+                  position: hand.actorLabel,
+                  stackBb: hand.stackBb,
+                  dominantAction: hand.bestActionLabel,
+                  dominantPct: domFreq,
+                  isCloseCall: hand.isCloseCall,
+                });
+                return (
+                  <Panel
+                    title={t('strategy.solver.quiz.title')}
+                    tier={{
+                      tier: 'estimated',
+                      detail: t('strategy.solver.quiz.progress', {
+                        current: formatNumber(hand.index + 1),
+                        total: formatNumber(totalHands),
+                      }),
+                    }}
+                  >
+                    <div className={styles.rulesBar}>
+                      <div className={styles.chipGroup}>
+                        <Chip>{hand.actorLabel}</Chip>
+                        <Chip>
+                          <PokerNotation>{`${hand.potBb} bb · ${hand.stackBb} bb`}</PokerNotation>
+                        </Chip>
+                        <Chip>{hand.lineSummary}</Chip>
+                      </div>
+                      <Button variant="secondary" onClick={() => quizStore.closeQuiz()}>
+                        {t('strategy.solver.quiz.closeBtn')}
+                      </Button>
+                    </div>
+
+                    <div className={styles.solverBoardRow}>
+                      <div className={styles.solverFeltStrip}>
+                        {hand.board.map((c, idx) => (
+                          <PlayingCard key={`quiz-board-${idx}-${c}`} card={c} size="small" />
+                        ))}
+                      </div>
+                      <div className={styles.solverFeltStrip}>
+                        <PlayingCard card={hand.cards[0]} size="small" />
+                        <PlayingCard card={hand.cards[1]} size="small" />
+                      </div>
+                    </div>
+
+                    <PanelSection label={t('strategy.solver.actionsHeading')}>
+                      <div className={styles.chipGroup}>
+                        {hand.options.map((opt) => (
+                          <Button
+                            key={`quiz-opt-${opt.label}`}
+                            variant={ans?.chosenLabel === opt.label ? 'primary' : 'secondary'}
+                            disabled={ans !== null}
+                            onClick={() => {
+                              playTableSound(
+                                opt.kind === 'check' ? 'check' : opt.kind === 'fold' ? 'fold' : 'chip',
+                              );
+                              quizStore.submitChoice(opt.label);
+                            }}
+                          >
+                            {localizeSolverLabel(opt.label)}
+                          </Button>
+                        ))}
+                      </div>
+                    </PanelSection>
+
+                    {ans && (
+                      <PanelSection
+                        label={
+                          ans.isAligned
+                            ? t('strategy.solver.quiz.aligned')
+                            : t('strategy.solver.quiz.offMix')
+                        }
+                      >
+                        <div className={styles.chipGroup}>
+                          {ans.evLossBb !== null && (
+                            <Chip>
+                              <PokerNotation>
+                                {t('strategy.solver.quiz.evLoss', {
+                                  loss: formatNumber(ans.evLossBb, { maximumFractionDigits: 2 }),
+                                })}
+                              </PokerNotation>
+                            </Chip>
+                          )}
+                          {hand.options
+                            .filter((o) => o.frequency >= 0.01 || o.label === ans.chosenLabel)
+                            .map((o) => (
+                              <Chip key={`quiz-mix-${o.label}`}>
+                                {`${localizeSolverLabel(o.label)} ${formatNumber(Math.round(o.frequency * 100))}%${o.evBb !== null ? ` (${o.evBb} bb)` : ''}`}
+                              </Chip>
+                            ))}
+                        </div>
+                        <p className={styles.eyebrow}>
+                          {t(`strategy.explainer.${why.reasonId}` as never, why.params)}
+                        </p>
+                        {!isDone ? (
+                          <Button variant="primary" onClick={() => quizStore.nextHand()}>
+                            {t('strategy.solver.quiz.nextBtn')}
+                          </Button>
+                        ) : (
+                          <div className={styles.colStack}>
+                            <FactTileRow>
+                              <FactTile
+                                label={t('strategy.solver.quiz.completeTitle')}
+                                value={quizStore.alignedCountSignal.value}
+                                unit={`/ ${totalHands}`}
+                                instant
+                              />
+                              <FactTile
+                                label={t('strategy.solver.quiz.totalLoss')}
+                                value={quizStore.totalEvLossBbSignal.value}
+                                decimals={2}
+                                unit="bb"
+                                instant
+                              />
+                            </FactTileRow>
+                            <div className={styles.rulesControls}>
+                              <Button variant="primary" onClick={() => quizStore.restartWithNewSeed()}>
+                                {t('strategy.solver.quiz.newRunBtn')}
+                              </Button>
+                              <Button variant="secondary" onClick={() => quizStore.closeQuiz()}>
+                                {t('strategy.solver.quiz.closeBtn')}
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </PanelSection>
+                    )}
+                  </Panel>
+                );
+              })()
+            ) : inspection ? (
               <Panel
                 title={t('strategy.solver.explorerHeading')}
                 tier={{
@@ -505,16 +694,33 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   detail: evSummary?.abstractionLabel ?? 'River · DCFR',
                 }}
               >
-                <div className={styles.chipGroup}>
-                  {nodePath.map((step, idx) => (
-                    <ChipButton
-                      key={`path-${step.nodeId}-${idx}`}
-                      selected={idx === nodePath.length - 1}
-                      onToggle={() => void solver.navigateToBreadcrumb(idx)}
-                    >
-                      {localizeSolverLabel(step.label)}
-                    </ChipButton>
-                  ))}
+                <div className={styles.rulesBar}>
+                  <div className={styles.chipGroup}>
+                    {nodePath.map((step, idx) => (
+                      <ChipButton
+                        key={`path-${step.nodeId}-${idx}`}
+                        selected={idx === nodePath.length - 1}
+                        onToggle={() => void solver.navigateToBreadcrumb(idx)}
+                      >
+                        {localizeSolverLabel(step.label)}
+                      </ChipButton>
+                    ))}
+                  </div>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      playTableSound('card');
+                      quizStore.startNodeQuiz({
+                        inspection,
+                        board,
+                        potBb: inspection.potBb || solver.potBbSignal.value,
+                        stackBb: solver.effectiveStackBbSignal.value,
+                        lineSummary: nodePath.map((s) => localizeSolverLabel(s.label)).join(' -> '),
+                      });
+                    }}
+                  >
+                    {t('strategy.solver.quiz.launchBtn')}
+                  </Button>
                 </div>
 
                 <PanelSection label={t('strategy.solver.actionsHeading')}>
@@ -537,6 +743,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     {(
                       [
                         ['gto', 'strategy.solver.exploit.gto'],
+                        ['realistic_rec', 'strategy.solver.exploit.realisticRec'],
                         ['calling_station', 'strategy.solver.exploit.station'],
                         ['nit', 'strategy.solver.exploit.nit'],
                         ['maniac', 'strategy.solver.exploit.maniac'],
@@ -565,29 +772,101 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       </Chip>
                     )}
                   </div>
-                </PanelSection>
 
-                <PanelSection label={t('strategy.solver.matrixHeading')}>
                   <div className={styles.chipGroup}>
                     {(
                       [
-                        ['all', 'strategy.solver.filter.all'],
-                        ['bet_raise', 'strategy.solver.filter.betRaise'],
-                        ['check_call', 'strategy.solver.filter.checkCall'],
-                        ['fold', 'strategy.solver.filter.fold'],
-                        ['close_calls', 'strategy.solver.filter.closeCalls'],
+                        ['all', 'strategy.solver.exploit.bucketAll'],
+                        ['strong', 'strategy.solver.exploit.bucketStrong'],
+                        ['medium', 'strategy.solver.exploit.bucketMedium'],
+                        ['weak', 'strategy.solver.exploit.bucketWeak'],
                       ] as const
-                    ).map(([fid, key]) => (
+                    ).map(([bid, key]) => (
                       <ChipButton
-                        key={fid}
-                        selected={matrixFilter === fid}
+                        key={bid}
+                        selected={lockBucketScope === bid}
                         onToggle={() => {
-                          solver.matrixFilterSignal.value = fid as SolverMatrixFilterId;
+                          solver.lockBucketScopeSignal.value = bid as SolverLockBucketScopeId;
                         }}
                       >
                         {t(key)}
                       </ChipButton>
                     ))}
+                  </div>
+
+                  <div className={styles.rulesControls}>
+                    {inspection.actions.map((act, idx) => (
+                      <Stepper
+                        key={`lock-pct-${act.actionIndex}`}
+                        label={localizeSolverLabel(act.label)}
+                        ariaLabel={localizeSolverLabel(act.label)}
+                        value={customLockPcts[idx] ?? Math.round(act.frequency * 100)}
+                        onChange={(v) => {
+                          setCustomLockPcts((prev) => {
+                            const next = inspection.actions.map((a, i) => prev[i] ?? Math.round(a.frequency * 100));
+                            next[idx] = v;
+                            return next;
+                          });
+                        }}
+                        min={0}
+                        max={100}
+                        step={5}
+                        unit="%"
+                      />
+                    ))}
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        const raw = inspection.actions.map((a, i) => customLockPcts[i] ?? Math.round(a.frequency * 100));
+                        const total = raw.reduce((s, v) => s + Math.max(0, v), 0);
+                        const weights =
+                          total > 0
+                            ? raw.map((v) => Math.max(0, v) / total)
+                            : inspection.actions.map(() => 1 / Math.max(1, inspection.actions.length));
+                        void solver.setCustomNodeLock(inspection.nodeId, weights, lockBucketScope);
+                      }}
+                    >
+                      {t('strategy.solver.exploit.applyCustomBtn')}
+                    </Button>
+                  </div>
+                </PanelSection>
+
+                <PanelSection label={t('strategy.solver.matrixHeading')}>
+                  <div className={styles.rulesBar}>
+                    <div className={styles.chipGroup}>
+                      {(
+                        [
+                          ['all', 'strategy.solver.filter.all'],
+                          ['bet_raise', 'strategy.solver.filter.betRaise'],
+                          ['check_call', 'strategy.solver.filter.checkCall'],
+                          ['fold', 'strategy.solver.filter.fold'],
+                          ['close_calls', 'strategy.solver.filter.closeCalls'],
+                        ] as const
+                      ).map(([fid, key]) => (
+                        <ChipButton
+                          key={fid}
+                          selected={matrixFilter === fid}
+                          onToggle={() => {
+                            solver.matrixFilterSignal.value = fid as SolverMatrixFilterId;
+                          }}
+                        >
+                          {t(key)}
+                        </ChipButton>
+                      ))}
+                    </div>
+                    {canShowDiff && (
+                      <SegmentedControl<SolverMatrixViewModeId>
+                        ariaLabel={t('strategy.solver.matrixHeading')}
+                        value={matrixViewMode}
+                        onChange={(v) => {
+                          solver.matrixViewModeSignal.value = v;
+                        }}
+                        options={[
+                          { value: 'mix', label: t('strategy.solver.viewMode.mix') },
+                          { value: 'diff_vs_gto', label: t('strategy.solver.viewMode.diffVsGto') },
+                        ]}
+                      />
+                    )}
                   </div>
 
                   <div dir="ltr">

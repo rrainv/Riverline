@@ -19,9 +19,14 @@ export interface RiverBetMenu {
   readonly includeAllIn: boolean;
 }
 
+export type SolverHandBucketId = 'strong' | 'medium' | 'weak';
+
 export interface SolverNodeLock {
   readonly nodeId: number;
   readonly actionFrequencies: readonly number[];
+  readonly bucketActionFrequencies?: Readonly<
+    Partial<Record<SolverHandBucketId, readonly number[]>>
+  >;
 }
 
 export interface RiverSubgameSpec {
@@ -89,6 +94,7 @@ export interface SolvedComboDetail {
   readonly handClass: string;
   readonly weight: number;
   readonly actionFrequencies: Readonly<Record<string, number>>;
+  readonly actionEvsBb?: Readonly<Record<string, number>>;
   readonly evBb: number;
   readonly evGapBb: number;
   readonly isCloseCall: boolean;
@@ -98,6 +104,7 @@ export interface SolvedMatrixCell {
   readonly handClass: string;
   readonly combos: number;
   readonly actionFrequencies: Readonly<Record<string, number>>;
+  readonly actionEvsBb?: Readonly<Record<string, number>>;
   readonly dominantActionLabel: string;
   readonly evBb: number;
   readonly evGapBb: number;
