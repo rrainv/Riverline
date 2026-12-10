@@ -8,12 +8,15 @@
 .barFrame {
   position: relative;
   display: flex;
-  block-size: 36px;
+  block-size: 34px;
   inline-size: 100%;
   border-radius: var(--radius-s);
   overflow: hidden;
   border: 1px solid var(--line);
   background: var(--well);
+  box-shadow:
+    inset 0 2px 4px color-mix(in srgb, var(--bg) 40%, transparent),
+    var(--elev-1);
   animation: mixWipe var(--dur-4) var(--ease-inout) both;
 }
 
@@ -29,6 +32,9 @@
   white-space: nowrap;
   box-sizing: border-box;
   border-right: 2px solid var(--seg-gap);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text) 18%, transparent),
+    inset 0 -2px 0 color-mix(in srgb, var(--bg) 26%, transparent);
 }
 
 .segment:last-child {
@@ -36,8 +42,8 @@
 }
 
 .tone_fold {
-  background: var(--track);
-  color: var(--text);
+  background: var(--act-fold);
+  color: var(--act-fold-text);
 }
 
 .tone_call {
@@ -57,7 +63,7 @@
 
 .tone_raise3 {
   background: var(--seg-raise-3);
-  color: var(--seg-ink);
+  color: var(--seg-raise-3-ink);
 }
 
 .tone_brass {

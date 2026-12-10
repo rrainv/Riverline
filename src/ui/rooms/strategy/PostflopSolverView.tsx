@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
+import { navigateTo } from '../../../domain/shellState';
 import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
 import {
   createSolverQuizStore,
@@ -25,10 +26,14 @@ import {
   type StrategyTestReport,
 } from '../../../domain/strategy';
 import {
+  computeMultiwayFixedResponseBetEv,
+  expandHandClassesToComboMap,
   explainHandClassDecision,
   lookupPreflopEqrSpot,
   PUSHFOLD_REFERENCE_TABLE,
   SOLVED_PILOT_SPOTS,
+  solveRiverSubgameExactIcm,
+  type RiverIcmSolveResult,
 } from '../../../engine-api';
 import { addPinnedNote } from '../../../domain/notes/pinboardStore';
 import { formatNumber, t } from '../../../i18n';
@@ -39,6 +44,8 @@ import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { HeatGrid, type HeatGridRow, type HeatTone } from '../../kit/heat-grid/HeatGrid';
 import { TextField } from '../../kit/input/TextField';
+import { Lamp } from '../../kit/lamp/Lamp';
+import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
@@ -69,11 +76,23 @@ function localizeSolverLabel(raw: string): string {
 export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverViewProps) {
   void store;
   const solver = getSharedSolverStore();
-  const [subTab, setSubTab] = useState<'workbench' | 'playbook'>('workbench');
+  const [subTab, setSubTab] = useState<'workbench' | 'playbook' | 'icm_mw'>('workbench');
+  const [icmStackOop, setIcmStackOop] = useState(20);
+  const [icmStackIp, setIcmStackIp] = useState(45);
+  const [icmPotBb, setIcmPotBb] = useState(10);
+  const [icmResult, setIcmResult] = useState<RiverIcmSolveResult | null>(null);
+  const [mwPlayers, setMwPlayers] = useState(3);
+  const [mwPotBb, setMwPotBb] = useState(10);
+  const [mwBetBb, setMwBetBb] = useState(5);
+  const [mwEqAll, setMwEqAll] = useState(65);
+  const [mwEqOne, setMwEqOne] = useState(58);
   const [selectedTexture, setSelectedTexture] = useState<PostflopRuleTextureId>('dry');
   const [selectedSpotId, setSelectedSpotId] = useState<string>(SOLVED_PILOT_SPOTS[0]?.spotId ?? '');
   const [boardPickerSlot, setBoardPickerSlot] = useState<number | null>(null);
   const [deadPickerOpen, setDeadPickerOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [nodeLockOpen, setNodeLockOpen] = useState(false);
+  const prevStatusRef = useRef<string>('idle');
   const [customLockPcts, setCustomLockPcts] = useState<number[]>([]);
   const [testOpponent, setTestOpponent] = useState<StrategyTestOpponentId>('realistic_rec');
   const [testReport, setTestReport] = useState<StrategyTestReport | null>(null);
@@ -101,6 +120,13 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
   const baselineInspection = inspection ? (baselineGtoInspections[inspection.nodeId] ?? null) : null;
   const canShowDiff = nodeLocks.length > 0 && baselineInspection !== null;
+
+  useEffect(() => {
+    if (prevStatusRef.current === 'running' && status === 'solved') {
+      playTableSound('win');
+    }
+    prevStatusRef.current = status;
+  }, [status]);
 
   useEffect(() => {
     if (!inspection) {
@@ -206,13 +232,14 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   return (
     <div className={styles.colStack}>
       <div className={styles.rulesBar}>
-        <SegmentedControl<'workbench' | 'playbook'>
+        <SegmentedControl<'workbench' | 'playbook' | 'icm_mw'>
           ariaLabel={t('strategy.side.postflopLab')}
           value={subTab}
           onChange={(v) => setSubTab(v)}
           options={[
             { value: 'workbench', label: t('strategy.solver.workbenchTab') },
             { value: 'playbook', label: t('strategy.solver.playbookTab') },
+            { value: 'icm_mw', label: 'ICM & Multiway' },
           ]}
         />
       </div>
@@ -281,19 +308,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   <ChipButton
                     selected={false}
                     onToggle={() => {
-                      solver.streetSignal.value = 'flop';
-                      solver.boardSignal.value = ['As', '7d', '2c'];
-                      solver.oopRangeTextSignal.value = 'AA, AKs, AQs, KQs, 77, QJs, 98s';
-                      solver.ipRangeTextSignal.value = 'AJo, ATo, KJs, QJs, JJ, TT, 87s';
-                      solver.potBbSignal.value = 6;
-                      solver.effectiveStackBbSignal.value = 45;
-                    }}
-                  >
-                    {t('strategy.solver.tplFlopCbet')}
-                  </ChipButton>
-                  <ChipButton
-                    selected={false}
-                    onToggle={() => {
                       solver.streetSignal.value = 'river';
                       solver.boardSignal.value = ['As', 'Kc', '8d', '3h', '6s'];
                       solver.oopRangeTextSignal.value = 'AA, KK, AKs, AQs, KQs, QJs';
@@ -316,19 +330,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     }}
                   >
                     {t('strategy.solver.tplTurnBarrel')}
-                  </ChipButton>
-                  <ChipButton
-                    selected={false}
-                    onToggle={() => {
-                      solver.streetSignal.value = 'flop';
-                      solver.boardSignal.value = ['As', '7d', '2c'];
-                      solver.oopRangeTextSignal.value = 'AA, AKs, AQs, KQs, 77, QJs, 98s';
-                      solver.ipRangeTextSignal.value = 'AJo, ATo, KJs, QJs, JJ, TT, 87s';
-                      solver.potBbSignal.value = 6;
-                      solver.effectiveStackBbSignal.value = 45;
-                    }}
-                  >
-                    {t('strategy.solver.tplFlopCbet')}
                   </ChipButton>
                   <ChipButton
                     selected={false}
@@ -399,46 +400,65 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 </Chip>
               </div>
 
-              <PanelSection label={t('strategy.solver.boardAndDeadHeading')}>
-                <div className={styles.solverBoardRow}>
-                  <div className={styles.solverFeltStrip}>
-                    {Array.from({ length: street === 'flop' ? 3 : street === 'turn' ? 4 : 5 }).map((_, idx) => {
-                      const card = board[idx];
-                      return (
-                        <button
-                          key={`board-slot-${idx}`}
-                          type="button"
-                          className={styles.solverCardSlotBtn}
-                          aria-label={t('equity.board.slotTitle', { slot: idx + 1 })}
-                          onClick={() => setBoardPickerSlot(idx)}
-                        >
-                          {card ? (
-                            <PlayingCard card={card} size="small" />
-                          ) : (
-                            <span className={styles.solverEmptySlot}>+</span>
-                          )}
-                        </button>
-                      );
-                    })}
+              {/* Live Felt Mini-Table Hero */}
+              <div
+                className={
+                  status === 'running'
+                    ? `${styles.solverHeroFelt} ${styles.solverHeroFeltRunning}`
+                    : styles.solverHeroFelt
+                }
+              >
+                <div className={styles.solverHeroSeats}>
+                  <span
+                    className={
+                      inspection?.player === 0
+                        ? `${styles.solverSeatPill} ${styles.solverSeatActive}`
+                        : styles.solverSeatPill
+                    }
+                  >
+                    OOP
+                  </span>
+                  <div className={styles.solverHeroCenter}>
+                    <div className={styles.solverHeroPotRow} dir="ltr">
+                      <span className={styles.solverPotChip}>
+                        {`${t('strategy.solver.potLabel')}: ${formatNumber(inspection?.potBb || solver.potBbSignal.value)} bb`}
+                      </span>
+                      <span className={styles.solverStackChip}>
+                        {`${t('strategy.solver.stackLabel')}: ${formatNumber(solver.effectiveStackBbSignal.value)} bb`}
+                      </span>
+                    </div>
+                    <div className={styles.solverFeltCards} dir="ltr">
+                      {Array.from({ length: street === 'flop' ? 3 : street === 'turn' ? 4 : 5 }).map((_, idx) => {
+                        const card = board[idx];
+                        return (
+                          <button
+                            key={`board-slot-${idx}`}
+                            type="button"
+                            className={styles.solverCardSlotBtn}
+                            aria-label={t('equity.board.slotTitle', { slot: idx + 1 })}
+                            onClick={() => setBoardPickerSlot(idx)}
+                          >
+                            {card ? (
+                              <PlayingCard card={card} size="small" />
+                            ) : (
+                              <span className={styles.solverEmptySlot}>+</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className={styles.solverDeadRow}>
-                    {deadCards.map((dc) => (
-                      <button
-                        key={`dead-${dc}`}
-                        type="button"
-                        className={styles.solverDeadCardBtn}
-                        aria-label={t('strategy.solver.removeDeadAria', { card: dc })}
-                        onClick={() => solver.removeDeadCard(dc)}
-                      >
-                        <PlayingCard card={dc} size="mini" />
-                      </button>
-                    ))}
-                    <Button variant="secondary" onClick={() => setDeadPickerOpen(true)}>
-                      {t('strategy.solver.addDeadCardBtn')}
-                    </Button>
-                  </div>
+                  <span
+                    className={
+                      inspection?.player === 1
+                        ? `${styles.solverSeatPill} ${styles.solverSeatActive}`
+                        : styles.solverSeatPill
+                    }
+                  >
+                    IP
+                  </span>
                 </div>
-              </PanelSection>
+              </div>
 
               <div className={styles.colStack}>
                 <TextField
@@ -508,61 +528,93 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   step={0.5}
                   unit="bb"
                 />
-                <Stepper
-                  label={t('strategy.solver.rakePctLabel')}
-                  ariaLabel={t('strategy.solver.rakePctLabel')}
-                  value={solver.rakePctSignal.value}
-                  onChange={(v) => {
-                    solver.rakePctSignal.value = v;
-                  }}
-                  min={0}
-                  max={15}
-                  step={0.5}
-                  unit="%"
-                />
-                <Stepper
-                  label={t('strategy.solver.rakeCapLabel')}
-                  ariaLabel={t('strategy.solver.rakeCapLabel')}
-                  value={solver.rakeCapBbSignal.value}
-                  onChange={(v) => {
-                    solver.rakeCapBbSignal.value = v;
-                  }}
-                  min={0}
-                  max={20}
-                  step={0.5}
-                  unit="bb"
-                />
-                <Button variant="secondary" onClick={() => solver.syncFromGameSettings()}>
-                  {t('strategy.solver.syncGameSettingsBtn')}
-                </Button>
                 {status === 'running' ? (
                   <Button variant="secondary" onClick={() => solver.cancelSolve()}>
                     {t('strategy.solver.cancelBtn')}
                   </Button>
                 ) : (
-                  <Button variant="primary" onClick={() => void solver.confirmAndSolve()}>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      playTableSound('card');
+                      void solver.confirmAndSolve();
+                    }}
+                  >
                     {t('strategy.solver.solveBtn')}
                   </Button>
                 )}
-                {onDrillTexture && board.length >= 3 && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      const tags = classifyBoardTexture(board.slice(0, 3));
-                      const tex = tags.includes('monotone')
-                        ? 'monotone'
-                        : tags.includes('paired')
-                          ? 'paired'
-                          : tags.includes('connected')
-                            ? 'wet'
-                            : 'dry';
-                      onDrillTexture(tex);
-                    }}
-                  >
-                    {t('training.drill.drill10Btn')}
-                  </Button>
-                )}
+                <Button variant="secondary" onClick={() => setAdvancedOpen((prev) => !prev)}>
+                  {advancedOpen ? 'Hide options' : 'More options'}
+                </Button>
               </div>
+
+              {advancedOpen && (
+                <div className={styles.solverAdvancedBox}>
+                  <div className={styles.rulesControls}>
+                    <Stepper
+                      label={t('strategy.solver.rakePctLabel')}
+                      ariaLabel={t('strategy.solver.rakePctLabel')}
+                      value={solver.rakePctSignal.value}
+                      onChange={(v) => {
+                        solver.rakePctSignal.value = v;
+                      }}
+                      min={0}
+                      max={15}
+                      step={0.5}
+                      unit="%"
+                    />
+                    <Stepper
+                      label={t('strategy.solver.rakeCapLabel')}
+                      ariaLabel={t('strategy.solver.rakeCapLabel')}
+                      value={solver.rakeCapBbSignal.value}
+                      onChange={(v) => {
+                        solver.rakeCapBbSignal.value = v;
+                      }}
+                      min={0}
+                      max={20}
+                      step={0.5}
+                      unit="bb"
+                    />
+                    <Button variant="secondary" onClick={() => solver.syncFromGameSettings()}>
+                      {t('strategy.solver.syncGameSettingsBtn')}
+                    </Button>
+                    {onDrillTexture && board.length >= 3 && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          const tags = classifyBoardTexture(board.slice(0, 3));
+                          const tex = tags.includes('monotone')
+                            ? 'monotone'
+                            : tags.includes('paired')
+                              ? 'paired'
+                              : tags.includes('connected')
+                                ? 'wet'
+                                : 'dry';
+                          onDrillTexture(tex);
+                        }}
+                      >
+                        {t('training.drill.drill10Btn')}
+                      </Button>
+                    )}
+                  </div>
+                  <div className={styles.solverDeadRow}>
+                    {deadCards.map((dc) => (
+                      <button
+                        key={`dead-${dc}`}
+                        type="button"
+                        className={styles.solverDeadCardBtn}
+                        aria-label={t('strategy.solver.removeDeadAria', { card: dc })}
+                        onClick={() => solver.removeDeadCard(dc)}
+                      >
+                        <PlayingCard card={dc} size="mini" />
+                      </button>
+                    ))}
+                    <Button variant="secondary" onClick={() => setDeadPickerOpen(true)}>
+                      {t('strategy.solver.addDeadCardBtn')}
+                    </Button>
+                  </div>
+                </div>
+              )}
 
               {progress && (
                 <p className={styles.eyebrow}>
@@ -753,24 +805,105 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       </ChipButton>
                     ))}
                   </div>
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      playTableSound('card');
-                      quizStore.startNodeQuiz({
-                        inspection,
-                        board,
-                        potBb: inspection.potBb || solver.potBbSignal.value,
-                        stackBb: solver.effectiveStackBbSignal.value,
-                        lineSummary: nodePath.map((s) => localizeSolverLabel(s.label)).join(' -> '),
-                      });
-                    }}
-                  >
-                    {t('strategy.solver.quiz.launchBtn')}
-                  </Button>
+                  <div className={styles.chipGroup}>
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        playTableSound('card');
+                        quizStore.startNodeQuiz({
+                          inspection,
+                          board,
+                          potBb: inspection.potBb || solver.potBbSignal.value,
+                          stackBb: solver.effectiveStackBbSignal.value,
+                          lineSummary: nodePath.map((s) => localizeSolverLabel(s.label)).join(' -> '),
+                        });
+                      }}
+                    >
+                      {t('strategy.solver.quiz.launchBtn')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        playTableSound('card');
+                        void import('../../../domain/training').then((m) => {
+                          m.queueSandboxSpot({
+                            handClass: selectedHandClass ?? 'AKs',
+                            board: [...board],
+                            potBb: inspection.potBb || solver.potBbSignal.value,
+                            stackBb: solver.effectiveStackBbSignal.value,
+                            position: inspection.player === 0 ? 'BB' : 'BTN',
+                          });
+                          m.getSharedTrainingStore().setActiveView('sandbox');
+                          navigateTo('training');
+                        });
+                      }}
+                    >
+                      Play this spot
+                    </Button>
+                    <ChipButton
+                      selected={nodeLockOpen || nodeLocks.length > 0}
+                      onToggle={() => setNodeLockOpen((v) => !v)}
+                    >
+                      {nodeLocks.length > 0
+                        ? `Node Lock (${nodeLocks.length})`
+                        : nodeLockOpen
+                          ? 'Hide Node Lock'
+                          : 'Node Lock & Exploit'}
+                    </ChipButton>
+                  </div>
                 </div>
 
                 <PanelSection label={t('strategy.solver.actionsHeading')}>
+                  {(() => {
+                    const sorted = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
+                    const top = sorted[0];
+                    const second = sorted[1];
+                    const actor = inspection.player === 0 ? 'OOP' : 'IP';
+                    const hit = solver.getRangeHitComparison();
+                    const nutNote =
+                      hit && Math.abs(hit.oop.twoPairPlusPct - hit.ip.twoPairPlusPct) >= 4
+                        ? hit.oop.twoPairPlusPct > hit.ip.twoPairPlusPct
+                          ? ` OOP leads strong hands (${formatNumber(hit.oop.twoPairPlusPct)}% vs ${formatNumber(hit.ip.twoPairPlusPct)}% 2P+).`
+                          : ` IP leads strong hands (${formatNumber(hit.ip.twoPairPlusPct)}% vs ${formatNumber(hit.oop.twoPairPlusPct)}% 2P+).`
+                        : '';
+                    const headline = top
+                      ? top.frequency >= 0.65
+                        ? `${actor} leans heavily on ${localizeSolverLabel(top.label)} (${formatNumber(Math.round(top.frequency * 100))}%).${nutNote}`
+                        : second && second.frequency >= 0.15
+                          ? `${actor} mixes ${localizeSolverLabel(top.label)} (${formatNumber(Math.round(top.frequency * 100))}%) and ${localizeSolverLabel(second.label)} (${formatNumber(Math.round(second.frequency * 100))}%).${nutNote}`
+                          : `${actor} favors ${localizeSolverLabel(top.label)} (${formatNumber(Math.round(top.frequency * 100))}%).${nutNote}`
+                      : '';
+                    return headline ? (
+                      <div className={styles.solverCoachBanner}>
+                        <Lamp size={28} mood="speaking" />
+                        <p className={styles.solverCoachText}>{headline}</p>
+                      </div>
+                    ) : null;
+                  })()}
+                  <MixBar
+                    wipeKey={inspection.nodeId}
+                    segments={inspection.actions
+                      .filter((act) => act.frequency > 0.005)
+                      .map((act, idx): MixSegment => {
+                        const tone: MixSegmentTone =
+                          act.kind === 'fold'
+                            ? 'fold'
+                            : act.kind === 'check' || act.kind === 'call'
+                              ? 'call'
+                              : act.kind === 'all_in'
+                                ? 'raise3'
+                                : idx <= 1
+                                  ? 'raise1'
+                                  : 'raise2';
+                        const pct = Math.round(act.frequency * 100);
+                        return {
+                          id: `solver-mix-${act.actionIndex}`,
+                          pct: act.frequency * 100,
+                          label: `${localizeSolverLabel(act.label)} ${pct}%`,
+                          tone,
+                        };
+                      })}
+                  />
                   <div className={styles.chipGroup}>
                     {inspection.actions.map((act) => (
                       <Button
@@ -785,7 +918,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   </div>
                 </PanelSection>
 
-                <PanelSection label={t('strategy.solver.exploit.heading')}>
+                {(nodeLockOpen || nodeLocks.length > 0) && (
+                  <PanelSection label={t('strategy.solver.exploit.heading')}>
                   <div className={styles.chipGroup}>
                     {(
                       [
@@ -876,7 +1010,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       {t('strategy.solver.exploit.applyCustomBtn')}
                     </Button>
                   </div>
-                </PanelSection>
+                  </PanelSection>
+                )}
 
                 <PanelSection label={t('strategy.solver.matrixHeading')}>
                   <div className={styles.rulesBar}>
@@ -1080,6 +1215,210 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 </Panel>
               )
             )}
+          </div>
+        </div>
+      ) : subTab === 'icm_mw' ? (
+        <div className={styles.splitGrid}>
+          <div className={styles.colStack}>
+            <Panel
+              title="Exact River ICM Solver (Malmuth-Harville)"
+              tier={{
+                tier: 'exact',
+                detail: icmResult
+                  ? `NashConv ${formatNumber(icmResult.nashConvPctAllInSwing, { maximumFractionDigits: 3 })}% swing`
+                  : 'General-sum $EV',
+              }}
+            >
+              <p className={styles.eyebrow}>
+                4-player bubble (payouts 50 / 30 / 20, other stacks 12 bb & 30 bb) on K♠ Q♦ 7♣ 2♥ 4♠
+              </p>
+              <div className={styles.rulesControls}>
+                <Stepper
+                  label="OOP stack"
+                  ariaLabel="OOP stack"
+                  value={icmStackOop}
+                  onChange={setIcmStackOop}
+                  min={5}
+                  max={100}
+                  step={5}
+                  unit="bb"
+                />
+                <Stepper
+                  label="IP stack"
+                  ariaLabel="IP stack"
+                  value={icmStackIp}
+                  onChange={setIcmStackIp}
+                  min={5}
+                  max={100}
+                  step={5}
+                  unit="bb"
+                />
+                <Stepper
+                  label="Pot"
+                  ariaLabel="ICM pot"
+                  value={icmPotBb}
+                  onChange={setIcmPotBb}
+                  min={2}
+                  max={60}
+                  step={2}
+                  unit="bb"
+                />
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    playTableSound('chip');
+                    const eff = Math.min(icmStackOop, icmStackIp);
+                    const res = solveRiverSubgameExactIcm(
+                      {
+                        spotId: 'ui-river-icm-bubble',
+                        board: ['Ks', 'Qd', '7c', '2h', '4s'],
+                        potBb: icmPotBb,
+                        effectiveStackBb: eff,
+                        oopRangeByCombo: expandHandClassesToComboMap(['KK', 'QJs', '98s']),
+                        ipRangeByCombo: expandHandClassesToComboMap(['AA', 'AQo', '87s']),
+                        betMenu: { betPcts: [0.5, 1.0], raisePcts: [], raiseCap: 0, includeAllIn: true },
+                      },
+                      {
+                        stacksBb: [icmStackOop, icmStackIp, 12, 30],
+                        oopSeatIndex: 0,
+                        ipSeatIndex: 1,
+                        payouts: [50, 30, 20],
+                      },
+                      { alpha: 1.5, beta: 0, gamma: 2, iterations: 200 },
+                    );
+                    setIcmResult(res);
+                  }}
+                >
+                  Solve Exact ICM
+                </Button>
+              </div>
+
+              {icmResult && (
+                <>
+                  <PanelSection label="OOP Root ICM Mix">
+                    <MixBar
+                      wipeKey={Math.round(icmResult.oopEvPrize * 1000)}
+                      segments={icmResult.rootActions
+                        .filter((a) => a.frequency > 0.005)
+                        .map((a, idx): MixSegment => ({
+                          id: `icm-act-${idx}`,
+                          pct: a.frequency * 100,
+                          label: `${localizeSolverLabel(a.label)} ${formatNumber(Math.round(a.frequency * 100))}%`,
+                          tone:
+                            a.label === 'Check'
+                              ? 'call'
+                              : a.label === 'All-in'
+                                ? 'raise3'
+                                : idx <= 1
+                                  ? 'raise1'
+                                  : 'raise2',
+                        }))}
+                    />
+                  </PanelSection>
+                  <FactTileRow>
+                    <FactTile label="OOP $EV" value={icmResult.oopEvPrize} decimals={2} unit="$" instant />
+                    <FactTile label="IP $EV" value={icmResult.ipEvPrize} decimals={2} unit="$" instant />
+                    <FactTile
+                      label="NashConv (% swing)"
+                      value={icmResult.nashConvPctAllInSwing}
+                      decimals={3}
+                      unit="%"
+                      instant
+                    />
+                  </FactTileRow>
+                </>
+              )}
+            </Panel>
+          </div>
+
+          <div className={styles.colStack}>
+            {(() => {
+              const mw = computeMultiwayFixedResponseBetEv({
+                potBb: mwPotBb,
+                betBb: mwBetBb,
+                playersInPot: mwPlayers,
+                heroEquityVsAll: mwEqAll / 100,
+                heroEquityVsOneCaller: mwEqOne / 100,
+                checkRealization: 1.0,
+              });
+              return (
+                <Panel
+                  title="Multiway Fixed-Response Best Response"
+                  tier={{ tier: 'estimated', detail: 'One-street binomial BR (shared MDF)' }}
+                >
+                  <div className={styles.rulesControls}>
+                    <Stepper
+                      label="Players"
+                      ariaLabel="Players in pot"
+                      value={mwPlayers}
+                      onChange={setMwPlayers}
+                      min={2}
+                      max={6}
+                      step={1}
+                    />
+                    <Stepper
+                      label="Pot"
+                      ariaLabel="Multiway pot"
+                      value={mwPotBb}
+                      onChange={setMwPotBb}
+                      min={2}
+                      max={100}
+                      step={1}
+                      unit="bb"
+                    />
+                    <Stepper
+                      label="Bet"
+                      ariaLabel="Multiway bet"
+                      value={mwBetBb}
+                      onChange={setMwBetBb}
+                      min={1}
+                      max={100}
+                      step={0.5}
+                      unit="bb"
+                    />
+                    <Stepper
+                      label="Eq vs all"
+                      ariaLabel="Hero equity vs all defenders"
+                      value={mwEqAll}
+                      onChange={setMwEqAll}
+                      min={5}
+                      max={95}
+                      step={1}
+                      unit="%"
+                    />
+                    <Stepper
+                      label="Eq vs 1 caller"
+                      ariaLabel="Hero equity vs continuing defender"
+                      value={mwEqOne}
+                      onChange={setMwEqOne}
+                      min={5}
+                      max={95}
+                      step={1}
+                      unit="%"
+                    />
+                  </div>
+                  <div className={styles.solverCoachBanner}>
+                    <Lamp size={28} mood={mw.recommendedAction === 'bet' ? 'approving' : 'thinking'} />
+                    <p className={styles.solverCoachText}>
+                      {mw.recommendedAction === 'bet'
+                        ? `Betting wins +${formatNumber(mw.evDeltaBb, { maximumFractionDigits: 2 })} bb over checking (${formatNumber(Math.round(mw.foldAllProb * 100))}% fold-all, ${formatNumber(Math.round(mw.sharedMdfPerDefender * 100))}% shared MDF/defender).`
+                        : `Checking beats betting by ${formatNumber(Math.abs(mw.evDeltaBb), { maximumFractionDigits: 2 })} bb (${formatNumber(Math.round(mw.foldAllProb * 100))}% fold-all against ${mwPlayers - 1} defenders).`}
+                    </p>
+                  </div>
+                  <FactTileRow>
+                    <FactTile label="EV(Bet)" value={mw.evBetBb} decimals={2} unit="bb" instant />
+                    <FactTile label="EV(Check)" value={mw.evCheckBb} decimals={2} unit="bb" instant />
+                    <FactTile
+                      label="Shared MDF"
+                      value={mw.sharedMdfPerDefender * 100}
+                      decimals={1}
+                      unit="%"
+                      instant
+                    />
+                  </FactTileRow>
+                </Panel>
+              );
+            })()}
           </div>
         </div>
       ) : (

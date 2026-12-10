@@ -1,6 +1,6 @@
 import { appearanceSignal } from '../appearance';
 
-export type TableSoundCue = 'chip' | 'card' | 'check' | 'fold' | 'confirm';
+export type TableSoundCue = 'chip' | 'card' | 'check' | 'fold' | 'confirm' | 'win' | 'warn';
 
 let sharedAudioCtx: AudioContext | null = null;
 let sharedNoiseBuffer: AudioBuffer | null = null;
@@ -118,23 +118,27 @@ export function playTableSound(cue: TableSoundCue, force = false): boolean {
 
   try {
     if (cue === 'card') {
-      if (!playFilteredNoise(ctx, 900, 2200, 1.4, 0.055, 0.06, 'bandpass')) {
+      // Crisp linen card snap + soft felt slide tail
+      if (!playFilteredNoise(ctx, 1100, 2600, 1.6, 0.048, 0.06, 'bandpass')) {
         playDampedTone(ctx, 360, 'sine', 0, 0.045, 0.04);
+      } else {
+        playFilteredNoise(ctx, 620, 340, 0.8, 0.055, 0.028, 'lowpass');
       }
       return true;
     }
 
     if (cue === 'chip') {
-      // Twin ceramic/clay chip clink
-      playDampedTone(ctx, 2400, 'triangle', 0, 0.022, 0.045, 1950);
-      playDampedTone(ctx, 3550, 'sine', 0.018, 0.024, 0.035, 2900);
+      // 3-partial ceramic/clay casino chip clink
+      playDampedTone(ctx, 2550, 'triangle', 0, 0.024, 0.048, 2050);
+      playDampedTone(ctx, 3780, 'sine', 0.014, 0.026, 0.036, 3100);
+      playDampedTone(ctx, 5120, 'sine', 0.022, 0.018, 0.02, 4400);
       return true;
     }
 
     if (cue === 'check') {
-      // Soft double-tap on felt/wood
-      playDampedTone(ctx, 185, 'sine', 0, 0.035, 0.065, 95);
-      playDampedTone(ctx, 165, 'sine', 0.075, 0.035, 0.05, 90);
+      // Warm double-tap on felt/wood rail
+      playDampedTone(ctx, 185, 'sine', 0, 0.036, 0.068, 92);
+      playDampedTone(ctx, 165, 'sine', 0.078, 0.036, 0.052, 88);
       return true;
     }
 
@@ -145,8 +149,21 @@ export function playTableSound(cue: TableSoundCue, force = false): boolean {
       return true;
     }
 
+    if (cue === 'win') {
+      // Subtle warm brass-chime fifth (C5 -> G5)
+      playDampedTone(ctx, 523.25, 'sine', 0, 0.14, 0.045);
+      playDampedTone(ctx, 783.99, 'triangle', 0.055, 0.18, 0.038);
+      return true;
+    }
+
+    if (cue === 'warn') {
+      // Soft muted wood thump (non-jarring leak cue)
+      playDampedTone(ctx, 220, 'triangle', 0, 0.08, 0.042, 145);
+      return true;
+    }
+
     // 'confirm'
-    playDampedTone(ctx, 520, 'triangle', 0, 0.038, 0.04, 440);
+    playDampedTone(ctx, 540, 'triangle', 0, 0.038, 0.04, 460);
     return true;
   } catch {
     return false;

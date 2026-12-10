@@ -23,6 +23,10 @@
   border-radius: var(--radius-s);
   border: 1px solid var(--line2);
   background: var(--well);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text) 10%, transparent),
+    inset 0 -2px 0 color-mix(in srgb, var(--bg) 42%, transparent),
+    var(--elev-1);
   color: var(--text);
   font-family: var(--font);
   text-align: start;
@@ -34,6 +38,7 @@
     calc(var(--ticket-idx, 0) * var(--stagger-m)) backwards;
   transition:
     transform var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
     background-color var(--dur-1) var(--ease-out),
     border-color var(--dur-1) var(--ease-out),
     opacity var(--dur-2) var(--ease-out);
@@ -44,11 +49,16 @@
   transform: translateY(-2px);
   background: var(--hover);
   border-color: var(--accent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text) 16%, transparent),
+    inset 0 -2px 0 color-mix(in srgb, var(--bg) 45%, transparent),
+    var(--elev-2);
 }
 
 .ticket:active:not(:disabled),
 .ticket[data-state='pressed']:not(:disabled) {
-  transform: scale(0.97);
+  transform: translateY(1px) scale(0.985);
+  box-shadow: inset 0 2px 4px color-mix(in srgb, var(--bg) 50%, transparent);
 }
 
 .ticket:focus-visible,
@@ -71,6 +81,27 @@
 .ticketChosen {
   background: var(--sel-bg);
   border-color: var(--accent);
+}
+
+/* ---- Semantic poker action accents (emerald Check/Call, crimson Bet/Raise, ruby All-in, slate Fold) */
+.ticketToneFold {
+  border-inline-start: 3px solid var(--act-fold);
+  background: color-mix(in srgb, var(--act-fold) 16%, var(--well));
+}
+
+.ticketToneCheck {
+  border-inline-start: 3px solid var(--act-check);
+  background: color-mix(in srgb, var(--act-check) 10%, var(--well));
+}
+
+.ticketToneBet {
+  border-inline-start: 3px solid var(--act-bet-md);
+  background: color-mix(in srgb, var(--act-bet-md) 11%, var(--well));
+}
+
+.ticketToneAllIn {
+  border-inline-start: 3px solid var(--act-bet-lg);
+  background: color-mix(in srgb, var(--act-bet-lg) 16%, var(--well));
 }
 
 .ticket.ticketOutcomeCorrect {

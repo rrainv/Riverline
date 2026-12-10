@@ -761,6 +761,116 @@
   gap: var(--sp-1);
 }
 
+.solverHeroFelt {
+  padding: var(--sp-5) var(--sp-6);
+  border-radius: var(--radius-l);
+  background: var(--felt);
+  border: 2px solid var(--felt-rim);
+  box-shadow:
+    inset 0 0 0 2px var(--felt-rim2),
+    var(--elev-3);
+  transition: border-color var(--dur-2) var(--ease-out);
+}
+
+.solverHeroFeltRunning {
+  border-color: var(--accent);
+}
+
+.solverHeroSeats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.solverHeroCenter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.solverHeroPotRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+.solverPotChip,
+.solverStackChip {
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-pill);
+  background: var(--overlay-bg);
+  border: 1px solid var(--felt-rim);
+  color: var(--on-felt);
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+}
+
+.solverStackChip {
+  border-color: var(--line2);
+  color: var(--on-felt2);
+}
+
+.solverFeltCards {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.solverSeatPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  padding-inline: var(--sp-3);
+  border-radius: var(--radius-pill);
+  background: var(--seat-bg);
+  border: 1px solid var(--seat-line);
+  color: var(--seat-text);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--ls-label);
+}
+
+.solverSeatActive {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 0 0 2px var(--sel-bg);
+}
+
+.solverAdvancedBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--well);
+  border: 1px solid var(--line);
+}
+
+.solverCoachBanner {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  margin-bottom: var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--well);
+  border: 1px solid var(--line2);
+}
+
+.solverCoachText {
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-snug);
+  color: var(--text);
+}
+
 .solverBoardRow {
   display: flex;
   flex-wrap: wrap;

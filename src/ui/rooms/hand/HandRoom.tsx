@@ -195,6 +195,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
   const linkedNightId = store.linkedNightSessionIdSignal.value;
 
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [rightDeckTab, setRightDeckTab] = useState<'record' | 'notes'>('record');
   const [pickerTarget, setPickerTarget] = useState<CardPickerTarget | null>(null);
   const heroCardRefs = useRef<Array<HTMLButtonElement | null>>([null, null]);
   const [revealStagedFirst, setRevealStagedFirst] = useState<string | null>(null);
@@ -1010,7 +1011,6 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
             <div className={styles.tableBox}>
               <FeltTable
                 mode="hand"
-                compact
                 seats={tableSeats}
                 activeSeatId={state.phase === 'betting' ? (state.actingPlayerId ?? undefined) : undefined}
                 pot={displayPotMilliBb / 1000}
@@ -1053,75 +1053,90 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
               </div>
             </div>
           </Panel>
-
-          <Panel label={t('recorder.thinking.heading')}>
-            <div className={styles.thinkingStack}>
-              <div className={styles.reasonChips}>
-                {THINKING_REASONS.map((reasonId) => (
-                  <ChipButton
-                    key={reasonId}
-                    selected={activeNote.reasonChip === reasonId}
-                    onToggle={() => store.toggleHeroReasonChip(reasonId)}
-                  >
-                    {t(`recorder.thinking.${reasonId}`)}
-                  </ChipButton>
-                ))}
-              </div>
-              <TextField
-                multiline
-                rows={2}
-                value={activeNote.customText}
-                onValueChange={(next) => store.setHeroCustomNote(next)}
-                placeholder={t('recorder.thinking.notePlaceholder')}
-                ariaLabel={t('recorder.thinking.noteAria')}
-                ltrInput={false}
-              />
-            </div>
-
-            <PanelSection label={t('recorder.handNote.heading')}>
-              <TextField
-                multiline
-                rows={2}
-                ltrInput={false}
-                value={store.handNoteSignal.value}
-                onValueChange={(next) => store.setHandNote(next)}
-                placeholder={t('recorder.handNote.placeholder')}
-                ariaLabel={t('recorder.handNote.aria')}
-              />
-            </PanelSection>
-          </Panel>
         </div>
 
         <div className={styles.column}>
-          <Panel>
-            <div className={styles.historyHeaderRow}>
-              <span className={styles.microLabel}>{t('recorder.history.heading')}</span>
-              <Button
-                variant="secondary"
-                disabled={store.stepsSignal.value.length === 0}
-                onClick={() => store.stepBack()}
-              >
-                {t('recorder.actions.undo')}
-              </Button>
-            </div>
-            {historyGroups.length === 0 ? (
-              <p className={styles.mutedHint}>{t('recorder.history.empty')}</p>
-            ) : (
-              <div className={styles.historyScroll}>
-                <HistoryRail
-                  groups={historyGroups}
-                  currentRowId={latestRowId}
-                  onSelectRow={(rowId) => {
-                    const seq = Number(rowId.replace('seq-', ''));
-                    if (Number.isInteger(seq)) store.selectNoteActionSeq(seq);
-                  }}
+          <div className={styles.deckBar}>
+            <SegmentedControl<'record' | 'notes'>
+              ariaLabel="Hand recorder deck"
+              value={rightDeckTab}
+              onChange={(v) => setRightDeckTab(v)}
+              options={[
+                { value: 'record', label: 'Actions & Line' },
+                {
+                  value: 'notes',
+                  label:
+                    activeNote.reasonChip || activeNote.customText.trim() || store.handNoteSignal.value.trim()
+                      ? 'Notes & Thinking · 1'
+                      : 'Notes & Thinking',
+                },
+              ]}
+            />
+            <Button
+              variant="secondary"
+              disabled={store.stepsSignal.value.length === 0}
+              onClick={() => store.stepBack()}
+            >
+              {t('recorder.actions.undo')}
+            </Button>
+          </div>
+
+          {rightDeckTab === 'notes' ? (
+            <Panel label={t('recorder.thinking.heading')}>
+              <div className={styles.thinkingStack}>
+                <div className={styles.reasonChips}>
+                  {THINKING_REASONS.map((reasonId) => (
+                    <ChipButton
+                      key={reasonId}
+                      selected={activeNote.reasonChip === reasonId}
+                      onToggle={() => store.toggleHeroReasonChip(reasonId)}
+                    >
+                      {t(`recorder.thinking.${reasonId}`)}
+                    </ChipButton>
+                  ))}
+                </div>
+                <TextField
+                  multiline
+                  rows={2}
+                  value={activeNote.customText}
+                  onValueChange={(next) => store.setHeroCustomNote(next)}
+                  placeholder={t('recorder.thinking.notePlaceholder')}
+                  ariaLabel={t('recorder.thinking.noteAria')}
+                  ltrInput={false}
                 />
               </div>
-            )}
-          </Panel>
 
-          <Panel
-            label={t('recorder.mode.label')}
+              <PanelSection label={t('recorder.handNote.heading')}>
+                <TextField
+                  multiline
+                  rows={2}
+                  ltrInput={false}
+                  value={store.handNoteSignal.value}
+                  onValueChange={(next) => store.setHandNote(next)}
+                  placeholder={t('recorder.handNote.placeholder')}
+                  ariaLabel={t('recorder.handNote.aria')}
+                />
+              </PanelSection>
+            </Panel>
+          ) : (
+            <>
+              {historyGroups.length > 0 && (
+                <Panel>
+                  <div className={styles.historyScroll}>
+                    <HistoryRail
+                      groups={historyGroups}
+                      currentRowId={latestRowId}
+                      onSelectRow={(rowId) => {
+                        const seq = Number(rowId.replace('seq-', ''));
+                        if (Number.isInteger(seq)) store.selectNoteActionSeq(seq);
+                      }}
+                    />
+                  </div>
+                </Panel>
+              )}
+
+              <Panel
+                label={t('recorder.mode.label')}
             title={
               currentActor
                 ? currentActor.playerId === 'hero'
@@ -1521,6 +1536,8 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
               </div>
             )}
           </Panel>
+            </>
+          )}
         </div>
       </div>
 
