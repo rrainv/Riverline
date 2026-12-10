@@ -61,7 +61,7 @@ export interface ReturnContext {
 }
 
 export const activeRouteSignal = signal<RouteId>('home');
-export const railCollapsedSignal = signal<boolean>(false);
+export const railCollapsedSignal = signal<boolean>(true);
 export const focusModeSignal = signal<boolean>(false);
 export const paletteOpenSignal = signal<boolean>(false);
 export const returnContextSignal = signal<ReturnContext | null>(null);

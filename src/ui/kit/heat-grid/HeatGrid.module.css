@@ -204,40 +204,40 @@
   transform: none;
 }
 
-/* ---- Semantic tone fills (tuned for clear visibility & >=4.5:1 contrast across all 7 themes) */
+/* ---- Semantic tone fills (vivid poker action palette, >=4.5:1 contrast across all 7 themes) */
 .toneOkLow {
-  background: color-mix(in srgb, var(--ok) 18%, var(--well));
-  border-color: color-mix(in srgb, var(--ok) 60%, var(--line2));
+  background: color-mix(in srgb, var(--act-check) 18%, var(--well));
+  border-color: color-mix(in srgb, var(--act-check) 60%, var(--line2));
   color: var(--text);
 }
 
 .toneOkHigh {
-  background: color-mix(in srgb, var(--ok) 28%, var(--well));
-  border-color: var(--ok);
+  background: color-mix(in srgb, var(--act-check) 30%, var(--well));
+  border-color: var(--act-check);
   color: var(--text);
 }
 
 .toneOverLow {
-  background: color-mix(in srgb, var(--over) 10%, transparent);
-  border-color: color-mix(in srgb, var(--over) 38%, var(--line2));
-  color: var(--over-text);
+  background: color-mix(in srgb, var(--act-bet-sm) 16%, transparent);
+  border-color: color-mix(in srgb, var(--act-bet-sm) 48%, var(--line2));
+  color: var(--act-bet-sm-text);
 }
 
 .toneOverHigh {
-  background: color-mix(in srgb, var(--over) 16%, transparent);
-  border-color: var(--over);
-  color: var(--over-text);
+  background: color-mix(in srgb, var(--act-bet-md) 24%, transparent);
+  border-color: var(--act-bet-md);
+  color: var(--act-bet-md-text);
 }
 
 .toneUnderLow {
-  background: color-mix(in srgb, var(--under) 10%, transparent);
-  border-color: color-mix(in srgb, var(--under) 38%, var(--line2));
+  background: color-mix(in srgb, var(--diff-pas) 12%, transparent);
+  border-color: color-mix(in srgb, var(--diff-pas) 42%, var(--line2));
   color: var(--under-text);
 }
 
 .toneUnderHigh {
-  background: color-mix(in srgb, var(--under) 16%, transparent);
-  border-color: var(--under);
+  background: color-mix(in srgb, var(--diff-pas) 22%, transparent);
+  border-color: var(--diff-pas);
   color: var(--under-text);
 }
 

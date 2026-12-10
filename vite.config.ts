@@ -3,6 +3,21 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [preact()],
+  server: {
+    watch: {
+      ignored: [
+        '**/.venv/**',
+        '**/data/**',
+        '**/models/**',
+        '**/crates/**',
+        '**/target/**',
+        '**/docs/**',
+      ],
+    },
+  },
+  optimizeDeps: {
+    entries: ['index.html'],
+  },
   build: {
     rollupOptions: {
       output: {
@@ -32,6 +47,7 @@ export default defineConfig({
           if (
             norm.includes('/src/ui/kit/') ||
             norm.includes('/src/domain/appearance.ts') ||
+            norm.includes('/src/domain/audio/tableAudio.ts') ||
             norm.includes('/src/domain/shellState.ts') ||
             norm.includes('/src/i18n/')
           ) {

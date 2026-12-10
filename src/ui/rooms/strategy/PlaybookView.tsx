@@ -48,6 +48,8 @@ function actionLabelForPrimary(primary: 'raise' | 'jam' | 'call' | 'fold'): stri
 export function PlaybookView({ store }: PlaybookViewProps) {
   const playbook = useMemo(() => createPlaybookStore(), []);
   const [seedNotice, setSeedNotice] = useState<string | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [noteTab, setNoteTab] = useState<'why' | 'pitfall' | 'pool'>('why');
 
   const preset = playbook.presetSignal.value;
   const level = playbook.currentLevelSignal.value;
@@ -152,23 +154,45 @@ export function PlaybookView({ store }: PlaybookViewProps) {
 
   return (
     <div className={styles.playbook}>
-      <Panel
-        label={t('strategy.playbook.eyebrow')}
-        title={t('strategy.playbook.title')}
-        tier={
-          activeTab === 'bubble'
-            ? {
-                tier: icmResult.tier,
-                detail: icmResult.exact
-                  ? t('strategy.playbook.icm.tierExact')
-                  : t('strategy.playbook.icm.tierMc'),
-              }
-            : activeTab === 'postflop'
-              ? { tier: 'estimated', detail: t('strategy.playbook.postflop.tierGuide') }
-              : { tier: snapshot.tier, detail: localizedSourceLabel }
-        }
-      >
-        <div className={styles.colStack}>
+      <div className={styles.hudBar}>
+        <div className={styles.hudLeft}>
+          <span className={styles.hudPreset}>{preset.name}</span>
+          <span className={styles.bbBig}>
+            <PokerNotation>{`${formatNumber(effectiveBb)} BB`}</PokerNotation>
+          </span>
+          <div className={styles.levelRow}>
+            <Button variant="secondary" onClick={() => playbook.stepLevel(-1)}>
+              {t('strategy.playbook.levelDown')}
+            </Button>
+            <Chip>
+              <PokerNotation>
+                {t('strategy.playbook.levelLabel', {
+                  level: level.level,
+                  sb: formatNumber(level.sb),
+                  bb: formatNumber(level.bb),
+                  ante: formatNumber(level.bbAnte),
+                })}
+              </PokerNotation>
+            </Chip>
+            <Button variant="secondary" onClick={() => playbook.stepLevel(1)}>
+              {t('strategy.playbook.levelUp')}
+            </Button>
+          </div>
+          <ChipButton selected={setupOpen} onToggle={() => setSetupOpen((v) => !v)}>
+            {setupOpen ? 'Hide setup' : `Setup · ${poolLabel(poolStyle)}`}
+          </ChipButton>
+        </div>
+
+        <SegmentedControl
+          ariaLabel={t('strategy.playbook.title')}
+          options={tabOptions}
+          value={activeTab}
+          onChange={(val) => playbook.setTab(val as PlaybookTabId)}
+        />
+      </div>
+
+      {setupOpen && (
+        <div className={styles.hudSetupDrawer}>
           <div className={styles.gearBar}>
             {TOURNAMENT_STRUCTURE_PRESETS.map((p) => (
               <ChipButton
@@ -179,6 +203,14 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                 {p.name}
               </ChipButton>
             ))}
+            <SegmentedControl
+              ariaLabel={t('strategy.playbook.poolLabel')}
+              options={poolOptions}
+              value={poolStyle}
+              onChange={(val) => {
+                playbook.poolStyleSignal.value = val as PreflopPoolStyle;
+              }}
+            />
           </div>
 
           <div className={styles.contextStrip}>
@@ -207,53 +239,14 @@ export function PlaybookView({ store }: PlaybookViewProps) {
             </div>
 
             <div className={styles.bbReadout}>
-              <span className={styles.bbBig}>
-                <PokerNotation>{`${formatNumber(effectiveBb)} BB`}</PokerNotation>
-              </span>
               <Chip>{t(`strategy.playbook.tab.${autoGear.id}` as never)}</Chip>
               <Chip>
                 <PokerNotation>{t('strategy.playbook.startingPot', { pot: formatNumber(startingPotBb) })}</PokerNotation>
               </Chip>
             </div>
-
-            <div className={styles.levelRow}>
-              <Button variant="secondary" onClick={() => playbook.stepLevel(-1)}>
-                {t('strategy.playbook.levelDown')}
-              </Button>
-              <Chip>
-                <PokerNotation>
-                  {t('strategy.playbook.levelLabel', {
-                    level: level.level,
-                    sb: formatNumber(level.sb),
-                    bb: formatNumber(level.bb),
-                    ante: formatNumber(level.bbAnte),
-                  })}
-                </PokerNotation>
-              </Chip>
-              <Button variant="secondary" onClick={() => playbook.stepLevel(1)}>
-                {t('strategy.playbook.levelUp')}
-              </Button>
-            </div>
-          </div>
-
-          <div className={styles.gearBar}>
-            <SegmentedControl
-              ariaLabel={t('strategy.playbook.title')}
-              options={tabOptions}
-              value={activeTab}
-              onChange={(val) => playbook.setTab(val as PlaybookTabId)}
-            />
-            <SegmentedControl
-              ariaLabel={t('strategy.playbook.poolLabel')}
-              options={poolOptions}
-              value={poolStyle}
-              onChange={(val) => {
-                playbook.poolStyleSignal.value = val as PreflopPoolStyle;
-              }}
-            />
           </div>
         </div>
-      </Panel>
+      )}
 
       {activeTab === 'postflop' ? (
         <Panel label={t('strategy.playbook.tab.postflop')} title={t('strategy.playbook.postflop.title')}>
@@ -506,38 +499,52 @@ export function PlaybookView({ store }: PlaybookViewProps) {
                 })()}
               </div>
 
-              <div className={styles.wellCard}>
-                <h4 className={styles.wellTitle}>{t('strategy.playbook.whyGroup')}</h4>
-                <div className={styles.gearBar}>
-                  {(['pairs', 'suited_aces', 'broadways', 'suited_connectors'] as const).map((gid) => (
-                    <ChipButton
-                      key={gid}
-                      selected={highlightedGroup === gid}
-                      onToggle={() => {
-                        playbook.highlightedGroupSignal.value =
-                          highlightedGroup === gid ? null : gid;
-                      }}
-                    >
-                      {t(`strategy.playbook.group.${gid}`)}
-                    </ChipButton>
-                  ))}
+              <SegmentedControl<'why' | 'pitfall' | 'pool'>
+                ariaLabel="Playbook notes"
+                value={noteTab}
+                onChange={(v) => setNoteTab(v)}
+                options={[
+                  { value: 'why', label: t('strategy.playbook.whyGroup') },
+                  { value: 'pitfall', label: t('strategy.playbook.commonPitfall') },
+                  { value: 'pool', label: t('strategy.playbook.poolShift') },
+                ]}
+              />
+
+              {noteTab === 'why' && (
+                <div className={styles.wellCard}>
+                  <div className={styles.gearBar}>
+                    {(['pairs', 'suited_aces', 'broadways', 'suited_connectors'] as const).map((gid) => (
+                      <ChipButton
+                        key={gid}
+                        selected={highlightedGroup === gid}
+                        onToggle={() => {
+                          playbook.highlightedGroupSignal.value =
+                            highlightedGroup === gid ? null : gid;
+                        }}
+                      >
+                        {t(`strategy.playbook.group.${gid}`)}
+                      </ChipButton>
+                    ))}
+                  </div>
+                  <p className={styles.wellSub}>
+                    {t(`strategy.playbook.group.${activeGroupKey}.why` as never)}
+                  </p>
                 </div>
-                <p className={styles.wellSub}>
-                  {t(`strategy.playbook.group.${activeGroupKey}.why` as never)}
-                </p>
-              </div>
+              )}
 
-              <div className={styles.pitfallCard}>
-                <h4 className={styles.wellTitle}>{t('strategy.playbook.commonPitfall')}</h4>
-                <p className={styles.wellSub}>
-                  {t(`strategy.playbook.group.${activeGroupKey}.pitfall` as never)}
-                </p>
-              </div>
+              {noteTab === 'pitfall' && (
+                <div className={styles.pitfallCard}>
+                  <p className={styles.wellSub}>
+                    {t(`strategy.playbook.group.${activeGroupKey}.pitfall` as never)}
+                  </p>
+                </div>
+              )}
 
-              <div className={styles.wellCard}>
-                <h4 className={styles.wellTitle}>{t('strategy.playbook.poolShift')}</h4>
-                <p className={styles.wellSub}>{localizedPoolNote}</p>
-              </div>
+              {noteTab === 'pool' && (
+                <div className={styles.wellCard}>
+                  <p className={styles.wellSub}>{localizedPoolNote}</p>
+                </div>
+              )}
 
               <div className={styles.gearBar}>
                 <Button variant="primary" onClick={() => void handleSeedSpotMap()}>

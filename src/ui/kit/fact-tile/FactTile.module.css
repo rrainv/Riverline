@@ -8,11 +8,14 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: var(--sp-2);
-  padding: var(--sp-4);
+  gap: var(--sp-1);
+  padding: var(--sp-3);
   border-radius: var(--radius-s);
   border: 1px solid var(--line);
   background: var(--well);
+  box-shadow:
+    inset 0 2px 5px color-mix(in srgb, var(--bg) 42%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--text) 5%, transparent);
   min-width: 0;
 }
 
@@ -39,6 +42,10 @@
   letter-spacing: var(--ls-display);
   line-height: var(--lh-tight);
   color: var(--text);
+}
+
+.valueNegative {
+  color: var(--over-text);
 }
 
 .emptyValue {

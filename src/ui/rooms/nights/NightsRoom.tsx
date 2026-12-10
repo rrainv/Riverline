@@ -14,6 +14,7 @@ import { NightsSettleView } from './NightsSettleView';
 
 export interface NightsRoomProps {
   readonly store: NightsStore;
+  readonly hideTabStrip?: boolean;
   readonly onRecordFullHand: (
     nightSessionId: string,
     unitPreset: HomeGameUnitPresetId,
@@ -28,6 +29,7 @@ export interface NightsRoomProps {
 
 export function NightsRoom({
   store,
+  hideTabStrip = false,
   onRecordFullHand,
   onOpenHandInReview,
 }: NightsRoomProps) {
@@ -36,44 +38,50 @@ export function NightsRoom({
 
   return (
     <div className={styles.room}>
-      <header className={styles.roomHeader}>
-        <div className={styles.headingGroup}>
-          <div className={styles.titleRow}>
-            <h1 className={styles.roomTitle}>{t('nights.title')}</h1>
-            {night && (
-              <Chip>
-                {night.session.currency.unitPreset === 'ils'
-                  ? t('nights.units.ils')
-                  : t('nights.units.chips')}
-              </Chip>
+      {(night || !hideTabStrip) && (
+        <header className={styles.roomHeader}>
+          <div className={styles.headingGroup}>
+            <div className={styles.titleRow}>
+              <h1 className={styles.roomTitle}>{t('nights.title')}</h1>
+              {night && (
+                <Chip>
+                  {night.session.currency.unitPreset === 'ils'
+                    ? t('nights.units.ils')
+                    : t('nights.units.chips')}
+                </Chip>
+              )}
+              {night?.session.status === 'completed' && (
+                <Chip>{t('nights.status.settled')}</Chip>
+              )}
+            </div>
+            <p className={styles.roomSubtitle}>{t('nights.subtitle')}</p>
+          </div>
+
+          <div className={styles.headerControls}>
+            {!hideTabStrip && (
+              <SegmentedControl<NightsTabId>
+                ariaLabel={t('nights.title')}
+                value={activeTab}
+                onChange={(tab) => store.setActiveTab(tab)}
+                options={[
+                  { value: 'ledger', label: t('nights.rail.ledger') },
+                  { value: 'hands', label: t('nights.rail.hands') },
+                  { value: 'settle', label: t('nights.rail.settle') },
+                  { value: 'past', label: t('nights.rail.past') },
+                ]}
+              />
             )}
-            {night?.session.status === 'completed' && (
-              <Chip>{t('nights.status.settled')}</Chip>
+            {night && (
+              <Button
+                variant="secondary"
+                onClick={() => store.setCreateModalOpen(true)}
+              >
+                {t('nights.actions.newNight')}
+              </Button>
             )}
           </div>
-          <p className={styles.roomSubtitle}>{t('nights.subtitle')}</p>
-        </div>
-
-        <div className={styles.headerControls}>
-          <SegmentedControl<NightsTabId>
-            ariaLabel={t('nights.title')}
-            value={activeTab}
-            onChange={(tab) => store.setActiveTab(tab)}
-            options={[
-              { value: 'ledger', label: t('nights.rail.ledger') },
-              { value: 'hands', label: t('nights.rail.hands') },
-              { value: 'settle', label: t('nights.rail.settle') },
-              { value: 'past', label: t('nights.rail.past') },
-            ]}
-          />
-          <Button
-            variant="secondary"
-            onClick={() => store.setCreateModalOpen(true)}
-          >
-            {t('nights.actions.newNight')}
-          </Button>
-        </div>
-      </header>
+        </header>
+      )}
 
       {activeTab === 'ledger' && <NightsLedgerView store={store} />}
       {activeTab === 'hands' && (

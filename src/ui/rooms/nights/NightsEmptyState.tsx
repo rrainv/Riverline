@@ -16,46 +16,48 @@ export function NightsEmptyState({ store }: NightsEmptyStateProps) {
   const pastCount = store.sessionsSignal.value.length;
 
   return (
-    <Panel>
-      <div className={styles.emptyHero}>
-        <div className={styles.emptyArt} aria-hidden="true">
-          <PlayingCardPair card="Ah" size="large" />
-        </div>
+    <div className={styles.emptyWrap}>
+      <Panel>
+        <div className={styles.emptyHero}>
+          <div className={styles.emptyArt} aria-hidden="true">
+            <PlayingCardPair card="Ah" size="large" />
+          </div>
 
-        <div className={styles.emptyCopy}>
-          <span className={styles.sectionHeadingAccent}>{t('nights.title')}</span>
-          <h2 className={styles.emptyTitle}>{t('nights.ledger.noNightTitle')}</h2>
-          <p className={styles.emptyBody}>{t('nights.ledger.noNightBody')}</p>
-        </div>
+          <div className={styles.emptyCopy}>
+            <span className={styles.sectionHeadingAccent}>{t('nights.title')}</span>
+            <h2 className={styles.emptyTitle}>{t('nights.ledger.noNightTitle')}</h2>
+            <p className={styles.emptyBody}>{t('nights.ledger.noNightBody')}</p>
+          </div>
 
-        <div className={styles.emptyActions}>
-          <Button variant="primary" onClick={() => store.setCreateModalOpen(true)}>
-            {t('nights.actions.newNight')}
-          </Button>
-          {pastCount > 0 && (
-            <Button variant="secondary" onClick={() => store.setActiveTab('past')}>
-              {t('nights.rail.past')}
+          <div className={styles.emptyActions}>
+            <Button variant="primary" onClick={() => store.setCreateModalOpen(true)}>
+              {t('nights.actions.newNight')}
             </Button>
-          )}
+            {pastCount > 0 && (
+              <Button variant="secondary" onClick={() => store.setActiveTab('past')}>
+                {t('nights.rail.past')}
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
 
-      <PanelSection>
-        <div className={styles.emptyGuideGrid}>
-          <div className={styles.emptyGuideCard}>
-            <strong className={styles.emptyGuideTitle}>{t('nights.empty.stepBuyInsTitle')}</strong>
-            <p className={styles.emptyGuideBody}>{t('nights.empty.stepBuyInsBody')}</p>
+        <PanelSection>
+          <div className={styles.emptyGuideGrid}>
+            <div className={styles.emptyGuideCard}>
+              <strong className={styles.emptyGuideTitle}>{t('nights.empty.stepBuyInsTitle')}</strong>
+              <p className={styles.emptyGuideBody}>{t('nights.empty.stepBuyInsBody')}</p>
+            </div>
+            <div className={styles.emptyGuideCard}>
+              <strong className={styles.emptyGuideTitle}>{t('nights.empty.stepSettleTitle')}</strong>
+              <p className={styles.emptyGuideBody}>{t('nights.empty.stepSettleBody')}</p>
+            </div>
+            <div className={styles.emptyGuideCard}>
+              <strong className={styles.emptyGuideTitle}>{t('nights.empty.stepHandsTitle')}</strong>
+              <p className={styles.emptyGuideBody}>{t('nights.empty.stepHandsBody')}</p>
+            </div>
           </div>
-          <div className={styles.emptyGuideCard}>
-            <strong className={styles.emptyGuideTitle}>{t('nights.empty.stepSettleTitle')}</strong>
-            <p className={styles.emptyGuideBody}>{t('nights.empty.stepSettleBody')}</p>
-          </div>
-          <div className={styles.emptyGuideCard}>
-            <strong className={styles.emptyGuideTitle}>{t('nights.empty.stepHandsTitle')}</strong>
-            <p className={styles.emptyGuideBody}>{t('nights.empty.stepHandsBody')}</p>
-          </div>
-        </div>
-      </PanelSection>
-    </Panel>
+        </PanelSection>
+      </Panel>
+    </div>
   );
 }

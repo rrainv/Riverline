@@ -1,8 +1,15 @@
 .room {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-6);
+  gap: var(--sp-4);
   min-inline-size: 0;
+}
+
+.emptyWrap {
+  inline-size: 100%;
+  max-inline-size: 820px;
+  margin-inline: auto;
+  padding-block-start: var(--sp-3);
 }
 
 .roomHeader {
@@ -10,7 +17,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  border: 1px solid var(--line);
   min-inline-size: 0;
 }
 
@@ -32,7 +43,7 @@
   margin: 0;
   font-family: var(--font-head);
   font-weight: var(--head-w);
-  font-size: var(--fs-display);
+  font-size: var(--fs-title);
   line-height: var(--lh-tight);
   letter-spacing: var(--ls-display);
   color: var(--text);
@@ -40,9 +51,9 @@
 
 .roomSubtitle {
   margin: 0;
-  font-size: var(--fs-small);
+  font-size: var(--fs-caption);
   line-height: var(--lh-snug);
-  color: var(--text);
+  color: var(--text2);
 }
 
 .headerControls {

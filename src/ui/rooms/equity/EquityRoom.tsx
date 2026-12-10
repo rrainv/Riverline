@@ -32,7 +32,7 @@ import { formatNumber, formatPercent, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip, TierBadge, type Tier } from '../../kit/chip/Chip';
-import { ChipButton } from '../../kit/choice/Choice';
+import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { TextField } from '../../kit/input/TextField';
@@ -98,6 +98,8 @@ export function EquityRoom({
   const deadCards = new Set(store.deadCardsSignal.value);
 
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<'runouts' | 'price_ev' | 'outs' | 'odds'>('runouts');
   const [playerCardPicker, setPlayerCardPicker] = useState<{
     playerId: string;
     slotIndex: 0 | 1;
@@ -119,7 +121,6 @@ export function EquityRoom({
   const customDeadCards = store.customDeadCardsSignal.value;
   const handProjection = store.handProjectionSignal.value;
   const runoutSnap = store.runoutSnapshotSignal.value;
-  const [showRiverDist, setShowRiverDist] = useState(true);
   const [matrixWeightBrush, setMatrixWeightBrush] = useState<1 | 0.75 | 0.5 | 0.25>(1);
   const saveTimerRef = useRef<number | null>(null);
   const potBeforeBetBb = store.potBeforeBetBbSignal.value;
@@ -495,47 +496,57 @@ export function EquityRoom({
               {savedConfirmed ? t('equity.savedNotice') : t('equity.saveMatchup')}
             </Button>
             <ChipButton
-              selected={false}
-              onToggle={() => {
-                store.loadExternalMatchup({
-                  board: [],
-                  players: [
-                    { label: 'Hero', rawInput: 'AsAh', isHero: true },
-                    { label: 'Villain', rawInput: 'KsKh', isHero: false },
-                  ],
-                });
-              }}
+              selected={presetsOpen}
+              onToggle={() => setPresetsOpen((prev) => !prev)}
             >
-              <PokerNotation>AA vs KK</PokerNotation>
+              Presets
             </ChipButton>
-            <ChipButton
-              selected={false}
-              onToggle={() => {
-                store.loadExternalMatchup({
-                  board: [],
-                  players: [
-                    { label: 'Hero', rawInput: 'AsKs', isHero: true },
-                    { label: 'Villain', rawInput: 'QcQd', isHero: false },
-                  ],
-                });
-              }}
-            >
-              <PokerNotation>AKs vs QQ</PokerNotation>
-            </ChipButton>
-            <ChipButton
-              selected={false}
-              onToggle={() => {
-                store.loadExternalMatchup({
-                  board: ['Ks', '8h', '4h'],
-                  players: [
-                    { label: 'Hero', rawInput: 'AhJh', isHero: true },
-                    { label: 'Villain', rawInput: 'KdQd', isHero: false },
-                  ],
-                });
-              }}
-            >
-              <PokerNotation>FD vs TP</PokerNotation>
-            </ChipButton>
+            {presetsOpen && (
+              <>
+                <ChipButton
+                  selected={false}
+                  onToggle={() => {
+                    store.loadExternalMatchup({
+                      board: [],
+                      players: [
+                        { label: 'Hero', rawInput: 'AsAh', isHero: true },
+                        { label: 'Villain', rawInput: 'KsKh', isHero: false },
+                      ],
+                    });
+                  }}
+                >
+                  <PokerNotation>AA vs KK</PokerNotation>
+                </ChipButton>
+                <ChipButton
+                  selected={false}
+                  onToggle={() => {
+                    store.loadExternalMatchup({
+                      board: [],
+                      players: [
+                        { label: 'Hero', rawInput: 'AsKs', isHero: true },
+                        { label: 'Villain', rawInput: 'QcQd', isHero: false },
+                      ],
+                    });
+                  }}
+                >
+                  <PokerNotation>AKs vs QQ</PokerNotation>
+                </ChipButton>
+                <ChipButton
+                  selected={false}
+                  onToggle={() => {
+                    store.loadExternalMatchup({
+                      board: ['Ks', '8h', '4h'],
+                      players: [
+                        { label: 'Hero', rawInput: 'AhJh', isHero: true },
+                        { label: 'Villain', rawInput: 'KdQd', isHero: false },
+                      ],
+                    });
+                  }}
+                >
+                  <PokerNotation>FD vs TP</PokerNotation>
+                </ChipButton>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -1098,38 +1109,9 @@ export function EquityRoom({
                     >
                       {t('equity.board.clear')}
                     </Button>
-                    {nonZeroRiverCategories.length > 0 && (
-                      <ChipButton
-                        selected={showRiverDist}
-                        onToggle={() => setShowRiverDist((prev) => !prev)}
-                      >
-                        {t('equity.board.toggleOdds')}
-                      </ChipButton>
-                    )}
                   </div>
                 </div>
               </div>
-
-              {nonZeroRiverCategories.length === 0 ? (
-                <p className={styles.mutedHint}>{t('equity.method.incompleteBoard')}</p>
-              ) : showRiverDist ? (
-                <div className={styles.distList}>
-                  {nonZeroRiverCategories.map((item) => (
-                    <div key={item.category} className={styles.distRow}>
-                      <span className={styles.distLabel}>{formatCategoryLabel(item.category)}</span>
-                      <div className={styles.distTrack} aria-hidden="true">
-                        <div
-                          className={styles.distFill}
-                          style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, item.share))})` }}
-                        />
-                      </div>
-                      <span className={styles.distPct}>
-                        <PokerNotation>{formatPercent(item.share, 1)}</PokerNotation>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
 
               {boardTextureTags.length > 0 && (
                 <div className={styles.blockerChipRow} aria-label={t('equity.texture.aria')}>
@@ -1139,6 +1121,86 @@ export function EquityRoom({
                 </div>
               )}
             </Panel>
+
+            {/* Interactive Live KPI Strip: advertises all 4 analytical views with live numbers */}
+            <div className={styles.kpiStrip} role="group" aria-label="Quick insight switcher">
+              <button
+                type="button"
+                className={cx(styles.kpiTile, inspectorTab === 'runouts' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('runouts')}
+              >
+                <span className={styles.kpiLabel}>Runouts</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {effBoard.length >= 3
+                      ? `${Object.keys(runoutSnap.rowsByCard).length} cards`
+                      : 'Preflop'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {effBoard.length >= 3 ? 'Next-card matrix' : 'Deal flop to explore'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={cx(styles.kpiTile, inspectorTab === 'price_ev' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('price_ev')}
+              >
+                <span className={styles.kpiLabel}>Pot Price</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {callFacts ? `Need ${callFacts.callerPotOddsPercent.toFixed(1)}%` : '-'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {callFacts ? `SPR ${callFacts.spr.toFixed(1)} · Call EV` : 'Price & blockers'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={cx(styles.kpiTile, inspectorTab === 'outs' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('outs')}
+              >
+                <span className={styles.kpiLabel}>Clean Outs</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {outsAnalysis?.winningOuts ? `${outsAnalysis.winningOuts.count} outs` : '-'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {(() => {
+                    const pct = outsAnalysis?.winningOuts
+                      ? outsAnalysis.street === 'flop'
+                        ? outsAnalysis.winningOuts.byRiverPct
+                        : outsAnalysis.winningOuts.turnPct
+                      : null;
+                    return pct !== null ? `${pct.toFixed(1)}% by river` : 'Traps & threats';
+                  })()}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={cx(styles.kpiTile, inspectorTab === 'odds' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('odds')}
+              >
+                <span className={styles.kpiLabel}>River Odds</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {nonZeroRiverCategories[0]
+                      ? `${formatPercent(nonZeroRiverCategories[0].share, 1)}`
+                      : '-'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {nonZeroRiverCategories[0]
+                    ? formatCategoryLabel(nonZeroRiverCategories[0].category)
+                    : 'Hand distribution'}
+                </span>
+              </button>
+            </div>
 
             {rangeBreakdown && breakdownTarget && (
               <Panel
@@ -1324,14 +1386,62 @@ export function EquityRoom({
                 </p>
               </Panel>
             )}
+          </div>
 
-            <Panel
-              title={t('equity.callStrip.heading')}
-              tier={
-                equitySnap.status === 'ready' && heroComputed
-                  ? { tier: 'estimated', detail: t('equity.callStrip.estimatedEvNote') }
-                  : { tier: 'exact', detail: t('tier.detail.priceOnly') }
-              }
+          <div className={styles.column}>
+            <div className={styles.inspectorBar}>
+              <SegmentedControl<'runouts' | 'price_ev' | 'outs' | 'odds'>
+                ariaLabel="Equity inspector"
+                value={inspectorTab}
+                onChange={(v) => setInspectorTab(v)}
+                options={[
+                  { value: 'runouts', label: 'Runouts' },
+                  { value: 'price_ev', label: 'Pot Price & EV' },
+                  {
+                    value: 'outs',
+                    label: outsAnalysis?.winningOuts
+                      ? `Outs (${outsAnalysis.winningOuts.count})`
+                      : 'Outs & Threats',
+                  },
+                  { value: 'odds', label: 'Hand Odds' },
+                ]}
+              />
+            </div>
+
+            {inspectorTab === 'odds' && (
+              <Panel title={t('equity.riverDist.heading')}>
+                {nonZeroRiverCategories.length === 0 ? (
+                  <p className={styles.mutedHint}>{t('equity.method.incompleteBoard')}</p>
+                ) : (
+                  <div className={styles.distList}>
+                    {nonZeroRiverCategories.map((item) => (
+                      <div key={item.category} className={styles.distRow}>
+                        <span className={styles.distLabel}>{formatCategoryLabel(item.category)}</span>
+                        <div className={styles.distTrack} aria-hidden="true">
+                          <div
+                            className={styles.distFill}
+                            style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, item.share))})` }}
+                          />
+                        </div>
+                        <span className={styles.distPct}>
+                          <PokerNotation>{formatPercent(item.share, 1)}</PokerNotation>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Panel>
+            )}
+
+            {inspectorTab === 'price_ev' && (
+              <>
+                <Panel
+                  title={t('equity.callStrip.heading')}
+                  tier={
+                    equitySnap.status === 'ready' && heroComputed
+                      ? { tier: 'estimated', detail: t('equity.callStrip.estimatedEvNote') }
+                      : { tier: 'exact', detail: t('tier.detail.priceOnly') }
+                  }
             >
               <div className={styles.callStripControls}>
                 <Stepper
@@ -1585,55 +1695,59 @@ export function EquityRoom({
                 </div>
               </Panel>
             )}
-          </div>
-
-          <div className={styles.column}>
-            <RunoutExplorerPanel store={store} />
-            {equityHistogram && (
-              <Panel
-                title={t('equity.histogram.heading')}
-                tier={{
-                  tier: equityHistogram.exact ? 'exact' : 'estimated',
-                  detail: t('equity.histogram.combosCount', {
-                    count: formatNumber(equityHistogram.totalCombos),
-                  }),
-                }}
-              >
-                <p className={styles.mutedHint}>
-                  {t('equity.histogram.summary', {
-                    crushing: formatNumber(equityHistogram.crushingPct, {
-                      minimumFractionDigits: 1,
-                      maximumFractionDigits: 1,
-                    }),
-                    flipped: formatNumber(equityHistogram.flippedPct, {
-                      minimumFractionDigits: 1,
-                      maximumFractionDigits: 1,
-                    }),
-                    behind: formatNumber(equityHistogram.behindPct, {
-                      minimumFractionDigits: 1,
-                      maximumFractionDigits: 1,
-                    }),
-                  })}
-                </p>
-                <div className={styles.histogramGrid}>
-                  {equityHistogram.buckets.map((bucket) => (
-                    <div key={bucket.id} className={styles.histogramBucket}>
-                      <span className={styles.histogramPct}>
-                        <PokerNotation>{`${formatNumber(bucket.sharePct, {
-                          minimumFractionDigits: 0,
-                          maximumFractionDigits: 0,
-                        })}%`}</PokerNotation>
-                      </span>
-                      <span className={styles.histogramLabel}>
-                        <PokerNotation>{bucket.label}</PokerNotation>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </Panel>
+              </>
             )}
 
-            {outsAnalysis && (
+            {inspectorTab === 'runouts' && (
+              <>
+                <RunoutExplorerPanel store={store} />
+                {equityHistogram && (
+                  <Panel
+                    title={t('equity.histogram.heading')}
+                    tier={{
+                      tier: equityHistogram.exact ? 'exact' : 'estimated',
+                      detail: t('equity.histogram.combosCount', {
+                        count: formatNumber(equityHistogram.totalCombos),
+                      }),
+                    }}
+                  >
+                    <p className={styles.mutedHint}>
+                      {t('equity.histogram.summary', {
+                        crushing: formatNumber(equityHistogram.crushingPct, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        }),
+                        flipped: formatNumber(equityHistogram.flippedPct, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        }),
+                        behind: formatNumber(equityHistogram.behindPct, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        }),
+                      })}
+                    </p>
+                    <div className={styles.histogramGrid}>
+                      {equityHistogram.buckets.map((bucket) => (
+                        <div key={bucket.id} className={styles.histogramBucket}>
+                          <span className={styles.histogramPct}>
+                            <PokerNotation>{`${formatNumber(bucket.sharePct, {
+                              minimumFractionDigits: 0,
+                              maximumFractionDigits: 0,
+                            })}%`}</PokerNotation>
+                          </span>
+                          <span className={styles.histogramLabel}>
+                            <PokerNotation>{bucket.label}</PokerNotation>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </Panel>
+                )}
+              </>
+            )}
+
+            {inspectorTab === 'outs' && outsAnalysis && (
               <Panel
                 title={t('equity.outs.heading')}
                 tier={

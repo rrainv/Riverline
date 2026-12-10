@@ -42,47 +42,51 @@ export function StrategyRoom({ store, onDrillSpot, onDrillTexture }: StrategyRoo
     { value: '8', label: t('strategy.rules.table8') },
   ];
 
+  const showCashRulesBar = activeView !== 'playbook' && activeView !== 'postflopLab';
+
   return (
     <div className={styles.room}>
-      <div className={styles.rulesBar}>
-        <div className={styles.rulesControls}>
-          <SegmentedControl
-            ariaLabel={t('strategy.spotMap.eyebrow')}
-            options={tableOptions}
-            value={String(tableSize) as `${StrategyTableSize}`}
-            onChange={(val) =>
-              store.setTableSize(Number(val) as StrategyTableSize)
-            }
-          />
-          <div className={styles.chipGroup}>
-            {STRATEGY_STACK_DEPTHS.map((bb) => (
-              <ChipButton
-                key={bb}
-                selected={stackDepthBb === bb}
-                onToggle={() => store.setStackDepthBb(bb as StrategyStackDepthBb)}
-              >
-                <PokerNotation>{t('strategy.rules.stackBb', { bb })}</PokerNotation>
-              </ChipButton>
-            ))}
+      {showCashRulesBar && (
+        <div className={styles.rulesBar}>
+          <div className={styles.rulesControls}>
+            <SegmentedControl
+              ariaLabel={t('strategy.spotMap.eyebrow')}
+              options={tableOptions}
+              value={String(tableSize) as `${StrategyTableSize}`}
+              onChange={(val) =>
+                store.setTableSize(Number(val) as StrategyTableSize)
+              }
+            />
+            <div className={styles.chipGroup}>
+              {STRATEGY_STACK_DEPTHS.map((bb) => (
+                <ChipButton
+                  key={bb}
+                  selected={stackDepthBb === bb}
+                  onToggle={() => store.setStackDepthBb(bb as StrategyStackDepthBb)}
+                >
+                  <PokerNotation>{t('strategy.rules.stackBb', { bb })}</PokerNotation>
+                </ChipButton>
+              ))}
+            </div>
+            <Chip>
+              {`${
+                gs.profileId === 'custom'
+                  ? gs.name
+                  : t(`settings.game.preset.${gs.profileId}` as never)
+              } · ${t('strategy.rules.rakeBadge', { pct: formatNumber(gs.rakePct) })}`}
+            </Chip>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                settingsSectionSignal.value = 'game';
+                navigateTo('settings');
+              }}
+            >
+              {t('settings.tab.game')}
+            </Button>
           </div>
-          <Chip>
-            {`${
-              gs.profileId === 'custom'
-                ? gs.name
-                : t(`settings.game.preset.${gs.profileId}` as never)
-            } · ${t('strategy.rules.rakeBadge', { pct: formatNumber(gs.rakePct) })}`}
-          </Chip>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              settingsSectionSignal.value = 'game';
-              navigateTo('settings');
-            }}
-          >
-            {t('settings.tab.game')}
-          </Button>
         </div>
-      </div>
+      )}
 
       {activeView === 'playbook' ? (
         <PlaybookView store={store} />

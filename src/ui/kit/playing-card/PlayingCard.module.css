@@ -81,7 +81,10 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--card-radius);
-  box-shadow: var(--pcshadow);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text) 22%, transparent),
+    inset 0 -2px 0 color-mix(in srgb, var(--bg) 18%, transparent),
+    var(--pcshadow);
 }
 
 .faceLayer {
