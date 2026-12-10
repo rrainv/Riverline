@@ -107,3 +107,46 @@
   border: 1px solid var(--line2);
   color: var(--text2);
 }
+
+.windowControls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding-inline-start: var(--sp-3);
+  margin-inline-start: var(--sp-1);
+  border-inline-start: 1px solid var(--line);
+}
+
+.winBtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--h-chip);
+  block-size: var(--h-chip);
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text2);
+  font-size: var(--fs-body);
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.winBtn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.winBtnClose:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.winBtn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
