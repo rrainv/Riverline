@@ -720,8 +720,22 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                       }, live.completedHands[0]!);
                       const signedBiggest =
                         biggest.netBb > 0 ? `+${biggest.netBb}` : String(biggest.netBb);
+                      let wins = 0;
+                      let curStreak = 0;
+                      let bestStreak = 0;
+                      for (const h of live.completedHands) {
+                        if (h.netBb > 0) {
+                          wins += 1;
+                          curStreak += 1;
+                          if (curStreak > bestStreak) bestStreak = curStreak;
+                        } else if (h.netBb < 0) {
+                          curStreak = 0;
+                        }
+                      }
                       return (
                         <div className={styles.actionRow}>
+                          <Chip>{`Won ${wins}/${live.completedHands.length}`}</Chip>
+                          {bestStreak >= 2 && <Chip>{`Best streak: ${bestStreak}`}</Chip>}
                           <Button
                             variant="secondary"
                             onClick={() => setInspectedHandNumber(biggest.handNumber)}
@@ -731,6 +745,18 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                               net: signedBiggest,
                             })}
                           </Button>
+                          {onOpenReview && (
+                            <Button
+                              variant="primary"
+                              onClick={() => {
+                                void store.saveDuelHandsToReview().then(() => {
+                                  onOpenReview();
+                                });
+                              }}
+                            >
+                              Review biggest pot
+                            </Button>
+                          )}
                         </div>
                       );
                     })()}

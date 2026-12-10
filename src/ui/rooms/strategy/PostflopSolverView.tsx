@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
+import { getNativeCapabilities, isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import { navigateTo } from '../../../domain/shellState';
 import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
 import {
@@ -42,7 +43,7 @@ import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
-import { HeatGrid, type HeatGridRow, type HeatTone } from '../../kit/heat-grid/HeatGrid';
+import { HeatGrid, type HeatGridMixSegment, type HeatGridRow, type HeatTone } from '../../kit/heat-grid/HeatGrid';
 import { TextField } from '../../kit/input/TextField';
 import { Lamp } from '../../kit/lamp/Lamp';
 import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
@@ -92,6 +93,12 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [deadPickerOpen, setDeadPickerOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [nodeLockOpen, setNodeLockOpen] = useState(false);
+  const [spotShareMsg, setSpotShareMsg] = useState<string | null>(null);
+  const [importCodeOpen, setImportCodeOpen] = useState(false);
+  const [importCodeDraft, setImportCodeDraft] = useState('');
+  const [nativeThreads, setNativeThreads] = useState<number | null>(null);
+  const [explHistory, setExplHistory] = useState<Array<{ iter: number; pct: number }>>([]);
+  const prevBetMapRef = useRef<Map<string, number>>(new Map());
   const prevStatusRef = useRef<string>('idle');
   const [customLockPcts, setCustomLockPcts] = useState<number[]>([]);
   const [testOpponent, setTestOpponent] = useState<StrategyTestOpponentId>('realistic_rec');
@@ -122,11 +129,53 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const canShowDiff = nodeLocks.length > 0 && baselineInspection !== null;
 
   useEffect(() => {
+    if (!isTauriDesktop()) return;
+    void getNativeCapabilities().then((caps) => {
+      if (caps?.cpuThreads) setNativeThreads(caps.cpuThreads);
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'SELECT') return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (subTab !== 'workbench') return;
+      e.preventDefault();
+      if (solver.statusSignal.value === 'running') {
+        solver.cancelSolve();
+      } else {
+        playTableSound('card');
+        void solver.confirmAndSolve();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [solver, subTab]);
+
+  useEffect(() => {
     if (prevStatusRef.current === 'running' && status === 'solved') {
       playTableSound('win');
     }
+    if (prevStatusRef.current !== 'running' && status === 'running') {
+      setExplHistory([]);
+    }
     prevStatusRef.current = status;
   }, [status]);
+
+  useEffect(() => {
+    if (!progress || progress.exploitabilityPctPot === null || progress.exploitabilityPctPot === undefined) {
+      return;
+    }
+    const iter = progress.iteration;
+    const pct = progress.exploitabilityPctPot;
+    setExplHistory((prev) => {
+      if (prev.length > 0 && prev[prev.length - 1]!.iter === iter) return prev;
+      const next = [...prev, { iter, pct }];
+      return next.length > 32 ? next.slice(next.length - 32) : next;
+    });
+  }, [progress?.iteration, progress?.exploitabilityPctPot]);
 
   useEffect(() => {
     if (!inspection) {
@@ -213,16 +262,46 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   ? 'okHigh'
                   : 'underLow';
 
+          const raiseAllInFreq = Object.entries(cell.actionFrequencies)
+            .filter(([lbl]) => lbl.startsWith('Raise') || lbl.startsWith('All-in'))
+            .reduce((s, [, f]) => s + f, 0);
+          const betOnlyFreq = Math.max(0, betFreq - raiseAllInFreq);
+          const mixSegments: HeatGridMixSegment[] = passesFilter
+            ? [
+                { pct: raiseAllInFreq * 100, tone: 'raise' as const },
+                { pct: betOnlyFreq * 100, tone: 'bet' as const },
+                { pct: checkCallFreq * 100, tone: 'check' as const },
+                { pct: foldFreq * 100, tone: 'fold' as const },
+              ].filter((seg) => seg.pct >= 0.5)
+            : [];
+
+          const prevBet = prevBetMapRef.current.get(hc);
+          const shifted = prevBet !== undefined && Math.abs(betFreq - prevBet) >= 0.15;
+
           return {
             id: hc,
             label: hc,
             subLabel: `${Math.round((betFreq > 0 ? betFreq : checkCallFreq) * 100)}%${cell.isCloseCall ? ' ~' : ''}`,
             tone,
+            mixSegments,
+            shimmer: shifted,
             ariaLabel: `${hc}: ${cell.dominantActionLabel}, EV ${cell.evBb} bb${cell.isCloseCall ? ' (close call)' : ''}`,
           };
         }),
       }))
     : [];
+
+  useEffect(() => {
+    if (!inspection) return;
+    const next = new Map<string, number>();
+    for (const c of inspection.matrix169) {
+      const bf = Object.entries(c.actionFrequencies)
+        .filter(([lbl]) => lbl.startsWith('Bet') || lbl.startsWith('Raise') || lbl.startsWith('All-in'))
+        .reduce((s, [, f]) => s + f, 0);
+      next.set(c.handClass, bf);
+    }
+    prevBetMapRef.current = next;
+  }, [inspection]);
 
   const selectedCellCombos =
     inspection && selectedHandClass ? (inspection.combosByHandClass[selectedHandClass] ?? []) : [];
@@ -398,6 +477,11 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         : 'settings.game.pool.standard',
                   )}
                 </Chip>
+                <Chip>
+                  {isTauriDesktop()
+                    ? `${nativeThreads ? `${nativeThreads}T ` : ''}Native Rust${progress?.elapsedMs ? ` · ${formatNumber(Math.round(progress.elapsedMs))} ms` : ' · Near-GTO'}`
+                    : 'Web Engine'}
+                </Chip>
               </div>
 
               {/* Live Felt Mini-Table Hero */}
@@ -546,7 +630,99 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 <Button variant="secondary" onClick={() => setAdvancedOpen((prev) => !prev)}>
                   {advancedOpen ? 'Hide options' : 'More options'}
                 </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    try {
+                      const payload = {
+                        s: solver.streetSignal.value,
+                        b: solver.boardSignal.value,
+                        p: solver.potBbSignal.value,
+                        k: solver.effectiveStackBbSignal.value,
+                        o: solver.oopRangeTextSignal.value,
+                        i: solver.ipRangeTextSignal.value,
+                      };
+                      const code = `RL1:${btoa(unescape(encodeURIComponent(JSON.stringify(payload))))}`;
+                      void navigator.clipboard?.writeText(code);
+                      setSpotShareMsg('Spot code copied');
+                      window.setTimeout(() => setSpotShareMsg(null), 2600);
+                    } catch {
+                      setSpotShareMsg('Could not copy code');
+                    }
+                  }}
+                >
+                  {spotShareMsg ?? 'Share spot'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setImportCodeOpen((prev) => !prev);
+                    setImportCodeDraft('');
+                  }}
+                >
+                  {importCodeOpen ? 'Cancel' : 'Load code'}
+                </Button>
               </div>
+
+              {importCodeOpen && (
+                <div className={styles.solverShareRow}>
+                  <TextField
+                    ariaLabel="Paste RL1 spot code"
+                    value={importCodeDraft}
+                    placeholder="Paste RL1:... spot code from a friend"
+                    ltrInput
+                    onValueChange={setImportCodeDraft}
+                  />
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      const raw = importCodeDraft.trim();
+                      if (!raw.startsWith('RL1:')) {
+                        setSpotShareMsg('Invalid spot code');
+                        return;
+                      }
+                      try {
+                        const parsed = JSON.parse(
+                          decodeURIComponent(escape(atob(raw.slice(4)))),
+                        ) as {
+                          s?: 'flop' | 'turn' | 'river';
+                          b?: string[];
+                          p?: number;
+                          k?: number;
+                          o?: string;
+                          i?: string;
+                        };
+                        if (parsed.s === 'flop' || parsed.s === 'turn' || parsed.s === 'river') {
+                          solver.streetSignal.value = parsed.s;
+                        }
+                        if (Array.isArray(parsed.b) && parsed.b.length >= 3) {
+                          solver.boardSignal.value = parsed.b.slice(0, 5);
+                        }
+                        if (typeof parsed.p === 'number' && parsed.p >= 1) {
+                          solver.potBbSignal.value = parsed.p;
+                        }
+                        if (typeof parsed.k === 'number' && parsed.k >= 1) {
+                          solver.effectiveStackBbSignal.value = parsed.k;
+                        }
+                        if (typeof parsed.o === 'string' && parsed.o.trim()) {
+                          solver.oopRangeTextSignal.value = parsed.o;
+                        }
+                        if (typeof parsed.i === 'string' && parsed.i.trim()) {
+                          solver.ipRangeTextSignal.value = parsed.i;
+                        }
+                        setImportCodeOpen(false);
+                        setImportCodeDraft('');
+                        setSpotShareMsg('Spot loaded');
+                        window.setTimeout(() => setSpotShareMsg(null), 2600);
+                      } catch {
+                        setSpotShareMsg('Invalid spot code');
+                      }
+                    }}
+                  >
+                    Load
+                  </Button>
+                </div>
+              )}
 
               {advancedOpen && (
                 <div className={styles.solverAdvancedBox}>
@@ -617,17 +793,61 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               )}
 
               {progress && (
-                <p className={styles.eyebrow}>
-                  {t('strategy.solver.statusLine', {
-                    status: t(`strategy.solver.status.${status}` as never),
-                    iter: formatNumber(progress.iteration),
-                    maxIter: formatNumber(progress.maxIterations),
-                    ms: formatNumber(progress.elapsedMs),
-                  })}
-                  {progress.exploitabilityPctPot !== null
-                    ? ` · ${formatNumber(progress.exploitabilityPctPot, { maximumFractionDigits: 2 })}%`
-                    : ''}
-                </p>
+                <div className={styles.solverProgressWrap}>
+                  <div className={styles.solverProgressTrack} role="progressbar" aria-valuenow={progress.iteration} aria-valuemin={0} aria-valuemax={progress.maxIterations}>
+                    <div
+                      className={styles.solverProgressFill}
+                      style={{
+                        transform: `scaleX(${Math.max(0.03, Math.min(1, progress.iteration / Math.max(1, progress.maxIterations)))})`,
+                      }}
+                    />
+                  </div>
+                  <p className={styles.eyebrow}>
+                    {t('strategy.solver.statusLine', {
+                      status: t(`strategy.solver.status.${status}` as never),
+                      iter: formatNumber(progress.iteration),
+                      maxIter: formatNumber(progress.maxIterations),
+                      ms: formatNumber(progress.elapsedMs),
+                    })}
+                    {progress.exploitabilityPctPot !== null
+                      ? ` · ${formatNumber(progress.exploitabilityPctPot, { maximumFractionDigits: 2 })}%`
+                      : ''}
+                  </p>
+                  {explHistory.length >= 2 && (() => {
+                    const maxPct = Math.max(0.5, ...explHistory.map((p) => p.pct));
+                    const w = 220;
+                    const h = 34;
+                    const pts = explHistory.map((p, idx) => {
+                      const x = (idx / Math.max(1, explHistory.length - 1)) * w;
+                      const y = h - 4 - Math.min(1, p.pct / maxPct) * (h - 8);
+                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    });
+                    const last = pts[pts.length - 1]!.split(',');
+                    return (
+                      <svg
+                        className={styles.solverSparkline}
+                        viewBox={`0 0 ${w} ${h}`}
+                        preserveAspectRatio="none"
+                        aria-label="Solver convergence curve"
+                      >
+                        <polyline
+                          fill="none"
+                          stroke="var(--accent)"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          points={pts.join(' ')}
+                        />
+                        <circle
+                          cx={last[0]}
+                          cy={last[1]}
+                          r="3"
+                          fill="var(--ok)"
+                        />
+                      </svg>
+                    );
+                  })()}
+                </div>
               )}
 
               {solver.errorMessageSignal.value && (
@@ -915,6 +1135,31 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         {`${localizeSolverLabel(act.label)}: ${formatNumber(Math.round(act.frequency * 100))}%`}
                       </Button>
                     ))}
+                    {board.length >= 3 && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          playTableSound('card');
+                          void import('../../../domain/training').then((m) => {
+                            const boardSet = new Set(board);
+                            const safeHero = ['Ah', 'Kh', 'As', 'Ks', 'Qd', 'Jd', 'Tc', '9c'].filter(
+                              (c) => !boardSet.has(c),
+                            );
+                            m.queueSandboxSpot({
+                              heroCards: [safeHero[0] ?? 'Ah', safeHero[1] ?? 'Kh'] as [string, string],
+                              board: [...board],
+                              potBb: solver.potBbSignal.value,
+                              stackBb: solver.effectiveStackBbSignal.value,
+                              position: inspection.player === 0 ? 'BB' : 'BTN',
+                            });
+                            m.getSharedTrainingStore().setActiveView('sandbox');
+                            navigateTo('training');
+                          });
+                        }}
+                      >
+                        Play this spot
+                      </Button>
+                    )}
                   </div>
                 </PanelSection>
 

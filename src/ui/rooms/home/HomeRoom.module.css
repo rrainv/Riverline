@@ -45,6 +45,8 @@
 }
 
 .modeMenuRow {
+  position: relative;
+  overflow: hidden;
   appearance: none;
   display: flex;
   align-items: center;
@@ -68,10 +70,32 @@
     transform var(--dur-1) var(--ease-out);
 }
 
+.modeMenuRow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    180px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--accent) 14%, transparent),
+    transparent 70%
+  );
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.modeMenuRow:hover::before {
+  opacity: 1;
+}
+
 .modeMenuRow:hover {
   background: var(--hover);
   border-color: var(--accent);
   transform: translateX(2px);
+}
+
+.modeMenuRow:hover .modeMenuArrow {
+  transform: translateX(3px);
 }
 
 .modeMenuRow:focus-visible {
@@ -80,13 +104,18 @@
 }
 
 .modeMenuLabel {
+  position: relative;
+  z-index: 1;
   color: var(--text);
 }
 
 .modeMenuArrow {
+  position: relative;
+  z-index: 1;
   color: var(--accent-text);
   font-size: var(--fs-lead);
   line-height: 1;
+  transition: transform var(--dur-2) var(--ease-spring);
 }
 
 .cardRoomHero {

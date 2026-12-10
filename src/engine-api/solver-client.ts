@@ -9,11 +9,13 @@ import type {
   TurnRiverRunoutImpact,
   TurnSubgameSpec,
 } from '../../engine';
+import { isTauriDesktop } from '../domain/desktop/desktopBridge';
 import {
   createSolverWorkerRuntime,
   type SolverWorkerRequest,
   type SolverWorkerResponse,
 } from './solver.worker';
+import { createTauriSolverClient } from './tauri-solver-client';
 
 export interface SolverProgressSnapshot {
   readonly iteration: number;
@@ -72,6 +74,11 @@ export interface SolverClient {
 }
 
 export function createSolverClient(): SolverClient {
+  const webClient = createWebSolverClient();
+  return isTauriDesktop() ? createTauriSolverClient(webClient) : webClient;
+}
+
+function createWebSolverClient(): SolverClient {
   let worker: Worker | null = null;
   let inlineRuntime: ReturnType<typeof createSolverWorkerRuntime> | null = null;
   let seq = 0;

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   matchesShortcutEvent,
   sessionPadVersionSignal,
@@ -204,7 +204,40 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
     ? `${styles.workspace} ${focusMode ? styles.workspaceFocus : styles.workspaceCollapsed}`
     : styles.workspace;
 
-  const activeSectionLabel = sideSections?.find((s) => s.active)?.label;
+  const activeSection = sideSections?.find((s) => s.active);
+  const activeSectionLabel = activeSection?.label;
+  const activeSectionId = activeSection?.id ?? null;
+
+  const subNavTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [subNavPill, setSubNavPill] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    visible: boolean;
+  }>({ left: 0, top: 0, width: 0, height: 0, visible: false });
+
+  const measureSubNavPill = () => {
+    if (!activeSectionId || !railCollapsed || focusMode || !hasMultipleSections) {
+      setSubNavPill((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const el = subNavTabRefs.current[activeSectionId];
+    if (!el) return;
+    setSubNavPill({
+      left: el.offsetLeft,
+      top: el.offsetTop,
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+      visible: true,
+    });
+  };
+
+  useLayoutEffect(measureSubNavPill, [activeRoute, activeSectionId, railCollapsed, focusMode, hasMultipleSections]);
+  useEffect(() => {
+    window.addEventListener('resize', measureSubNavPill);
+    return () => window.removeEventListener('resize', measureSubNavPill);
+  }, [activeRoute, activeSectionId, railCollapsed, focusMode, hasMultipleSections]);
 
   return (
     <div className={styles.shell}>
@@ -228,7 +261,7 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
                 railCollapsedSignal.value = true;
               }}
             />
-          {!railCollapsed && (!sideSections || sideSections.length <= 5) && (
+          {!railCollapsed && (!sideSections || sideSections.length <= 12) && (
             <div
               className={styles.cornerCard}
               aria-label={
@@ -340,9 +373,23 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
             <div className={styles.subNavWrap}>
               <nav className={styles.subNavBar} aria-label={t('rail.title')}>
                 <div className={styles.subNavTabs}>
+                  {subNavPill.visible && (
+                    <span
+                      className={styles.subNavSlider}
+                      style={{
+                        transform: `translate(${subNavPill.left}px, ${subNavPill.top}px)`,
+                        width: `${subNavPill.width}px`,
+                        height: `${subNavPill.height}px`,
+                      }}
+                      aria-hidden="true"
+                    />
+                  )}
                   {sideSections.map((section) => (
                     <button
                       key={section.id}
+                      ref={(el) => {
+                        subNavTabRefs.current[section.id] = el;
+                      }}
                       type="button"
                       className={
                         section.active
@@ -418,7 +465,7 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
               </div>
             </div>
           )}
-          {children}
+          <div className={styles.stage}>{children}</div>
         </main>
       </div>
 

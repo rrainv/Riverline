@@ -307,6 +307,14 @@ function FeltHandTable({
         .filter((s): s is SeatSlot => Boolean(s))
     : [];
 
+  const hasAllIn = seats.some(
+    (s) =>
+      !s.folded &&
+      (s.stack.trim().startsWith('0 ') ||
+        s.stack.trim() === '0' ||
+        (typeof s.actionBubble === 'string' && s.actionBubble.toLowerCase().includes('all-in'))),
+  );
+
   return (
     <div
       dir="ltr"
@@ -314,7 +322,10 @@ function FeltHandTable({
       aria-label={ariaLabel ?? t('kit.table.ariaLabel')}
       className={cx(styles.tableStage, compact && styles.compactStage)}
     >
-      <div className={styles.feltOval} data-audit-allow="true" />
+      <div
+        className={cx(styles.feltOval, hasAllIn && styles.feltOvalAllIn)}
+        data-audit-allow="true"
+      />
 
       {activeSlot && (
         <div className={styles.ringLayer} aria-hidden="true">

@@ -29,6 +29,10 @@ describe('StrategyRoom', () => {
     await store.hydrate();
 
     render(<StrategyRoom store={store} />, host);
+    expect(host.textContent).toContain('Solver workbench');
+
+    store.setActiveView('spotMap');
+    await Promise.resolve();
     expect(host.textContent).toContain('Your spot map');
 
     // Switch to 8-max 50 bb

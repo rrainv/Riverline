@@ -144,14 +144,14 @@
   --z-panel: 1; --z-table: 2; --z-bubble: 5; --z-dock: 20; --z-overlay: 40; --z-dialog: 60; --z-toast: 80;
 
   /* ---- Motion */
-  --dur-1: 120ms;  /* press, hover, tick */
-  --dur-2: 200ms;  /* small state change: chip, tab, tooltip */
-  --dur-3: 320ms;  /* panel and view change, bar growth */
-  --dur-4: 520ms;  /* card flight, border draw, big reveals */
+  --dur-1: 170ms;  /* press, hover, tick */
+  --dur-2: 260ms;  /* small state change: chip, tab, tooltip */
+  --dur-3: 380ms;  /* panel and view change, bar growth */
+  --dur-4: 580ms;  /* card flight, border draw, big reveals */
   --dur-notice: 2400ms;  /* brief saved confirmation notice */
-  --ease-out: cubic-bezier(.23,1,.32,1);       /* default: things arriving */
-  --ease-inout: cubic-bezier(.65,0,.35,1);     /* things travelling A to B: ring, pointer */
-  --ease-spring: cubic-bezier(.34,1.36,.64,1); /* one small overshoot: chips landing, seat pop */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);       /* fluid deceleration: things arriving */
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);     /* things travelling A to B: ring, pointer */
+  --ease-spring: cubic-bezier(0.22, 1.18, 0.36, 1); /* refined gentle settle: chips landing, seat pop */
   --ease-exit: cubic-bezier(.55,0,.8,.4);      /* things leaving: folds, dismissals */
   --stagger-s: 12ms;   /* grids (turn cards, matrix cells) */
   --stagger-m: 70ms;   /* lists and option tickets */
