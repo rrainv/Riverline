@@ -1134,11 +1134,13 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                         const stackBb = heroAtState
                           ? Math.max(1, heroAtState.currentStackMilliBb / 1000)
                           : 40;
-                        const oopText = heroCardsPair.join('');
+                        const heroExact = heroCardsPair.join('');
+                        const oopText = `${heroExact}, QQ+, JJ, TT, AKs, AQs, AJs, KQs, KJs, QJs, JTs, T9s, 98s, AQo, KQo`;
                         const ipText =
-                          evalData.villainRevealedCards?.join('') ||
                           evalData.villainRangeSpec?.canonical ||
-                          'KK+, QQ, JJ, AKs, AQs';
+                          (evalData.villainRevealedCards
+                            ? `${evalData.villainRevealedCards.join('')}, KK+, QQ, JJ, TT, 99, AKs, AQs, KQs, QJs, JTs, 87s, AQo`
+                            : 'KK+, QQ, JJ, TT, AKs, AQs, KQs, QJs, JTs, 98s');
                         onSolveSpot({
                           sourceRoomLabel: t('rooms.review.nav'),
                           board: [...decisionBoard],
@@ -1146,7 +1148,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                           ipRangeText: ipText,
                           potBb,
                           effectiveStackBb: stackBb,
-                          summaryLine: `Board ${decisionBoard.join(' ')} · Pot ${potBb} bb · Stack ${stackBb} bb · ${oopText} vs ${ipText}`,
+                          summaryLine: `Board ${decisionBoard.join(' ')} · Pot ${potBb} bb · Stack ${stackBb} bb · Hero ${heroExact}`,
                         });
                       }}
                     >

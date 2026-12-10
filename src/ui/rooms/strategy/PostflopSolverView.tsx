@@ -93,6 +93,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [deadPickerOpen, setDeadPickerOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [nodeLockOpen, setNodeLockOpen] = useState(false);
+  const [spotShareMsg, setSpotShareMsg] = useState<string | null>(null);
+  const [importCodeOpen, setImportCodeOpen] = useState(false);
+  const [importCodeDraft, setImportCodeDraft] = useState('');
   const prevStatusRef = useRef<string>('idle');
   const [customLockPcts, setCustomLockPcts] = useState<number[]>([]);
   const [testOpponent, setTestOpponent] = useState<StrategyTestOpponentId>('realistic_rec');
@@ -548,7 +551,99 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 <Button variant="secondary" onClick={() => setAdvancedOpen((prev) => !prev)}>
                   {advancedOpen ? 'Hide options' : 'More options'}
                 </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    try {
+                      const payload = {
+                        s: solver.streetSignal.value,
+                        b: solver.boardSignal.value,
+                        p: solver.potBbSignal.value,
+                        k: solver.effectiveStackBbSignal.value,
+                        o: solver.oopRangeTextSignal.value,
+                        i: solver.ipRangeTextSignal.value,
+                      };
+                      const code = `RL1:${btoa(unescape(encodeURIComponent(JSON.stringify(payload))))}`;
+                      void navigator.clipboard?.writeText(code);
+                      setSpotShareMsg('Spot code copied');
+                      window.setTimeout(() => setSpotShareMsg(null), 2600);
+                    } catch {
+                      setSpotShareMsg('Could not copy code');
+                    }
+                  }}
+                >
+                  {spotShareMsg ?? 'Share spot'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setImportCodeOpen((prev) => !prev);
+                    setImportCodeDraft('');
+                  }}
+                >
+                  {importCodeOpen ? 'Cancel' : 'Load code'}
+                </Button>
               </div>
+
+              {importCodeOpen && (
+                <div className={styles.solverShareRow}>
+                  <TextField
+                    ariaLabel="Paste RL1 spot code"
+                    value={importCodeDraft}
+                    placeholder="Paste RL1:... spot code from a friend"
+                    ltrInput
+                    onValueChange={setImportCodeDraft}
+                  />
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      const raw = importCodeDraft.trim();
+                      if (!raw.startsWith('RL1:')) {
+                        setSpotShareMsg('Invalid spot code');
+                        return;
+                      }
+                      try {
+                        const parsed = JSON.parse(
+                          decodeURIComponent(escape(atob(raw.slice(4)))),
+                        ) as {
+                          s?: 'flop' | 'turn' | 'river';
+                          b?: string[];
+                          p?: number;
+                          k?: number;
+                          o?: string;
+                          i?: string;
+                        };
+                        if (parsed.s === 'flop' || parsed.s === 'turn' || parsed.s === 'river') {
+                          solver.streetSignal.value = parsed.s;
+                        }
+                        if (Array.isArray(parsed.b) && parsed.b.length >= 3) {
+                          solver.boardSignal.value = parsed.b.slice(0, 5);
+                        }
+                        if (typeof parsed.p === 'number' && parsed.p >= 1) {
+                          solver.potBbSignal.value = parsed.p;
+                        }
+                        if (typeof parsed.k === 'number' && parsed.k >= 1) {
+                          solver.effectiveStackBbSignal.value = parsed.k;
+                        }
+                        if (typeof parsed.o === 'string' && parsed.o.trim()) {
+                          solver.oopRangeTextSignal.value = parsed.o;
+                        }
+                        if (typeof parsed.i === 'string' && parsed.i.trim()) {
+                          solver.ipRangeTextSignal.value = parsed.i;
+                        }
+                        setImportCodeOpen(false);
+                        setImportCodeDraft('');
+                        setSpotShareMsg('Spot loaded');
+                        window.setTimeout(() => setSpotShareMsg(null), 2600);
+                      } catch {
+                        setSpotShareMsg('Invalid spot code');
+                      }
+                    }}
+                  >
+                    Load
+                  </Button>
+                </div>
+              )}
 
               {advancedOpen && (
                 <div className={styles.solverAdvancedBox}>
@@ -619,17 +714,27 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               )}
 
               {progress && (
-                <p className={styles.eyebrow}>
-                  {t('strategy.solver.statusLine', {
-                    status: t(`strategy.solver.status.${status}` as never),
-                    iter: formatNumber(progress.iteration),
-                    maxIter: formatNumber(progress.maxIterations),
-                    ms: formatNumber(progress.elapsedMs),
-                  })}
-                  {progress.exploitabilityPctPot !== null
-                    ? ` · ${formatNumber(progress.exploitabilityPctPot, { maximumFractionDigits: 2 })}%`
-                    : ''}
-                </p>
+                <div className={styles.solverProgressWrap}>
+                  <div className={styles.solverProgressTrack} role="progressbar" aria-valuenow={progress.iteration} aria-valuemin={0} aria-valuemax={progress.maxIterations}>
+                    <div
+                      className={styles.solverProgressFill}
+                      style={{
+                        transform: `scaleX(${Math.max(0.03, Math.min(1, progress.iteration / Math.max(1, progress.maxIterations)))})`,
+                      }}
+                    />
+                  </div>
+                  <p className={styles.eyebrow}>
+                    {t('strategy.solver.statusLine', {
+                      status: t(`strategy.solver.status.${status}` as never),
+                      iter: formatNumber(progress.iteration),
+                      maxIter: formatNumber(progress.maxIterations),
+                      ms: formatNumber(progress.elapsedMs),
+                    })}
+                    {progress.exploitabilityPctPot !== null
+                      ? ` · ${formatNumber(progress.exploitabilityPctPot, { maximumFractionDigits: 2 })}%`
+                      : ''}
+                  </p>
+                </div>
               )}
 
               {solver.errorMessageSignal.value && (
@@ -917,6 +1022,31 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         {`${localizeSolverLabel(act.label)}: ${formatNumber(Math.round(act.frequency * 100))}%`}
                       </Button>
                     ))}
+                    {board.length >= 3 && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          playTableSound('card');
+                          void import('../../../domain/training').then((m) => {
+                            const boardSet = new Set(board);
+                            const safeHero = ['Ah', 'Kh', 'As', 'Ks', 'Qd', 'Jd', 'Tc', '9c'].filter(
+                              (c) => !boardSet.has(c),
+                            );
+                            m.queueSandboxSpot({
+                              heroCards: [safeHero[0] ?? 'Ah', safeHero[1] ?? 'Kh'] as [string, string],
+                              board: [...board],
+                              potBb: solver.potBbSignal.value,
+                              stackBb: solver.effectiveStackBbSignal.value,
+                              position: inspection.player === 0 ? 'BB' : 'BTN',
+                            });
+                            m.getSharedTrainingStore().setActiveView('sandbox');
+                            navigateTo('training');
+                          });
+                        }}
+                      >
+                        Play this spot
+                      </Button>
+                    )}
                   </div>
                 </PanelSection>
 
