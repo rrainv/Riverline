@@ -96,7 +96,29 @@ export async function readDesktopBackup(folder: string): Promise<string | null> 
   return tauriInvoke<string | null>('read_backup_file', { folder });
 }
 
+export interface DesktopUpdateInfo {
+  readonly available: boolean;
+  readonly currentVersion: string;
+  readonly latestVersion: string | null;
+  readonly notes: string | null;
+  readonly configured: boolean;
+}
+
 export async function scanDesktopModelsFolder(folder: string): Promise<readonly DetectedOnnxModel[]> {
   if (!isTauriDesktop()) return [];
   return tauriInvoke<readonly DetectedOnnxModel[]>('scan_models_folder', { folder });
+}
+
+export async function checkDesktopUpdate(): Promise<DesktopUpdateInfo | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    return await tauriInvoke<DesktopUpdateInfo>('check_for_update');
+  } catch {
+    return null;
+  }
+}
+
+export async function installDesktopUpdate(): Promise<boolean> {
+  if (!isTauriDesktop()) return false;
+  return tauriInvoke<boolean>('install_update');
 }

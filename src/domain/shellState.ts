@@ -17,6 +17,24 @@ export const ROOM_IDS = [
 export type RoomId = (typeof ROOM_IDS)[number];
 export type RouteId = RoomId | 'settings' | 'kit';
 
+export const DOCK_ROOM_IDS: readonly RoomId[] = [
+  'home',
+  'training',
+  'strategy',
+  'review',
+  'nights',
+  'learn',
+] as const;
+
+export function getDockRoomId(route: RouteId): RoomId | null {
+  if (route === 'equity') return 'strategy';
+  if (route === 'hand') return 'review';
+  if ((DOCK_ROOM_IDS as readonly string[]).includes(route)) {
+    return route as RoomId;
+  }
+  return null;
+}
+
 export const ALL_ROUTE_IDS: readonly RouteId[] = [...ROOM_IDS, 'settings', 'kit'];
 
 export const ROUTE_PATHS: Record<RouteId, string> = {

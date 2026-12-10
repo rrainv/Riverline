@@ -228,7 +228,7 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
                 railCollapsedSignal.value = true;
               }}
             />
-          {!railCollapsed && (!sideSections || sideSections.length <= 5) && (
+          {!railCollapsed && (!sideSections || sideSections.length <= 12) && (
             <div
               className={styles.cornerCard}
               aria-label={
