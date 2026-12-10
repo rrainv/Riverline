@@ -1,10 +1,15 @@
-import { useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
-import { createGauntletStore } from '../../../domain/training/gauntletStore';
+import {
+  createGauntletStore,
+  decodeGauntletChallenge,
+  encodeGauntletChallenge,
+} from '../../../domain/training/gauntletStore';
 import { formatNumber, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
+import { TextField } from '../../kit/input/TextField';
 import { Lamp } from '../../kit/lamp/Lamp';
 import { Panel } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
@@ -12,14 +17,90 @@ import styles from './SpotSandboxView.module.css';
 
 export function GauntletView() {
   const store = useMemo(() => createGauntletStore(1), []);
+  const [challengeNotice, setChallengeNotice] = useState<string | null>(null);
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [joinDraft, setJoinDraft] = useState('');
+
   const spots = store.spotsSignal.value;
   const idx = store.currentIndexSignal.value;
   const spot = store.currentSpotSignal.value;
   const answer = store.currentAnswerSignal.value;
   const isComplete = store.isCompleteSignal.value;
   const alignedCount = store.alignedCountSignal.value;
+  const activeChallenge = store.challengeSignal.value;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const curSpot = store.currentSpotSignal.value;
+      const curAns = store.currentAnswerSignal.value;
+      if (store.isCompleteSignal.value || !curSpot) return;
+      if (!curAns) {
+        const num = Number.parseInt(e.key, 10);
+        if (num >= 1 && num <= curSpot.options.length) {
+          e.preventDefault();
+          playTableSound('confirm');
+          store.submitAnswer(curSpot.options[num - 1]!.id);
+        }
+      } else if (e.key === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        playTableSound('card');
+        if (store.currentIndexSignal.value < store.spotsSignal.value.length - 1) {
+          store.nextSpot();
+        } else {
+          store.startNewRun();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [store]);
+
+  const copyChallengeCode = (includeScore: boolean) => {
+    const code = encodeGauntletChallenge(
+      store.seedSignal.value,
+      includeScore ? alignedCount : undefined,
+    );
+    try {
+      void navigator.clipboard?.writeText(code);
+      setChallengeNotice(`Copied ${code}`);
+      window.setTimeout(() => setChallengeNotice(null), 2600);
+    } catch {
+      setChallengeNotice(code);
+    }
+  };
+
+  const applyChallengeCode = () => {
+    const parsed = decodeGauntletChallenge(joinDraft);
+    if (!parsed) {
+      setChallengeNotice('Invalid code (expected RLG1:...)');
+      return;
+    }
+    playTableSound('card');
+    store.loadChallenge(parsed);
+    setJoinOpen(false);
+    setJoinDraft('');
+    setChallengeNotice(
+      parsed.challengerScore !== null
+        ? `Challenge loaded: beat ${parsed.challengerScore}/${parsed.totalSpots}`
+        : `Challenge #${parsed.seed} loaded`,
+    );
+    window.setTimeout(() => setChallengeNotice(null), 3000);
+  };
 
   if (isComplete) {
+    const friendVerdict =
+      activeChallenge && activeChallenge.challengerScore !== null
+        ? alignedCount > activeChallenge.challengerScore
+          ? `You beat the friend challenge (${alignedCount}/${spots.length} vs ${activeChallenge.challengerScore}/${spots.length})!`
+          : alignedCount === activeChallenge.challengerScore
+            ? `Tied the friend challenge (${alignedCount}/${spots.length}).`
+            : `Friend still leads (${alignedCount}/${spots.length} vs ${activeChallenge.challengerScore}/${spots.length}).`
+        : null;
+
     return (
       <div className={styles.sandbox}>
         <Panel
@@ -32,7 +113,9 @@ export function GauntletView() {
           <div className={styles.colStack}>
             <div className={styles.coachHeader}>
               <Lamp mood={alignedCount >= 4 ? 'approving' : 'curious'} size={44} />
-              <p className={styles.wellBody}>{t('training.gauntlet.completeBody')}</p>
+              <p className={styles.wellBody}>
+                {friendVerdict ?? t('training.gauntlet.completeBody')}
+              </p>
             </div>
             <div className={styles.barRow}>
               <Button
@@ -43,6 +126,15 @@ export function GauntletView() {
                 }}
               >
                 {t('training.gauntlet.newRunBtn')}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  playTableSound('confirm');
+                  copyChallengeCode(true);
+                }}
+              >
+                {challengeNotice ?? 'Challenge a friend'}
               </Button>
             </div>
           </div>
@@ -68,10 +160,50 @@ export function GauntletView() {
             <Chip>
               <PokerNotation>{spot.handClass}</PokerNotation>
             </Chip>
+            {activeChallenge && (
+              <Chip>
+                {activeChallenge.challengerScore !== null
+                  ? `Friend Challenge · Beat ${activeChallenge.challengerScore}/${activeChallenge.totalSpots}`
+                  : `Friend Challenge #${activeChallenge.seed}`}
+              </Chip>
+            )}
             {spot.board.map((card) => (
               <PlayingCard key={card} card={card} size="mini" />
             ))}
+            <Button
+              variant="secondary"
+              onClick={() => {
+                playTableSound('confirm');
+                copyChallengeCode(false);
+              }}
+            >
+              {challengeNotice ?? 'Share code'}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setJoinOpen((prev) => !prev);
+                setJoinDraft('');
+              }}
+            >
+              {joinOpen ? 'Cancel' : 'Enter code'}
+            </Button>
           </div>
+
+          {joinOpen && (
+            <div className={styles.barRow}>
+              <TextField
+                ariaLabel="Friend gauntlet challenge code"
+                value={joinDraft}
+                placeholder="Paste RLG1:42:4"
+                ltrInput
+                onValueChange={setJoinDraft}
+              />
+              <Button variant="primary" onClick={applyChallengeCode}>
+                Play challenge
+              </Button>
+            </div>
+          )}
 
           <p className={styles.wellBody}>{t(spot.promptKey as never, spot.promptParams)}</p>
 

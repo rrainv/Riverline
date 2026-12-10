@@ -3,6 +3,7 @@
 
 pub mod eval;
 pub mod river;
+pub mod runouts;
 pub mod turn;
 
 use river::{RiverNodeFlat, RiverSolverCore};

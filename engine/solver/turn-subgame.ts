@@ -80,6 +80,11 @@ export interface TurnSolverSession {
   getSummary(): TurnSolveResult;
   getRiverRunouts(): readonly TurnRiverRunoutImpact[];
   inspectNode(nodeId: number): SolvedNodeInspection;
+  inspectNodeWithExternalStrategy(
+    nodeId: number,
+    nodeAvg: Float64Array,
+    comboEvs?: Float64Array,
+  ): SolvedNodeInspection;
   getConditionedRiverSpot(nodeId: number, riverCard: string): TurnConditionedRiverSpot;
   getBestResponseInput(): TurnBestResponseInput;
 }
@@ -1212,6 +1217,44 @@ export function createTurnSolverSession(
     });
   }
 
+  function inspectNodeWithExternalStrategy(
+    nodeId: number,
+    nodeAvg: Float64Array,
+    comboEvs?: Float64Array,
+  ): SolvedNodeInspection {
+    const node = turnNodes[nodeId];
+    if (!node || node.terminal) {
+      throw new RangeError(`Cannot inspect non-decision turn node ${nodeId}`);
+    }
+    const actor = node.player;
+    const ownPrior = actor === 0 ? oopPrior : ipPrior;
+    const oppPrior = actor === 0 ? ipPrior : oopPrior;
+    const oppReach = new Float64Array(oppPrior);
+    const actionCfvs: Float64Array[] = node.actions.map(() => {
+      const cfv = new Float64Array(R);
+      if (comboEvs && comboEvs.length === R) {
+        cfv.set(comboEvs);
+      }
+      return cfv;
+    });
+    return buildSolvedNodeInspection({
+      nodeId,
+      node,
+      nodes: turnNodes,
+      potBb: spec.potBb,
+      count: R,
+      card0,
+      card1,
+      handClasses: turnHandClasses,
+      comboIds: turnComboIds,
+      comboCards: turnComboCards,
+      ownPrior,
+      oppReach,
+      nodeAvg,
+      actionCfvs,
+    });
+  }
+
   function getBestResponseInput(): TurnBestResponseInput {
     const { turnAvg, riverAvgs } = extractAllAvgs();
     const oopCfv = new Float64Array(R);
@@ -1460,6 +1503,7 @@ export function createTurnSolverSession(
     getSummary,
     getRiverRunouts,
     inspectNode,
+    inspectNodeWithExternalStrategy,
     getConditionedRiverSpot,
     getBestResponseInput,
   };

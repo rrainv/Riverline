@@ -131,7 +131,7 @@ export function createStrategyStore(options: StrategyStoreOptions = {}): Strateg
     Math.abs(cand - gs.defaultStackBb) < Math.abs(best - gs.defaultStackBb) ? cand : best,
   );
 
-  const activeViewSignal = signal<StrategyViewId>('spotMap');
+  const activeViewSignal = signal<StrategyViewId>('postflopLab');
   const tableSizeSignal = signal<StrategyTableSize>(initialTableSize);
   const stackDepthBbSignal = signal<StrategyStackDepthBb>(initialStackDepth);
   const selectedSpotSignal = signal<SelectedStrategySpot>({

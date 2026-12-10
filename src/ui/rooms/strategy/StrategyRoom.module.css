@@ -984,3 +984,45 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+
+.solverProgressWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.solverProgressTrack {
+  position: relative;
+  inline-size: 100%;
+  block-size: var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--well);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.solverProgressFill {
+  block-size: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--accent), var(--ok));
+  transform-origin: left center;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.solverShareRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.solverSparkline {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 260px;
+  block-size: var(--sp-7);
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--well) 70%, transparent);
+  border: 1px solid var(--line);
+  padding: var(--sp-1);
+}

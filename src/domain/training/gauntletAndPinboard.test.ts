@@ -6,7 +6,11 @@ import {
   pinnedNotesSignal,
   removePinnedNote,
 } from '../notes/pinboardStore';
-import { createGauntletStore } from './gauntletStore';
+import {
+  createGauntletStore,
+  decodeGauntletChallenge,
+  encodeGauntletChallenge,
+} from './gauntletStore';
 
 describe('Slice 3C Hand Explainer, Pinboard & 5-Spot Mixed Gauntlet', () => {
   afterEach(() => {
@@ -88,5 +92,14 @@ describe('Slice 3C Hand Explainer, Pinboard & 5-Spot Mixed Gauntlet', () => {
     g.startNewRun();
     expect(g.isCompleteSignal.value).toBe(false);
     expect(g.currentIndexSignal.value).toBe(0);
+
+    const code = encodeGauntletChallenge(42, 4);
+    expect(code).toBe('RLG1:42:4');
+    const parsed = decodeGauntletChallenge(code);
+    expect(parsed).toEqual({ seed: 42, challengerScore: 4, totalSpots: 5 });
+    expect(decodeGauntletChallenge('invalid')).toBeNull();
+    g.loadChallenge(parsed!);
+    expect(g.seedSignal.value).toBe(42);
+    expect(g.challengeSignal.value?.challengerScore).toBe(4);
   });
 });

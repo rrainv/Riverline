@@ -231,8 +231,9 @@
   background: var(--accent);
   transform-origin: left center;
   transform: scaleX(var(--eq-ratio, 0));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 24%, transparent);
   animation: eqBarGrow var(--dur-4) var(--ease-out) var(--dur-1) both;
-  transition: transform var(--dur-3) var(--ease-out);
+  transition: transform var(--dur-3) var(--ease-spring);
 }
 
 @keyframes eqBarGrow {

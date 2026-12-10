@@ -369,148 +369,165 @@ export function App() {
       })()
     : undefined;
 
-  const sideSections: readonly SideRailSectionItem[] | undefined = equityStore
-    ? [
-        {
-          id: 'matchup',
-          label: t('equity.rail.matchup'),
-          active: equityStore.activeSideTabSignal.value === 'matchup',
-          onSelect: () => {
-            equityStore.activeSideTabSignal.value = 'matchup';
-          },
-        },
-        {
-          id: 'saved',
-          label: t('equity.rail.saved'),
-          badge: equityStore.savedMatchupsSignal.value.length || undefined,
-          active: equityStore.activeSideTabSignal.value === 'saved',
-          onSelect: () => {
-            equityStore.activeSideTabSignal.value = 'saved';
-            void equityStore.refreshSavedMatchups();
-          },
-        },
-      ]
-    : handStore
+  const buildSolverSections = (onEquity: boolean): readonly SideRailSectionItem[] => [
+    {
+      id: 'postflopLab',
+      label: t('strategy.side.postflopLab'),
+      active: !onEquity && strategyStore?.activeViewSignal.value === 'postflopLab',
+      onSelect: () => {
+        if (onEquity) navigateTo('strategy');
+        void loadStrategyStore().then((st) => st.setActiveView('postflopLab'));
+      },
+    },
+    {
+      id: 'equity_matchup',
+      label: t('rooms.equity.nav'),
+      active: onEquity && equityStore?.activeSideTabSignal.value === 'matchup',
+      onSelect: () => {
+        if (!onEquity) navigateTo('equity');
+        void loadEquityStore().then((eq) => {
+          eq.activeSideTabSignal.value = 'matchup';
+        });
+      },
+    },
+    ...(onEquity && equityStore
       ? [
           {
-            id: 'record',
-            label: t('recorder.side.record'),
-            active: handStore.activeSideTabSignal.value === 'record',
+            id: 'equity_saved',
+            label: t('equity.rail.saved'),
+            badge: equityStore.savedMatchupsSignal.value.length || undefined,
+            active: equityStore.activeSideTabSignal.value === 'saved',
             onSelect: () => {
-              handStore.setActiveSideTab('record');
-            },
-          },
-          {
-            id: 'saved',
-            label: t('recorder.side.saved'),
-            badge: handStore.savedHandsSignal.value.length || undefined,
-            active: false,
-            onSelect: () => {
-              navigateTo('review');
-              void loadReviewStore().then((rev) => {
-                rev.setActiveSideTab('saved');
-                return rev.refreshSavedLibrary();
-              });
+              equityStore.activeSideTabSignal.value = 'saved';
+              void equityStore.refreshSavedMatchups();
             },
           },
         ]
+      : []),
+    {
+      id: 'spotMap',
+      label: t('strategy.side.spotMap'),
+      active: !onEquity && strategyStore?.activeViewSignal.value === 'spotMap',
+      onSelect: () => {
+        if (onEquity) navigateTo('strategy');
+        void loadStrategyStore().then((st) => st.setActiveView('spotMap'));
+      },
+    },
+    {
+      id: 'textureSubset',
+      label: t('strategy.side.textureSubset'),
+      active: !onEquity && strategyStore?.activeViewSignal.value === 'textureSubset',
+      onSelect: () => {
+        if (onEquity) navigateTo('strategy');
+        void loadStrategyStore().then((st) => st.setActiveView('textureSubset'));
+      },
+    },
+    {
+      id: 'rangeWalk',
+      label: t('strategy.side.rangeWalk'),
+      active: !onEquity && strategyStore?.activeViewSignal.value === 'rangeWalk',
+      onSelect: () => {
+        if (onEquity) navigateTo('strategy');
+        void loadStrategyStore().then((st) => st.setActiveView('rangeWalk'));
+      },
+    },
+    {
+      id: 'builder',
+      label: t('strategy.side.builder'),
+      active: !onEquity && strategyStore?.activeViewSignal.value === 'builder',
+      onSelect: () => {
+        if (onEquity) navigateTo('strategy');
+        void loadStrategyStore().then((st) => st.setActiveView('builder'));
+      },
+    },
+    {
+      id: 'leakMap',
+      label: t('strategy.side.leakMap'),
+      active: !onEquity && strategyStore?.activeViewSignal.value === 'leakMap',
+      onSelect: () => {
+        if (onEquity) navigateTo('strategy');
+        void loadStrategyStore().then((st) => st.setActiveView('leakMap'));
+      },
+    },
+    {
+      id: 'commitment',
+      label: t('strategy.side.commitment'),
+      active: !onEquity && strategyStore?.activeViewSignal.value === 'commitment',
+      onSelect: () => {
+        if (onEquity) navigateTo('strategy');
+        void loadStrategyStore().then((st) => st.setActiveView('commitment'));
+      },
+    },
+    {
+      id: 'playbook',
+      label: t('strategy.side.playbook'),
+      active: !onEquity && strategyStore?.activeViewSignal.value === 'playbook',
+      onSelect: () => {
+        if (onEquity) navigateTo('strategy');
+        void loadStrategyStore().then((st) => st.setActiveView('playbook'));
+      },
+    },
+  ];
+
+  const buildReviewSections = (onHand: boolean): readonly SideRailSectionItem[] => {
+    const savedCount =
+      (onHand ? handStore?.savedHandsSignal.value.length : reviewStore?.savedHandsSignal.value.length) ||
+      undefined;
+    return [
+      {
+        id: 'review',
+        label: t('review.side.review'),
+        active: !onHand && reviewStore?.activeSideTabSignal.value === 'review',
+        onSelect: () => {
+          if (onHand) navigateTo('review');
+          void loadReviewStore().then((rev) => rev.setActiveSideTab('review'));
+        },
+      },
+      {
+        id: 'record',
+        label: t('recorder.side.record'),
+        active: onHand && handStore?.activeSideTabSignal.value === 'record',
+        onSelect: () => {
+          if (!onHand) navigateTo('hand');
+          void loadHandStore().then((h) => h.setActiveSideTab('record'));
+        },
+      },
+      {
+        id: 'saved',
+        label: t('review.side.saved'),
+        badge: savedCount,
+        active: !onHand && reviewStore?.activeSideTabSignal.value === 'saved',
+        onSelect: () => {
+          if (onHand) navigateTo('review');
+          void loadReviewStore().then((rev) => {
+            rev.setActiveSideTab('saved');
+            return rev.refreshSavedLibrary();
+          });
+        },
+      },
+      {
+        id: 'myPlay',
+        label: t('review.side.myPlay'),
+        active: !onHand && reviewStore?.activeSideTabSignal.value === 'myPlay',
+        onSelect: () => {
+          if (onHand) navigateTo('review');
+          void loadReviewStore().then((rev) => {
+            rev.setActiveSideTab('myPlay');
+            return rev.refreshSavedLibrary();
+          });
+        },
+      },
+    ];
+  };
+
+  const sideSections: readonly SideRailSectionItem[] | undefined = equityStore
+    ? buildSolverSections(true)
+    : handStore
+      ? buildReviewSections(true)
       : reviewStore
-        ? [
-            {
-              id: 'review',
-              label: t('review.side.review'),
-              active: reviewStore.activeSideTabSignal.value === 'review',
-              onSelect: () => {
-                reviewStore.setActiveSideTab('review');
-              },
-            },
-            {
-              id: 'saved',
-              label: t('review.side.saved'),
-              badge: reviewStore.savedHandsSignal.value.length || undefined,
-              active: reviewStore.activeSideTabSignal.value === 'saved',
-              onSelect: () => {
-                reviewStore.setActiveSideTab('saved');
-                void reviewStore.refreshSavedLibrary();
-              },
-            },
-            {
-              id: 'myPlay',
-              label: t('review.side.myPlay'),
-              active: reviewStore.activeSideTabSignal.value === 'myPlay',
-              onSelect: () => {
-                reviewStore.setActiveSideTab('myPlay');
-                void reviewStore.refreshSavedLibrary();
-              },
-            },
-          ]
+        ? buildReviewSections(false)
         : strategyStore
-          ? [
-              {
-                id: 'playbook',
-                label: t('strategy.side.playbook'),
-                active: strategyStore.activeViewSignal.value === 'playbook',
-                onSelect: () => {
-                  strategyStore.setActiveView('playbook');
-                },
-              },
-              {
-                id: 'spotMap',
-                label: t('strategy.side.spotMap'),
-                active: strategyStore.activeViewSignal.value === 'spotMap',
-                onSelect: () => {
-                  strategyStore.setActiveView('spotMap');
-                },
-              },
-              {
-                id: 'builder',
-                label: t('strategy.side.builder'),
-                active: strategyStore.activeViewSignal.value === 'builder',
-                onSelect: () => {
-                  strategyStore.setActiveView('builder');
-                },
-              },
-              {
-                id: 'leakMap',
-                label: t('strategy.side.leakMap'),
-                active: strategyStore.activeViewSignal.value === 'leakMap',
-                onSelect: () => {
-                  strategyStore.setActiveView('leakMap');
-                },
-              },
-              {
-                id: 'commitment',
-                label: t('strategy.side.commitment'),
-                active: strategyStore.activeViewSignal.value === 'commitment',
-                onSelect: () => {
-                  strategyStore.setActiveView('commitment');
-                },
-              },
-              {
-                id: 'rangeWalk',
-                label: t('strategy.side.rangeWalk'),
-                active: strategyStore.activeViewSignal.value === 'rangeWalk',
-                onSelect: () => {
-                  strategyStore.setActiveView('rangeWalk');
-                },
-              },
-              {
-                id: 'textureSubset',
-                label: t('strategy.side.textureSubset'),
-                active: strategyStore.activeViewSignal.value === 'textureSubset',
-                onSelect: () => {
-                  strategyStore.setActiveView('textureSubset');
-                },
-              },
-              {
-                id: 'postflopLab',
-                label: t('strategy.side.postflopLab'),
-                active: strategyStore.activeViewSignal.value === 'postflopLab',
-                onSelect: () => {
-                  strategyStore.setActiveView('postflopLab');
-                },
-              },
-            ]
+          ? buildSolverSections(false)
           : trainingStore
             ? [
                 {

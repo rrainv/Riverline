@@ -146,6 +146,18 @@
   transform: translateY(-6px);
   outline: 2px solid var(--brass);
   outline-offset: 2px;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: winnerHalo var(--dur-notice) var(--ease-inout) infinite;
+}
+
+@keyframes winnerHalo {
+  0%,
+  100% {
+    box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 38%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 65%, transparent);
+  }
 }
 
 .dimmed {
@@ -158,7 +170,7 @@
 
 /* ---------- Motions (two-clock rule: table card motion scales with --pace) ---------- */
 .motion_deal {
-  animation: dealFlight calc(var(--dur-4) * var(--pace)) var(--ease-out)
+  animation: dealFlight calc(var(--dur-4) * var(--pace)) var(--ease-spring)
     calc(var(--card-idx) * var(--stagger-m) * var(--pace)) both;
 }
 

@@ -28,6 +28,26 @@
   pointer-events: none;
 }
 
+.dockIndicator {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: var(--sp-1);
+  inline-size: var(--sp-5);
+  block-size: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 85%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dur-3) var(--ease-spring),
+    opacity var(--dur-2) var(--ease-out);
+}
+
+.dockIndicatorVisible {
+  opacity: 1;
+}
+
 .navItem {
   display: inline-flex;
   flex-direction: column;
