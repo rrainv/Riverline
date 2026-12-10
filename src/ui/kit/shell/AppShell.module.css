@@ -35,11 +35,12 @@
 }
 
 .workspaceCollapsed {
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
 }
 
 .workspaceFocus {
-  grid-template-columns: 0px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   padding-block-end: 72px;
 }
@@ -48,7 +49,103 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  padding-block-end: var(--sp-5);
   animation: viewIn var(--dur-3) var(--ease-out) both;
+}
+
+.subNavBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-block-end: var(--sp-3);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.subNavTabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  min-inline-size: 0;
+}
+
+.subNavTab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-block-size: var(--h-chip);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text2);
+  font-family: var(--font);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+
+.subNavTab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.subNavTab:focus-visible,
+.subNavRailBtn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.subNavTabActive {
+  background: var(--sel-bg);
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.subNavBadge {
+  padding-inline: var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--well);
+  border: 1px solid var(--line);
+  color: var(--text2);
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+}
+
+.subNavRailBtn {
+  appearance: none;
+  flex: none;
+  min-block-size: var(--h-chip);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  background: var(--well);
+  color: var(--text2);
+  font-family: var(--font);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.subNavRailBtn:hover {
+  border-color: var(--accent);
+  color: var(--text);
 }
 
 .railColumn {

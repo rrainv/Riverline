@@ -196,11 +196,12 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const workspaceClass = focusMode
-    ? `${styles.workspace} ${styles.workspaceFocus}`
-    : railCollapsed
-      ? `${styles.workspace} ${styles.workspaceCollapsed}`
-      : styles.workspace;
+  const hasMultipleSections = Boolean(sideSections && sideSections.length > 1);
+  const showVerticalRail = !focusMode && !railCollapsed;
+
+  const workspaceClass = !showVerticalRail
+    ? `${styles.workspace} ${focusMode ? styles.workspaceFocus : styles.workspaceCollapsed}`
+    : styles.workspace;
 
   const activeSectionLabel = sideSections?.find((s) => s.active)?.label;
 
@@ -216,17 +217,16 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
       />
 
       <div className={workspaceClass}>
-        <div
-          className={
-            focusMode ? `${styles.railColumn} ${styles.railColumnHidden}` : styles.railColumn
-          }
-          aria-hidden={focusMode || undefined}
-        >
-          <SideRail
-            activeRoute={activeRoute}
-            collapsed={railCollapsed}
-            sections={sideSections}
-          />
+        {showVerticalRail && (
+          <div className={styles.railColumn}>
+            <SideRail
+              activeRoute={activeRoute}
+              collapsed={false}
+              sections={sideSections}
+              onCollapse={() => {
+                railCollapsedSignal.value = true;
+              }}
+            />
           {!railCollapsed && (!sideSections || sideSections.length <= 5) && (
             <div
               className={styles.cornerCard}
@@ -331,9 +331,44 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
               </button>
             </div>
           )}
-        </div>
+          </div>
+        )}
 
         <main key={activeRoute} className={styles.main} tabindex={-1}>
+          {!focusMode && railCollapsed && hasMultipleSections && sideSections && (
+            <nav className={styles.subNavBar} aria-label={t('rail.title')}>
+              <div className={styles.subNavTabs}>
+                {sideSections.map((section) => (
+                  <button
+                    key={section.id}
+                    type="button"
+                    className={
+                      section.active
+                        ? `${styles.subNavTab} ${styles.subNavTabActive}`
+                        : styles.subNavTab
+                    }
+                    aria-current={section.active ? 'page' : undefined}
+                    onClick={section.onSelect}
+                  >
+                    <span>{section.label}</span>
+                    {section.badge !== undefined && (
+                      <span className={styles.subNavBadge}>{section.badge}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={styles.subNavRailBtn}
+                onClick={() => {
+                  railCollapsedSignal.value = false;
+                }}
+                title="Open sidebar & study pad"
+              >
+                Pad
+              </button>
+            </nav>
+          )}
           {flowConfig && !flowHidden && (
             <div className={styles.flowStrip} role="region" aria-label={t('flow.ariaLabel')}>
               <div className={styles.flowStripLeft}>
