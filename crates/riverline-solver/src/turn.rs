@@ -912,4 +912,359 @@ impl TurnSolverCore {
         let expl_bb = ((oop_br_bb + ip_br_bb) - self.pot_bb) * 0.5;
         (oop_br_bb, ip_br_bb, expl_bb)
     }
+
+    fn eval_avg_river_f32(
+        &mut self,
+        turn_leaf_id: usize,
+        branch_idx: usize,
+        r_node_id: usize,
+        traverser: u8,
+        opp_reach: &[f32],
+    ) -> Vec<f32> {
+        let rb = self.branches[branch_idx].card0.len();
+        let (is_term, node_clone, pot_r, commit, node_player, action_next) = {
+            let sub = &self.river_subtrees[turn_leaf_id][branch_idx];
+            let node = &sub.nodes[r_node_id];
+            (
+                node.is_terminal,
+                if node.is_terminal { Some(node.clone()) } else { None },
+                sub.pot_at_river,
+                sub.commit,
+                node.player,
+                node.action_next.clone(),
+            )
+        };
+        if is_term {
+            let mut out = vec![0.0f32; rb];
+            self.eval_river_terminal_f32(
+                branch_idx,
+                pot_r,
+                commit,
+                node_clone.as_ref().unwrap(),
+                traverser,
+                opp_reach,
+                &mut out,
+            );
+            return out;
+        }
+        let avg = Self::avg_river_strategy_for_node(
+            &self.river_subtrees[turn_leaf_id][branch_idx],
+            r_node_id,
+            rb,
+        );
+        let mut sum = vec![0.0f32; rb];
+        if node_player == traverser {
+            for (a, &child_id) in action_next.iter().enumerate() {
+                let base = a * rb;
+                let child_val = self.eval_avg_river_f32(turn_leaf_id, branch_idx, child_id, traverser, opp_reach);
+                for i in 0..rb {
+                    sum[i] += avg[base + i] * child_val[i];
+                }
+            }
+        } else {
+            let mut next_opp = vec![0.0f32; rb];
+            for (a, &child_id) in action_next.iter().enumerate() {
+                let base = a * rb;
+                for j in 0..rb {
+                    next_opp[j] = opp_reach[j] * avg[base + j];
+                }
+                let child_val = self.eval_avg_river_f32(turn_leaf_id, branch_idx, child_id, traverser, &next_opp);
+                for i in 0..rb {
+                    sum[i] += child_val[i];
+                }
+            }
+        }
+        sum
+    }
+
+    fn eval_avg_turn(&mut self, node_id: usize, traverser: u8, opp_reach: &[f64]) -> Vec<f64> {
+        let r = self.r_turn;
+        let node = self.turn_nodes[node_id].clone();
+        if node.is_terminal {
+            let mut out = vec![0.0f64; r];
+            let inv_w = 1.0 / self.total_river_weight;
+            let num_branches = self.branches.len();
+            let is_fold = node.terminal_reason == 0;
+            let has_subtrees = !is_fold && !self.river_subtrees[node_id].is_empty();
+            let commit = node.invest0;
+            let showdown_dummy = RiverNodeFlat {
+                is_terminal: true,
+                player: 0,
+                terminal_reason: 1,
+                invest0: 0.0,
+                invest1: 0.0,
+                action_next: Vec::new(),
+            };
+            for b_idx in 0..num_branches {
+                let rb = self.branches[b_idx].card0.len();
+                let ws = self.branches[b_idx].weight * inv_w;
+                let mut opp_r = vec![0.0f32; rb];
+                for i in 0..rb {
+                    opp_r[i] = opp_reach[self.branches[b_idx].river_to_turn_idx[i]] as f32;
+                }
+                let cfv_r = if is_fold {
+                    let mut v = vec![0.0f32; rb];
+                    self.eval_river_terminal_f32(b_idx, self.pot_bb, 0.0, &node, traverser, &opp_r, &mut v);
+                    v
+                } else if has_subtrees {
+                    self.eval_avg_river_f32(node_id, b_idx, 0, traverser, &opp_r)
+                } else {
+                    let mut v = vec![0.0f32; rb];
+                    self.eval_river_terminal_f32(
+                        b_idx,
+                        self.pot_bb + commit * 2.0,
+                        commit,
+                        &showdown_dummy,
+                        traverser,
+                        &opp_r,
+                        &mut v,
+                    );
+                    v
+                };
+                for i in 0..rb {
+                    let t_idx = self.branches[b_idx].river_to_turn_idx[i];
+                    out[t_idx] += (cfv_r[i] as f64) * ws;
+                }
+            }
+            return out;
+        }
+
+        let avg = self.avg_turn_strategy_for_node(node_id);
+        let mut sum = vec![0.0f64; r];
+        if node.player == traverser {
+            for (a, &child_id) in node.action_next.iter().enumerate() {
+                let base = a * r;
+                let child_val = self.eval_avg_turn(child_id, traverser, opp_reach);
+                for i in 0..r {
+                    sum[i] += avg[base + i] * child_val[i];
+                }
+            }
+        } else {
+            let mut next_opp = vec![0.0f64; r];
+            for (a, &child_id) in node.action_next.iter().enumerate() {
+                let base = a * r;
+                for j in 0..r {
+                    next_opp[j] = opp_reach[j] * avg[base + j];
+                }
+                let child_val = self.eval_avg_turn(child_id, traverser, &next_opp);
+                for i in 0..r {
+                    sum[i] += child_val[i];
+                }
+            }
+        }
+        sum
+    }
+
+    /// Computes exact normalized per-combo root EVs (in bb) for ALL live turn combos — including
+    /// zero-reach combos — by dividing each combo's 2-street average-strategy CFV by its exact
+    /// weighted valid-river opponent reach mass.
+    pub fn compute_root_combo_evs(&mut self) -> (Vec<f64>, Vec<f64>) {
+        let oop_p = self.oop_prior.clone();
+        let ip_p = self.ip_prior.clone();
+        let oop_cfv = self.eval_avg_turn(0, 0, &ip_p);
+        let ip_cfv = self.eval_avg_turn(0, 1, &oop_p);
+
+        let inv_w = 1.0 / self.total_river_weight;
+        let mut oop_valid_opp = vec![0.0f64; self.r_turn];
+        let mut ip_valid_opp = vec![0.0f64; self.r_turn];
+
+        for b in &self.branches {
+            let rb = b.card0.len();
+            let ws = b.weight * inv_w;
+            let mut ip_card = [0.0f64; 52];
+            let mut oop_card = [0.0f64; 52];
+            let mut ip_tot = 0.0f64;
+            let mut oop_tot = 0.0f64;
+            for j in 0..rb {
+                let t = b.river_to_turn_idx[j];
+                let c0 = b.card0[j] as usize;
+                let c1 = b.card1[j] as usize;
+                let iw = ip_p[t];
+                if iw > 0.0 {
+                    ip_tot += iw;
+                    ip_card[c0] += iw;
+                    ip_card[c1] += iw;
+                }
+                let ow = oop_p[t];
+                if ow > 0.0 {
+                    oop_tot += ow;
+                    oop_card[c0] += ow;
+                    oop_card[c1] += ow;
+                }
+            }
+            for i in 0..rb {
+                let t = b.river_to_turn_idx[i];
+                let c0 = b.card0[i] as usize;
+                let c1 = b.card1[i] as usize;
+                let vo_ip = ip_tot - ip_card[c0] - ip_card[c1] + ip_p[t];
+                let vo_oop = oop_tot - oop_card[c0] - oop_card[c1] + oop_p[t];
+                oop_valid_opp[t] += vo_ip * ws;
+                ip_valid_opp[t] += vo_oop * ws;
+            }
+        }
+
+        let mut oop_ev = vec![0.0f64; self.r_turn];
+        let mut ip_ev = vec![0.0f64; self.r_turn];
+        for i in 0..self.r_turn {
+            oop_ev[i] = if oop_valid_opp[i] > 1e-12 { oop_cfv[i] / oop_valid_opp[i] } else { 0.0 };
+            ip_ev[i] = if ip_valid_opp[i] > 1e-12 { ip_cfv[i] / ip_valid_opp[i] } else { 0.0 };
+        }
+        (oop_ev, ip_ev)
+    }
+}
+
+/// Builds a canonical single-street betting tree matching Riverline's `buildRiverTree` (0.5 bb snap).
+pub fn build_street_tree(
+    pot_bb: f64,
+    eff_stack_bb: f64,
+    bet_pcts: &[f64],
+    raise_pcts: &[f64],
+    raise_cap: usize,
+    include_all_in: bool,
+) -> Vec<RiverNodeFlat> {
+    fn snap_half(x: f64) -> f64 {
+        (x * 2.0).round() * 0.5
+    }
+    fn build_rec(
+        nodes: &mut Vec<RiverNodeFlat>,
+        pot_bb: f64,
+        eff_stack_bb: f64,
+        bet_pcts: &[f64],
+        raise_pcts: &[f64],
+        raise_cap: usize,
+        include_all_in: bool,
+        player: u8,
+        invest0: f64,
+        invest1: f64,
+        raises_used: usize,
+        facing_bet: bool,
+        checked_once: bool,
+    ) -> usize {
+        let id = nodes.len();
+        nodes.push(RiverNodeFlat {
+            is_terminal: false,
+            player,
+            terminal_reason: 0,
+            invest0,
+            invest1,
+            action_next: Vec::new(),
+        });
+
+        let my_inv = if player == 0 { invest0 } else { invest1 };
+        let opp_inv = if player == 0 { invest1 } else { invest0 };
+        let to_call = (opp_inv - my_inv).max(0.0);
+        let rem_stack = (eff_stack_bb - my_inv).max(0.0);
+        let cur_pot = pot_bb + invest0 + invest1;
+        let opp: u8 = 1 - player;
+        let mut nexts = Vec::new();
+
+        if !facing_bet {
+            // Check
+            if checked_once {
+                let term_id = nodes.len();
+                nodes.push(RiverNodeFlat {
+                    is_terminal: true,
+                    player,
+                    terminal_reason: 1,
+                    invest0,
+                    invest1,
+                    action_next: Vec::new(),
+                });
+                nexts.push(term_id);
+            } else {
+                let ch = build_rec(
+                    nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in,
+                    opp, invest0, invest1, raises_used, false, true,
+                );
+                nexts.push(ch);
+            }
+            // Bets
+            let mut seen: Vec<f64> = Vec::new();
+            for &pct in bet_pcts {
+                let mut amt = snap_half(cur_pot * pct).max(1.0);
+                if amt >= rem_stack - 0.25 {
+                    if include_all_in { amt = rem_stack; } else { continue; }
+                }
+                if amt > 0.0 && !seen.iter().any(|&s| (s - amt).abs() < 0.05) {
+                    seen.push(amt);
+                }
+            }
+            if include_all_in && rem_stack > 0.0 && !seen.iter().any(|&s| (s - rem_stack).abs() < 0.05) {
+                seen.push(rem_stack);
+            }
+            seen.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            for amt in seen {
+                let (n0, n1) = if player == 0 { (invest0 + amt, invest1) } else { (invest0, invest1 + amt) };
+                let ch = build_rec(
+                    nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in,
+                    opp, n0, n1, raises_used, true, false,
+                );
+                nexts.push(ch);
+            }
+        } else {
+            // Fold
+            let fold_id = nodes.len();
+            nodes.push(RiverNodeFlat {
+                is_terminal: true,
+                player,
+                terminal_reason: 0,
+                invest0,
+                invest1,
+                action_next: Vec::new(),
+            });
+            nexts.push(fold_id);
+
+            // Call -> showdown
+            let call_add = to_call.min(rem_stack);
+            let (c0, c1) = if player == 0 { (invest0 + call_add, invest1) } else { (invest0, invest1 + call_add) };
+            let call_id = nodes.len();
+            nodes.push(RiverNodeFlat {
+                is_terminal: true,
+                player,
+                terminal_reason: 1,
+                invest0: c0,
+                invest1: c1,
+                action_next: Vec::new(),
+            });
+            nexts.push(call_id);
+
+            // Raises
+            if raises_used < raise_cap && rem_stack > to_call + 0.25 {
+                let pot_after_call = cur_pot + to_call;
+                let min_raise_to = opp_inv + to_call.max(1.0);
+                let mut seen: Vec<f64> = Vec::new();
+                for &pct in raise_pcts {
+                    let mut raise_to = snap_half(opp_inv + pot_after_call * pct).max(min_raise_to);
+                    if raise_to >= eff_stack_bb - 0.25 {
+                        if include_all_in { raise_to = eff_stack_bb; } else { continue; }
+                    }
+                    if raise_to > opp_inv + 0.25 && !seen.iter().any(|&s| (s - raise_to).abs() < 0.05) {
+                        seen.push(raise_to);
+                    }
+                }
+                if include_all_in && !seen.iter().any(|&s| (s - eff_stack_bb).abs() < 0.05) {
+                    seen.push(eff_stack_bb);
+                }
+                seen.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                for rto in seen {
+                    let (n0, n1) = if player == 0 { (rto, invest1) } else { (invest0, rto) };
+                    let ch = build_rec(
+                        nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in,
+                        opp, n0, n1, raises_used + 1, true, false,
+                    );
+                    nexts.push(ch);
+                }
+            }
+        }
+
+        nodes[id].action_next = nexts;
+        id
+    }
+
+    let mut nodes = Vec::new();
+    build_rec(
+        &mut nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in,
+        0, 0.0, 0.0, 0, false, false,
+    );
+    nodes
 }
