@@ -57,4 +57,4 @@ jobs:
           releaseBody: 'Standalone Windows installer (`Riverline_*_x64-setup.exe`) and signed auto-updater manifest (`latest.json`). Existing installs update automatically in one click.'
           releaseDraft: false
           prerelease: false
-          args: --bundles nsis
+          args: --bundles nsis --features updater
