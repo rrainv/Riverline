@@ -107,7 +107,6 @@ fn build_compact_ranges(board: [u8; 3]) -> (Vec<u8>, Vec<u8>, Vec<f64>, Vec<f64>
 }
 
 struct TurnBranchHolder {
-    flop_to_turn_idx: Vec<usize>,
     turn_to_flop_idx: Vec<usize>,
     flop_commit: f64,
     core: TurnSolverCore,
@@ -186,11 +185,8 @@ impl ExactFlopSolver {
                                     let mut t_oop = Vec::with_capacity(r_flop);
                                     let mut t_ip = Vec::with_capacity(r_flop);
                                     let mut turn_to_flop = Vec::with_capacity(r_flop);
-                                    let mut flop_to_turn = vec![usize::MAX; r_flop];
                                     for fi in 0..r_flop {
                                         if flop_card0[fi] == tc || flop_card1[fi] == tc { continue; }
-                                        let idx = t_c0.len();
-                                        flop_to_turn[fi] = idx;
                                         turn_to_flop.push(fi);
                                         t_c0.push(flop_card0[fi]);
                                         t_c1.push(flop_card1[fi]);
@@ -255,7 +251,6 @@ impl ExactFlopSolver {
                                         t_c0, t_c1, t_oop, t_ip, turn_nodes, r_branches, tmpl,
                                     );
                                     built_mx.lock().unwrap()[ti] = Some(TurnBranchHolder {
-                                        flop_to_turn_idx: flop_to_turn,
                                         turn_to_flop_idx: turn_to_flop,
                                         flop_commit,
                                         core,
@@ -771,12 +766,29 @@ fn score_locked_flop_regret(
     (oop_regret_pct, ip_regret_pct, mean_regret_pct)
 }
 
+fn load_locked_strategy_file(path: &str, n_nodes: usize) -> Vec<Option<Vec<f64>>> {
+    let txt = fs::read_to_string(path).expect("failed to read --lock-strategy file");
+    let mut strat: Vec<Option<Vec<f64>>> = vec![None; n_nodes];
+    for line in txt.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let node_id: usize = parts.next().unwrap().parse().expect("bad node_id");
+        let vals: Vec<f64> = parts.map(|x| x.parse::<f64>().expect("bad float")).collect();
+        strat[node_id] = Some(vals);
+    }
+    strat
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut flop_idx: usize = 0;
     let mut iters: u32 = 150;
     let mut threads: usize = 14;
     let mut out_dir = String::from("data/golden_flops");
+    let mut lock_strategy_path: Option<String> = None;
 
     let mut i = 1;
     while i < args.len() {
@@ -785,6 +797,7 @@ fn main() {
             "--iters" => { i += 1; iters = args[i].parse().expect("bad --iters"); }
             "--threads" => { i += 1; threads = args[i].parse().expect("bad --threads"); }
             "--out-dir" => { i += 1; out_dir = args[i].clone(); }
+            "--lock-strategy" => { i += 1; lock_strategy_path = Some(args[i].clone()); }
             other => { eprintln!("Unknown flag: {other}"); std::process::exit(1); }
         }
         i += 1;
@@ -828,15 +841,33 @@ fn main() {
     );
     println!("BASELINE equity_realization locked-flop regret: OOP={eqr_oop_r:.3}% IP={eqr_ip_r:.3}% MEAN={eqr_mean_r:.3}% pot");
 
+    // 4. Optional Neural MLP Strategy Evaluation (--lock-strategy)
+    let mut mlp_line = String::from("null");
+    if let Some(ref strat_path) = lock_strategy_path {
+        let mlp_strat = load_locked_strategy_file(strat_path, exact.flop_nodes.len());
+        let (mlp_oop_r, mlp_ip_r, mlp_mean_r) = score_locked_flop_regret(
+            board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, eq_oop, eq_ip, &mlp_strat, iters, threads,
+        );
+        println!(
+            "NEURAL MLP ({strat_path}) locked-flop regret: OOP={mlp_oop_r:.3}% IP={mlp_ip_r:.3}% MEAN={mlp_mean_r:.3}% pot"
+        );
+        let beats_both = mlp_mean_r < pe_mean_r && mlp_mean_r < eqr_mean_r;
+        println!("GATE VERDICT (MLP < both baselines): {}", if beats_both { "PASS" } else { "FAIL" });
+        mlp_line = format!(
+            "{{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}, \"beats_both_baselines\": {}}}",
+            mlp_oop_r, mlp_ip_r, mlp_mean_r, beats_both
+        );
+    }
+
     fs::create_dir_all(&out_dir).unwrap();
     let out_file = Path::new(&out_dir).join(format!("golden_{}_{}.json", flop_idx, spec.name));
     let mut w = BufWriter::new(File::create(&out_file).unwrap());
     writeln!(
         w,
-        "{{\n  \"flop\": \"{}\",\n  \"board\": [\"{}\", \"{}\", \"{}\"],\n  \"pot_bb\": {},\n  \"eff_stack_bb\": {},\n  \"r_flop\": {},\n  \"iters\": {},\n  \"exact_oop_ev_bb\": {:.6},\n  \"exact_ip_ev_bb\": {:.6},\n  \"pure_equity_regret_pct_pot\": {{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}}},\n  \"equity_realization_regret_pct_pot\": {{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}}}\n}}",
+        "{{\n  \"flop\": \"{}\",\n  \"board\": [\"{}\", \"{}\", \"{}\"],\n  \"pot_bb\": {},\n  \"eff_stack_bb\": {},\n  \"r_flop\": {},\n  \"iters\": {},\n  \"exact_oop_ev_bb\": {:.6},\n  \"exact_ip_ev_bb\": {:.6},\n  \"pure_equity_regret_pct_pot\": {{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}}},\n  \"equity_realization_regret_pct_pot\": {{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}}},\n  \"neural_mlp_regret_pct_pot\": {}\n}}",
         spec.name, spec.board[0], spec.board[1], spec.board[2],
         spec.pot_bb, spec.eff_stack_bb, fc0.len(), iters,
-        eq_oop, eq_ip, pe_oop_r, pe_ip_r, pe_mean_r, eqr_oop_r, eqr_ip_r, eqr_mean_r
+        eq_oop, eq_ip, pe_oop_r, pe_ip_r, pe_mean_r, eqr_oop_r, eqr_ip_r, eqr_mean_r, mlp_line
     ).unwrap();
     println!("Saved golden reference -> {}", out_file.display());
 }
