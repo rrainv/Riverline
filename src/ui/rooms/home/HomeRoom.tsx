@@ -320,32 +320,160 @@ export function HomeRoom({
         </Panel>
       )}
 
-      {/* Card Room Hero Stage (table-first centerpiece) */}
-      <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading">
-        <div className={styles.eyebrow}>{t('home.teacher.eyebrow')}</div>
-        <h1 id="home-greeting-heading" className={styles.heroGreeting}>
-          {greetingText}
-        </h1>
+      {/* Symmetrical 3-Column Card Room Stage (matches C · Card Room mockup) */}
+      <div className={styles.cardRoomStage}>
+        {/* Left Wing: Teacher + Leak Map */}
+        <div className={styles.wingCol}>
+          <Panel
+            as="section"
+            tier={
+              topLeak
+                ? { tier: topLeak.tier, source: t('tier.source.baseline') }
+                : undefined
+            }
+            loading={loading}
+          >
+            <div className={styles.coachCard}>
+              {prefs.showLamp && (
+                <div className={styles.lampStage}>
+                  <Lamp
+                    size={72}
+                    mood={lampMood}
+                    onWake={() => setLampWoken(true)}
+                  />
+                </div>
+              )}
 
-        <button
-          type="button"
-          className={styles.heroFeltOval}
-          onClick={() => onOpenTraining('solver_table')}
-          aria-label={t('home.solverTableCta')}
-        >
-          <span className={styles.heroFeltCards} dir="ltr">
-            <PlayingCard card="Ah" />
-            <PlayingCard card="Kh" />
-          </span>
-        </button>
+              <p className={styles.coachSummary}>
+                {visitState === 'first_visit'
+                  ? t('home.coach.firstVisitSummary')
+                  : t('home.coach.returningSummary', { count: nextSteps.length })}
+              </p>
+              {hasAnyError && <p className={styles.errorNote}>{t('home.coach.partialError')}</p>}
 
-        {visitState === 'first_visit' ? (
-          <div className={styles.heroCtaStack}>
-            <p className={styles.heroSubtitle}>{t('home.firstVisit.title')}</p>
-            <div className={styles.heroActionRow}>
-              <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
-                {t('home.solverTableCta')}
-              </Button>
+              <PanelSection label={t('home.leak.heading')}>
+                <div className={styles.leakHeader}>
+                  <div className={styles.leakTitleGroup}>
+                    {topLeak?.isWatching && (
+                      <Chip>{t('home.leak.watchingBadge', { count: topLeak.sampleHands })}</Chip>
+                    )}
+                  </div>
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      onOpenStrategy(
+                        'leakMap',
+                        topLeak
+                          ? {
+                              rowId: 'first_in',
+                              position: topLeak.position,
+                              leakCellKey: topLeak.key,
+                            }
+                          : undefined,
+                      )
+                    }
+                  >
+                    {t('home.leak.openLink')}
+                  </Button>
+                </div>
+
+                {(topLeak !== null || visitState !== 'first_visit') && (
+                  <div dir="ltr">
+                    <HeatGrid
+                      variant="leakMap"
+                      compact
+                      ariaLabel={t('home.leak.aria')}
+                      columnHeaders={leakMap.positions}
+                      rows={leakRows}
+                      activeId={topLeak?.key ?? store.selectedLeakCellKeySignal.value}
+                      animateEntrance={false}
+                      onActivateCell={(cell) => {
+                        store.selectLeakCell(cell.id);
+                        const pos = cell.id.split('|')[1];
+                        if (pos) {
+                          onOpenStrategy('leakMap', {
+                            rowId: 'first_in',
+                            position: pos,
+                            leakCellKey: cell.id,
+                          });
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+
+                <p className={styles.leakCaption}>
+                  {topLeak
+                    ? topLeak.isWatching
+                      ? tNodes('home.leak.captionWatching', {
+                          sample: <PokerNotation>{topLeak.sampleHands}</PokerNotation>,
+                        })
+                      : tNodes('home.leak.captionTop', {
+                          family: t(`strategy.family.${topLeak.familyId}`),
+                          position: <PokerNotation>{topLeak.position}</PokerNotation>,
+                          delta: <PokerNotation>{formatSignedDelta(topLeak.deltaPoints)}</PokerNotation>,
+                          sample: <PokerNotation>{topLeak.sampleHands}</PokerNotation>,
+                        })
+                    : t('home.leak.captionEmpty')}
+                </p>
+              </PanelSection>
+            </div>
+          </Panel>
+        </div>
+
+        {/* Center Stage: Greeting + Glowing Brass Felt Oval + Single Primary CTA */}
+        <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading">
+          <div className={styles.eyebrow}>{t('home.teacher.eyebrow')}</div>
+          <h1 id="home-greeting-heading" className={styles.heroGreeting}>
+            {greetingText}
+          </h1>
+
+          <button
+            type="button"
+            className={styles.heroFeltOval}
+            onClick={() => onOpenTraining('solver_table')}
+            aria-label={t('home.solverTableCta')}
+          >
+            <span className={styles.heroFeltCards} dir="ltr">
+              <PlayingCard card="Ah" />
+              <PlayingCard card="Kh" />
+            </span>
+          </button>
+
+          {visitState === 'first_visit' ? (
+            <div className={styles.heroCtaStack}>
+              <p className={styles.heroSubtitle}>{t('home.firstVisit.title')}</p>
+              <div className={styles.heroActionRow}>
+                <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
+                  {t('home.solverTableCta')}
+                </Button>
+              </div>
+            </div>
+          ) : primaryStep && primaryStepContent ? (
+            <div className={styles.heroCtaStack}>
+              <p className={styles.heroSubtitle}>{primaryStepContent.title}</p>
+              <p className={styles.heroReason}>{primaryStepContent.reason}</p>
+              <div className={styles.heroActionRow}>
+                <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
+                  {primaryStepContent.cta}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className={styles.heroCtaStack}>
+              <div className={styles.heroActionRow}>
+                <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
+                  {t('home.solverTableCta')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Right Wing: Night / Week + Compact Quick-Action Pills */}
+        <div className={styles.wingCol}>
+          {visitState === 'first_visit' && (
+            <div className={styles.quickPillStack}>
               <Button variant="secondary" onClick={onOpenHandRecorder}>
                 {t('home.firstVisit.primaryCta')}
               </Button>
@@ -355,148 +483,16 @@ export function HomeRoom({
               <Button variant="secondary" onClick={() => onOpenEquity()}>
                 {t('home.firstVisit.equityCta')}
               </Button>
-            </div>
-          </div>
-        ) : primaryStep && primaryStepContent ? (
-          <div className={styles.heroCtaStack}>
-            <p className={styles.heroSubtitle}>{primaryStepContent.title}</p>
-            <p className={styles.heroReason}>{primaryStepContent.reason}</p>
-            <div className={styles.heroActionRow}>
-              <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
-                {primaryStepContent.cta}
+              <Button variant="secondary" onClick={() => onOpenTraining('sandbox')}>
+                {t('home.firstVisit.sandboxCta')}
               </Button>
-              <Button variant="secondary" onClick={() => onOpenTraining('solver_table')}>
-                {t('home.solverTableCta')}
+              <Button variant="secondary" onClick={() => onOpenStrategy('playbook')}>
+                {t('home.firstVisit.playbookCta')}
               </Button>
             </div>
-          </div>
-        ) : (
-          <div className={styles.heroCtaStack}>
-            <p className={styles.heroSubtitle}>{t('home.coach.returningSummary', { count: 0 })}</p>
-            <div className={styles.heroActionRow}>
-              <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
-                {t('home.solverTableCta')}
-              </Button>
-            </div>
-          </div>
-        )}
-      </section>
+          )}
 
-      <div className={styles.coachGrid}>
-        <Panel
-          as="section"
-          tier={
-            topLeak
-              ? { tier: topLeak.tier, source: t('tier.source.baseline') }
-              : undefined
-          }
-          loading={loading}
-        >
-          <div className={styles.coachCard}>
-            {prefs.showLamp && (
-              <div className={styles.lampStage}>
-                <Lamp
-                  size={72}
-                  mood={lampMood}
-                  onWake={() => setLampWoken(true)}
-                />
-              </div>
-            )}
-
-            <p className={styles.coachSummary}>
-              {visitState === 'first_visit'
-                ? t('home.coach.firstVisitSummary')
-                : t('home.coach.returningSummary', { count: nextSteps.length })}
-            </p>
-            {hasAnyError && <p className={styles.errorNote}>{t('home.coach.partialError')}</p>}
-
-            <PanelSection label={t('home.leak.heading')}>
-              <div className={styles.leakHeader}>
-                <div className={styles.leakTitleGroup}>
-                  {topLeak?.isWatching && (
-                    <Chip>{t('home.leak.watchingBadge', { count: topLeak.sampleHands })}</Chip>
-                  )}
-                </div>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    onOpenStrategy(
-                      'leakMap',
-                      topLeak
-                        ? {
-                            rowId: 'first_in',
-                            position: topLeak.position,
-                            leakCellKey: topLeak.key,
-                          }
-                        : undefined,
-                    )
-                  }
-                >
-                  {t('home.leak.openLink')}
-                </Button>
-              </div>
-
-              {(topLeak !== null || visitState !== 'first_visit') && (
-                <div dir="ltr">
-                  <HeatGrid
-                    variant="leakMap"
-                    compact
-                    ariaLabel={t('home.leak.aria')}
-                    columnHeaders={leakMap.positions}
-                    rows={leakRows}
-                    activeId={topLeak?.key ?? store.selectedLeakCellKeySignal.value}
-                    animateEntrance={false}
-                    onActivateCell={(cell) => {
-                      store.selectLeakCell(cell.id);
-                      const pos = cell.id.split('|')[1];
-                      if (pos) {
-                        onOpenStrategy('leakMap', {
-                          rowId: 'first_in',
-                          position: pos,
-                          leakCellKey: cell.id,
-                        });
-                      }
-                    }}
-                  />
-                </div>
-              )}
-
-              <p className={styles.leakCaption}>
-                {topLeak
-                  ? topLeak.isWatching
-                    ? tNodes('home.leak.captionWatching', {
-                        sample: <PokerNotation>{topLeak.sampleHands}</PokerNotation>,
-                      })
-                    : tNodes('home.leak.captionTop', {
-                        family: t(`strategy.family.${topLeak.familyId}`),
-                        position: <PokerNotation>{topLeak.position}</PokerNotation>,
-                        delta: <PokerNotation>{formatSignedDelta(topLeak.deltaPoints)}</PokerNotation>,
-                        sample: <PokerNotation>{topLeak.sampleHands}</PokerNotation>,
-                      })
-                  : t('home.leak.captionEmpty')}
-              </p>
-            </PanelSection>
-          </div>
-        </Panel>
-
-        <div className={styles.mainStack}>
-          {visitState === 'first_visit' ? (
-            <Panel
-              label={t('home.firstVisit.eyebrow')}
-              title={t('home.firstVisit.title')}
-              loading={loading}
-            >
-              <p className={styles.firstVisitBody}>{t('home.firstVisit.body')}</p>
-              <div className={styles.actionRow}>
-                <Button variant="secondary" onClick={() => onOpenTraining('sandbox')}>
-                  {t('home.firstVisit.sandboxCta')}
-                </Button>
-                <Button variant="secondary" onClick={() => onOpenStrategy('playbook')}>
-                  {t('home.firstVisit.playbookCta')}
-                </Button>
-              </div>
-            </Panel>
-          ) : secondarySteps.length > 0 ? (
+          {secondarySteps.length > 0 ? (
             <section aria-label={t('home.steps.heading')} className={styles.stepsList}>
               {secondarySteps.map((step, index) => {
                 const content = renderStepContent(step);

@@ -3,15 +3,47 @@
   flex-direction: column;
   gap: var(--sp-5);
   min-inline-size: 0;
+  min-block-size: 100%;
+}
+
+.cardRoomStage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: center;
+  min-block-size: calc(100dvh - 200px);
+  padding-block: var(--sp-4);
+  min-inline-size: 0;
+}
+
+@media (min-width: 1120px) {
+  .cardRoomStage {
+    grid-template-columns: minmax(250px, 290px) minmax(0, 1fr) minmax(250px, 310px);
+    gap: var(--sp-7);
+  }
+}
+
+.wingCol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-inline-size: 0;
+}
+
+.quickPillStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
 }
 
 .cardRoomHero {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
   gap: var(--sp-3);
-  padding-block: var(--sp-5) var(--sp-4);
+  padding-block: var(--sp-4);
   padding-inline: var(--sp-4);
 }
 
@@ -31,9 +63,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: min(360px, 100%);
-  block-size: 164px;
-  margin-block: var(--sp-2);
+  inline-size: min(390px, 100%);
+  block-size: 184px;
+  margin-block: var(--sp-3);
   border-radius: var(--radius-pill);
   border: 3px solid var(--felt-rim);
   background: var(--felt);
