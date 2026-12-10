@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { REPLAY_FRAME_OPERATIONS, type HandCategory } from '../../../engine-api';
+import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
   appearanceSignal,
   askBeforeVerdictSignal,
@@ -36,6 +37,7 @@ import {
 } from '../../kit/history-rail/HistoryRail';
 import { TextField } from '../../kit/input/TextField';
 import { TeacherCallout, type LampMood } from '../../kit/lamp/Lamp';
+import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
@@ -237,6 +239,16 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const [shareAmounts, setShareAmounts] = useState(true);
   const [shareNotes, setShareNotes] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [inlineGto, setInlineGto] = useState<{
+    readonly decisionKey: string;
+    readonly status: 'solving' | 'done' | 'error';
+    readonly elapsedMs?: number;
+    readonly exploitabilityPct?: number;
+    readonly heroClassLabel?: string;
+    readonly segments?: MixSegment[];
+    readonly oopEvBb?: number;
+    readonly error?: string;
+  } | null>(null);
   const activeNote = store.activeHeroNoteSignal.value;
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [equityOverlayOpen, setEquityOverlayOpen] = useState(false);
@@ -1395,6 +1407,164 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     />
                   ))}
                 </EquityList>
+
+                {pokerState.board.length >= 4 && record.payload.heroCards && decisionKey && (
+                  <div className={styles.counterfactualBar}>
+                    <span className={styles.microLabel}>Inline GTO Check</span>
+                    <Button
+                      variant="secondary"
+                      disabled={inlineGto?.decisionKey === decisionKey && inlineGto.status === 'solving'}
+                      onClick={() => {
+                        const keyNow = decisionKey;
+                        const boardCards = [...pokerState.board];
+                        const heroPair = record.payload.heroCards!;
+                        const potBb = currentDecision
+                          ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
+                          : 12;
+                        const heroAtState = pokerState.players.find(
+                          (p) => p.playerId === record.payload.heroPlayerId,
+                        );
+                        const stackBb = heroAtState
+                          ? Math.max(2, heroAtState.currentStackMilliBb / 1000)
+                          : 40;
+                        setInlineGto({ decisionKey: keyNow, status: 'solving' });
+                        void import('../../../engine-api').then(async (api) => {
+                          try {
+                            const client = api.getSharedSolverClient();
+                            const baseClasses = [
+                              'AA', 'KK', 'QQ', 'JJ', 'TT', '99',
+                              'AKs', 'AQs', 'AJs', 'KQs', 'KJs', 'QJs', 'JTs', 'T9s', '98s', 'AQo', 'KQo',
+                            ];
+                            const r0 = heroPair[0]![0]!;
+                            const r1 = heroPair[1]![0]!;
+                            const suited = heroPair[0]![1] === heroPair[1]![1];
+                            const ranks = 'AKQJT98765432';
+                            const heroClass =
+                              r0 === r1
+                                ? `${r0}${r1}`
+                                : ranks.indexOf(r0) < ranks.indexOf(r1)
+                                  ? `${r0}${r1}${suited ? 's' : 'o'}`
+                                  : `${r1}${r0}${suited ? 's' : 'o'}`;
+                            const oopClasses = baseClasses.includes(heroClass)
+                              ? baseClasses
+                              : [heroClass, ...baseClasses];
+                            const oopRange = api.expandHandClassesToComboMap(oopClasses);
+                            const ipRange = api.expandHandClassesToComboMap(baseClasses);
+                            const betMenu = {
+                              betPcts: [0.5, 1.0],
+                              raisePcts: [0.75],
+                              raiseCap: 1,
+                              includeAllIn: true,
+                            };
+                            const result =
+                              boardCards.length >= 5
+                                ? await client.startRiverSolve(
+                                    {
+                                      spotId: `review-inline-${keyNow}`,
+                                      board: boardCards.slice(0, 5) as [string, string, string, string, string],
+                                      potBb,
+                                      effectiveStackBb: stackBb,
+                                      oopRangeByCombo: oopRange,
+                                      ipRangeByCombo: ipRange,
+                                      betMenu,
+                                    },
+                                    { params: { iterations: 120 }, targetExploitabilityPct: 0.35 },
+                                  )
+                                : await client.startTurnSolve(
+                                    {
+                                      spotId: `review-inline-${keyNow}`,
+                                      turnBoard: boardCards.slice(0, 4) as [string, string, string, string],
+                                      potBb,
+                                      effectiveStackBb: stackBb,
+                                      oopRangeByCombo: oopRange,
+                                      ipRangeByCombo: ipRange,
+                                      turnBetMenu: betMenu,
+                                      riverBetMenu: { betPcts: [0.66], raisePcts: [], raiseCap: 0, includeAllIn: true },
+                                      riverSamplingMode: 'all_rivers',
+                                    },
+                                    { params: { iterations: 60 }, targetExploitabilityPct: 0.8 },
+                                  );
+
+                            const rootInsp = result.rootInspection;
+                            const cell = rootInsp?.matrix169.find((c) => c.handClass === heroClass);
+                            const segments: MixSegment[] = cell
+                              ? Object.entries(cell.actionFrequencies)
+                                  .filter(([, f]) => f > 0.01)
+                                  .map(([label, freq], idx): MixSegment => {
+                                    const tone: MixSegmentTone =
+                                      label === 'Fold'
+                                        ? 'fold'
+                                        : label === 'Check' || label === 'Call'
+                                          ? 'call'
+                                          : label.startsWith('All-in')
+                                            ? 'raise3'
+                                            : idx <= 1
+                                              ? 'raise1'
+                                              : 'raise2';
+                                    return {
+                                      id: `inline-gto-${label}`,
+                                      pct: freq * 100,
+                                      label: `${label} ${Math.round(freq * 100)}%`,
+                                      tone,
+                                    };
+                                  })
+                              : (rootInsp?.actions ?? [])
+                                  .filter((a) => a.frequency > 0.01)
+                                  .map((a, idx): MixSegment => ({
+                                    id: `inline-gto-root-${a.actionIndex}`,
+                                    pct: a.frequency * 100,
+                                    label: `${a.label} ${Math.round(a.frequency * 100)}%`,
+                                    tone:
+                                      a.kind === 'fold'
+                                        ? 'fold'
+                                        : a.kind === 'check' || a.kind === 'call'
+                                          ? 'call'
+                                          : a.kind === 'all_in'
+                                            ? 'raise3'
+                                            : idx <= 1
+                                              ? 'raise1'
+                                              : 'raise2',
+                                  }));
+
+                            playTableSound('win');
+                            setInlineGto({
+                              decisionKey: keyNow,
+                              status: 'done',
+                              elapsedMs: Math.round(result.elapsedMs),
+                              exploitabilityPct: result.exploitabilityPctPot ?? undefined,
+                              heroClassLabel: cell ? heroClass : 'Range',
+                              segments,
+                              oopEvBb: result.oopEvBb,
+                            });
+                          } catch (err) {
+                            setInlineGto({
+                              decisionKey: keyNow,
+                              status: 'error',
+                              error: err instanceof Error ? err.message : 'Inline solve failed',
+                            });
+                          }
+                        });
+                      }}
+                    >
+                      {inlineGto?.decisionKey === decisionKey && inlineGto.status === 'solving'
+                        ? 'Solving...'
+                        : 'Check GTO'}
+                    </Button>
+                  </div>
+                )}
+
+                {inlineGto && inlineGto.decisionKey === decisionKey && inlineGto.status === 'done' && inlineGto.segments && (
+                  <div className={styles.thinkingStack}>
+                    <span className={styles.microLabel}>
+                      {`GTO (${inlineGto.heroClassLabel}) · ${formatNumber(inlineGto.elapsedMs ?? 0)} ms${inlineGto.exploitabilityPct !== undefined ? ` · ${formatNumber(inlineGto.exploitabilityPct, { maximumFractionDigits: 2 })}% pot` : ''}`}
+                    </span>
+                    <MixBar wipeKey={frameIndex} segments={inlineGto.segments} />
+                  </div>
+                )}
+
+                {inlineGto && inlineGto.decisionKey === decisionKey && inlineGto.status === 'error' && (
+                  <p className={styles.noticeBanner}>{inlineGto.error}</p>
+                )}
 
                 {verdictGated && (
                   <div className={styles.thinkingStack}>

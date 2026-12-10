@@ -33,6 +33,32 @@ export interface GauntletAnswerRecord {
   readonly isCorrect: boolean;
 }
 
+export interface GauntletChallengeMeta {
+  readonly seed: number;
+  readonly challengerScore: number | null;
+  readonly totalSpots: number;
+}
+
+export function encodeGauntletChallenge(seed: number, score?: number): string {
+  const safeSeed = Math.max(1, Math.floor(Math.abs(seed)));
+  if (typeof score === 'number' && Number.isFinite(score) && score >= 0) {
+    return `RLG1:${safeSeed}:${Math.floor(score)}`;
+  }
+  return `RLG1:${safeSeed}`;
+}
+
+export function decodeGauntletChallenge(raw: string): GauntletChallengeMeta | null {
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed.startsWith('RLG1:')) return null;
+  const parts = trimmed.slice(5).split(':');
+  const seed = Number.parseInt(parts[0] ?? '', 10);
+  if (!Number.isFinite(seed) || seed < 1) return null;
+  const scoreRaw = parts[1] !== undefined ? Number.parseInt(parts[1], 10) : NaN;
+  const challengerScore =
+    Number.isFinite(scoreRaw) && scoreRaw >= 0 && scoreRaw <= 5 ? scoreRaw : null;
+  return { seed, challengerScore, totalSpots: 5 };
+}
+
 export function buildGauntletRun(seed: number): readonly GauntletSpot[] {
   // 1. Push/Fold 10 BB BB-ante (exact DCFR)
   const pfRow = lookupBbaPushFoldRow('BTN', 10);
@@ -175,6 +201,7 @@ export function buildGauntletRun(seed: number): readonly GauntletSpot[] {
 
 export function createGauntletStore(initialSeed = 1) {
   const seedSignal = signal<number>(initialSeed);
+  const challengeSignal = signal<GauntletChallengeMeta | null>(null);
   const spotsSignal = computed(() => buildGauntletRun(seedSignal.value));
   const currentIndexSignal = signal<number>(0);
   const answersSignal = signal<readonly GauntletAnswerRecord[]>([]);
@@ -210,12 +237,21 @@ export function createGauntletStore(initialSeed = 1) {
 
   function startNewRun() {
     seedSignal.value += 1;
+    challengeSignal.value = null;
+    currentIndexSignal.value = 0;
+    answersSignal.value = [];
+  }
+
+  function loadChallenge(meta: GauntletChallengeMeta) {
+    seedSignal.value = meta.seed;
+    challengeSignal.value = meta;
     currentIndexSignal.value = 0;
     answersSignal.value = [];
   }
 
   return {
     seedSignal,
+    challengeSignal,
     spotsSignal,
     currentIndexSignal,
     answersSignal,
@@ -226,5 +262,6 @@ export function createGauntletStore(initialSeed = 1) {
     submitAnswer,
     nextSpot,
     startNewRun,
+    loadChallenge,
   };
 }
