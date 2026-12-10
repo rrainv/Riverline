@@ -146,12 +146,17 @@ describe('URL query params, __riverlineTest hook, and shell behaviour', () => {
     expect(railCollapsedSignal.value).toBe(true);
 
     // Toggle focus mode hides rail and shows restore dock pill
+    toggleRail();
+    await flush();
+    expect(railCollapsedSignal.value).toBe(false);
+    expect(host.querySelector('aside')).not.toBeNull();
+
     const pressedBtns = Array.from(host.querySelectorAll('header button[aria-pressed]'));
     const focusBtn = pressedBtns[pressedBtns.length - 1] as HTMLButtonElement | undefined;
     expect(focusBtn?.getAttribute('aria-pressed')).toBe('false');
     focusBtn?.click();
     await flush();
-    expect(host.querySelector('aside')?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(host.querySelector('aside')).toBeNull();
     expect(focusBtn?.getAttribute('aria-pressed')).toBe('true');
 
     // Open palette with Ctrl+K and close with Escape
@@ -168,7 +173,7 @@ describe('URL query params, __riverlineTest hook, and shell behaviour', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await flush();
     expect(focusBtn?.getAttribute('aria-pressed')).toBe('false');
-    expect(host.querySelector('aside')?.closest('[aria-hidden="true"]')).toBeNull();
+    expect(host.querySelector('aside')).not.toBeNull();
   }, 15000);
 
   it('switches equityPreset via __riverlineTest hook and resets cleanly', async () => {
