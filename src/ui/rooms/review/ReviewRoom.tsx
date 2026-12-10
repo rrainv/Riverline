@@ -20,7 +20,7 @@ import type { EquityStreet, SavedObjectTagId, ThinkingReasonId } from '../../../
 import { formatLocaleFixed, formatNumber, formatPercent, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
-import { Chip, Kbd, type TierBadgeProps } from '../../kit/chip/Chip';
+import { Chip, Kbd, TierBadge, type TierBadgeProps } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl, type SegmentOption } from '../../kit/choice/Choice';
 import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
@@ -32,9 +32,7 @@ import {
 } from '../../kit/felt-table/FeltTable';
 import {
   HistoryRail,
-  StreetStrip,
   type HistoryStreetGroup,
-  type StreetStripItem,
 } from '../../kit/history-rail/HistoryRail';
 import { TextField } from '../../kit/input/TextField';
 import { TeacherCallout, type LampMood } from '../../kit/lamp/Lamp';
@@ -233,9 +231,8 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const feltExpanded = store.feltExpandedSignal.value;
   const evalData = store.decisionEvaluationSignal.value;
   const luck = store.decisionsVsLuckSignal.value;
-  const [whatIfOpen, setWhatIfOpen] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<'verdict' | 'whatif' | 'notes'>('verdict');
   const [whatIfFraction, setWhatIfFraction] = useState<0.5 | 0.67 | 1>(0.67);
-  const [shareOpen, setShareOpen] = useState(false);
   const [sharePositions, setSharePositions] = useState(true);
   const [shareAmounts, setShareAmounts] = useState(true);
   const [shareNotes, setShareNotes] = useState(false);
@@ -331,38 +328,6 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
       </section>
     );
   }
-
-  // Horizontal street strip from canonical street summaries
-  const streetItems: StreetStripItem[] = snap.streetSummaries.map((stSummary) => {
-    const potText = formatAmount(stSummary.potMilliBb / 1000, unit);
-    const sprText =
-      stSummary.spr === null
-        ? '-'
-        : formatNumber(stSummary.spr, {
-            minimumFractionDigits: 1,
-            maximumFractionDigits: 1,
-          });
-    const lastOnStreet = [...snap.frames]
-      .reverse()
-      .find((f) => f.street === stSummary.street && f.actionSeq !== undefined);
-    const resultNode = lastOnStreet ? (
-      <PokerNotation>{formatFrameLabel(lastOnStreet, unit)}</PokerNotation>
-    ) : stSummary.available ? (
-      formatStreetName(stSummary.street)
-    ) : (
-      '-'
-    );
-
-    return {
-      id: stSummary.street,
-      streetLabel: formatStreetName(stSummary.street),
-      cards: stSummary.boardCards.length > 0 ? [...stSummary.boardCards] : undefined,
-      result: resultNode,
-      pot: potText,
-      spr: sprText,
-      disabled: !stSummary.available,
-    };
-  });
 
   // History rail grouped by street from replay frames
   const historyGroups: HistoryStreetGroup[] = [];
@@ -816,168 +781,174 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
         )
       : 1;
 
+  const notesCount =
+    (activeNote?.reasonChip ? 1 : 0) +
+    ((activeNote?.customText ?? '').trim() ? 1 : 0) +
+    ((record.payload.handNote ?? '').trim() ? 1 : 0) +
+    record.tags.length;
+
   return (
     <section className={styles.room} aria-label={t('review.title')}>
-      <Panel>
-        <div className={styles.summaryBar}>
-          <div className={styles.summaryLeft}>
-            <div className={styles.heroCards} dir="ltr">
-              {record.payload.heroCards.map((cardCode) => (
-                <PlayingCard key={cardCode} card={cardCode} size="small" />
-              ))}
-            </div>
-            <div className={styles.summaryText}>
-              <div className={styles.summaryEyebrowRow}>
-                <h1 className={styles.summaryTitle}>{t('review.title')}</h1>
-                {snap.isStarterSample && <Chip>{t('review.starterBadge')}</Chip>}
-              </div>
-              <p className={styles.summaryFact}>
-                <PokerNotation>{record.factTitle}</PokerNotation>
-              </p>
-            </div>
+      <header className={styles.summaryBar}>
+        <div className={styles.summaryLeft}>
+          <div className={styles.heroCards} dir="ltr">
+            {record.payload.heroCards.map((cardCode) => (
+              <PlayingCard key={cardCode} card={cardCode} size="small" />
+            ))}
           </div>
-
-          <div className={styles.summaryRight}>
-            <div className={styles.headerControls}>
-              {HAND_TAGS.map((tagId) => (
-                <ChipButton
-                  key={tagId}
-                  selected={record.tags.includes(tagId)}
-                  onToggle={() => {
-                    void store.toggleActiveHandTag(tagId);
-                  }}
-                >
-                  {t(`review.tags.${tagId}`)}
-                </ChipButton>
-              ))}
-              {!snap.isStarterSample && (
-                <Button variant="secondary" onClick={() => store.openStarterFridayHand()}>
-                  {t('review.actions.loadExample')}
-                </Button>
-              )}
-              <Button variant="secondary" onClick={() => store.setActiveSideTab('saved')}>
-                {t('review.actions.openLibrary')}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  getSharedHandRecorderStore().loadSavedHand(record);
-                  navigateTo('hand');
-                }}
-              >
-                {t('review.actions.editInRecorder')}
-              </Button>
+          <div className={styles.summaryText}>
+            <div className={styles.summaryEyebrowRow}>
+              <h1 className={styles.summaryTitle}>{t('review.title')}</h1>
+              {snap.isStarterSample && <Chip>{t('review.starterBadge')}</Chip>}
             </div>
-
-            {luck.isAvailable && luck.actualNetBb !== null && (
-              <div className={styles.totalReadout}>
-                <span className={styles.microLabel}>{t('review.summary.totalLabel')}</span>
-                <strong
-                  className={cx(
-                    styles.totalValue,
-                    luck.actualNetBb < 0
-                      ? styles.totalNegative
-                      : luck.actualNetBb > 0
-                        ? styles.totalPositive
-                        : undefined,
-                  )}
-                >
-                  <PokerNotation>{formatSignedAmount(luck.actualNetBb, luck.unitLabel)}</PokerNotation>
-                </strong>
-              </div>
-            )}
+            <p className={styles.summaryFact}>
+              <PokerNotation>{record.factTitle}</PokerNotation>
+            </p>
           </div>
         </div>
-      </Panel>
+
+        <div className={styles.summaryRight}>
+          <div className={styles.headerControls}>
+            {!snap.isStarterSample && (
+              <Button variant="secondary" onClick={() => store.openStarterFridayHand()}>
+                {t('review.actions.loadExample')}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => store.setActiveSideTab('saved')}>
+              {t('review.actions.openLibrary')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                getSharedHandRecorderStore().loadSavedHand(record);
+                navigateTo('hand');
+              }}
+            >
+              {t('review.actions.editInRecorder')}
+            </Button>
+          </div>
+
+          {luck.isAvailable && luck.actualNetBb !== null && (
+            <div className={styles.totalReadout}>
+              <span className={styles.microLabel}>{t('review.summary.totalLabel')}</span>
+              <strong
+                className={cx(
+                  styles.totalValue,
+                  luck.actualNetBb < 0
+                    ? styles.totalNegative
+                    : luck.actualNetBb > 0
+                      ? styles.totalPositive
+                      : undefined,
+                )}
+              >
+                <PokerNotation>{formatSignedAmount(luck.actualNetBb, luck.unitLabel)}</PokerNotation>
+              </strong>
+            </div>
+          )}
+        </div>
+      </header>
 
       <div className={styles.mainGrid}>
-        <div className={styles.column}>
-          <Panel label={t('review.decisions.heading')}>
-            {snap.decisions.length === 0 ? (
-              <p className={styles.honestyNote}>{t('review.replay.noDecisions')}</p>
-            ) : (
-              <div className={styles.decisionList}>
-                {snap.decisions.map((dec) => {
-                  const isSel = selectedDecisionIdx === dec.decisionIndex;
-                  const actWord = formatActionWord(dec.actionMeta.type);
-                  const amtText =
-                    dec.actionMeta.amountMilliBb !== undefined &&
-                    dec.actionMeta.type !== 'fold' &&
-                    dec.actionMeta.type !== 'check'
-                      ? ` ${formatAmount(dec.actionMeta.amountMilliBb / 1000, unit)}`
-                      : '';
-                  const isSelectedMistake = isSel && !verdictGated && evalData.isMathMistake;
-                  const isSelectedVerifiedOk =
-                    isSel && !verdictGated && evalData.tier !== 'unavailable' && !evalData.isMathMistake;
-                  return (
-                    <button
-                      key={dec.decisionIndex}
-                      type="button"
-                      className={cx(styles.decisionRow, isSel && styles.decisionRowActive)}
-                      aria-current={isSel ? 'step' : undefined}
-                      onClick={() => store.selectDecision(dec.decisionIndex)}
-                    >
-                      <span className={styles.decisionIndex}>{dec.decisionIndex + 1}</span>
-                      <span className={styles.decisionText}>
-                        <span className={styles.decisionAction}>
-                          <PokerNotation>{`${actWord}${amtText}`}</PokerNotation>
-                        </span>
-                        <span className={styles.decisionMeta}>
-                          {`${t('review.replay.decisionTab', { index: dec.decisionIndex + 1 })} · ${formatStreetName(dec.street)}`}
-                        </span>
+        {/* LEFT STAGE: Decision timeline + full-size Felt Table + clean playback bar */}
+        <div className={styles.stageCol}>
+          {snap.decisions.length > 0 && (
+            <div className={styles.decisionList} role="navigation" aria-label={t('review.decisions.heading')}>
+              {snap.decisions.map((dec) => {
+                const isSel = selectedDecisionIdx === dec.decisionIndex;
+                const actWord = formatActionWord(dec.actionMeta.type);
+                const amtText =
+                  dec.actionMeta.amountMilliBb !== undefined &&
+                  dec.actionMeta.type !== 'fold' &&
+                  dec.actionMeta.type !== 'check'
+                    ? ` ${formatAmount(dec.actionMeta.amountMilliBb / 1000, unit)}`
+                    : '';
+                const isSelectedMistake = isSel && !verdictGated && evalData.isMathMistake;
+                const isSelectedVerifiedOk =
+                  isSel && !verdictGated && evalData.tier !== 'unavailable' && !evalData.isMathMistake;
+                return (
+                  <button
+                    key={dec.decisionIndex}
+                    type="button"
+                    className={cx(styles.decisionRow, isSel && styles.decisionRowActive)}
+                    aria-current={isSel ? 'step' : undefined}
+                    onClick={() => store.selectDecision(dec.decisionIndex)}
+                  >
+                    <span className={styles.decisionIndex}>{dec.decisionIndex + 1}</span>
+                    <span className={styles.decisionText}>
+                      <span className={styles.decisionAction}>
+                        <PokerNotation>{`${actWord}${amtText}`}</PokerNotation>
                       </span>
-                      <span
-                        className={cx(
-                          styles.decisionDot,
-                          isSelectedMistake
-                            ? styles.decisionDotOver
-                            : isSelectedVerifiedOk
-                              ? styles.decisionDotOk
-                              : styles.decisionDotNeutral,
-                        )}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  );
+                      <span className={styles.decisionMeta}>
+                        {`${t('review.replay.decisionTab', { index: dec.decisionIndex + 1 })} · ${formatStreetName(dec.street)}`}
+                      </span>
+                    </span>
+                    <span
+                      className={cx(
+                        styles.decisionDot,
+                        isSelectedMistake
+                          ? styles.decisionDotOver
+                          : isSelectedVerifiedOk
+                            ? styles.decisionDotOk
+                            : styles.decisionDotNeutral,
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <Panel>
+            <div className={styles.stageMetaBar}>
+              <span>
+                {t('review.replay.frameCounter', {
+                  current: formatNumber(frameIndex + 1),
+                  total: formatNumber(snap.frames.length),
                 })}
+              </span>
+              <PokerNotation>
+                {currentStreetSummary && currentStreetSummary.spr !== null
+                  ? t('review.replay.potSpr', {
+                      pot: currentPotText,
+                      spr: formatNumber(currentStreetSummary.spr, {
+                        minimumFractionDigits: 1,
+                        maximumFractionDigits: 1,
+                      }),
+                    })
+                  : t('review.replay.potOnly', { pot: currentPotText })}
+              </PokerNotation>
+            </div>
+
+            {feltExpanded && (
+              <div className={styles.tableBox}>
+                <FeltTable
+                  mode="hand"
+                  seats={feltSeats}
+                  activeSeatId={
+                    pokerState.phase === 'betting'
+                      ? (pokerState.actingPlayerId ?? undefined)
+                      : undefined
+                  }
+                  pot={frameMeta.potMilliBb / 1000}
+                  potUnit={unit}
+                  board={feltBoard}
+                  showdownResult={showdownResultText}
+                  chipsToPotTrigger={allowCardMotion ? activeMotion.chipTrigger : 0}
+                  chipsToPotSeats={[...activeMotion.chipSeats]}
+                  ariaLabel={t('recorder.table.aria')}
+                />
               </div>
             )}
 
-            <PanelSection label={t('review.replay.heading')}>
-              <div className={styles.replayTopLine}>
-                <span>
-                  {t('review.replay.frameCounter', {
-                    current: formatNumber(frameIndex + 1),
-                    total: formatNumber(snap.frames.length),
-                  })}
-                </span>
-                <PokerNotation>
-                  {currentStreetSummary && currentStreetSummary.spr !== null
-                    ? t('review.replay.potSpr', {
-                        pot: currentPotText,
-                        spr: formatNumber(currentStreetSummary.spr, {
-                          minimumFractionDigits: 1,
-                          maximumFractionDigits: 1,
-                        }),
-                      })
-                    : t('review.replay.potOnly', { pot: currentPotText })}
-                </PokerNotation>
-              </div>
-
-              <div className={styles.replayNavRow}>
+            <div className={styles.playbackBar}>
+              <div className={styles.playbackGroup}>
                 <ChipButton
                   selected={false}
                   disabled={frameIndex <= 0}
                   onToggle={() => store.stepFrame(-1)}
                 >
                   {t('review.replay.stepBack')}
-                </ChipButton>
-                <ChipButton
-                  selected={false}
-                  disabled={frameIndex >= snap.frames.length - 1}
-                  onToggle={() => store.stepFrame(1)}
-                >
-                  {t('review.replay.stepNext')}
                 </ChipButton>
                 {snap.streetSummaries
                   .filter((st) => st.available)
@@ -990,15 +961,16 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       {formatStreetName(st.street)}
                     </ChipButton>
                   ))}
+                <ChipButton
+                  selected={false}
+                  disabled={frameIndex >= snap.frames.length - 1}
+                  onToggle={() => store.stepFrame(1)}
+                >
+                  {t('review.replay.stepNext')}
+                </ChipButton>
               </div>
 
-              <div className={styles.replayNavRow}>
-                <ChipButton
-                  selected={feltExpanded}
-                  onToggle={() => store.toggleFeltExpanded()}
-                >
-                  {t('review.actions.toggleTable')}
-                </ChipButton>
+              <div className={styles.playbackGroup}>
                 <ChipButton
                   selected={opponentEye}
                   onToggle={() => setOpponentEye((prev) => !prev)}
@@ -1028,68 +1000,47 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                   </ChipButton>
                 )}
               </div>
+            </div>
 
-              {hasAnyHiddenVillainNow && (
-                <p className={styles.noticeBanner}>{t('review.replay.hiddenNotice')}</p>
-              )}
+            {hasAnyHiddenVillainNow && (
+              <p className={styles.noticeBanner}>{t('review.replay.hiddenNotice')}</p>
+            )}
 
-              {opponentEye && (
-                <p className={styles.noticeBanner}>
-                  {t('review.opponentEye.banner', {
-                    position: record.payload.heroPositionLabel,
-                    line:
-                      snap.frames
-                        .slice(0, frameIndex + 1)
-                        .filter(
-                          (f) =>
-                            f.playerId === record.payload.heroPlayerId &&
-                            f.actionSeq !== undefined,
-                        )
-                        .map((f) => `${formatStreetName(f.street)}: ${formatFrameLabel(f, unit)}`)
-                        .join(' · ') || t('review.opponentEye.noActions'),
-                  })}
-                </p>
-              )}
+            {opponentEye && (
+              <p className={styles.noticeBanner}>
+                {t('review.opponentEye.banner', {
+                  position: record.payload.heroPositionLabel,
+                  line:
+                    snap.frames
+                      .slice(0, frameIndex + 1)
+                      .filter(
+                        (f) =>
+                          f.playerId === record.payload.heroPlayerId &&
+                          f.actionSeq !== undefined,
+                      )
+                      .map((f) => `${formatStreetName(f.street)}: ${formatFrameLabel(f, unit)}`)
+                      .join(' · ') || t('review.opponentEye.noActions'),
+                })}
+              </p>
+            )}
 
-              {feltExpanded && (
-                <div className={styles.tableBox}>
-                  <FeltTable
-                    mode="hand"
-                    compact
-                    seats={feltSeats}
-                    activeSeatId={
-                      pokerState.phase === 'betting'
-                        ? (pokerState.actingPlayerId ?? undefined)
-                        : undefined
-                    }
-                    pot={frameMeta.potMilliBb / 1000}
-                    potUnit={unit}
-                    board={feltBoard}
-                    showdownResult={showdownResultText}
-                    chipsToPotTrigger={allowCardMotion ? activeMotion.chipTrigger : 0}
-                    chipsToPotSeats={[...activeMotion.chipSeats]}
-                    ariaLabel={t('recorder.table.aria')}
-                  />
-                </div>
-              )}
-
-              {historyExpanded && historyGroups.length > 0 && (
-                <div className={styles.historyScroll}>
-                  <HistoryRail
-                    groups={historyGroups}
-                    currentRowId={`frame-${frameIndex}`}
-                    onSelectRow={(rowId) => {
-                      const idx = Number(rowId.replace('frame-', ''));
-                      if (Number.isInteger(idx)) store.jumpToFrame(idx);
-                    }}
-                  />
-                </div>
-              )}
-            </PanelSection>
+            {historyExpanded && historyGroups.length > 0 && (
+              <div className={styles.historyScroll}>
+                <HistoryRail
+                  groups={historyGroups}
+                  currentRowId={`frame-${frameIndex}`}
+                  onSelectRow={(rowId) => {
+                    const idx = Number(rowId.replace('frame-', ''));
+                    if (Number.isInteger(idx)) store.jumpToFrame(idx);
+                  }}
+                />
+              </div>
+            )}
           </Panel>
         </div>
 
-        <div className={styles.column}>
+        {/* RIGHT INSPECTOR: Integrated 3-tab panel (Verdict & EV | What-If & Share | Notes) */}
+        <div className={styles.inspectorCol}>
           <Panel
             label={t('review.decision.heading', {
               index: currentDecision ? currentDecision.decisionIndex + 1 : 1,
@@ -1098,9 +1049,22 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
             loading={evalData.isLoading}
             tier={decisionTier}
           >
-            <div className={styles.decisionMetaStack}>
-              {currentDecision && (
-                <div className={styles.priceHeader}>
+            <div className={styles.inspectorHeader}>
+              <SegmentedControl<'verdict' | 'whatif' | 'notes'>
+                ariaLabel="Review inspector"
+                options={[
+                  { value: 'verdict', label: 'Verdict & EV' },
+                  { value: 'whatif', label: 'What if & Share' },
+                  { value: 'notes', label: notesCount > 0 ? `Notes (${notesCount})` : 'Notes' },
+                ]}
+                value={inspectorTab}
+                onChange={(v) => setInspectorTab(v)}
+              />
+            </div>
+
+            {inspectorTab === 'verdict' && (
+              <div className={styles.inspectorBody}>
+                {currentDecision && (
                   <p className={styles.priceLine}>
                     {currentDecision.facingBet && currentDecision.requiredEquityPct !== null ? (
                       tNodes('review.decision.priceLine', {
@@ -1135,733 +1099,748 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       })
                     )}
                   </p>
+                )}
+
+                <div className={styles.counterfactualBar}>
+                  <span className={styles.microLabel}>{t('review.decision.rangeAria')}</span>
+                  <SegmentedControl
+                    ariaLabel={t('review.decision.rangeAria')}
+                    options={counterfactualOptions}
+                    value={counterfactualMode}
+                    onChange={(next) => store.setCounterfactualRange(next)}
+                  />
                 </div>
-              )}
 
-              <div className={styles.counterfactualBar}>
-                <span className={styles.microLabel}>{t('review.decision.rangeAria')}</span>
-                <SegmentedControl
-                  ariaLabel={t('review.decision.rangeAria')}
-                  options={counterfactualOptions}
-                  value={counterfactualMode}
-                  onChange={(next) => store.setCounterfactualRange(next)}
-                />
-              </div>
+                {counterfactualMode !== 'showed' && (
+                  <p className={styles.noticeBanner}>
+                    {t('review.decision.assumptionNote', { range: rangeLabelText })}
+                  </p>
+                )}
 
-              {counterfactualMode !== 'showed' && (
-                <p className={styles.noticeBanner}>
-                  {t('review.decision.assumptionNote', { range: rangeLabelText })}
-                </p>
-              )}
+                {retryEnabled && currentDecision && decisionKey && (
+                  <div className={styles.decisionActions}>
+                    {retryMasked ? (
+                      (currentDecision.facingBet
+                        ? (['fold', 'call', 'raise'] as const)
+                        : (['check', 'bet'] as const)
+                      ).map((act) => (
+                        <Button
+                          key={act}
+                          variant="secondary"
+                          onClick={() =>
+                            setRetryChoiceByKey((prev) => ({
+                              ...prev,
+                              [decisionKey]: act,
+                            }))
+                          }
+                        >
+                          {formatActionWord(act)}
+                        </Button>
+                      ))
+                    ) : (
+                      <p className={styles.noticeBanner}>
+                        {t('review.retry.result', {
+                          retried: formatActionWord(retryChoice ?? ''),
+                          played: formatActionWord(currentDecision.actionMeta.type),
+                        })}
+                      </p>
+                    )}
+                  </div>
+                )}
 
-              {retryEnabled && currentDecision && decisionKey && (
-                <div className={styles.decisionActions}>
-                  {retryMasked ? (
-                    (currentDecision.facingBet
-                      ? (['fold', 'call', 'raise'] as const)
-                      : (['check', 'bet'] as const)
-                    ).map((act) => (
-                      <Button
-                        key={act}
-                        variant="secondary"
-                        onClick={() =>
-                          setRetryChoiceByKey((prev) => ({
-                            ...prev,
-                            [decisionKey]: act,
-                          }))
-                        }
-                      >
-                        {formatActionWord(act)}
-                      </Button>
-                    ))
-                  ) : (
-                    <p className={styles.noticeBanner}>
-                      {t('review.retry.result', {
-                        retried: formatActionWord(retryChoice ?? ''),
-                        played: formatActionWord(currentDecision.actionMeta.type),
+                <EquityList
+                  ariaLabel={t('review.decision.barsAria')}
+                  rowKeys={[
+                    ...(evalData.requiredEquityPct !== null ? ['required-equity'] : []),
+                    ...(evalData.heroEquityPct !== null ? ['hero-decision-equity'] : []),
+                    ...(evalData.villainEquityPct !== null ? ['villain-decision-equity'] : []),
+                    ...(evalData.additionalVillains ?? []).map((v) => `villain-${v.playerId}`),
+                  ]}
+                >
+                  {evalData.requiredEquityPct !== null && (
+                    <EquityRow
+                      id="required-equity"
+                      density="dense"
+                      who={t('review.decision.neededRow')}
+                      whoMeta={t('review.decision.neededMeta')}
+                      hideCards
+                      barTone="brass"
+                      equityPct={evalData.requiredEquityPct}
+                    />
+                  )}
+
+                  {evalData.heroEquityPct !== null && (
+                    <EquityRow
+                      id="hero-decision-equity"
+                      density="dense"
+                      who={t('review.decision.hadRow')}
+                      whoMeta={
+                        counterfactualMode === 'showed' && evalData.villainRevealedCards
+                          ? t('review.decision.hadExactMeta', {
+                              position: evalData.villainPositionLabel ?? '',
+                              cards: evalData.villainRevealedCards.join(' '),
+                            })
+                          : t('review.decision.hadRangeMeta', { range: rangeLabelText })
+                      }
+                      isHero
+                      cards={record.payload.heroCards.map((c) => ({ card: c, state: 'face' as const }))}
+                      barTone={evalData.isMathMistake ? 'over' : 'accent'}
+                      equityPct={evalData.heroEquityPct}
+                      deltaPct={evalData.deltaVsRequiredPct ?? undefined}
+                    />
+                  )}
+
+                  {evalData.villainEquityPct !== null && (
+                    <EquityRow
+                      id="villain-decision-equity"
+                      density="dense"
+                      who={t('review.decision.villainRow', {
+                        position: evalData.villainPositionLabel ?? '',
                       })}
+                      cards={
+                        evalData.villainRevealedCards
+                          ? evalData.villainRevealedCards.map((c) => ({
+                              card: c,
+                              state: 'face' as const,
+                            }))
+                          : undefined
+                      }
+                      rangeLabel={evalData.villainRangeSpec?.canonical}
+                      rangeMatrix={evalData.villainRangeSpec?.rangeMatrix}
+                      rangeComboLabel={
+                        evalData.villainRangeSpec
+                          ? t('review.decision.combosLabel', {
+                              count: evalData.villainRangeSpec.eligibleCombos,
+                            })
+                          : undefined
+                      }
+                      barTone="under"
+                      equityPct={evalData.villainEquityPct}
+                    />
+                  )}
+
+                  {(evalData.additionalVillains ?? []).map((v) => (
+                    <EquityRow
+                      key={v.playerId}
+                      id={`villain-${v.playerId}`}
+                      density="dense"
+                      who={t('review.decision.villainRow', { position: v.positionLabel })}
+                      whoMeta={v.revealedCards ? undefined : t('kit.equity.factUnknown')}
+                      cards={
+                        v.revealedCards
+                          ? v.revealedCards.map((c) => ({ card: c, state: 'face' as const }))
+                          : undefined
+                      }
+                      barTone="under"
+                      equityPct={v.equityPct}
+                    />
+                  ))}
+                </EquityList>
+
+                {verdictGated && (
+                  <div className={styles.thinkingStack}>
+                    <span className={styles.microLabel}>{t('review.decision.thinkingHeading')}</span>
+                    <div className={styles.chipGroup}>
+                      {THINKING_REASONS.map((reasonId) => (
+                        <ChipButton
+                          key={reasonId}
+                          selected={activeNote?.reasonChip === reasonId}
+                          onToggle={() => {
+                            void store.toggleThinkingReason(reasonId);
+                          }}
+                        >
+                          {t(`recorder.thinking.${reasonId}`)}
+                        </ChipButton>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <TeacherCallout
+                  surface="well"
+                  heading={coachHeading ?? t('review.teacher.heading')}
+                  text={coachText}
+                  mood={coachMood}
+                />
+
+                <div className={styles.luckBlock}>
+                  <div className={styles.luckHeader}>
+                    <span className={styles.microLabel}>{t('review.luck.heading')}</span>
+                    <TierBadge {...luckTier} />
+                  </div>
+                  {!luck.isAvailable ? (
+                    <p className={styles.honestyNote}>
+                      {luck.unavailableReason === 'spot_incomplete'
+                        ? t('review.luck.unavailableSpot')
+                        : t('review.luck.unavailableHidden')}
                     </p>
+                  ) : (
+                    <>
+                      <FactTileRow>
+                        <FactTile
+                          label={t('review.luck.callVsFoldEv')}
+                          value={luck.callVsFoldEvBb}
+                          decimals={1}
+                          unit={luck.unitLabel}
+                          note={t('review.luck.callVsFoldEvNote', {
+                            invested: formatAmount(priorInvestedBb, luck.unitLabel),
+                          })}
+                        />
+                        <FactTile
+                          label={t('review.luck.handEv')}
+                          value={luck.handEvBb}
+                          decimals={1}
+                          unit={luck.unitLabel}
+                          note={t('review.luck.handEvNote')}
+                        />
+                      </FactTileRow>
+
+                      <div className={styles.decompList}>
+                        {luck.handEvBb !== null && (
+                          <div className={styles.decompRow}>
+                            <span className={styles.decompLabel}>{t('review.luck.handEv')}</span>
+                            <div className={styles.decompTrack} aria-hidden="true">
+                              <div
+                                className={
+                                  luck.handEvBb >= 0
+                                    ? styles.decompFillPositive
+                                    : styles.decompFillNegative
+                                }
+                                style={{
+                                  transform: `scaleX(${Math.max(
+                                    0.04,
+                                    Math.min(1, Math.abs(luck.handEvBb) / decompScaleMax),
+                                  )})`,
+                                }}
+                              />
+                            </div>
+                            <span className={styles.decompValue}>
+                              <PokerNotation>
+                                {formatSignedAmount(luck.handEvBb, luck.unitLabel)}
+                              </PokerNotation>
+                            </span>
+                          </div>
+                        )}
+
+                        {luck.runoutLuckBb !== null && (
+                          <div className={styles.decompRow}>
+                            <span className={styles.decompLabel}>{t('review.luck.runoutLuck')}</span>
+                            <div className={styles.decompTrack} aria-hidden="true">
+                              <div
+                                className={styles.decompFillLuck}
+                                style={{
+                                  transform: `scaleX(${Math.max(
+                                    0.04,
+                                    Math.min(1, Math.abs(luck.runoutLuckBb) / decompScaleMax),
+                                  )})`,
+                                }}
+                              />
+                            </div>
+                            <span className={styles.decompValue}>
+                              <PokerNotation>
+                                {formatSignedAmount(luck.runoutLuckBb, luck.unitLabel)}
+                              </PokerNotation>
+                            </span>
+                          </div>
+                        )}
+
+                        {luck.actualNetBb !== null && (
+                          <div className={styles.decompRow}>
+                            <span className={styles.decompLabel}>{t('review.luck.actualNet')}</span>
+                            <div className={styles.decompTrack} aria-hidden="true">
+                              <div
+                                className={
+                                  luck.actualNetBb >= 0
+                                    ? styles.decompFillPositive
+                                    : styles.decompFillNegative
+                                }
+                                style={{
+                                  transform: `scaleX(${Math.max(
+                                    0.04,
+                                    Math.min(1, Math.abs(luck.actualNetBb) / decompScaleMax),
+                                  )})`,
+                                }}
+                              />
+                            </div>
+                            <span className={styles.decompValue}>
+                              <PokerNotation>
+                                {formatSignedAmount(luck.actualNetBb, luck.unitLabel)}
+                              </PokerNotation>
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </>
                   )}
                 </div>
-              )}
-            </div>
 
-            <EquityList
-              ariaLabel={t('review.decision.barsAria')}
-              rowKeys={[
-                ...(evalData.requiredEquityPct !== null ? ['required-equity'] : []),
-                ...(evalData.heroEquityPct !== null ? ['hero-decision-equity'] : []),
-                ...(evalData.villainEquityPct !== null ? ['villain-decision-equity'] : []),
-                ...(evalData.additionalVillains ?? []).map((v) => `villain-${v.playerId}`),
-              ]}
-            >
-              {evalData.requiredEquityPct !== null && (
-                <EquityRow
-                  id="required-equity"
-                  density="dense"
-                  who={t('review.decision.neededRow')}
-                  whoMeta={t('review.decision.neededMeta')}
-                  hideCards
-                  barTone="brass"
-                  equityPct={evalData.requiredEquityPct}
-                />
-              )}
+                {(() => {
+                  const decisionBoard = currentDecision?.boardAtDecision ?? [];
+                  const heroCardsPair =
+                    record.payload.heroCards.length === 2
+                      ? ([record.payload.heroCards[0]!, record.payload.heroCards[1]!] as const)
+                      : null;
+                  const canOpenDecisionInEquity =
+                    Boolean(onOpenInEquity) &&
+                    heroCardsPair !== null &&
+                    [0, 3, 4, 5].includes(decisionBoard.length);
+                  const canDrillDecision = Boolean(onDrillDecision) && heroCardsPair !== null;
+                  if (!canOpenDecisionInEquity && !canDrillDecision && !heroCardsPair) return null;
 
-              {evalData.heroEquityPct !== null && (
-                <EquityRow
-                  id="hero-decision-equity"
-                  density="dense"
-                  who={t('review.decision.hadRow')}
-                  whoMeta={
-                    counterfactualMode === 'showed' && evalData.villainRevealedCards
-                      ? t('review.decision.hadExactMeta', {
-                          position: evalData.villainPositionLabel ?? '',
-                          cards: evalData.villainRevealedCards.join(' '),
-                        })
-                      : t('review.decision.hadRangeMeta', { range: rangeLabelText })
-                  }
-                  isHero
-                  cards={record.payload.heroCards.map((c) => ({ card: c, state: 'face' as const }))}
-                  barTone={evalData.isMathMistake ? 'over' : 'accent'}
-                  equityPct={evalData.heroEquityPct}
-                  deltaPct={evalData.deltaVsRequiredPct ?? undefined}
-                />
-              )}
-
-              {evalData.villainEquityPct !== null && (
-                <EquityRow
-                  id="villain-decision-equity"
-                  density="dense"
-                  who={t('review.decision.villainRow', {
-                    position: evalData.villainPositionLabel ?? '',
-                  })}
-                  cards={
-                    evalData.villainRevealedCards
-                      ? evalData.villainRevealedCards.map((c) => ({
-                          card: c,
-                          state: 'face' as const,
-                        }))
-                      : undefined
-                  }
-                  rangeLabel={evalData.villainRangeSpec?.canonical}
-                  rangeMatrix={evalData.villainRangeSpec?.rangeMatrix}
-                  rangeComboLabel={
-                    evalData.villainRangeSpec
-                      ? t('review.decision.combosLabel', {
-                          count: evalData.villainRangeSpec.eligibleCombos,
-                        })
-                      : undefined
-                  }
-                  barTone="under"
-                  equityPct={evalData.villainEquityPct}
-                />
-              )}
-
-              {(evalData.additionalVillains ?? []).map((v) => (
-                <EquityRow
-                  key={v.playerId}
-                  id={`villain-${v.playerId}`}
-                  density="dense"
-                  who={t('review.decision.villainRow', { position: v.positionLabel })}
-                  whoMeta={v.revealedCards ? undefined : t('kit.equity.factUnknown')}
-                  cards={
-                    v.revealedCards
-                      ? v.revealedCards.map((c) => ({ card: c, state: 'face' as const }))
-                      : undefined
-                  }
-                  barTone="under"
-                  equityPct={v.equityPct}
-                />
-              ))}
-            </EquityList>
-
-            {(() => {
-              const decisionBoard = currentDecision?.boardAtDecision ?? [];
-              const heroCardsPair =
-                record.payload.heroCards.length === 2
-                  ? ([record.payload.heroCards[0]!, record.payload.heroCards[1]!] as const)
-                  : null;
-              const canOpenDecisionInEquity =
-                Boolean(onOpenInEquity) &&
-                heroCardsPair !== null &&
-                [0, 3, 4, 5].includes(decisionBoard.length);
-              const canDrillDecision = Boolean(onDrillDecision) && heroCardsPair !== null;
-              if (!canOpenDecisionInEquity && !canDrillDecision && !currentDecision) return null;
-
-              return (
-                <div className={styles.decisionActions}>
-                  {canOpenDecisionInEquity && heroCardsPair && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        onOpenInEquity?.({
-                          board: [...decisionBoard],
-                          players: [
-                            {
-                              label:
+                  return (
+                    <div className={styles.decisionActions}>
+                      {canDrillDecision && heroCardsPair && (
+                        <Button
+                          variant="primary"
+                          onClick={() => {
+                            onDrillDecision?.({
+                              position:
                                 currentDecision?.actionMeta.positionLabel ??
-                                (record.payload.heroPositionLabel || t('recorder.table.heroLabel')),
-                              rawInput: heroCardsPair.join(''),
-                              isHero: true,
-                            },
-                            {
-                              label:
-                                evalData.villainPositionLabel ??
-                                t('equity.row.villain', { index: 1 }),
-                              rawInput:
-                                evalData.villainRevealedCards?.join('') ||
-                                evalData.villainRangeSpec?.canonical ||
-                                'any',
-                              isHero: false,
-                            },
-                            ...(evalData.additionalVillains ?? []).map((v) => ({
-                              label: v.positionLabel,
-                              rawInput: v.revealedCards?.join('') || 'any',
-                              isHero: false,
-                            })),
-                          ],
-                          potBeforeBetBb: currentDecision
-                            ? currentDecision.potBeforeDecisionMilliBb / 1000
-                            : undefined,
-                          betToCallBb:
-                            currentDecision && currentDecision.facingBet
-                              ? currentDecision.callEconomics.callCommitmentMilliBb / 1000
-                              : undefined,
-                          remainingStackBb: (() => {
+                                record.payload.heroPositionLabel,
+                              heroCards: heroCardsPair,
+                            });
+                          }}
+                        >
+                          {t('review.actions.drillThis')}
+                        </Button>
+                      )}
+                      {canOpenDecisionInEquity && heroCardsPair && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            onOpenInEquity?.({
+                              board: [...decisionBoard],
+                              players: [
+                                {
+                                  label:
+                                    currentDecision?.actionMeta.positionLabel ??
+                                    (record.payload.heroPositionLabel || t('recorder.table.heroLabel')),
+                                  rawInput: heroCardsPair.join(''),
+                                  isHero: true,
+                                },
+                                {
+                                  label:
+                                    evalData.villainPositionLabel ??
+                                    t('equity.row.villain', { index: 1 }),
+                                  rawInput:
+                                    evalData.villainRevealedCards?.join('') ||
+                                    evalData.villainRangeSpec?.canonical ||
+                                    'any',
+                                  isHero: false,
+                                },
+                                ...(evalData.additionalVillains ?? []).map((v) => ({
+                                  label: v.positionLabel,
+                                  rawInput: v.revealedCards?.join('') || 'any',
+                                  isHero: false,
+                                })),
+                              ],
+                              potBeforeBetBb: currentDecision
+                                ? currentDecision.potBeforeDecisionMilliBb / 1000
+                                : undefined,
+                              betToCallBb:
+                                currentDecision && currentDecision.facingBet
+                                  ? currentDecision.callEconomics.callCommitmentMilliBb / 1000
+                                  : undefined,
+                              remainingStackBb: (() => {
+                                const heroAtState = pokerState.players.find(
+                                  (p) => p.playerId === record.payload.heroPlayerId,
+                                );
+                                if (!heroAtState) return undefined;
+                                const callExtra =
+                                  currentDecision && currentDecision.facingBet
+                                    ? currentDecision.callEconomics.callCommitmentMilliBb
+                                    : 0;
+                                return (heroAtState.currentStackMilliBb + callExtra) / 1000;
+                              })(),
+                            });
+                          }}
+                        >
+                          {t('review.actions.openInEquity')}
+                        </Button>
+                      )}
+                      {onSolveSpot && (decisionBoard.length === 4 || decisionBoard.length === 5) && heroCardsPair && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            const potBb = currentDecision
+                              ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
+                              : 12;
                             const heroAtState = pokerState.players.find(
                               (p) => p.playerId === record.payload.heroPlayerId,
                             );
-                            if (!heroAtState) return undefined;
-                            const callExtra =
-                              currentDecision && currentDecision.facingBet
-                                ? currentDecision.callEconomics.callCommitmentMilliBb
-                                : 0;
-                            return (heroAtState.currentStackMilliBb + callExtra) / 1000;
-                          })(),
-                        });
-                      }}
-                    >
-                      {t('review.actions.openInEquity')}
-                    </Button>
-                  )}
-                  {onSolveSpot && (decisionBoard.length === 4 || decisionBoard.length === 5) && heroCardsPair && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        const potBb = currentDecision
-                          ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
-                          : 12;
-                        const heroAtState = pokerState.players.find(
-                          (p) => p.playerId === record.payload.heroPlayerId,
-                        );
-                        const stackBb = heroAtState
-                          ? Math.max(1, heroAtState.currentStackMilliBb / 1000)
-                          : 40;
-                        const oopText = heroCardsPair.join('');
-                        const ipText =
-                          evalData.villainRevealedCards?.join('') ||
-                          evalData.villainRangeSpec?.canonical ||
-                          'KK+, QQ, JJ, AKs, AQs';
-                        onSolveSpot({
-                          sourceRoomLabel: t('rooms.review.nav'),
-                          board: [...decisionBoard],
-                          oopRangeText: oopText,
-                          ipRangeText: ipText,
-                          potBb,
-                          effectiveStackBb: stackBb,
-                          summaryLine: `Board ${decisionBoard.join(' ')} · Pot ${potBb} bb · Stack ${stackBb} bb · ${oopText} vs ${ipText}`,
-                        });
-                      }}
-                    >
-                      {t('strategy.solver.solveSpotBtn')}
-                    </Button>
-                  )}
-                  {canDrillDecision && heroCardsPair && (
-                    <Button
-                      variant="primary"
-                      onClick={() => {
-                        onDrillDecision?.({
-                          position:
-                            currentDecision?.actionMeta.positionLabel ??
-                            record.payload.heroPositionLabel,
-                          heroCards: heroCardsPair,
-                        });
-                      }}
-                    >
-                      {t('review.actions.drillThis')}
-                    </Button>
-                  )}
-                  {onPlayAgain && (
-                    <Button variant="secondary" onClick={() => onPlayAgain()}>
-                      {t('review.actions.playAgainBtn')}
-                    </Button>
-                  )}
-                  {heroCardsPair && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        const potBb = currentDecision
-                          ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
-                          : 7.5;
-                        const heroAtState = pokerState.players.find(
-                          (p) => p.playerId === record.payload.heroPlayerId,
-                        );
-                        const stackBb = heroAtState
-                          ? Math.max(4, heroAtState.currentStackMilliBb / 1000)
-                          : record.payload.startingStackBb;
-                        const posLabel =
-                          currentDecision?.actionMeta.positionLabel ??
-                          record.payload.heroPositionLabel;
-                        void import('../../../domain/training').then((m) => {
-                          m.queueSandboxSpot({
-                            heroCards: heroCardsPair,
-                            board: [...decisionBoard],
-                            potBb,
-                            stackBb,
-                            position: posLabel,
-                          });
-                          m.getSharedTrainingStore().setActiveView('sandbox');
-                          navigateTo('training');
-                        });
-                      }}
-                    >
-                      {t('training.sandbox.openFromBridge')}
-                    </Button>
-                  )}
-                  {currentDecision && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => setWhatIfOpen((open) => !open)}
-                    >
-                      {t('review.whatIf.toggle')}
-                    </Button>
-                  )}
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setShareOpen((open) => !open);
-                      setShareCopied(false);
-                    }}
-                  >
-                    {t('review.share.toggle')}
-                  </Button>
-                </div>
-              );
-            })()}
+                            const stackBb = heroAtState
+                              ? Math.max(1, heroAtState.currentStackMilliBb / 1000)
+                              : 40;
+                            const oopText = heroCardsPair.join('');
+                            const ipText =
+                              evalData.villainRevealedCards?.join('') ||
+                              evalData.villainRangeSpec?.canonical ||
+                              'KK+, QQ, JJ, AKs, AQs';
+                            onSolveSpot({
+                              sourceRoomLabel: t('rooms.review.nav'),
+                              board: [...decisionBoard],
+                              oopRangeText: oopText,
+                              ipRangeText: ipText,
+                              potBb,
+                              effectiveStackBb: stackBb,
+                              summaryLine: `Board ${decisionBoard.join(' ')} · Pot ${potBb} bb · Stack ${stackBb} bb · ${oopText} vs ${ipText}`,
+                            });
+                          }}
+                        >
+                          {t('strategy.solver.solveSpotBtn')}
+                        </Button>
+                      )}
+                      {heroCardsPair && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            const potBb = currentDecision
+                              ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
+                              : 7.5;
+                            const heroAtState = pokerState.players.find(
+                              (p) => p.playerId === record.payload.heroPlayerId,
+                            );
+                            const stackBb = heroAtState
+                              ? Math.max(4, heroAtState.currentStackMilliBb / 1000)
+                              : record.payload.startingStackBb;
+                            const posLabel =
+                              currentDecision?.actionMeta.positionLabel ??
+                              record.payload.heroPositionLabel;
+                            void import('../../../domain/training').then((m) => {
+                              m.queueSandboxSpot({
+                                heroCards: heroCardsPair,
+                                board: [...decisionBoard],
+                                potBb,
+                                stackBb,
+                                position: posLabel,
+                              });
+                              m.getSharedTrainingStore().setActiveView('sandbox');
+                              navigateTo('training');
+                            });
+                          }}
+                        >
+                          {t('training.sandbox.openFromBridge')}
+                        </Button>
+                      )}
+                      {onPlayAgain && (
+                        <Button variant="secondary" onClick={() => onPlayAgain()}>
+                          {t('review.actions.playAgainBtn')}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
 
-            {shareOpen && (() => {
-              const boardText =
-                record.payload.pokerState.board.length > 0
-                  ? record.payload.pokerState.board.join(' ')
-                  : t('recorder.street.preflop');
-              const lastPotSummary = [...snap.streetSummaries]
-                .reverse()
-                .find((s) => s.available && s.potMilliBb > 0);
-              const potPart =
-                shareAmounts && lastPotSummary
-                  ? ` · ${formatAmount(lastPotSummary.potMilliBb / 1000, unit)}`
-                  : '';
-              const sanitizeLine = (line: string) =>
-                line
-                  .split(/\s+/)
-                  .filter(Boolean)
-                  .map((tok) => {
-                    let next = tok;
-                    if (!sharePositions) {
-                      next = next.replace(/^(?:utg\+1|utg|lj|hj|co|btn|sb|bb):/i, '');
-                    }
-                    if (!shareAmounts) {
-                      next = next.replace(/^([br])\d+(?:\.\d+)?$/i, '$1');
-                    }
-                    return next;
-                  })
-                  .filter(Boolean)
-                  .join(' ');
-              const shareLines: string[] = [
-                `Riverline · ${sharePositions ? record.payload.heroPositionLabel : t('recorder.table.heroLabel')} (${record.payload.heroCards.join(' ')})`,
-                `${boardText}${potPart}`,
-                ...(sharePositions || shareAmounts
-                  ? [sanitizeLine(record.payload.shorthandLine)]
-                  : []),
-              ];
-              if (currentDecision && evalData.heroEquityPct !== null) {
-                shareLines.push(
-                  `${formatStreetName(currentDecision.street)}: ${evalData.heroEquityPct.toFixed(1)}%`,
-                );
-              }
-              const trimmedHandNote = (record.payload.handNote ?? '').trim();
-              if (shareNotes && trimmedHandNote) {
-                shareLines.push(trimmedHandNote);
-              }
-              const shareCardText = shareLines.join('\n');
+            {inspectorTab === 'whatif' && (
+              <div className={styles.inspectorBody}>
+                {currentDecision && (() => {
+                  const potBb = currentDecision.potBeforeDecisionMilliBb / 1000;
+                  const toCallBb = currentDecision.facingBet
+                    ? currentDecision.callEconomics.callCommitmentMilliBb / 1000
+                    : 0;
+                  const heroPlayerAtState = pokerState.players.find(
+                    (p) => p.playerId === record.payload.heroPlayerId,
+                  );
+                  const heroStackBb =
+                    ((heroPlayerAtState?.currentStackMilliBb ?? 0) +
+                      (currentDecision.actionMeta.amountMilliBb ?? 0)) /
+                    1000;
+                  const potAfterCall = potBb + toCallBb;
+                  const callReqPct =
+                    potAfterCall > 0 ? ((toCallBb / potAfterCall) * 100).toFixed(1) : '0.0';
+                  const callNextSpr =
+                    potAfterCall > 0
+                      ? (Math.max(0, heroStackBb - toCallBb) / potAfterCall).toFixed(1)
+                      : '0.0';
 
-              return (
-                <PanelSection label={t('review.share.heading')}>
+                  const raiseExtraBb = Math.max(1, Number((potAfterCall * whatIfFraction).toFixed(1)));
+                  const totalInvestedBb = toCallBb + raiseExtraBb;
+                  const breakEvenFoldPct =
+                    potBb + totalInvestedBb > 0
+                      ? ((totalInvestedBb / (potBb + totalInvestedBb)) * 100).toFixed(1)
+                      : '0.0';
+                  const finalCalledPotBb = potBb + toCallBb + raiseExtraBb * 2;
+                  const villainPricePct =
+                    finalCalledPotBb > 0
+                      ? ((raiseExtraBb / finalCalledPotBb) * 100).toFixed(1)
+                      : '0.0';
+                  const raiseNextSpr =
+                    finalCalledPotBb > 0
+                      ? (Math.max(0, heroStackBb - totalInvestedBb) / finalCalledPotBb).toFixed(1)
+                      : '0.0';
+
+                  const decisionPosition =
+                    currentDecision.actionMeta.positionLabel ?? record.payload.heroPositionLabel;
+                  const minBoardLen = currentDecision.boardAtDecision.length;
+                  const echoHands = store.savedHandsSignal.value.filter(
+                    (h) =>
+                      h.objectId !== record.objectId &&
+                      !h.archived &&
+                      h.payload.heroPositionLabel === decisionPosition &&
+                      h.payload.pokerState.board.length >= minBoardLen,
+                  );
+
+                  return (
+                    <>
+                      <PanelSection label={t('review.whatIf.heading')}>
+                        <div className={styles.thinkingStack}>
+                          <p className={styles.honestyNote}>
+                            {t('review.whatIf.ifFold', {
+                              pot: formatAmount(potBb, unit),
+                              unit,
+                            })}
+                          </p>
+                          {toCallBb > 0 && (
+                            <p className={styles.honestyNote}>
+                              {t('review.whatIf.ifCall', {
+                                call: formatAmount(toCallBb, unit),
+                                pot: formatAmount(potAfterCall, unit),
+                                req: callReqPct,
+                                spr: callNextSpr,
+                              })}
+                            </p>
+                          )}
+                          <div className={styles.chipGroup}>
+                            <ChipButton
+                              selected={whatIfFraction === 0.5}
+                              onToggle={() => setWhatIfFraction(0.5)}
+                            >
+                              {t('review.whatIf.sizeHalf')}
+                            </ChipButton>
+                            <ChipButton
+                              selected={whatIfFraction === 0.67}
+                              onToggle={() => setWhatIfFraction(0.67)}
+                            >
+                              {t('review.whatIf.sizeTwoThirds')}
+                            </ChipButton>
+                            <ChipButton
+                              selected={whatIfFraction === 1}
+                              onToggle={() => setWhatIfFraction(1)}
+                            >
+                              {t('review.whatIf.sizePot')}
+                            </ChipButton>
+                          </div>
+                          <p className={styles.honestyNote}>
+                            {t('review.whatIf.ifVillainFolds', {
+                              bet: formatAmount(totalInvestedBb, unit),
+                              pot: formatAmount(potBb, unit),
+                              be: breakEvenFoldPct,
+                            })}
+                          </p>
+                          <p className={styles.honestyNote}>
+                            {t('review.whatIf.ifVillainCalls', {
+                              bet: formatAmount(totalInvestedBb, unit),
+                              pot: formatAmount(finalCalledPotBb, unit),
+                              vPrice: villainPricePct,
+                              spr: raiseNextSpr,
+                            })}
+                          </p>
+                        </div>
+                      </PanelSection>
+
+                      <PanelSection label={t('review.echo.heading')}>
+                        <div className={styles.thinkingStack}>
+                          <p className={styles.honestyNote}>
+                            {t('review.echo.summary', {
+                              count: echoHands.length,
+                              street: formatStreetName(currentDecision.street),
+                              position: decisionPosition,
+                            })}
+                          </p>
+                          {echoHands.length === 0 ? (
+                            <p className={styles.honestyNote}>{t('review.echo.empty')}</p>
+                          ) : (
+                            <div className={styles.chipGroup}>
+                              {echoHands.slice(0, 3).map((echo) => (
+                                <ChipButton
+                                  key={echo.objectId}
+                                  selected={false}
+                                  onToggle={() => store.openSavedHand(echo)}
+                                >
+                                  {echo.factTitle}
+                                </ChipButton>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </PanelSection>
+                    </>
+                  );
+                })()}
+
+                {(() => {
+                  const boardText =
+                    record.payload.pokerState.board.length > 0
+                      ? record.payload.pokerState.board.join(' ')
+                      : t('recorder.street.preflop');
+                  const lastPotSummary = [...snap.streetSummaries]
+                    .reverse()
+                    .find((s) => s.available && s.potMilliBb > 0);
+                  const potPart =
+                    shareAmounts && lastPotSummary
+                      ? ` · ${formatAmount(lastPotSummary.potMilliBb / 1000, unit)}`
+                      : '';
+                  const sanitizeLine = (line: string) =>
+                    line
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .map((tok) => {
+                        let next = tok;
+                        if (!sharePositions) {
+                          next = next.replace(/^(?:utg\+1|utg|lj|hj|co|btn|sb|bb):/i, '');
+                        }
+                        if (!shareAmounts) {
+                          next = next.replace(/^([br])\d+(?:\.\d+)?$/i, '$1');
+                        }
+                        return next;
+                      })
+                      .filter(Boolean)
+                      .join(' ');
+                  const shareLines: string[] = [
+                    `Riverline · ${sharePositions ? record.payload.heroPositionLabel : t('recorder.table.heroLabel')} (${record.payload.heroCards.join(' ')})`,
+                    `${boardText}${potPart}`,
+                    ...(sharePositions || shareAmounts
+                      ? [sanitizeLine(record.payload.shorthandLine)]
+                      : []),
+                  ];
+                  if (currentDecision && evalData.heroEquityPct !== null) {
+                    shareLines.push(
+                      `${formatStreetName(currentDecision.street)}: ${evalData.heroEquityPct.toFixed(1)}%`,
+                    );
+                  }
+                  const trimmedHandNote = (record.payload.handNote ?? '').trim();
+                  if (shareNotes && trimmedHandNote) {
+                    shareLines.push(trimmedHandNote);
+                  }
+                  const shareCardText = shareLines.join('\n');
+
+                  return (
+                    <PanelSection label={t('review.share.heading')}>
+                      <div className={styles.thinkingStack}>
+                        <div className={styles.chipGroup}>
+                          <ChipButton
+                            selected={sharePositions}
+                            onToggle={() => setSharePositions((v) => !v)}
+                          >
+                            {t('review.share.showPositions')}
+                          </ChipButton>
+                          <ChipButton
+                            selected={shareAmounts}
+                            onToggle={() => setShareAmounts((v) => !v)}
+                          >
+                            {t('review.share.showAmounts')}
+                          </ChipButton>
+                          <ChipButton
+                            selected={shareNotes}
+                            onToggle={() => setShareNotes((v) => !v)}
+                          >
+                            {t('review.share.showNotes')}
+                          </ChipButton>
+                        </div>
+                        <pre className={styles.honestyNote}>{shareCardText}</pre>
+                        <div className={styles.decisionActions}>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText?.(shareCardText);
+                              setShareCopied(true);
+                            }}
+                          >
+                            {shareCopied ? t('review.share.copied') : t('review.share.copy')}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              const blob = new Blob([shareCardText], {
+                                type: 'text/plain;charset=utf-8',
+                              });
+                              const url = URL.createObjectURL(blob);
+                              const link = document.createElement('a');
+                              link.href = url;
+                              link.download = 'riverline-hand.txt';
+                              document.body.appendChild(link);
+                              link.click();
+                              link.remove();
+                              URL.revokeObjectURL(url);
+                            }}
+                          >
+                            {t('review.share.download')}
+                          </Button>
+                        </div>
+                      </div>
+                    </PanelSection>
+                  );
+                })()}
+              </div>
+            )}
+
+            {inspectorTab === 'notes' && (
+              <div className={styles.inspectorBody}>
+                <PanelSection label={t('review.decision.thinkingHeading')}>
                   <div className={styles.thinkingStack}>
                     <div className={styles.chipGroup}>
-                      <ChipButton
-                        selected={sharePositions}
-                        onToggle={() => setSharePositions((v) => !v)}
-                      >
-                        {t('review.share.showPositions')}
-                      </ChipButton>
-                      <ChipButton
-                        selected={shareAmounts}
-                        onToggle={() => setShareAmounts((v) => !v)}
-                      >
-                        {t('review.share.showAmounts')}
-                      </ChipButton>
-                      <ChipButton
-                        selected={shareNotes}
-                        onToggle={() => setShareNotes((v) => !v)}
-                      >
-                        {t('review.share.showNotes')}
-                      </ChipButton>
+                      {THINKING_REASONS.map((reasonId) => (
+                        <ChipButton
+                          key={reasonId}
+                          selected={activeNote?.reasonChip === reasonId}
+                          onToggle={() => {
+                            void store.toggleThinkingReason(reasonId);
+                          }}
+                        >
+                          {t(`recorder.thinking.${reasonId}`)}
+                        </ChipButton>
+                      ))}
                     </div>
-                    <pre className={styles.honestyNote}>{shareCardText}</pre>
-                    <div className={styles.decisionActions}>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText?.(shareCardText);
-                          setShareCopied(true);
-                        }}
-                      >
-                        {shareCopied ? t('review.share.copied') : t('review.share.copy')}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          const blob = new Blob([shareCardText], {
-                            type: 'text/plain;charset=utf-8',
-                          });
-                          const url = URL.createObjectURL(blob);
-                          const link = document.createElement('a');
-                          link.href = url;
-                          link.download = 'riverline-hand.txt';
-                          document.body.appendChild(link);
-                          link.click();
-                          link.remove();
-                          URL.revokeObjectURL(url);
-                        }}
-                      >
-                        {t('review.share.download')}
-                      </Button>
-                    </div>
+                    <TextField
+                      multiline
+                      rows={2}
+                      value={activeNote?.customText ?? ''}
+                      onValueChange={(next) => {
+                        void store.setThinkingCustomText(next);
+                      }}
+                      placeholder={t('recorder.thinking.notePlaceholder')}
+                      ariaLabel={t('recorder.thinking.noteAria')}
+                      ltrInput={false}
+                    />
                   </div>
                 </PanelSection>
-              );
-            })()}
 
-            {whatIfOpen && currentDecision && (() => {
-              const potBb = currentDecision.potBeforeDecisionMilliBb / 1000;
-              const toCallBb = currentDecision.facingBet
-                ? currentDecision.callEconomics.callCommitmentMilliBb / 1000
-                : 0;
-              const heroPlayerAtState = pokerState.players.find(
-                (p) => p.playerId === record.payload.heroPlayerId,
-              );
-              const heroStackBb =
-                ((heroPlayerAtState?.currentStackMilliBb ?? 0) +
-                  (currentDecision.actionMeta.amountMilliBb ?? 0)) /
-                1000;
-              const potAfterCall = potBb + toCallBb;
-              const callReqPct =
-                potAfterCall > 0 ? ((toCallBb / potAfterCall) * 100).toFixed(1) : '0.0';
-              const callNextSpr =
-                potAfterCall > 0
-                  ? (Math.max(0, heroStackBb - toCallBb) / potAfterCall).toFixed(1)
-                  : '0.0';
+                <PanelSection label={t('review.notes.handSummaryHeading')}>
+                  <TextField
+                    multiline
+                    rows={2}
+                    ltrInput={false}
+                    value={record.payload.handNote ?? ''}
+                    onValueChange={(next) => {
+                      void store.setHandSummaryNote(next);
+                    }}
+                    placeholder={t('review.notes.handSummaryPlaceholder')}
+                    ariaLabel={t('review.notes.handSummaryAria')}
+                  />
+                </PanelSection>
 
-              const raiseExtraBb = Math.max(1, Number((potAfterCall * whatIfFraction).toFixed(1)));
-              const totalInvestedBb = toCallBb + raiseExtraBb;
-              const breakEvenFoldPct =
-                potBb + totalInvestedBb > 0
-                  ? ((totalInvestedBb / (potBb + totalInvestedBb)) * 100).toFixed(1)
-                  : '0.0';
-              const finalCalledPotBb = potBb + toCallBb + raiseExtraBb * 2;
-              const villainPricePct =
-                finalCalledPotBb > 0
-                  ? ((raiseExtraBb / finalCalledPotBb) * 100).toFixed(1)
-                  : '0.0';
-              const raiseNextSpr =
-                finalCalledPotBb > 0
-                  ? (Math.max(0, heroStackBb - totalInvestedBb) / finalCalledPotBb).toFixed(1)
-                  : '0.0';
-
-              const decisionPosition =
-                currentDecision.actionMeta.positionLabel ?? record.payload.heroPositionLabel;
-              const minBoardLen = currentDecision.boardAtDecision.length;
-              const echoHands = store.savedHandsSignal.value.filter(
-                (h) =>
-                  h.objectId !== record.objectId &&
-                  !h.archived &&
-                  h.payload.heroPositionLabel === decisionPosition &&
-                  h.payload.pokerState.board.length >= minBoardLen,
-              );
-
-              return (
-                <>
-                  <PanelSection label={t('review.whatIf.heading')}>
-                    <div className={styles.thinkingStack}>
-                      <p className={styles.honestyNote}>
-                        {t('review.whatIf.ifFold', {
-                          pot: formatAmount(potBb, unit),
-                          unit,
-                        })}
-                      </p>
-                      {toCallBb > 0 && (
-                        <p className={styles.honestyNote}>
-                          {t('review.whatIf.ifCall', {
-                            call: formatAmount(toCallBb, unit),
-                            pot: formatAmount(potAfterCall, unit),
-                            req: callReqPct,
-                            spr: callNextSpr,
-                          })}
-                        </p>
-                      )}
-                      <div className={styles.chipGroup}>
-                        <ChipButton
-                          selected={whatIfFraction === 0.5}
-                          onToggle={() => setWhatIfFraction(0.5)}
-                        >
-                          {t('review.whatIf.sizeHalf')}
-                        </ChipButton>
-                        <ChipButton
-                          selected={whatIfFraction === 0.67}
-                          onToggle={() => setWhatIfFraction(0.67)}
-                        >
-                          {t('review.whatIf.sizeTwoThirds')}
-                        </ChipButton>
-                        <ChipButton
-                          selected={whatIfFraction === 1}
-                          onToggle={() => setWhatIfFraction(1)}
-                        >
-                          {t('review.whatIf.sizePot')}
-                        </ChipButton>
-                      </div>
-                      <p className={styles.honestyNote}>
-                        {t('review.whatIf.ifVillainFolds', {
-                          bet: formatAmount(totalInvestedBb, unit),
-                          pot: formatAmount(potBb, unit),
-                          be: breakEvenFoldPct,
-                        })}
-                      </p>
-                      <p className={styles.honestyNote}>
-                        {t('review.whatIf.ifVillainCalls', {
-                          bet: formatAmount(totalInvestedBb, unit),
-                          pot: formatAmount(finalCalledPotBb, unit),
-                          vPrice: villainPricePct,
-                          spr: raiseNextSpr,
-                        })}
-                      </p>
-                    </div>
-                  </PanelSection>
-
-                  <PanelSection label={t('review.echo.heading')}>
-                    <div className={styles.thinkingStack}>
-                      <p className={styles.honestyNote}>
-                        {t('review.echo.summary', {
-                          count: echoHands.length,
-                          street: formatStreetName(currentDecision.street),
-                          position: decisionPosition,
-                        })}
-                      </p>
-                      {echoHands.length === 0 ? (
-                        <p className={styles.honestyNote}>{t('review.echo.empty')}</p>
-                      ) : (
-                        <div className={styles.chipGroup}>
-                          {echoHands.slice(0, 3).map((echo) => (
-                            <ChipButton
-                              key={echo.objectId}
-                              selected={false}
-                              onToggle={() => store.openSavedHand(echo)}
-                            >
-                              {echo.factTitle}
-                            </ChipButton>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </PanelSection>
-                </>
-              );
-            })()}
-
-            <PanelSection label={t('review.decision.thinkingHeading')}>
-              <div className={styles.thinkingStack}>
-                <div className={styles.chipGroup}>
-                  {THINKING_REASONS.map((reasonId) => (
-                    <ChipButton
-                      key={reasonId}
-                      selected={activeNote?.reasonChip === reasonId}
-                      onToggle={() => {
-                        void store.toggleThinkingReason(reasonId);
-                      }}
-                    >
-                      {t(`recorder.thinking.${reasonId}`)}
-                    </ChipButton>
-                  ))}
-                </div>
-                <TextField
-                  multiline
-                  rows={2}
-                  value={activeNote?.customText ?? ''}
-                  onValueChange={(next) => {
-                    void store.setThinkingCustomText(next);
-                  }}
-                  placeholder={t('recorder.thinking.notePlaceholder')}
-                  ariaLabel={t('recorder.thinking.noteAria')}
-                  ltrInput={false}
-                />
+                <PanelSection label="Hand tags">
+                  <div className={styles.chipGroup}>
+                    {HAND_TAGS.map((tagId) => (
+                      <ChipButton
+                        key={tagId}
+                        selected={record.tags.includes(tagId)}
+                        onToggle={() => {
+                          void store.toggleActiveHandTag(tagId);
+                        }}
+                      >
+                        {t(`review.tags.${tagId}`)}
+                      </ChipButton>
+                    ))}
+                  </div>
+                </PanelSection>
               </div>
-            </PanelSection>
-
-            <PanelSection label={t('review.notes.handSummaryHeading')}>
-              <TextField
-                multiline
-                rows={2}
-                ltrInput={false}
-                value={record.payload.handNote ?? ''}
-                onValueChange={(next) => {
-                  void store.setHandSummaryNote(next);
-                }}
-                placeholder={t('review.notes.handSummaryPlaceholder')}
-                ariaLabel={t('review.notes.handSummaryAria')}
-              />
-            </PanelSection>
-          </Panel>
-        </div>
-
-        <div className={styles.column}>
-          <Panel
-            title={t('review.luck.heading')}
-            loading={luck.isLoading}
-            tier={luckTier}
-          >
-            {!luck.isAvailable ? (
-              <p className={styles.honestyNote}>
-                {luck.unavailableReason === 'spot_incomplete'
-                  ? t('review.luck.unavailableSpot')
-                  : t('review.luck.unavailableHidden')}
-              </p>
-            ) : (
-              <>
-                <FactTileRow>
-                  <FactTile
-                    label={t('review.luck.callVsFoldEv')}
-                    value={luck.callVsFoldEvBb}
-                    decimals={1}
-                    unit={luck.unitLabel}
-                    note={t('review.luck.callVsFoldEvNote', {
-                      invested: formatAmount(priorInvestedBb, luck.unitLabel),
-                    })}
-                  />
-                  <FactTile
-                    label={t('review.luck.handEv')}
-                    value={luck.handEvBb}
-                    decimals={1}
-                    unit={luck.unitLabel}
-                    note={t('review.luck.handEvNote')}
-                  />
-                </FactTileRow>
-
-                <div className={styles.decompList}>
-                  {luck.handEvBb !== null && (
-                    <div className={styles.decompRow}>
-                      <span className={styles.decompLabel}>{t('review.luck.handEv')}</span>
-                      <div className={styles.decompTrack} aria-hidden="true">
-                        <div
-                          className={
-                            luck.handEvBb >= 0
-                              ? styles.decompFillPositive
-                              : styles.decompFillNegative
-                          }
-                          style={{
-                            transform: `scaleX(${Math.max(
-                              0.04,
-                              Math.min(1, Math.abs(luck.handEvBb) / decompScaleMax),
-                            )})`,
-                          }}
-                        />
-                      </div>
-                      <span className={styles.decompValue}>
-                        <PokerNotation>
-                          {formatSignedAmount(luck.handEvBb, luck.unitLabel)}
-                        </PokerNotation>
-                      </span>
-                    </div>
-                  )}
-
-                  {luck.runoutLuckBb !== null && (
-                    <div className={styles.decompRow}>
-                      <span className={styles.decompLabel}>{t('review.luck.runoutLuck')}</span>
-                      <div className={styles.decompTrack} aria-hidden="true">
-                        <div
-                          className={styles.decompFillLuck}
-                          style={{
-                            transform: `scaleX(${Math.max(
-                              0.04,
-                              Math.min(1, Math.abs(luck.runoutLuckBb) / decompScaleMax),
-                            )})`,
-                          }}
-                        />
-                      </div>
-                      <span className={styles.decompValue}>
-                        <PokerNotation>
-                          {formatSignedAmount(luck.runoutLuckBb, luck.unitLabel)}
-                        </PokerNotation>
-                      </span>
-                    </div>
-                  )}
-
-                  {luck.actualNetBb !== null && (
-                    <div className={styles.decompRow}>
-                      <span className={styles.decompLabel}>{t('review.luck.actualNet')}</span>
-                      <div className={styles.decompTrack} aria-hidden="true">
-                        <div
-                          className={
-                            luck.actualNetBb >= 0
-                              ? styles.decompFillPositive
-                              : styles.decompFillNegative
-                          }
-                          style={{
-                            transform: `scaleX(${Math.max(
-                              0.04,
-                              Math.min(1, Math.abs(luck.actualNetBb) / decompScaleMax),
-                            )})`,
-                          }}
-                        />
-                      </div>
-                      <span className={styles.decompValue}>
-                        <PokerNotation>
-                          {formatSignedAmount(luck.actualNetBb, luck.unitLabel)}
-                        </PokerNotation>
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <p className={styles.honestyNote}>{t('review.luck.equityNote')}</p>
-              </>
             )}
           </Panel>
-
-          <TeacherCallout
-            surface="panel"
-            heading={coachHeading ?? t('review.teacher.heading')}
-            text={coachText}
-            mood={coachMood}
-          />
         </div>
       </div>
-
-      <StreetStrip
-        ariaLabel={t('review.replay.timelineAria')}
-        streets={streetItems}
-        currentStreetId={frameMeta.street}
-        onSelectStreet={(street) => store.selectStreet(street as EquityStreet)}
-      />
 
       <InlineEquityDrawer
         open={equityOverlayOpen}
