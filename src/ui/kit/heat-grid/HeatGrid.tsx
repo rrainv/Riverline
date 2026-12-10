@@ -32,6 +32,7 @@ export interface HeatGridCell {
   tone?: HeatTone;
   matrixState?: MatrixCellState;
   mixSegments?: readonly HeatGridMixSegment[];
+  shimmer?: boolean;
   struck?: boolean;
   disabled?: boolean;
   hasBaselineTick?: boolean;
@@ -336,6 +337,7 @@ export function HeatGrid({
                       variant === 'runout' && row.id === 'd' && !isStruck && styles.runoutDiamondSuit,
                       variant === 'runout' && row.id === 'c' && !isStruck && styles.runoutClubSuit,
                       animateEntrance && styles.cellAnimated,
+                      cell.shimmer && styles.cellShimmer,
                       isActive && styles.cellActive,
                       highlightedIds?.has(cell.id) && styles.cellHighlighted,
                     )}
