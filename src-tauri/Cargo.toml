@@ -18,7 +18,7 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-process = "2"
-tauri-plugin-updater = "2"
+tauri-plugin-updater = { version = "2", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
@@ -26,6 +26,8 @@ serde_json = "1"
 default = []
 # Enable once TurnCfvMlp ONNX int8 model is ready for Phase 4 neural flop leaves
 onnx = []
+# Enable in signed GitHub Release builds once plugins.updater.pubkey is set in tauri.conf.json
+updater = ["dep:tauri-plugin-updater"]
 
 [profile.release]
 opt-level = 3

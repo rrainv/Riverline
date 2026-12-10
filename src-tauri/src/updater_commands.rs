@@ -1,4 +1,5 @@
 use serde::Serialize;
+#[cfg(feature = "updater")]
 use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Debug, Clone, Serialize)]
@@ -11,6 +12,7 @@ pub struct DesktopUpdateInfo {
     pub configured: bool,
 }
 
+#[cfg(feature = "updater")]
 #[tauri::command]
 pub async fn check_for_update(app: tauri::AppHandle) -> Result<DesktopUpdateInfo, String> {
     let current_version = app.package_info().version.to_string();
@@ -46,6 +48,19 @@ pub async fn check_for_update(app: tauri::AppHandle) -> Result<DesktopUpdateInfo
     }
 }
 
+#[cfg(not(feature = "updater"))]
+#[tauri::command]
+pub async fn check_for_update(app: tauri::AppHandle) -> Result<DesktopUpdateInfo, String> {
+    Ok(DesktopUpdateInfo {
+        available: false,
+        current_version: app.package_info().version.to_string(),
+        latest_version: None,
+        notes: None,
+        configured: false,
+    })
+}
+
+#[cfg(feature = "updater")]
 #[tauri::command]
 pub async fn install_update(app: tauri::AppHandle) -> Result<bool, String> {
     let updater = app
@@ -65,4 +80,10 @@ pub async fn install_update(app: tauri::AppHandle) -> Result<bool, String> {
         .map_err(|e| format!("Failed to install update: {e}"))?;
 
     app.restart();
+}
+
+#[cfg(not(feature = "updater"))]
+#[tauri::command]
+pub async fn install_update(_app: tauri::AppHandle) -> Result<bool, String> {
+    Err("Updater is disabled in local dev builds. Build with --features updater for signed releases.".to_string())
 }
