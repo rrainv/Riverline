@@ -26,9 +26,15 @@ export {
   buildFlopComboContext,
   createFlopSolverSession,
   type FlopLeafEvaluator,
+  type FlopLeafMode,
   type FlopSolverSession,
   type FlopSubgameSpec,
 } from './flop-subgame';
+export {
+  solveRiverSubgameExactIcm,
+  type RiverIcmSolveResult,
+  type RiverIcmTableContext,
+} from './icm-river';
 export {
   CFV_FEATURE_DIM,
   CFV_NUM_DECILES,

@@ -50,8 +50,8 @@ Measured natively on `crates/riverline-solver` (`--release`, `f64`, single cloud
    - **Never drop zero-reach combos from the label set** (node-locks and re-solving gadgets need CFVs for all combos).
    - Training mixture: **~50% realistic Flop-filtered ranges + ~30% DeepStack random recursive ranges + ~20% node-lock-distorted ranges**, paired with a **range-space Mahalanobis OOD score** (1 model, not 3-seed ensemble) falling back to the exact Turn solver.
 5. **Cut Ill-Posed & Premature Scope (Deferred to v2+):**
-   - **Cut `Turn3WayCFVNet` & `Turn4WayCFVNet`:** With `>= 3` players, subgame values are non-unique (Pluribus avoided value nets for this exact reason). v1 uses exact 3-Way River CFR + labeled `Estimated · Multiway` heuristics; v2 can explore Pluribus-style blueprint continuation strategies if needed.
-   - **Cut Constant-BF Neural `icm_head`:** Replaced by exact Malmuth-Harville terminal utilities in exact River/Turn solvers (`NashConv`-gated).
+   - **Cut `Turn3WayCFVNet` & `Turn4WayCFVNet`:** With `>= 3` players, subgame values are non-unique (Pluribus avoided value nets for this exact reason). v1 replaces flat static multiway guesses with a **math-grounded Multiway Postflop Heuristic engine** (`engine/personal-strategy/multiway-heuristic.ts`, `multiway-mdf-eqr-v1`, badged `Estimated`) using exact shared-MDF $1 - (1 - \frac{P}{P+B})^{1/(k-1)}$, `trapped_middle` (`0.8×`) vs `closing_action` (`1.0×`) position sandwich tax, geometric multiway fold-equity decay, range/nut-advantage shifts, and SPR-aware sizing alongside exact 3-Way River CFR. v2 can explore Pluribus-style blueprint continuation strategies if needed.
+   - **Cut Constant-BF Neural `icm_head`:** Replaced by exact Malmuth-Harville terminal utilities in exact River/Turn solvers (`engine/solver/icm-river.ts`, `NashConv`-gated).
    - **Defer until V1 Gate Passes:** Tauri 2.0 packaging, GPU ONNX EPs, `FlopCFVNet` / live preflop, Hand-History batch audit / Pool MDA, and any cloud spending.
 
 ---
@@ -60,12 +60,11 @@ Measured natively on `crates/riverline-solver` (`--release`, `f64`, single cloud
 
 All work below runs **100% locally on your Desktop (Ryzen 5 + GTX 1660 Super) + Zenbook (Ultra 9 185H, 22 threads)** for **\$0**:
 
-1. **Step 1 — Native Hardware Timing & Rust Turn Port:**
+1. **Step 1 — Native Hardware Timing & Rust Turn Port (`crates/riverline-solver/src/turn.rs` implemented):**
    - Run `cargo run --release --example rbench -- 1081 1 400` on Desktop & Zenbook to lock true local timings.
-   - Port exact Turn->River DCFR to native Rust (`rayon` over river subtrees `cfg`-gated out of `wasm32`, `f32` inner subtrees, deterministic reduction order, `--threads` thermal cap). Add a real exploitability threshold on realistic ranges to `benchmark:solver`.
-2. **Step 2 — True Depth-Limited Flop Solver + Pure-Equity Baseline:**
-   - Implement current-reach leaf queries every `k` iterations across enumerated Turn cards in Rust.
-   - Implement a **pure-equity-leaf baseline** using the exact same Flop tree so we have an honest yardstick.
+   - Core exact Turn->River DCFR (`TurnSolverCore`, `f64` turn street + `f32` river subtrees, deterministic reduction order, zero external deps) is implemented in `crates/riverline-solver/src/turn.rs` and compiles cleanly to WASM (`58.5 KB`). Next: add native `rayon` parallelization (`cfg`-gated out of `wasm32`) and `--threads` thermal cap on Desktop/Zenbook, plus a realistic-range exploitability threshold in `benchmark:solver`.
+2. **Step 2 — True Depth-Limited Flop Solver + Pure-Equity Baseline (`engine/solver/flop-subgame.ts` implemented):**
+   - Current-reach leaf refresh every `k` iterations (`leafMode: 'neural_current_reach'`, default `leafRefreshInterval = 10`, frozen root-prior & 65/35 blend removed) and unblended **`pure_equity` baseline** (`leafMode: 'pure_equity'`) are live and gated by `benchmark:solver` (`refreshes >= 10`). Next: mirror into native Rust for golden-flop benchmarking.
 3. **Step 3 — Golden Full-Game Flop Reference (20–50 Flops):**
    - Solve 20–50 representative Flops (dry, wet, paired, monotone, 3BP) **exactly Flop->Turn->River** overnight on Desktop using compact trees (`1` bet size + all-in, `raise_cap = 1`).
    - Primary metric: **full-game exploitability** of the Flop strategy produced with the neural leaf (best response computed against exact Turn+River!), alongside range-weighted MAE and worst-decile MAE.

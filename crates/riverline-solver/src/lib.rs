@@ -3,6 +3,7 @@
 
 pub mod eval;
 pub mod river;
+pub mod turn;
 
 use river::{RiverNodeFlat, RiverSolverCore};
 use std::alloc::{alloc, dealloc, Layout};

@@ -40,8 +40,12 @@ export interface FlopLeafEvaluator {
   };
 }
 
+export type FlopLeafMode = 'neural_current_reach' | 'pure_equity';
+
 export interface FlopSolverSession extends RiverSolverSession {
   readonly usedNeuralLeaf: boolean;
+  readonly leafMode: FlopLeafMode;
+  getLeafRefreshCount(): number;
 }
 
 const DECK_INDEX = new Map<string, number>(HOLDEM_DECK.map((c, idx) => [c, idx]));
@@ -222,30 +226,59 @@ function normalizeActionVec(raw: readonly number[], numActions: number): Float64
 
 /**
  * Depth-limited Flop DCFR solver.
- * Solves the full Flop betting tree explicitly and values Turn/River continuation leaf nodes
- * using the calibrated quantized Neural CFV Leaf Net (when supplied) blended with exact
- * card-removal showdown equity so position, SPR, and range polarization are reflected in < 100 ms.
+ * Solves the full Flop betting tree explicitly and supports two clean, unblended leaf modes:
+ * - `'neural_current_reach'`: re-queries `leafEvaluator` every `leafRefreshInterval` iterations
+ *   using the ACTUAL conditioned OOP & IP reach vectors reaching each continuation leaf node
+ *   (no frozen root priors and no arbitrary 65/35 equity hack).
+ * - `'pure_equity'`: pure O(R) exact card-removal showdown equity baseline over stratified runouts.
  */
 export function createFlopSolverSession(
   spec: FlopSubgameSpec,
   params: DcfrParams = DEFAULT_DCFR_PARAMS,
   leafEvaluator?: FlopLeafEvaluator | null,
+  options?: {
+    readonly leafMode?: FlopLeafMode;
+    readonly leafRefreshInterval?: number;
+  },
 ): FlopSolverSession {
   const combos = buildFlopComboContext(spec);
   const R = combos.count;
   const nodes: RiverTreeNode[] = buildRiverTree(spec.potBb, spec.effectiveStackBb, spec.flopBetMenu);
   const terminalScratch = createTerminalScratch(R);
-  const usedNeuralLeaf = Boolean(leafEvaluator);
+  const requestedMode: FlopLeafMode =
+    options?.leafMode ?? (leafEvaluator ? 'neural_current_reach' : 'pure_equity');
+  const useNeural = requestedMode === 'neural_current_reach' && Boolean(leafEvaluator);
+  const activeLeafMode: FlopLeafMode = useNeural ? 'neural_current_reach' : 'pure_equity';
+  const refreshInterval = Math.max(1, options?.leafRefreshInterval ?? 10);
+  let leafRefreshCount = 0;
 
-  // Precompute neural CFV leaf positional realization adjustments per continuation terminal node
-  // (recomputed periodically or anchored on prior ranges so leaf valuation stays zero-sum and O(R)).
+  // Per-terminal-node dynamic current reaches and neural leaf shares
+  const leafOopReachByNode = new Map<number, Float64Array>();
+  const leafIpReachByNode = new Map<number, Float64Array>();
   const leafShareByNode = new Map<
     number,
     { readonly oopShare: Float32Array; readonly ipShare: Float32Array }
   >();
-  if (leafEvaluator) {
+
+  for (const node of nodes) {
+    if (!node.terminal || node.reason !== 'showdown') continue;
+    leafOopReachByNode.set(node.id, new Float64Array(combos.oopPrior));
+    leafIpReachByNode.set(node.id, new Float64Array(combos.ipPrior));
+    if (useNeural) {
+      leafShareByNode.set(node.id, {
+        oopShare: new Float32Array(R),
+        ipShare: new Float32Array(R),
+      });
+    }
+  }
+
+  function refreshLeafSharesFromCurrentReaches(): void {
+    if (!useNeural || !leafEvaluator) return;
+    leafRefreshCount += 1;
     for (const node of nodes) {
       if (!node.terminal || node.reason !== 'showdown') continue;
+      const oopW = leafOopReachByNode.get(node.id)!;
+      const ipW = leafIpReachByNode.get(node.id)!;
       const totalPot = spec.potBb + node.invest0 + node.invest1;
       const remStack = Math.max(0, spec.effectiveStackBb - node.invest0);
       const pred = leafEvaluator({
@@ -253,18 +286,20 @@ export function createFlopSolverSession(
         potBb: totalPot,
         effectiveStackBb: remStack,
         scores: combos.scores,
-        oopWeights: combos.oopPrior,
-        ipWeights: combos.ipPrior,
+        oopWeights: oopW,
+        ipWeights: ipW,
       });
-      const oopShare = new Float32Array(R);
-      const ipShare = new Float32Array(R);
+      const entry = leafShareByNode.get(node.id)!;
       const invPot = totalPot > 0 ? 1 / totalPot : 0;
       for (let i = 0; i < R; i += 1) {
-        oopShare[i] = Math.max(0, Math.min(1, pred.oopComboEvBb[i]! * invPot));
-        ipShare[i] = Math.max(0, Math.min(1, pred.ipComboEvBb[i]! * invPot));
+        entry.oopShare[i] = Math.max(0, Math.min(1, pred.oopComboEvBb[i]! * invPot));
+        entry.ipShare[i] = Math.max(0, Math.min(1, pred.ipComboEvBb[i]! * invPot));
       }
-      leafShareByNode.set(node.id, { oopShare, ipShare });
     }
+  }
+
+  if (useNeural) {
+    refreshLeafSharesFromCurrentReaches();
   }
 
   const regretsByNode = new Map<number, Float64Array>();
@@ -332,25 +367,62 @@ export function createFlopSolverSession(
     traverser: 0 | 1,
     oppWeightedReach: Float64Array,
     outCfv: Float64Array,
+    recordReach = false,
   ): void {
-    // Base exact O(R) fold or showdown CFV
-    evalTerminalCfv(
-      node,
-      spec.potBb,
-      traverser,
-      combos,
-      oppWeightedReach,
-      outCfv,
-      terminalScratch,
-      spec.rakePct ?? 0,
-      spec.rakeCapBb ?? 0,
-    );
+    // Record current conditioned opponent reach reaching this continuation leaf
+    if (recordReach && node.reason === 'showdown') {
+      const targetReach = traverser === 0 ? leafIpReachByNode.get(node.id) : leafOopReachByNode.get(node.id);
+      if (targetReach) {
+        targetReach.set(oppWeightedReach);
+      }
+    }
 
-    if (node.reason !== 'showdown') return;
+    if (node.reason === 'fold' || activeLeafMode === 'pure_equity') {
+      evalTerminalCfv(
+        node,
+        spec.potBb,
+        traverser,
+        combos,
+        oppWeightedReach,
+        outCfv,
+        terminalScratch,
+        spec.rakePct ?? 0,
+        spec.rakeCapBb ?? 0,
+      );
+      return;
+    }
+
     const leaf = leafShareByNode.get(node.id);
-    if (!leaf) return;
+    if (!leaf) {
+      evalTerminalCfv(
+        node,
+        spec.potBb,
+        traverser,
+        combos,
+        oppWeightedReach,
+        outCfv,
+        terminalScratch,
+        spec.rakePct ?? 0,
+        spec.rakeCapBb ?? 0,
+      );
+      return;
+    }
 
-    // Blend 65% exact card-removal showdown equity + 35% Neural CFV positional/SPR leaf valuation
+    // Pure current-reach neural CFV leaf with exact O(R) card-removal validOpp scaling (zero heuristic blend)
+    const { cardSum, byLiveIdx } = terminalScratch;
+    cardSum.fill(0);
+    let totalX = 0;
+    for (let j = 0; j < R; j += 1) {
+      const x = oppWeightedReach[j]!;
+      byLiveIdx[j] = x;
+      if (x === 0) continue;
+      totalX += x;
+      const c0 = combos.card0[j]!;
+      const c1 = combos.card1[j]!;
+      cardSum[c0] = cardSum[c0]! + x;
+      cardSum[c1] = cardSum[c1]! + x;
+    }
+
     const totalPot = spec.potBb + node.invest0 + node.invest1;
     const rakePct = spec.rakePct ?? 0;
     const rakeCapBb = spec.rakeCapBb ?? 0;
@@ -360,15 +432,10 @@ export function createFlopSolverSession(
     const commit = node.invest0;
     const shares = traverser === 0 ? leaf.oopShare : leaf.ipShare;
 
-    const { cardSum, byLiveIdx } = terminalScratch;
-    let totalX = 0;
-    for (let j = 0; j < R; j += 1) totalX += byLiveIdx[j]!;
-
     for (let i = 0; i < R; i += 1) {
       const validOpp =
         totalX - cardSum[combos.card0[i]!]! - cardSum[combos.card1[i]!]! + byLiveIdx[i]!;
-      const neuralPayoff = (shares[i]! * netPot - commit) * validOpp;
-      leafCfvScratch[i] = 0.65 * outCfv[i]! + 0.35 * neuralPayoff;
+      leafCfvScratch[i] = (shares[i]! * netPot - commit) * validOpp;
     }
     outCfv.set(leafCfvScratch);
   }
@@ -404,7 +471,7 @@ export function createFlopSolverSession(
   ): void {
     const node = nodes[nodeId]!;
     if (node.terminal) {
-      evalFlopTerminal(node, traverser, oppWeightedReach, outCfv);
+      evalFlopTerminal(node, traverser, oppWeightedReach, outCfv, true);
       return;
     }
 
@@ -501,6 +568,9 @@ export function createFlopSolverSession(
 
       traverse(0, 0, rootOnes, combos.ipPrior, posDisc, negDisc, stratWeight, cfvScratch);
       traverse(0, 1, rootOnes, combos.oopPrior, posDisc, negDisc, stratWeight, cfvScratch);
+      if (useNeural && iteration % refreshInterval === 0) {
+        refreshLeafSharesFromCurrentReaches();
+      }
     }
   }
 
@@ -606,7 +676,9 @@ export function createFlopSolverSession(
   }
 
   return {
-    usedNeuralLeaf,
+    usedNeuralLeaf: useNeural,
+    leafMode: activeLeafMode,
+    getLeafRefreshCount: () => leafRefreshCount,
     stepIterations,
     getIteration: () => iteration,
     getInternalState,
