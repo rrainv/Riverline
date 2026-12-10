@@ -32,7 +32,7 @@ import { formatNumber, formatPercent, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip, TierBadge, type Tier } from '../../kit/chip/Chip';
-import { ChipButton } from '../../kit/choice/Choice';
+import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { TextField } from '../../kit/input/TextField';
@@ -99,6 +99,7 @@ export function EquityRoom({
 
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const [presetsOpen, setPresetsOpen] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<'runouts' | 'price_ev' | 'outs'>('runouts');
   const [playerCardPicker, setPlayerCardPicker] = useState<{
     playerId: string;
     slotIndex: 0 | 1;
@@ -1335,14 +1336,29 @@ export function EquityRoom({
                 </p>
               </Panel>
             )}
+          </div>
 
-            <Panel
-              title={t('equity.callStrip.heading')}
-              tier={
-                equitySnap.status === 'ready' && heroComputed
-                  ? { tier: 'estimated', detail: t('equity.callStrip.estimatedEvNote') }
-                  : { tier: 'exact', detail: t('tier.detail.priceOnly') }
-              }
+          <div className={styles.column}>
+            <SegmentedControl<'runouts' | 'price_ev' | 'outs'>
+              ariaLabel="Equity inspector"
+              value={inspectorTab}
+              onChange={(v) => setInspectorTab(v)}
+              options={[
+                { value: 'runouts', label: 'Runouts' },
+                { value: 'price_ev', label: 'Pot Price & EV' },
+                { value: 'outs', label: 'Outs & Threats' },
+              ]}
+            />
+
+            {inspectorTab === 'price_ev' && (
+              <>
+                <Panel
+                  title={t('equity.callStrip.heading')}
+                  tier={
+                    equitySnap.status === 'ready' && heroComputed
+                      ? { tier: 'estimated', detail: t('equity.callStrip.estimatedEvNote') }
+                      : { tier: 'exact', detail: t('tier.detail.priceOnly') }
+                  }
             >
               <div className={styles.callStripControls}>
                 <Stepper
@@ -1596,55 +1612,59 @@ export function EquityRoom({
                 </div>
               </Panel>
             )}
-          </div>
-
-          <div className={styles.column}>
-            <RunoutExplorerPanel store={store} />
-            {equityHistogram && (
-              <Panel
-                title={t('equity.histogram.heading')}
-                tier={{
-                  tier: equityHistogram.exact ? 'exact' : 'estimated',
-                  detail: t('equity.histogram.combosCount', {
-                    count: formatNumber(equityHistogram.totalCombos),
-                  }),
-                }}
-              >
-                <p className={styles.mutedHint}>
-                  {t('equity.histogram.summary', {
-                    crushing: formatNumber(equityHistogram.crushingPct, {
-                      minimumFractionDigits: 1,
-                      maximumFractionDigits: 1,
-                    }),
-                    flipped: formatNumber(equityHistogram.flippedPct, {
-                      minimumFractionDigits: 1,
-                      maximumFractionDigits: 1,
-                    }),
-                    behind: formatNumber(equityHistogram.behindPct, {
-                      minimumFractionDigits: 1,
-                      maximumFractionDigits: 1,
-                    }),
-                  })}
-                </p>
-                <div className={styles.histogramGrid}>
-                  {equityHistogram.buckets.map((bucket) => (
-                    <div key={bucket.id} className={styles.histogramBucket}>
-                      <span className={styles.histogramPct}>
-                        <PokerNotation>{`${formatNumber(bucket.sharePct, {
-                          minimumFractionDigits: 0,
-                          maximumFractionDigits: 0,
-                        })}%`}</PokerNotation>
-                      </span>
-                      <span className={styles.histogramLabel}>
-                        <PokerNotation>{bucket.label}</PokerNotation>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </Panel>
+              </>
             )}
 
-            {outsAnalysis && (
+            {inspectorTab === 'runouts' && (
+              <>
+                <RunoutExplorerPanel store={store} />
+                {equityHistogram && (
+                  <Panel
+                    title={t('equity.histogram.heading')}
+                    tier={{
+                      tier: equityHistogram.exact ? 'exact' : 'estimated',
+                      detail: t('equity.histogram.combosCount', {
+                        count: formatNumber(equityHistogram.totalCombos),
+                      }),
+                    }}
+                  >
+                    <p className={styles.mutedHint}>
+                      {t('equity.histogram.summary', {
+                        crushing: formatNumber(equityHistogram.crushingPct, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        }),
+                        flipped: formatNumber(equityHistogram.flippedPct, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        }),
+                        behind: formatNumber(equityHistogram.behindPct, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        }),
+                      })}
+                    </p>
+                    <div className={styles.histogramGrid}>
+                      {equityHistogram.buckets.map((bucket) => (
+                        <div key={bucket.id} className={styles.histogramBucket}>
+                          <span className={styles.histogramPct}>
+                            <PokerNotation>{`${formatNumber(bucket.sharePct, {
+                              minimumFractionDigits: 0,
+                              maximumFractionDigits: 0,
+                            })}%`}</PokerNotation>
+                          </span>
+                          <span className={styles.histogramLabel}>
+                            <PokerNotation>{bucket.label}</PokerNotation>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </Panel>
+                )}
+              </>
+            )}
+
+            {inspectorTab === 'outs' && outsAnalysis && (
               <Panel
                 title={t('equity.outs.heading')}
                 tier={
