@@ -198,7 +198,14 @@ describe('ReviewRoom integration', () => {
         !store.decisionsVsLuckSignal.value.isLoading,
     );
 
-    // Decision thinking note and Hand summary note are multiline textareas
+    // Switch to Notes tab -> Decision thinking note and Hand summary note are multiline textareas
+    const notesTabBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.startsWith('Notes'),
+    );
+    expect(notesTabBtn).toBeTruthy();
+    notesTabBtn!.click();
+    await waitUntil(() => Boolean(host.querySelector('textarea[aria-label="Your thinking note"]')));
+
     const thinkingTextarea = host.querySelector(
       'textarea[aria-label="Your thinking note"]',
     ) as HTMLTextAreaElement | null;
@@ -217,6 +224,20 @@ describe('ReviewRoom integration', () => {
       (store.activeRecordSignal.value.payload.handNote ?? '').includes('zebra'),
     );
     expect(store.activeRecordSignal.value.payload.handNote).toContain('zebra');
+
+    // Switch back to Verdict & EV tab for Open in Equity / Drill this
+    const verdictTabBtn = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Verdict & EV',
+    );
+    expect(verdictTabBtn).toBeTruthy();
+    verdictTabBtn!.click();
+    await waitUntil(() =>
+      Boolean(
+        Array.from(host.querySelectorAll('button')).find(
+          (b) => b.textContent?.trim() === 'Open in Equity',
+        ),
+      ),
+    );
 
     // Decision panel "Open in Equity" and "Drill this"
     const openEquityBtn = Array.from(host.querySelectorAll('button')).find(
@@ -617,15 +638,15 @@ describe('ReviewRoom integration', () => {
     await waitUntil(() =>
       Boolean(
         Array.from(host.querySelectorAll('button')).find(
-          (b) => b.textContent?.trim() === 'What if & Echo',
+          (b) => b.textContent?.trim() === 'What if & Share',
         ),
       ),
     );
 
-    const toggleBtn = Array.from(host.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'What if & Echo',
+    const whatIfTabBtn = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'What if & Share',
     )!;
-    toggleBtn.click();
+    whatIfTabBtn.click();
     await waitUntil(() => (host.textContent ?? '').includes('What-if branches (price only)'));
 
     const text = host.textContent ?? '';
@@ -643,13 +664,8 @@ describe('ReviewRoom integration', () => {
     await waitUntil(() => potBtn.getAttribute('aria-pressed') === 'true');
     expect(potBtn.getAttribute('aria-pressed')).toBe('true');
 
-    // Toggle Shareable Hand Card and test privacy toggles
-    const shareBtn = Array.from(host.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Share hand',
-    )!;
-    expect(shareBtn).toBeTruthy();
-    shareBtn.click();
-    await waitUntil(() => (host.textContent ?? '').includes('Shareable hand card (local only)'));
+    // Shareable Hand Card is immediately visible in What if & Share tab
+    expect(host.textContent).toContain('Shareable hand card (local only)');
     const preText = host.querySelector('pre')?.textContent ?? '';
     expect(preText).toContain('Riverline');
     expect(preText).toContain('BTN');
