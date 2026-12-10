@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
-import { isTauriDesktop } from '../../../domain/desktop/desktopBridge';
+import { getNativeCapabilities, isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import { navigateTo } from '../../../domain/shellState';
 import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
 import {
@@ -43,7 +43,7 @@ import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
-import { HeatGrid, type HeatGridRow, type HeatTone } from '../../kit/heat-grid/HeatGrid';
+import { HeatGrid, type HeatGridMixSegment, type HeatGridRow, type HeatTone } from '../../kit/heat-grid/HeatGrid';
 import { TextField } from '../../kit/input/TextField';
 import { Lamp } from '../../kit/lamp/Lamp';
 import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
@@ -96,6 +96,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [spotShareMsg, setSpotShareMsg] = useState<string | null>(null);
   const [importCodeOpen, setImportCodeOpen] = useState(false);
   const [importCodeDraft, setImportCodeDraft] = useState('');
+  const [nativeThreads, setNativeThreads] = useState<number | null>(null);
   const prevStatusRef = useRef<string>('idle');
   const [customLockPcts, setCustomLockPcts] = useState<number[]>([]);
   const [testOpponent, setTestOpponent] = useState<StrategyTestOpponentId>('realistic_rec');
@@ -124,6 +125,13 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
   const baselineInspection = inspection ? (baselineGtoInspections[inspection.nodeId] ?? null) : null;
   const canShowDiff = nodeLocks.length > 0 && baselineInspection !== null;
+
+  useEffect(() => {
+    if (!isTauriDesktop()) return;
+    void getNativeCapabilities().then((caps) => {
+      if (caps?.cpuThreads) setNativeThreads(caps.cpuThreads);
+    });
+  }, []);
 
   useEffect(() => {
     if (prevStatusRef.current === 'running' && status === 'solved') {
@@ -217,11 +225,25 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   ? 'okHigh'
                   : 'underLow';
 
+          const raiseAllInFreq = Object.entries(cell.actionFrequencies)
+            .filter(([lbl]) => lbl.startsWith('Raise') || lbl.startsWith('All-in'))
+            .reduce((s, [, f]) => s + f, 0);
+          const betOnlyFreq = Math.max(0, betFreq - raiseAllInFreq);
+          const mixSegments: HeatGridMixSegment[] = passesFilter
+            ? [
+                { pct: raiseAllInFreq * 100, tone: 'raise' as const },
+                { pct: betOnlyFreq * 100, tone: 'bet' as const },
+                { pct: checkCallFreq * 100, tone: 'check' as const },
+                { pct: foldFreq * 100, tone: 'fold' as const },
+              ].filter((seg) => seg.pct >= 0.5)
+            : [];
+
           return {
             id: hc,
             label: hc,
             subLabel: `${Math.round((betFreq > 0 ? betFreq : checkCallFreq) * 100)}%${cell.isCloseCall ? ' ~' : ''}`,
             tone,
+            mixSegments,
             ariaLabel: `${hc}: ${cell.dominantActionLabel}, EV ${cell.evBb} bb${cell.isCloseCall ? ' (close call)' : ''}`,
           };
         }),
@@ -402,7 +424,11 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         : 'settings.game.pool.standard',
                   )}
                 </Chip>
-                <Chip>{isTauriDesktop() ? 'Native Rust · Near-GTO' : 'Web Engine'}</Chip>
+                <Chip>
+                  {isTauriDesktop()
+                    ? `${nativeThreads ? `${nativeThreads}T ` : ''}Native Rust${progress?.elapsedMs ? ` · ${formatNumber(Math.round(progress.elapsedMs))} ms` : ' · Near-GTO'}`
+                    : 'Web Engine'}
+                </Chip>
               </div>
 
               {/* Live Felt Mini-Table Hero */}

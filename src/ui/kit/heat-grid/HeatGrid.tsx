@@ -17,6 +17,13 @@ export type HeatTone =
 
 export type MatrixCellState = 'yours' | 'baseline' | 'match' | 'unknown';
 
+export type HeatMixTone = 'bet' | 'raise' | 'check' | 'fold';
+
+export interface HeatGridMixSegment {
+  readonly pct: number;
+  readonly tone: HeatMixTone;
+}
+
 export interface HeatGridCell {
   id: string;
   label: string;
@@ -24,6 +31,7 @@ export interface HeatGridCell {
   ariaLabel: string;
   tone?: HeatTone;
   matrixState?: MatrixCellState;
+  mixSegments?: readonly HeatGridMixSegment[];
   struck?: boolean;
   disabled?: boolean;
   hasBaselineTick?: boolean;
@@ -323,7 +331,7 @@ export function HeatGrid({
                     className={cx(
                       styles.cell,
                       variantCellClass,
-                      stateClass,
+                      cell.mixSegments && cell.mixSegments.length > 0 ? styles.cellMixed : stateClass,
                       variant === 'runout' && (row.id === 'h' || row.id === 'd') && !isStruck && styles.runoutRedSuit,
                       variant === 'runout' && row.id === 'd' && !isStruck && styles.runoutDiamondSuit,
                       variant === 'runout' && row.id === 'c' && !isStruck && styles.runoutClubSuit,
@@ -348,6 +356,26 @@ export function HeatGrid({
                     onBlur={() => onHoverCell?.(null)}
                     onKeyDown={(e) => handleCellKeyDown(r, c, cell, e)}
                   >
+                    {cell.mixSegments && cell.mixSegments.length > 0 && (
+                      <span className={styles.mixFill} aria-hidden="true">
+                        {cell.mixSegments.map((seg, idx) => (
+                          <span
+                            key={`${cell.id}-seg-${idx}`}
+                            className={cx(
+                              styles.mixSeg,
+                              seg.tone === 'raise'
+                                ? styles.mixRaise
+                                : seg.tone === 'bet'
+                                  ? styles.mixBet
+                                  : seg.tone === 'check'
+                                    ? styles.mixCheck
+                                    : styles.mixFold,
+                            )}
+                            style={{ width: `${Math.max(0, Math.min(100, seg.pct))}%` }}
+                          />
+                        ))}
+                      </span>
+                    )}
                     <span className={styles.mainLabel} dir={forceLtr ? 'ltr' : undefined}>
                       {cell.label}
                     </span>
