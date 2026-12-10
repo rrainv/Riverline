@@ -95,12 +95,15 @@ pub struct TurnSolverCore {
     // Indexed by `turn_node_id`, empty unless `turn_node` is a showdown leaf with remaining stack.
     river_subtrees: Vec<Vec<RiverSubtreeState>>,
 
-    // Reusable O(R) scratch buffers
+    // Reusable O(R) scratch buffers (hoisted for zero-allocation traversal)
     card_sum: [f64; 52],
     lower_card: [f64; 52],
     bucket_card: [f64; 52],
     by_live_idx: Vec<f64>,
     bucket_by_live_idx: Vec<f64>,
+    branch_own_r: Vec<f32>,
+    branch_opp_r: Vec<f32>,
+    branch_cfv_r: Vec<f32>,
     iteration: u32,
 }
 
@@ -121,6 +124,7 @@ impl TurnSolverCore {
         branches: Vec<RiverBranchSpec>,
         river_template_by_turn_leaf: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>>,
     ) -> Self {
+        assert!(!branches.is_empty(), "TurnSolverCore requires at least one river branch");
         let r_turn = turn_card0.len();
         let n_turn = turn_nodes.len();
         let total_river_weight: f64 = branches.iter().map(|b| b.weight).sum::<f64>().max(1.0);
@@ -197,6 +201,9 @@ impl TurnSolverCore {
             bucket_card: [0.0; 52],
             by_live_idx: vec![0.0; max_r],
             bucket_by_live_idx: vec![0.0; max_r],
+            branch_own_r: vec![0.0; max_r],
+            branch_opp_r: vec![0.0; max_r],
+            branch_cfv_r: vec![0.0; max_r],
             iteration: 0,
         }
     }
@@ -469,34 +476,36 @@ impl TurnSolverCore {
         if self.turn_nodes[node_id].is_terminal {
             let is_fold = self.turn_nodes[node_id].terminal_reason == 0;
             if is_fold {
-                let inv0 = self.turn_nodes[node_id].invest0;
-                let inv1 = self.turn_nodes[node_id].invest1;
-                let folder = self.turn_nodes[node_id].player;
-                let rake_bb = self.compute_rake(self.pot_bb + inv0 + inv1, inv0 > 0.0 || inv1 > 0.0);
-                let payoff = if folder == 0 {
-                    if traverser == 0 { -inv0 } else { self.pot_bb + inv0 - rake_bb }
-                } else if traverser == 0 {
-                    self.pot_bb + inv1 - rake_bb
-                } else {
-                    -inv1
-                };
-                self.card_sum = [0.0; 52];
-                let mut total_x = 0.0;
-                for j in 0..r {
-                    let x = opp_reach[j];
-                    self.by_live_idx[j] = x;
-                    if x == 0.0 { continue; }
-                    total_x += x;
-                    self.card_sum[self.turn_card0[j] as usize] += x;
-                    self.card_sum[self.turn_card1[j] as usize] += x;
+                // C1 fix: route turn fold payoffs through the river branches (using hoisted scratch)
+                // so folds carry the exact same valid-river card-removal scaling as showdown/river leaves.
+                out_cfv.fill(0.0);
+                let inv_w = 1.0 / self.total_river_weight;
+                let num_branches = self.branches.len();
+                let fold_node = self.turn_nodes[node_id].clone();
+                let mut opp_r = std::mem::take(&mut self.branch_opp_r);
+                let mut cfv_r = std::mem::take(&mut self.branch_cfv_r);
+                for b_idx in 0..num_branches {
+                    let rb = self.branches[b_idx].card0.len();
+                    let weight_scale = self.branches[b_idx].weight * inv_w;
+                    for i in 0..rb {
+                        opp_r[i] = opp_reach[self.branches[b_idx].river_to_turn_idx[i]] as f32;
+                    }
+                    self.eval_river_terminal_f32(
+                        b_idx,
+                        self.pot_bb,
+                        0.0,
+                        &fold_node,
+                        traverser,
+                        &opp_r[..rb],
+                        &mut cfv_r[..rb],
+                    );
+                    for i in 0..rb {
+                        let t_idx = self.branches[b_idx].river_to_turn_idx[i];
+                        out_cfv[t_idx] += (cfv_r[i] as f64) * weight_scale;
+                    }
                 }
-                for i in 0..r {
-                    let valid_opp = total_x
-                        - self.card_sum[self.turn_card0[i] as usize]
-                        - self.card_sum[self.turn_card1[i] as usize]
-                        + self.by_live_idx[i];
-                    out_cfv[i] = payoff * valid_opp;
-                }
+                self.branch_opp_r = opp_r;
+                self.branch_cfv_r = cfv_r;
                 return;
             }
 
@@ -515,29 +524,29 @@ impl TurnSolverCore {
                 action_next: Vec::new(),
             };
 
+            let mut own_r = std::mem::take(&mut self.branch_own_r);
+            let mut opp_r = std::mem::take(&mut self.branch_opp_r);
+            let mut cfv_r = std::mem::take(&mut self.branch_cfv_r);
             for b_idx in 0..num_branches {
                 let rb = self.branches[b_idx].card0.len();
                 let weight_scale = self.branches[b_idx].weight * inv_w;
-                let mut own_r = vec![0.0f32; rb];
-                let mut opp_r = vec![0.0f32; rb];
                 for i in 0..rb {
                     let t_idx = self.branches[b_idx].river_to_turn_idx[i];
                     own_r[i] = own_reach[t_idx] as f32;
                     opp_r[i] = opp_reach[t_idx] as f32;
                 }
-                let mut cfv_r = vec![0.0f32; rb];
                 if has_subtrees {
                     self.traverse_river_f32(
                         node_id,
                         b_idx,
                         0,
                         traverser,
-                        &own_r,
-                        &opp_r,
+                        &own_r[..rb],
+                        &opp_r[..rb],
                         pos_disc as f32,
                         neg_disc as f32,
                         strat_weight as f32,
-                        &mut cfv_r,
+                        &mut cfv_r[..rb],
                     );
                 } else {
                     self.eval_river_terminal_f32(
@@ -546,8 +555,8 @@ impl TurnSolverCore {
                         commit,
                         &showdown_dummy,
                         traverser,
-                        &opp_r,
-                        &mut cfv_r,
+                        &opp_r[..rb],
+                        &mut cfv_r[..rb],
                     );
                 }
                 for i in 0..rb {
@@ -555,6 +564,9 @@ impl TurnSolverCore {
                     out_cfv[t_idx] += (cfv_r[i] as f64) * weight_scale;
                 }
             }
+            self.branch_own_r = own_r;
+            self.branch_opp_r = opp_r;
+            self.branch_cfv_r = cfv_r;
             return;
         }
 
@@ -683,5 +695,221 @@ impl TurnSolverCore {
             }
         }
         avg
+    }
+
+    fn avg_river_strategy_for_node(sub: &RiverSubtreeState, r_node_id: usize, r_branch: usize) -> Vec<f32> {
+        let node = &sub.nodes[r_node_id];
+        if node.is_terminal {
+            return Vec::new();
+        }
+        let na = node.action_next.len();
+        let cum = &sub.cum_strat[r_node_id];
+        let mut avg = vec![0.0f32; na * r_branch];
+        let uniform = 1.0f32 / (na as f32);
+        for i in 0..r_branch {
+            let mut sum = 0.0f32;
+            for a in 0..na { sum += cum[a * r_branch + i]; }
+            if sum <= 0.0 {
+                for a in 0..na { avg[a * r_branch + i] = uniform; }
+            } else {
+                let inv = 1.0f32 / sum;
+                for a in 0..na { avg[a * r_branch + i] = cum[a * r_branch + i] * inv; }
+            }
+        }
+        avg
+    }
+
+    fn br_river_f32(
+        &mut self,
+        turn_leaf_id: usize,
+        branch_idx: usize,
+        r_node_id: usize,
+        br_player: u8,
+        opp_reach: &[f32],
+    ) -> Vec<f32> {
+        let rb = self.branches[branch_idx].card0.len();
+        let (is_term, node_clone, pot_r, commit, node_player, action_next) = {
+            let sub = &self.river_subtrees[turn_leaf_id][branch_idx];
+            let node = &sub.nodes[r_node_id];
+            (
+                node.is_terminal,
+                if node.is_terminal { Some(node.clone()) } else { None },
+                sub.pot_at_river,
+                sub.commit,
+                node.player,
+                node.action_next.clone(),
+            )
+        };
+        if is_term {
+            let mut out = vec![0.0f32; rb];
+            self.eval_river_terminal_f32(
+                branch_idx,
+                pot_r,
+                commit,
+                node_clone.as_ref().unwrap(),
+                br_player,
+                opp_reach,
+                &mut out,
+            );
+            return out;
+        }
+        if node_player == br_player {
+            let mut best = vec![f32::NEG_INFINITY; rb];
+            for &child_id in &action_next {
+                let child_val = self.br_river_f32(turn_leaf_id, branch_idx, child_id, br_player, opp_reach);
+                for i in 0..rb {
+                    if child_val[i] > best[i] {
+                        best[i] = child_val[i];
+                    }
+                }
+            }
+            best
+        } else {
+            let avg = Self::avg_river_strategy_for_node(
+                &self.river_subtrees[turn_leaf_id][branch_idx],
+                r_node_id,
+                rb,
+            );
+            let mut sum = vec![0.0f32; rb];
+            let mut next_opp = vec![0.0f32; rb];
+            for (a, &child_id) in action_next.iter().enumerate() {
+                let base = a * rb;
+                for j in 0..rb {
+                    next_opp[j] = opp_reach[j] * avg[base + j];
+                }
+                let child_val = self.br_river_f32(turn_leaf_id, branch_idx, child_id, br_player, &next_opp);
+                for i in 0..rb {
+                    sum[i] += child_val[i];
+                }
+            }
+            sum
+        }
+    }
+
+    fn br_turn(&mut self, node_id: usize, br_player: u8, opp_reach: &[f64]) -> Vec<f64> {
+        let r = self.r_turn;
+        let node = self.turn_nodes[node_id].clone();
+        if node.is_terminal {
+            let mut out = vec![0.0f64; r];
+            let inv_w = 1.0 / self.total_river_weight;
+            let num_branches = self.branches.len();
+            let is_fold = node.terminal_reason == 0;
+            let has_subtrees = !is_fold && !self.river_subtrees[node_id].is_empty();
+            let commit = node.invest0;
+            let showdown_dummy = RiverNodeFlat {
+                is_terminal: true,
+                player: 0,
+                terminal_reason: 1,
+                invest0: 0.0,
+                invest1: 0.0,
+                action_next: Vec::new(),
+            };
+            for b_idx in 0..num_branches {
+                let rb = self.branches[b_idx].card0.len();
+                let ws = self.branches[b_idx].weight * inv_w;
+                let mut opp_r = vec![0.0f32; rb];
+                for i in 0..rb {
+                    opp_r[i] = opp_reach[self.branches[b_idx].river_to_turn_idx[i]] as f32;
+                }
+                let cfv_r = if is_fold {
+                    let mut v = vec![0.0f32; rb];
+                    self.eval_river_terminal_f32(b_idx, self.pot_bb, 0.0, &node, br_player, &opp_r, &mut v);
+                    v
+                } else if has_subtrees {
+                    self.br_river_f32(node_id, b_idx, 0, br_player, &opp_r)
+                } else {
+                    let mut v = vec![0.0f32; rb];
+                    self.eval_river_terminal_f32(
+                        b_idx,
+                        self.pot_bb + commit * 2.0,
+                        commit,
+                        &showdown_dummy,
+                        br_player,
+                        &opp_r,
+                        &mut v,
+                    );
+                    v
+                };
+                for i in 0..rb {
+                    let t_idx = self.branches[b_idx].river_to_turn_idx[i];
+                    out[t_idx] += (cfv_r[i] as f64) * ws;
+                }
+            }
+            return out;
+        }
+
+        if node.player == br_player {
+            let mut best = vec![f64::NEG_INFINITY; r];
+            for &child_id in &node.action_next {
+                let child_val = self.br_turn(child_id, br_player, opp_reach);
+                for i in 0..r {
+                    if child_val[i] > best[i] {
+                        best[i] = child_val[i];
+                    }
+                }
+            }
+            best
+        } else {
+            let avg = self.avg_turn_strategy_for_node(node_id);
+            let mut sum = vec![0.0f64; r];
+            let mut next_opp = vec![0.0f64; r];
+            for (a, &child_id) in node.action_next.iter().enumerate() {
+                let base = a * r;
+                for j in 0..r {
+                    next_opp[j] = opp_reach[j] * avg[base + j];
+                }
+                let child_val = self.br_turn(child_id, br_player, &next_opp);
+                for i in 0..r {
+                    sum[i] += child_val[i];
+                }
+            }
+            sum
+        }
+    }
+
+    /// Computes exact 2-street Turn->River best response values (OOP BR, IP BR, exploitability in bb)
+    /// normalized by the weighted valid-river disjoint mass `Z_weighted`.
+    pub fn compute_best_response(&mut self) -> (f64, f64, f64) {
+        let oop_p = self.oop_prior.clone();
+        let ip_p = self.ip_prior.clone();
+        let oop_br_vec = self.br_turn(0, 0, &ip_p);
+        let ip_br_vec = self.br_turn(0, 1, &oop_p);
+
+        let inv_w = 1.0 / self.total_river_weight;
+        let mut z_weighted = 0.0f64;
+        for b in &self.branches {
+            let rb = b.card0.len();
+            let ws = b.weight * inv_w;
+            let mut branch_z = 0.0f64;
+            for i in 0..rb {
+                let oi = oop_p[b.river_to_turn_idx[i]];
+                if oi <= 0.0 { continue; }
+                let a0 = b.card0[i];
+                let a1 = b.card1[i];
+                for j in 0..rb {
+                    let ij = ip_p[b.river_to_turn_idx[j]];
+                    if ij <= 0.0 { continue; }
+                    if a0 == b.card0[j] || a0 == b.card1[j] || a1 == b.card0[j] || a1 == b.card1[j] {
+                        continue;
+                    }
+                    branch_z += oi * ij;
+                }
+            }
+            z_weighted += branch_z * ws;
+        }
+        if z_weighted <= 0.0 {
+            return (0.0, 0.0, 0.0);
+        }
+
+        let mut oop_num = 0.0;
+        let mut ip_num = 0.0;
+        for i in 0..self.r_turn {
+            oop_num += oop_p[i] * oop_br_vec[i];
+            ip_num += ip_p[i] * ip_br_vec[i];
+        }
+        let oop_br_bb = oop_num / z_weighted;
+        let ip_br_bb = ip_num / z_weighted;
+        let expl_bb = ((oop_br_bb + ip_br_bb) - self.pot_bb) * 0.5;
+        (oop_br_bb, ip_br_bb, expl_bb)
     }
 }

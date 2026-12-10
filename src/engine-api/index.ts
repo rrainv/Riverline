@@ -36,6 +36,7 @@ export {
   computeCausalWhyShift,
   computeEffectiveBb,
   computeEquityHistogramVsRange,
+  computeMultiwayFixedResponseBetEv,
   computeMultiwayPostflopGuidance,
   computeStartingPotBb,
   decodeQuantizedFreqPct,

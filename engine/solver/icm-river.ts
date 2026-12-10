@@ -29,6 +29,9 @@ export interface RiverIcmSolveResult {
   /** General-sum NashConv = (oopBR - oopEV) + (ipBR - ipEV). Zero at exact Nash equilibrium. */
   readonly nashConvPrize: number;
   readonly nashConvPctPrizePool: number;
+  /** All-in $ swing (win - lose prize equity at effectiveStackBb all-in), field-size invariant denominator. */
+  readonly allInSwingPrize: number;
+  readonly nashConvPctAllInSwing: number;
   readonly rootActions: readonly { readonly label: string; readonly frequency: number }[];
   readonly iterations: number;
 }
@@ -77,6 +80,36 @@ export function solveRiverSubgameExactIcm(
 
   const baseOopStack = icm.stacksBb[icm.oopSeatIndex]!;
   const baseIpStack = icm.stacksBb[icm.ipSeatIndex]!;
+  // C6 fix: prevent impossible stack configurations from silently creating chips via Math.max(0, ...)
+  const minActiveStack = Math.min(baseOopStack, baseIpStack);
+  if (spec.effectiveStackBb > minActiveStack + 1e-9) {
+    throw new RangeError(
+      `ICM river subgame effectiveStackBb (${spec.effectiveStackBb}) exceeds minimum active stack (${minActiveStack})`,
+    );
+  }
+  if ((spec.rakePct ?? 0) > 0) {
+    throw new RangeError('ICM tournament river subgame does not support cash-game rakePct');
+  }
+
+  // Compute field-size-invariant all-in $ swing (win - lose) for NashConv normalization
+  const allInPot = spec.potBb + spec.effectiveStackBb * 2;
+  const [oopAllInWin, ipAllInLose] = icmPrizeForSeat(
+    icm.stacksBb,
+    icm.oopSeatIndex,
+    icm.ipSeatIndex,
+    baseOopStack - spec.effectiveStackBb + allInPot,
+    baseIpStack - spec.effectiveStackBb,
+    icm.payouts,
+  );
+  const [oopAllInLose, ipAllInWin] = icmPrizeForSeat(
+    icm.stacksBb,
+    icm.oopSeatIndex,
+    icm.ipSeatIndex,
+    baseOopStack - spec.effectiveStackBb,
+    baseIpStack - spec.effectiveStackBb + allInPot,
+    icm.payouts,
+  );
+  const allInSwingPrize = Math.max(1e-9, ((oopAllInWin - oopAllInLose) + (ipAllInWin - ipAllInLose)) * 0.5);
 
   // Precompute exact Malmuth-Harville $EV at every terminal outcome (only a few dozen distinct terminals!)
   const termPayoffs = new Map<number, IcmTerminalPayoffs>();
@@ -386,7 +419,15 @@ export function solveRiverSubgameExactIcm(
   const ipEvPrize = ipEvSum / combos.normalizationZ;
   const oopBestResponsePrize = oopBrSum / combos.normalizationZ;
   const ipBestResponsePrize = ipBrSum / combos.normalizationZ;
-  const nashConvPrize = Math.max(0, oopBestResponsePrize - oopEvPrize) + Math.max(0, ipBestResponsePrize - ipEvPrize);
+  // C6 fix: assert raw BR gains >= -1e-9 instead of hiding bugs with Math.max(0, ...)
+  const oopGain = oopBestResponsePrize - oopEvPrize;
+  const ipGain = ipBestResponsePrize - ipEvPrize;
+  if (oopGain < -1e-9 || ipGain < -1e-9) {
+    throw new RangeError(
+      `ICM best-response invariant violated: oopGain=${oopGain}, ipGain=${ipGain}`,
+    );
+  }
+  const nashConvPrize = oopGain + ipGain;
 
   const rootNode = nodes[0]!;
   const rootAvg = avgByNode.get(0)!;
@@ -409,6 +450,8 @@ export function solveRiverSubgameExactIcm(
     ipBestResponsePrize,
     nashConvPrize,
     nashConvPctPrizePool: (nashConvPrize / prizePool) * 100,
+    allInSwingPrize,
+    nashConvPctAllInSwing: (nashConvPrize / allInSwingPrize) * 100,
     rootActions,
     iterations: params.iterations,
   };
