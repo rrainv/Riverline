@@ -3,6 +3,21 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [preact()],
+  server: {
+    watch: {
+      ignored: [
+        '**/.venv/**',
+        '**/data/**',
+        '**/models/**',
+        '**/crates/**',
+        '**/target/**',
+        '**/docs/**',
+      ],
+    },
+  },
+  optimizeDeps: {
+    entries: ['index.html'],
+  },
   build: {
     rollupOptions: {
       output: {
