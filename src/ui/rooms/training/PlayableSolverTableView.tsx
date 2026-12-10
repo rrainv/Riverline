@@ -34,6 +34,7 @@ export function PlayableSolverTableView() {
   const store = getSharedPlayableSolverTableStore();
   const fullHand = getSharedFullHandSolverStore();
   const [tableMode, setTableMode] = useState<'rapid_5' | 'full_hand'>('rapid_5');
+  const [setupOpen, setSetupOpen] = useState(false);
 
   useEffect(() => {
     if (store.handsSignal.value.length === 0) {
@@ -50,6 +51,10 @@ export function PlayableSolverTableView() {
   const custom = store.customInspectionSignal.value;
   const hand = store.currentHandSignal.value;
   const ans = store.currentAnswerSignal.value;
+  useEffect(() => {
+    if (!ans) return;
+    playTableSound(ans.evLossBb <= 0.1 ? 'win' : 'warn');
+  }, [ans]);
   const isComplete = store.isCompleteSignal.value;
   const totalHands = store.handsSignal.value.length;
   const biggestMistake = store.biggestMistakeSignal.value;
@@ -66,8 +71,6 @@ export function PlayableSolverTableView() {
               : t('training.solverTable.tierExploit'),
         }}
       >
-        <p className={styles.eyebrow}>{t('training.solverTable.subtitle')}</p>
-
         <div className={styles.chipRow}>
           <SegmentedControl<'rapid_5' | 'full_hand'>
             ariaLabel={t('training.solverTable.title')}
@@ -83,65 +86,74 @@ export function PlayableSolverTableView() {
               { value: 'full_hand', label: t('training.solverTable.modeFullHand') },
             ]}
           />
+          <ChipButton selected={setupOpen} onToggle={() => setSetupOpen((v) => !v)}>
+            {setupOpen
+              ? 'Hide setup'
+              : `Setup · ${t(scenario.labelKey as never)} · ${opponent.replace('_', ' ')}`}
+          </ChipButton>
         </div>
 
-        {tableMode === 'rapid_5' && (
-          <PanelSection label={t('training.solverTable.scenarioHeading')}>
-            <div className={styles.chipRow}>
-              {PLAYABLE_TABLE_SCENARIOS.map((sc) => (
-                <ChipButton
-                  key={sc.id}
-                  selected={!custom && scenario.id === sc.id}
-                  onToggle={() => {
-                    playTableSound('card');
-                    store.selectScenario(sc.id);
-                  }}
-                >
-                  {t(sc.labelKey as never)}
-                </ChipButton>
-              ))}
-            </div>
-          </PanelSection>
-        )}
-
-        <PanelSection label={t('training.solverTable.opponentHeading')}>
-          <div className={styles.chipRow}>
-            {(
-              [
-                ['gto', 'strategy.solver.exploit.gto'],
-                ['realistic_rec', 'strategy.solver.exploit.realisticRec'],
-                ['calling_station', 'strategy.solver.exploit.station'],
-                ['nit', 'strategy.solver.exploit.nit'],
-                ['maniac', 'strategy.solver.exploit.maniac'],
-              ] as const
-            ).map(([oppId, key]) => (
-              <ChipButton
-                key={oppId}
-                selected={opponent === oppId}
-                onToggle={() => {
-                  playTableSound('confirm');
-                  store.selectOpponent(oppId as PlayableTableOpponentId);
-                  fullHand.dealNewHand(fullHand.seedSignal.value + 1, oppId as PlayableTableOpponentId);
-                }}
-              >
-                {t(key)}
-              </ChipButton>
-            ))}
+        {setupOpen && (
+          <>
             {tableMode === 'rapid_5' && (
-              <SegmentedControl<PlayableTableCoachMode>
-                ariaLabel={t('training.solverTable.coachModeAria')}
-                value={coachMode}
-                onChange={(m) => {
-                  store.coachModeSignal.value = m;
-                }}
-                options={[
-                  { value: 'live_coach', label: t('training.solverTable.coachLive') },
-                  { value: 'play_blind', label: t('training.solverTable.coachBlind') },
-                ]}
-              />
+              <PanelSection label={t('training.solverTable.scenarioHeading')}>
+                <div className={styles.chipRow}>
+                  {PLAYABLE_TABLE_SCENARIOS.map((sc) => (
+                    <ChipButton
+                      key={sc.id}
+                      selected={!custom && scenario.id === sc.id}
+                      onToggle={() => {
+                        playTableSound('card');
+                        store.selectScenario(sc.id);
+                      }}
+                    >
+                      {t(sc.labelKey as never)}
+                    </ChipButton>
+                  ))}
+                </div>
+              </PanelSection>
             )}
-          </div>
-        </PanelSection>
+
+            <PanelSection label={t('training.solverTable.opponentHeading')}>
+              <div className={styles.chipRow}>
+                {(
+                  [
+                    ['gto', 'strategy.solver.exploit.gto'],
+                    ['realistic_rec', 'strategy.solver.exploit.realisticRec'],
+                    ['calling_station', 'strategy.solver.exploit.station'],
+                    ['nit', 'strategy.solver.exploit.nit'],
+                    ['maniac', 'strategy.solver.exploit.maniac'],
+                  ] as const
+                ).map(([oppId, key]) => (
+                  <ChipButton
+                    key={oppId}
+                    selected={opponent === oppId}
+                    onToggle={() => {
+                      playTableSound('confirm');
+                      store.selectOpponent(oppId as PlayableTableOpponentId);
+                      fullHand.dealNewHand(fullHand.seedSignal.value + 1, oppId as PlayableTableOpponentId);
+                    }}
+                  >
+                    {t(key)}
+                  </ChipButton>
+                ))}
+                {tableMode === 'rapid_5' && (
+                  <SegmentedControl<PlayableTableCoachMode>
+                    ariaLabel={t('training.solverTable.coachModeAria')}
+                    value={coachMode}
+                    onChange={(m) => {
+                      store.coachModeSignal.value = m;
+                    }}
+                    options={[
+                      { value: 'live_coach', label: t('training.solverTable.coachLive') },
+                      { value: 'play_blind', label: t('training.solverTable.coachBlind') },
+                    ]}
+                  />
+                )}
+              </div>
+            </PanelSection>
+          </>
+        )}
       </Panel>
 
       {tableMode === 'full_hand' && fullHand.stateSignal.value ? (
