@@ -25,10 +25,14 @@ import {
   type StrategyTestReport,
 } from '../../../domain/strategy';
 import {
+  computeMultiwayFixedResponseBetEv,
+  expandHandClassesToComboMap,
   explainHandClassDecision,
   lookupPreflopEqrSpot,
   PUSHFOLD_REFERENCE_TABLE,
   SOLVED_PILOT_SPOTS,
+  solveRiverSubgameExactIcm,
+  type RiverIcmSolveResult,
 } from '../../../engine-api';
 import { addPinnedNote } from '../../../domain/notes/pinboardStore';
 import { formatNumber, t } from '../../../i18n';
@@ -71,7 +75,16 @@ function localizeSolverLabel(raw: string): string {
 export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverViewProps) {
   void store;
   const solver = getSharedSolverStore();
-  const [subTab, setSubTab] = useState<'workbench' | 'playbook'>('workbench');
+  const [subTab, setSubTab] = useState<'workbench' | 'playbook' | 'icm_mw'>('workbench');
+  const [icmStackOop, setIcmStackOop] = useState(20);
+  const [icmStackIp, setIcmStackIp] = useState(45);
+  const [icmPotBb, setIcmPotBb] = useState(10);
+  const [icmResult, setIcmResult] = useState<RiverIcmSolveResult | null>(null);
+  const [mwPlayers, setMwPlayers] = useState(3);
+  const [mwPotBb, setMwPotBb] = useState(10);
+  const [mwBetBb, setMwBetBb] = useState(5);
+  const [mwEqAll, setMwEqAll] = useState(65);
+  const [mwEqOne, setMwEqOne] = useState(58);
   const [selectedTexture, setSelectedTexture] = useState<PostflopRuleTextureId>('dry');
   const [selectedSpotId, setSelectedSpotId] = useState<string>(SOLVED_PILOT_SPOTS[0]?.spotId ?? '');
   const [boardPickerSlot, setBoardPickerSlot] = useState<number | null>(null);
@@ -209,13 +222,14 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   return (
     <div className={styles.colStack}>
       <div className={styles.rulesBar}>
-        <SegmentedControl<'workbench' | 'playbook'>
+        <SegmentedControl<'workbench' | 'playbook' | 'icm_mw'>
           ariaLabel={t('strategy.side.postflopLab')}
           value={subTab}
           onChange={(v) => setSubTab(v)}
           options={[
             { value: 'workbench', label: t('strategy.solver.workbenchTab') },
             { value: 'playbook', label: t('strategy.solver.playbookTab') },
+            { value: 'icm_mw', label: 'ICM & Multiway' },
           ]}
         />
       </div>
@@ -284,19 +298,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   <ChipButton
                     selected={false}
                     onToggle={() => {
-                      solver.streetSignal.value = 'flop';
-                      solver.boardSignal.value = ['As', '7d', '2c'];
-                      solver.oopRangeTextSignal.value = 'AA, AKs, AQs, KQs, 77, QJs, 98s';
-                      solver.ipRangeTextSignal.value = 'AJo, ATo, KJs, QJs, JJ, TT, 87s';
-                      solver.potBbSignal.value = 6;
-                      solver.effectiveStackBbSignal.value = 45;
-                    }}
-                  >
-                    {t('strategy.solver.tplFlopCbet')}
-                  </ChipButton>
-                  <ChipButton
-                    selected={false}
-                    onToggle={() => {
                       solver.streetSignal.value = 'river';
                       solver.boardSignal.value = ['As', 'Kc', '8d', '3h', '6s'];
                       solver.oopRangeTextSignal.value = 'AA, KK, AKs, AQs, KQs, QJs';
@@ -319,19 +320,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     }}
                   >
                     {t('strategy.solver.tplTurnBarrel')}
-                  </ChipButton>
-                  <ChipButton
-                    selected={false}
-                    onToggle={() => {
-                      solver.streetSignal.value = 'flop';
-                      solver.boardSignal.value = ['As', '7d', '2c'];
-                      solver.oopRangeTextSignal.value = 'AA, AKs, AQs, KQs, 77, QJs, 98s';
-                      solver.ipRangeTextSignal.value = 'AJo, ATo, KJs, QJs, JJ, TT, 87s';
-                      solver.potBbSignal.value = 6;
-                      solver.effectiveStackBbSignal.value = 45;
-                    }}
-                  >
-                    {t('strategy.solver.tplFlopCbet')}
                   </ChipButton>
                   <ChipButton
                     selected={false}
@@ -1184,6 +1172,210 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 </Panel>
               )
             )}
+          </div>
+        </div>
+      ) : subTab === 'icm_mw' ? (
+        <div className={styles.splitGrid}>
+          <div className={styles.colStack}>
+            <Panel
+              title="Exact River ICM Solver (Malmuth-Harville)"
+              tier={{
+                tier: 'exact',
+                detail: icmResult
+                  ? `NashConv ${formatNumber(icmResult.nashConvPctAllInSwing, { maximumFractionDigits: 3 })}% swing`
+                  : 'General-sum $EV',
+              }}
+            >
+              <p className={styles.eyebrow}>
+                4-player bubble (payouts 50 / 30 / 20, other stacks 12 bb & 30 bb) on K♠ Q♦ 7♣ 2♥ 4♠
+              </p>
+              <div className={styles.rulesControls}>
+                <Stepper
+                  label="OOP stack"
+                  ariaLabel="OOP stack"
+                  value={icmStackOop}
+                  onChange={setIcmStackOop}
+                  min={5}
+                  max={100}
+                  step={5}
+                  unit="bb"
+                />
+                <Stepper
+                  label="IP stack"
+                  ariaLabel="IP stack"
+                  value={icmStackIp}
+                  onChange={setIcmStackIp}
+                  min={5}
+                  max={100}
+                  step={5}
+                  unit="bb"
+                />
+                <Stepper
+                  label="Pot"
+                  ariaLabel="ICM pot"
+                  value={icmPotBb}
+                  onChange={setIcmPotBb}
+                  min={2}
+                  max={60}
+                  step={2}
+                  unit="bb"
+                />
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    playTableSound('chip');
+                    const eff = Math.min(icmStackOop, icmStackIp);
+                    const res = solveRiverSubgameExactIcm(
+                      {
+                        spotId: 'ui-river-icm-bubble',
+                        board: ['Ks', 'Qd', '7c', '2h', '4s'],
+                        potBb: icmPotBb,
+                        effectiveStackBb: eff,
+                        oopRangeByCombo: expandHandClassesToComboMap(['KK', 'QJs', '98s']),
+                        ipRangeByCombo: expandHandClassesToComboMap(['AA', 'AQo', '87s']),
+                        betMenu: { betPcts: [0.5, 1.0], raisePcts: [], raiseCap: 0, includeAllIn: true },
+                      },
+                      {
+                        stacksBb: [icmStackOop, icmStackIp, 12, 30],
+                        oopSeatIndex: 0,
+                        ipSeatIndex: 1,
+                        payouts: [50, 30, 20],
+                      },
+                      { alpha: 1.5, beta: 0, gamma: 2, iterations: 200 },
+                    );
+                    setIcmResult(res);
+                  }}
+                >
+                  Solve Exact ICM
+                </Button>
+              </div>
+
+              {icmResult && (
+                <>
+                  <PanelSection label="OOP Root ICM Mix">
+                    <MixBar
+                      wipeKey={Math.round(icmResult.oopEvPrize * 1000)}
+                      segments={icmResult.rootActions
+                        .filter((a) => a.frequency > 0.005)
+                        .map((a, idx): MixSegment => ({
+                          id: `icm-act-${idx}`,
+                          pct: a.frequency * 100,
+                          label: `${localizeSolverLabel(a.label)} ${formatNumber(Math.round(a.frequency * 100))}%`,
+                          tone:
+                            a.label === 'Check'
+                              ? 'call'
+                              : a.label === 'All-in'
+                                ? 'raise3'
+                                : idx <= 1
+                                  ? 'raise1'
+                                  : 'raise2',
+                        }))}
+                    />
+                  </PanelSection>
+                  <FactTileRow>
+                    <FactTile label="OOP $EV" value={icmResult.oopEvPrize} decimals={2} unit="$" instant />
+                    <FactTile label="IP $EV" value={icmResult.ipEvPrize} decimals={2} unit="$" instant />
+                    <FactTile
+                      label="NashConv (% swing)"
+                      value={icmResult.nashConvPctAllInSwing}
+                      decimals={3}
+                      unit="%"
+                      instant
+                    />
+                  </FactTileRow>
+                </>
+              )}
+            </Panel>
+          </div>
+
+          <div className={styles.colStack}>
+            {(() => {
+              const mw = computeMultiwayFixedResponseBetEv({
+                potBb: mwPotBb,
+                betBb: mwBetBb,
+                playersInPot: mwPlayers,
+                heroEquityVsAll: mwEqAll / 100,
+                heroEquityVsOneCaller: mwEqOne / 100,
+                checkRealization: 1.0,
+              });
+              return (
+                <Panel
+                  title="Multiway Fixed-Response Best Response"
+                  tier={{ tier: 'estimated', detail: 'One-street binomial BR (shared MDF)' }}
+                >
+                  <div className={styles.rulesControls}>
+                    <Stepper
+                      label="Players"
+                      ariaLabel="Players in pot"
+                      value={mwPlayers}
+                      onChange={setMwPlayers}
+                      min={2}
+                      max={6}
+                      step={1}
+                    />
+                    <Stepper
+                      label="Pot"
+                      ariaLabel="Multiway pot"
+                      value={mwPotBb}
+                      onChange={setMwPotBb}
+                      min={2}
+                      max={100}
+                      step={1}
+                      unit="bb"
+                    />
+                    <Stepper
+                      label="Bet"
+                      ariaLabel="Multiway bet"
+                      value={mwBetBb}
+                      onChange={setMwBetBb}
+                      min={1}
+                      max={100}
+                      step={0.5}
+                      unit="bb"
+                    />
+                    <Stepper
+                      label="Eq vs all"
+                      ariaLabel="Hero equity vs all defenders"
+                      value={mwEqAll}
+                      onChange={setMwEqAll}
+                      min={5}
+                      max={95}
+                      step={1}
+                      unit="%"
+                    />
+                    <Stepper
+                      label="Eq vs 1 caller"
+                      ariaLabel="Hero equity vs continuing defender"
+                      value={mwEqOne}
+                      onChange={setMwEqOne}
+                      min={5}
+                      max={95}
+                      step={1}
+                      unit="%"
+                    />
+                  </div>
+                  <div className={styles.solverCoachBanner}>
+                    <Lamp size={28} mood={mw.recommendedAction === 'bet' ? 'approving' : 'thinking'} />
+                    <p className={styles.solverCoachText}>
+                      {mw.recommendedAction === 'bet'
+                        ? `Betting wins +${formatNumber(mw.evDeltaBb, { maximumFractionDigits: 2 })} bb over checking (${formatNumber(Math.round(mw.foldAllProb * 100))}% fold-all, ${formatNumber(Math.round(mw.sharedMdfPerDefender * 100))}% shared MDF/defender).`
+                        : `Checking beats betting by ${formatNumber(Math.abs(mw.evDeltaBb), { maximumFractionDigits: 2 })} bb (${formatNumber(Math.round(mw.foldAllProb * 100))}% fold-all against ${mwPlayers - 1} defenders).`}
+                    </p>
+                  </div>
+                  <FactTileRow>
+                    <FactTile label="EV(Bet)" value={mw.evBetBb} decimals={2} unit="bb" instant />
+                    <FactTile label="EV(Check)" value={mw.evCheckBb} decimals={2} unit="bb" instant />
+                    <FactTile
+                      label="Shared MDF"
+                      value={mw.sharedMdfPerDefender * 100}
+                      decimals={1}
+                      unit="%"
+                      instant
+                    />
+                  </FactTileRow>
+                </Panel>
+              );
+            })()}
           </div>
         </div>
       ) : (
