@@ -250,10 +250,10 @@ fn solve_single_turn_spot(
         ),
     };
 
-    // Sample pot & SPR across realistic turn geometries (SPR 0.8 .. 10.0)
+    // Sample pot & log-uniform SPR across [0.35, 10.0] (covers 4BP/3BP/MTT short turns + deep SRP turns)
     // Pure zero-sum (rake = 0) for V1 Vertical Slice so outer zero-sum layer is 100% exact.
     let pot_bb = (4.0 + rng.next_f64() * 36.0).round();
-    let spr = 0.8 + rng.next_f64() * 9.2;
+    let spr = 0.35 * (10.0f64 / 0.35).powf(rng.next_f64());
     let eff_stack_bb = ((pot_bb * spr) * 2.0).round() * 0.5;
     let (rake_pct, rake_cap_bb) = (0.0, 0.0);
 
