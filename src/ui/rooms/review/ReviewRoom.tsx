@@ -239,6 +239,9 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const [shareAmounts, setShareAmounts] = useState(true);
   const [shareNotes, setShareNotes] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [handCodeMsg, setHandCodeMsg] = useState<string | null>(null);
+  const [importHandOpen, setImportHandOpen] = useState(false);
+  const [importHandDraft, setImportHandDraft] = useState('');
   const [inlineGto, setInlineGto] = useState<{
     readonly decisionKey: string;
     readonly status: 'solving' | 'done' | 'error';
@@ -1925,6 +1928,37 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                           <Button
                             variant="secondary"
                             onClick={() => {
+                              try {
+                                const compact = {
+                                  line: record.payload.shorthandLine,
+                                  hc: record.payload.heroCards,
+                                  pos: record.payload.heroPositionLabel,
+                                  st: record.payload.startingStackBb,
+                                  n: record.payload.handNote ?? '',
+                                };
+                                const code = `RLH1:${btoa(unescape(encodeURIComponent(JSON.stringify(compact))))}`;
+                                void navigator.clipboard?.writeText?.(code);
+                                setHandCodeMsg('Hand code copied');
+                                window.setTimeout(() => setHandCodeMsg(null), 2600);
+                              } catch {
+                                setHandCodeMsg('Could not copy code');
+                              }
+                            }}
+                          >
+                            {handCodeMsg ?? 'Copy hand code'}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setImportHandOpen((prev) => !prev);
+                              setImportHandDraft('');
+                            }}
+                          >
+                            {importHandOpen ? 'Cancel' : 'Import code'}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
                               const blob = new Blob([shareCardText], {
                                 type: 'text/plain;charset=utf-8',
                               });
@@ -1941,6 +1975,64 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                             {t('review.share.download')}
                           </Button>
                         </div>
+                        {importHandOpen && (
+                          <div className={styles.decisionActions}>
+                            <TextField
+                              ariaLabel="Paste RLH1 hand code"
+                              value={importHandDraft}
+                              placeholder="Paste RLH1:... hand code from a friend"
+                              ltrInput
+                              onValueChange={setImportHandDraft}
+                            />
+                            <Button
+                              variant="primary"
+                              onClick={() => {
+                                const raw = importHandDraft.trim();
+                                if (!raw.startsWith('RLH1:')) {
+                                  setHandCodeMsg('Invalid hand code');
+                                  return;
+                                }
+                                try {
+                                  const parsed = JSON.parse(
+                                    decodeURIComponent(escape(atob(raw.slice(5)))),
+                                  ) as {
+                                    line?: string;
+                                    hc?: [string, string];
+                                    pos?: string;
+                                    st?: number;
+                                    n?: string;
+                                  };
+                                  if (parsed.line) {
+                                    const handStore = getSharedHandRecorderStore();
+                                    handStore.resetHand();
+                                    if (parsed.hc && parsed.hc.length === 2) {
+                                      handStore.setHeroCard(0, parsed.hc[0]);
+                                      handStore.setHeroCard(1, parsed.hc[1]);
+                                    }
+                                    if (parsed.n) {
+                                      handStore.setHandNote(parsed.n);
+                                    }
+                                    handStore.setShorthandDraft(parsed.line);
+                                    handStore.applyShorthandLine();
+                                    void handStore.saveCurrentHand().then((saved) => {
+                                      if (saved) {
+                                        void store.openSavedHand(saved);
+                                      }
+                                    });
+                                    setImportHandOpen(false);
+                                    setImportHandDraft('');
+                                    setHandCodeMsg('Hand imported');
+                                    window.setTimeout(() => setHandCodeMsg(null), 2600);
+                                  }
+                                } catch {
+                                  setHandCodeMsg('Invalid hand code');
+                                }
+                              }}
+                            >
+                              Import
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     </PanelSection>
                   );
