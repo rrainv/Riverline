@@ -36,7 +36,7 @@ export interface HomeRoomProps {
     leak?: { readonly position: string; readonly familyId: StrategyFamilyId },
   ) => void;
   readonly onOpenStrategy: (
-    view: 'playbook' | 'spotMap' | 'builder' | 'leakMap',
+    view: 'playbook' | 'spotMap' | 'builder' | 'leakMap' | 'postflopLab',
     spot?: { readonly rowId: StrategySpotRowId; readonly position: string; readonly leakCellKey?: string },
   ) => void;
   readonly onOpenReview: (handObjectId?: string, filterTag?: SavedObjectTagId) => void;
@@ -737,6 +737,9 @@ export function HomeRoom({
                 <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
                   {t('home.solverTableCta')}
                 </Button>
+                <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
+                  {t('rooms.strategy.nav')}
+                </Button>
               </div>
             </div>
           ) : primaryStep && primaryStepContent ? (
@@ -747,6 +750,9 @@ export function HomeRoom({
                 <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
                   {primaryStepContent.cta}
                 </Button>
+                <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
+                  {t('rooms.strategy.nav')}
+                </Button>
               </div>
             </div>
           ) : (
@@ -754,6 +760,9 @@ export function HomeRoom({
               <div className={styles.heroActionRow}>
                 <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
                   {t('home.solverTableCta')}
+                </Button>
+                <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
+                  {t('rooms.strategy.nav')}
                 </Button>
               </div>
             </div>

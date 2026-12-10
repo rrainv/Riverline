@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'preact/hooks';
 import { confidenceLensSignal, shortcutsSignal, updateAppearance } from '../../../domain/appearance';
 import {
+  checkDesktopUpdate,
   desktopCloseWindow,
   desktopMinimizeWindow,
   desktopToggleMaximizeWindow,
+  installDesktopUpdate,
   isTauriDesktop,
 } from '../../../domain/desktop/desktopBridge';
 import {
@@ -38,6 +41,24 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
   const breadcrumb = t('topbar.breadcrumb', { room: roomTitle, section: sectionLabel });
   const isSettings = activeRoute === 'settings';
   const isDesktop = isTauriDesktop();
+  const [updateVersion, setUpdateVersion] = useState<string | null>(null);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void checkDesktopUpdate().then((info) => {
+        if (!cancelled && info?.available && info.latestVersion) {
+          setUpdateVersion(info.latestVersion);
+        }
+      });
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isDesktop]);
 
   return (
     <header
@@ -62,6 +83,23 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
       </button>
 
       <div className={styles.controls}>
+        {updateVersion && (
+          <button
+            type="button"
+            className={`${styles.pill} ${styles.pillUpdate}`}
+            disabled={installingUpdate}
+            onClick={() => {
+              setInstallingUpdate(true);
+              void installDesktopUpdate().catch(() => {
+                setInstallingUpdate(false);
+              });
+            }}
+            title={`Install Riverline v${updateVersion} and restart`}
+          >
+            <span>{installingUpdate ? 'Updating...' : `Update v${updateVersion}`}</span>
+          </button>
+        )}
+
         <span className={styles.breadcrumbChip} title={breadcrumb}>
           {breadcrumb}
         </span>

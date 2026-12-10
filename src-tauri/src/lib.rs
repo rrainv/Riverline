@@ -1,6 +1,7 @@
 pub mod onnx_slot;
 pub mod solver_commands;
 pub mod storage_commands;
+pub mod updater_commands;
 
 use solver_commands::NativeSolverState;
 
@@ -9,6 +10,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(NativeSolverState::default())
         .invoke_handler(tauri::generate_handler![
             solver_commands::get_native_capabilities,
@@ -19,6 +22,8 @@ pub fn run() {
             storage_commands::write_backup_file,
             storage_commands::read_backup_file,
             storage_commands::scan_models_folder,
+            updater_commands::check_for_update,
+            updater_commands::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Riverline Desktop");

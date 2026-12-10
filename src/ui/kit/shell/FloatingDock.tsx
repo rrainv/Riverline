@@ -1,4 +1,10 @@
-import { navigateTo, ROOM_IDS, toggleFocusMode, type RouteId } from '../../../domain/shellState';
+import {
+  DOCK_ROOM_IDS,
+  getDockRoomId,
+  navigateTo,
+  toggleFocusMode,
+  type RouteId,
+} from '../../../domain/shellState';
 import { t } from '../../../i18n';
 import { RouteIcon } from '../icons/Icons';
 import styles from './FloatingDock.module.css';
@@ -9,6 +15,8 @@ interface FloatingDockProps {
 }
 
 export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
+  const activeDockRoom = getDockRoomId(activeRoute);
+
   return (
     <>
       <nav
@@ -16,8 +24,8 @@ export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
         aria-label={t('dock.ariaLabel')}
         aria-hidden={focusMode || undefined}
       >
-        {ROOM_IDS.map((roomId) => {
-          const isActive = activeRoute === roomId;
+        {DOCK_ROOM_IDS.map((roomId) => {
+          const isActive = activeDockRoom === roomId;
           return (
             <button
               key={roomId}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
+import { isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import { navigateTo } from '../../../domain/shellState';
 import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
 import {
@@ -398,6 +399,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         : 'settings.game.pool.standard',
                   )}
                 </Chip>
+                <Chip>{isTauriDesktop() ? 'Native Rust · Near-GTO' : 'Web Engine'}</Chip>
               </div>
 
               {/* Live Felt Mini-Table Hero */}

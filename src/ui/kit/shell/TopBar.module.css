@@ -99,6 +99,18 @@
   color: var(--accent-text);
 }
 
+.pillUpdate {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+
+.pillUpdate:hover {
+  background: var(--sel-bg);
+  border-color: var(--accent);
+}
+
 .kbd {
   font-family: var(--font-num);
   font-size: var(--fs-micro);
