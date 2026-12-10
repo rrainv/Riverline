@@ -867,50 +867,141 @@ impl TurnSolverCore {
         }
     }
 
-    /// Computes exact 2-street Turn->River best response values (OOP BR, IP BR, exploitability in bb)
-    /// normalized by the weighted valid-river disjoint mass `Z_weighted`.
+    /// Computes exact 2-street Turn->River best response values (OOP BR, IP BR, NashConv/2 in bb)
+    /// using O(R) inclusion-exclusion `Z_weighted` (exact for both zero-sum and raked games).
     pub fn compute_best_response(&mut self) -> (f64, f64, f64) {
         let oop_p = self.oop_prior.clone();
         let ip_p = self.ip_prior.clone();
         let oop_br_vec = self.br_turn(0, 0, &ip_p);
         let ip_br_vec = self.br_turn(0, 1, &oop_p);
+        let oop_avg_vec = self.eval_avg_turn(0, 0, &ip_p);
+        let ip_avg_vec = self.eval_avg_turn(0, 1, &oop_p);
+        let z_weighted = self.compute_z_weighted_fast(&oop_p, &ip_p);
+        if z_weighted <= 0.0 {
+            return (0.0, 0.0, 0.0);
+        }
+        let mut oop_br_num = 0.0;
+        let mut ip_br_num = 0.0;
+        let mut oop_ev_num = 0.0;
+        let mut ip_ev_num = 0.0;
+        for i in 0..self.r_turn {
+            oop_br_num += oop_p[i] * oop_br_vec[i];
+            ip_br_num += ip_p[i] * ip_br_vec[i];
+            oop_ev_num += oop_p[i] * oop_avg_vec[i];
+            ip_ev_num += ip_p[i] * ip_avg_vec[i];
+        }
+        let oop_br_bb = oop_br_num / z_weighted;
+        let ip_br_bb = ip_br_num / z_weighted;
+        let oop_ev_bb = oop_ev_num / z_weighted;
+        let ip_ev_bb = ip_ev_num / z_weighted;
+        let expl_bb = ((oop_br_bb - oop_ev_bb) + (ip_br_bb - ip_ev_bb)) * 0.5;
+        (oop_br_bb, ip_br_bb, expl_bb)
+    }
 
+    /// O(R) inclusion-exclusion weighted disjoint mass `Z_weighted` across all river branches.
+    fn compute_z_weighted_fast(&self, oop_p: &[f64], ip_p: &[f64]) -> f64 {
         let inv_w = 1.0 / self.total_river_weight;
         let mut z_weighted = 0.0f64;
         for b in &self.branches {
             let rb = b.card0.len();
             let ws = b.weight * inv_w;
+            let mut ip_card = [0.0f64; 52];
+            let mut ip_tot = 0.0f64;
+            for j in 0..rb {
+                let ij = ip_p[b.river_to_turn_idx[j]];
+                if ij <= 0.0 { continue; }
+                ip_tot += ij;
+                ip_card[b.card0[j] as usize] += ij;
+                ip_card[b.card1[j] as usize] += ij;
+            }
             let mut branch_z = 0.0f64;
             for i in 0..rb {
-                let oi = oop_p[b.river_to_turn_idx[i]];
+                let t = b.river_to_turn_idx[i];
+                let oi = oop_p[t];
                 if oi <= 0.0 { continue; }
-                let a0 = b.card0[i];
-                let a1 = b.card1[i];
-                for j in 0..rb {
-                    let ij = ip_p[b.river_to_turn_idx[j]];
-                    if ij <= 0.0 { continue; }
-                    if a0 == b.card0[j] || a0 == b.card1[j] || a1 == b.card0[j] || a1 == b.card1[j] {
-                        continue;
-                    }
-                    branch_z += oi * ij;
+                let vo = ip_tot - ip_card[b.card0[i] as usize] - ip_card[b.card1[i] as usize] + ip_p[t];
+                branch_z += oi * vo;
+            }
+            z_weighted += branch_z * ws;
+        }
+        z_weighted
+    }
+
+    /// Computes both per-combo normalized root EVs (for ALL live combos, including zero-reach)
+    /// and exact non-negative exploitability (`NashConv / 2` in bb) in a single pass.
+    pub fn compute_root_evs_and_exploitability(&mut self) -> (Vec<f64>, Vec<f64>, f64) {
+        let oop_p = self.oop_prior.clone();
+        let ip_p = self.ip_prior.clone();
+        let oop_cfv = self.eval_avg_turn(0, 0, &ip_p);
+        let ip_cfv = self.eval_avg_turn(0, 1, &oop_p);
+        let oop_br_vec = self.br_turn(0, 0, &ip_p);
+        let ip_br_vec = self.br_turn(0, 1, &oop_p);
+
+        let inv_w = 1.0 / self.total_river_weight;
+        let mut oop_valid_opp = vec![0.0f64; self.r_turn];
+        let mut ip_valid_opp = vec![0.0f64; self.r_turn];
+        let mut z_weighted = 0.0f64;
+
+        for b in &self.branches {
+            let rb = b.card0.len();
+            let ws = b.weight * inv_w;
+            let mut ip_card = [0.0f64; 52];
+            let mut oop_card = [0.0f64; 52];
+            let mut ip_tot = 0.0f64;
+            let mut oop_tot = 0.0f64;
+            for j in 0..rb {
+                let t = b.river_to_turn_idx[j];
+                let c0 = b.card0[j] as usize;
+                let c1 = b.card1[j] as usize;
+                let iw = ip_p[t];
+                if iw > 0.0 {
+                    ip_tot += iw;
+                    ip_card[c0] += iw;
+                    ip_card[c1] += iw;
+                }
+                let ow = oop_p[t];
+                if ow > 0.0 {
+                    oop_tot += ow;
+                    oop_card[c0] += ow;
+                    oop_card[c1] += ow;
+                }
+            }
+            let mut branch_z = 0.0f64;
+            for i in 0..rb {
+                let t = b.river_to_turn_idx[i];
+                let c0 = b.card0[i] as usize;
+                let c1 = b.card1[i] as usize;
+                let vo_ip = ip_tot - ip_card[c0] - ip_card[c1] + ip_p[t];
+                let vo_oop = oop_tot - oop_card[c0] - oop_card[c1] + oop_p[t];
+                oop_valid_opp[t] += vo_ip * ws;
+                ip_valid_opp[t] += vo_oop * ws;
+                if oop_p[t] > 0.0 {
+                    branch_z += oop_p[t] * vo_ip;
                 }
             }
             z_weighted += branch_z * ws;
         }
-        if z_weighted <= 0.0 {
-            return (0.0, 0.0, 0.0);
-        }
 
-        let mut oop_num = 0.0;
-        let mut ip_num = 0.0;
+        let mut oop_ev = vec![0.0f64; self.r_turn];
+        let mut ip_ev = vec![0.0f64; self.r_turn];
+        let mut oop_ev_num = 0.0;
+        let mut ip_ev_num = 0.0;
+        let mut oop_br_num = 0.0;
+        let mut ip_br_num = 0.0;
         for i in 0..self.r_turn {
-            oop_num += oop_p[i] * oop_br_vec[i];
-            ip_num += ip_p[i] * ip_br_vec[i];
+            oop_ev[i] = if oop_valid_opp[i] > 1e-12 { oop_cfv[i] / oop_valid_opp[i] } else { 0.0 };
+            ip_ev[i] = if ip_valid_opp[i] > 1e-12 { ip_cfv[i] / ip_valid_opp[i] } else { 0.0 };
+            oop_ev_num += oop_p[i] * oop_cfv[i];
+            ip_ev_num += ip_p[i] * ip_cfv[i];
+            oop_br_num += oop_p[i] * oop_br_vec[i];
+            ip_br_num += ip_p[i] * ip_br_vec[i];
         }
-        let oop_br_bb = oop_num / z_weighted;
-        let ip_br_bb = ip_num / z_weighted;
-        let expl_bb = ((oop_br_bb + ip_br_bb) - self.pot_bb) * 0.5;
-        (oop_br_bb, ip_br_bb, expl_bb)
+        let expl_bb = if z_weighted > 1e-12 {
+            ((oop_br_num - oop_ev_num) + (ip_br_num - ip_ev_num)) * (0.5 / z_weighted)
+        } else {
+            0.0
+        };
+        (oop_ev, ip_ev, expl_bb)
     }
 
     fn eval_avg_river_f32(

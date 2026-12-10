@@ -251,10 +251,11 @@ fn solve_single_turn_spot(
     };
 
     // Sample pot & SPR across realistic turn geometries (SPR 0.8 .. 10.0)
+    // Pure zero-sum (rake = 0) for V1 Vertical Slice so outer zero-sum layer is 100% exact.
     let pot_bb = (4.0 + rng.next_f64() * 36.0).round();
     let spr = 0.8 + rng.next_f64() * 9.2;
     let eff_stack_bb = ((pot_bb * spr) * 2.0).round() * 0.5;
-    let (rake_pct, rake_cap_bb) = if rng.next_f64() < 0.35 { (0.05, 2.5) } else { (0.0, 0.0) };
+    let (rake_pct, rake_cap_bb) = (0.0, 0.0);
 
     // Canonical bet abstraction matching Step 3 Golden Exact Flops
     let (bet_pcts, raise_pcts, raise_cap): (&[f64], &[f64], usize) = if abstraction_id == 2 {
@@ -340,9 +341,8 @@ fn solve_single_turn_spot(
         tmpl,
     );
     core.step_iterations(iters);
-    let (_, _, expl_bb) = core.compute_best_response();
+    let (oop_ev_bb, ip_ev_bb, expl_bb) = core.compute_root_evs_and_exploitability();
     let expl_pct_pot = if pot_bb > 0.0 { (expl_bb / pot_bb) * 100.0 } else { 0.0 };
-    let (oop_ev_bb, ip_ev_bb) = core.compute_root_combo_evs();
 
     // Pack into 1,326-combo canonical arrays (pot-normalized CFVs)
     let mut oop_reach_1326 = [0.0f32; NUM_COMBOS];
