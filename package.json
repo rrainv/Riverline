@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "tauri:dev": "cargo tauri dev",
+    "tauri:build": "cargo tauri build",
     "build:wasm": "cargo build --manifest-path crates/riverline-solver/Cargo.toml --target wasm32-unknown-unknown --release && node -e \"const fs=require('fs');fs.mkdirSync('public/assets/wasm',{recursive:true});fs.copyFileSync('crates/riverline-solver/target/wasm32-unknown-unknown/release/riverline_solver.wasm','public/assets/wasm/riverline-solver.wasm')\"",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p engine --noEmit",

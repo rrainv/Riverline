@@ -1,5 +1,11 @@
 import { confidenceLensSignal, shortcutsSignal, updateAppearance } from '../../../domain/appearance';
 import {
+  desktopCloseWindow,
+  desktopMinimizeWindow,
+  desktopToggleMaximizeWindow,
+  isTauriDesktop,
+} from '../../../domain/desktop/desktopBridge';
+import {
   navigateTo,
   openPalette,
   settingsSectionSignal,
@@ -31,9 +37,18 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
 
   const breadcrumb = t('topbar.breadcrumb', { room: roomTitle, section: sectionLabel });
   const isSettings = activeRoute === 'settings';
+  const isDesktop = isTauriDesktop();
 
   return (
-    <header className={styles.topBar}>
+    <header
+      className={styles.topBar}
+      data-tauri-drag-region={isDesktop ? '' : undefined}
+      onDblClick={(event) => {
+        if (!isDesktop) return;
+        if ((event.target as HTMLElement | null)?.closest('button')) return;
+        void desktopToggleMaximizeWindow();
+      }}
+    >
       <button
         type="button"
         className={styles.brandBtn}
@@ -93,6 +108,35 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
         >
           <span>{focusMode ? t('topbar.focusExit') : t('topbar.focusEnter')}</span>
         </button>
+
+        {isDesktop && (
+          <div className={styles.windowControls} role="group" aria-label="Window controls">
+            <button
+              type="button"
+              className={styles.winBtn}
+              aria-label="Minimize window"
+              onClick={() => void desktopMinimizeWindow()}
+            >
+              &#x2013;
+            </button>
+            <button
+              type="button"
+              className={styles.winBtn}
+              aria-label="Maximize or restore window"
+              onClick={() => void desktopToggleMaximizeWindow()}
+            >
+              &#x25A1;
+            </button>
+            <button
+              type="button"
+              className={`${styles.winBtn} ${styles.winBtnClose}`}
+              aria-label="Close window"
+              onClick={() => void desktopCloseWindow()}
+            >
+              &#x00D7;
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

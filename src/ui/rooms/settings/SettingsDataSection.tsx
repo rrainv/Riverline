@@ -1,5 +1,15 @@
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import {
+  getNativeCapabilities,
+  isTauriDesktop,
+  pickDesktopSyncFolder,
+  readDesktopBackup,
+  scanDesktopModelsFolder,
+  writeDesktopBackup,
+  type DetectedOnnxModel,
+  type NativeCapabilities,
+} from '../../../domain/desktop/desktopBridge';
 import { resetSharedEquityStore } from '../../../domain/equity';
 import { resetSharedHandRecorderStore } from '../../../domain/hand';
 import { resetSharedHomeStore } from '../../../domain/home';
@@ -72,6 +82,18 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
   const [persistState, setPersistState] = useState<PersistState>('checking');
   const [wipeOpen, setWipeOpen] = useState(false);
   const [wiping, setWiping] = useState(false);
+  const isDesktop = isTauriDesktop();
+  const [syncFolder, setSyncFolder] = useState<string>(() => {
+    try {
+      return typeof window !== 'undefined'
+        ? window.localStorage.getItem('riverline.desktop.syncFolder.v1') ?? ''
+        : '';
+    } catch {
+      return '';
+    }
+  });
+  const [desktopCaps, setDesktopCaps] = useState<NativeCapabilities | null>(null);
+  const [detectedModels, setDetectedModels] = useState<readonly DetectedOnnxModel[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const wipeButtonRef = useRef<HTMLButtonElement | null>(null);
   const mountedRef = useRef(true);
@@ -114,6 +136,94 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
       mountedRef.current = false;
     };
   }, [refreshCounts]);
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    void getNativeCapabilities().then((caps) => {
+      if (mountedRef.current) setDesktopCaps(caps);
+    });
+  }, [isDesktop]);
+
+  useEffect(() => {
+    if (!isDesktop || !syncFolder) {
+      setDetectedModels([]);
+      return;
+    }
+    void scanDesktopModelsFolder(syncFolder)
+      .then((models) => {
+        if (mountedRef.current) setDetectedModels(models);
+      })
+      .catch(() => {
+        if (mountedRef.current) setDetectedModels([]);
+      });
+  }, [isDesktop, syncFolder]);
+
+  const handlePickSyncFolder = async () => {
+    const picked = await pickDesktopSyncFolder();
+    if (!picked || !mountedRef.current) return;
+    setSyncFolder(picked);
+    try {
+      window.localStorage.setItem('riverline.desktop.syncFolder.v1', picked);
+    } catch {
+      // Ignore storage quota
+    }
+  };
+
+  const handleDesktopFolderBackup = async () => {
+    if (!syncFolder) return;
+    try {
+      const bundle = await repo.exportBundle();
+      const writtenPath = await writeDesktopBackup(syncFolder, JSON.stringify(bundle, null, 2));
+      if (mountedRef.current) {
+        setBackupFeedback({ kind: 'ok', message: `Saved backup to ${writtenPath}` });
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        setBackupFeedback({
+          kind: 'error',
+          message: err instanceof Error ? err.message : 'Failed to write backup.',
+        });
+      }
+    }
+  };
+
+  const handleDesktopFolderRestore = async () => {
+    if (!syncFolder) return;
+    try {
+      const raw = await readDesktopBackup(syncFolder);
+      if (!raw) {
+        if (mountedRef.current) {
+          setBackupFeedback({
+            kind: 'error',
+            message: 'No riverline-backup.json found in the selected folder.',
+          });
+        }
+        return;
+      }
+      const result = await repo.importBundle(raw);
+      if (!mountedRef.current) return;
+      if (result.ok) {
+        resetAllSharedStores();
+        await refreshCounts();
+        setBackupFeedback({
+          kind: 'ok',
+          message: t('settings.data.importSuccess', {
+            imported: result.importedCount,
+            skipped: result.skippedDuplicates,
+          }),
+        });
+      } else {
+        setBackupFeedback({ kind: 'error', message: 'Backup file format was not recognized.' });
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        setBackupFeedback({
+          kind: 'error',
+          message: err instanceof Error ? err.message : 'Failed to restore backup.',
+        });
+      }
+    }
+  };
 
   const handleExport = async () => {
     const bundle = await repo.exportBundle();
@@ -306,6 +416,49 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
           )}
         </div>
       </Panel>
+
+      {isDesktop && (
+        <Panel
+          as="div"
+          label="Native Desktop"
+          title="Synced Backup & ONNX Models Folder"
+        >
+          <p className={styles.bodyText}>
+            {desktopCaps
+              ? `Native Rust solver active (${desktopCaps.cpuThreads} CPU threads). Pick a OneDrive, Google Drive, or local folder to sync backups and load trained TurnCfvMlp .onnx models.`
+              : 'Pick a local or cloud-synced folder to save backups and detect trained .onnx models.'}
+          </p>
+          {syncFolder && <p className={styles.bodyText}>{syncFolder}</p>}
+          <div className={styles.chipRow}>
+            <Button variant="secondary" onClick={() => void handlePickSyncFolder()}>
+              {syncFolder ? 'Change folder' : 'Choose sync folder'}
+            </Button>
+            {syncFolder && (
+              <>
+                <Button variant="primary" onClick={() => void handleDesktopFolderBackup()}>
+                  Save backup to folder
+                </Button>
+                <Button variant="secondary" onClick={() => void handleDesktopFolderRestore()}>
+                  Restore from folder
+                </Button>
+              </>
+            )}
+          </div>
+          {syncFolder && (
+            <p className={styles.bodyText}>
+              {detectedModels.length > 0
+                ? `Detected ONNX models: ${detectedModels
+                    .map((m) =>
+                      m.valWmaePct !== undefined
+                        ? `${m.fileName} (${m.valWmaePct.toFixed(2)}% pot)`
+                        : m.fileName,
+                    )
+                    .join(', ')}`
+                : 'No .onnx neural leaf models found in this folder yet.'}
+            </p>
+          )}
+        </Panel>
+      )}
 
       <div className={styles.grid}>
         <Panel as="div">
