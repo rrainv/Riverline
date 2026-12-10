@@ -13,6 +13,7 @@
     "core:window:allow-start-dragging",
     "dialog:default",
     "fs:default",
-    "process:allow-restart"
+    "process:allow-restart",
+    "updater:default"
   ]
 }

@@ -43,5 +43,16 @@
         "installMode": "currentUser"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU3ODM1Q0IyOEZENkI1NUQKUldSZHRkYVBzbHlENTZRUWkyWSs5TldvcFowVDdkNUhWV3pSTnMwQldzWlVyZGRKZ1hwREpCUWgK",
+      "endpoints": [
+        "https://github.com/rrainv/Riverline/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
