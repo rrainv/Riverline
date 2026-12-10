@@ -73,6 +73,27 @@
   border-color: var(--accent);
 }
 
+/* ---- Semantic poker action accents (emerald Check/Call, crimson Bet/Raise, ruby All-in, slate Fold) */
+.ticketToneFold {
+  border-inline-start: 3px solid var(--act-fold);
+  background: color-mix(in srgb, var(--act-fold) 16%, var(--well));
+}
+
+.ticketToneCheck {
+  border-inline-start: 3px solid var(--act-check);
+  background: color-mix(in srgb, var(--act-check) 10%, var(--well));
+}
+
+.ticketToneBet {
+  border-inline-start: 3px solid var(--act-bet-md);
+  background: color-mix(in srgb, var(--act-bet-md) 11%, var(--well));
+}
+
+.ticketToneAllIn {
+  border-inline-start: 3px solid var(--act-bet-lg);
+  background: color-mix(in srgb, var(--act-bet-lg) 16%, var(--well));
+}
+
 .ticket.ticketOutcomeCorrect {
   background: color-mix(in srgb, var(--ok) 14%, transparent);
   border-color: var(--ok);
