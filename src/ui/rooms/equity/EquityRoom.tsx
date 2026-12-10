@@ -99,7 +99,7 @@ export function EquityRoom({
 
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const [presetsOpen, setPresetsOpen] = useState(false);
-  const [inspectorTab, setInspectorTab] = useState<'runouts' | 'price_ev' | 'outs'>('runouts');
+  const [inspectorTab, setInspectorTab] = useState<'runouts' | 'price_ev' | 'outs' | 'odds'>('runouts');
   const [playerCardPicker, setPlayerCardPicker] = useState<{
     playerId: string;
     slotIndex: 0 | 1;
@@ -121,7 +121,6 @@ export function EquityRoom({
   const customDeadCards = store.customDeadCardsSignal.value;
   const handProjection = store.handProjectionSignal.value;
   const runoutSnap = store.runoutSnapshotSignal.value;
-  const [showRiverDist, setShowRiverDist] = useState(false);
   const [matrixWeightBrush, setMatrixWeightBrush] = useState<1 | 0.75 | 0.5 | 0.25>(1);
   const saveTimerRef = useRef<number | null>(null);
   const potBeforeBetBb = store.potBeforeBetBbSignal.value;
@@ -1110,38 +1109,9 @@ export function EquityRoom({
                     >
                       {t('equity.board.clear')}
                     </Button>
-                    {nonZeroRiverCategories.length > 0 && (
-                      <ChipButton
-                        selected={showRiverDist}
-                        onToggle={() => setShowRiverDist((prev) => !prev)}
-                      >
-                        {t('equity.board.toggleOdds')}
-                      </ChipButton>
-                    )}
                   </div>
                 </div>
               </div>
-
-              {nonZeroRiverCategories.length === 0 ? (
-                <p className={styles.mutedHint}>{t('equity.method.incompleteBoard')}</p>
-              ) : showRiverDist ? (
-                <div className={styles.distList}>
-                  {nonZeroRiverCategories.map((item) => (
-                    <div key={item.category} className={styles.distRow}>
-                      <span className={styles.distLabel}>{formatCategoryLabel(item.category)}</span>
-                      <div className={styles.distTrack} aria-hidden="true">
-                        <div
-                          className={styles.distFill}
-                          style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, item.share))})` }}
-                        />
-                      </div>
-                      <span className={styles.distPct}>
-                        <PokerNotation>{formatPercent(item.share, 1)}</PokerNotation>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
 
               {boardTextureTags.length > 0 && (
                 <div className={styles.blockerChipRow} aria-label={t('equity.texture.aria')}>
@@ -1151,6 +1121,86 @@ export function EquityRoom({
                 </div>
               )}
             </Panel>
+
+            {/* Interactive Live KPI Strip: advertises all 4 analytical views with live numbers */}
+            <div className={styles.kpiStrip} role="group" aria-label="Quick insight switcher">
+              <button
+                type="button"
+                className={cx(styles.kpiTile, inspectorTab === 'runouts' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('runouts')}
+              >
+                <span className={styles.kpiLabel}>Runouts</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {effBoard.length >= 3
+                      ? `${Object.keys(runoutSnap.rowsByCard).length} cards`
+                      : 'Preflop'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {effBoard.length >= 3 ? 'Next-card matrix' : 'Deal flop to explore'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={cx(styles.kpiTile, inspectorTab === 'price_ev' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('price_ev')}
+              >
+                <span className={styles.kpiLabel}>Pot Price</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {callFacts ? `Need ${callFacts.callerPotOddsPercent.toFixed(1)}%` : '-'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {callFacts ? `SPR ${callFacts.spr.toFixed(1)} · Call EV` : 'Price & blockers'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={cx(styles.kpiTile, inspectorTab === 'outs' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('outs')}
+              >
+                <span className={styles.kpiLabel}>Clean Outs</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {outsAnalysis?.winningOuts ? `${outsAnalysis.winningOuts.count} outs` : '-'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {(() => {
+                    const pct = outsAnalysis?.winningOuts
+                      ? outsAnalysis.street === 'flop'
+                        ? outsAnalysis.winningOuts.byRiverPct
+                        : outsAnalysis.winningOuts.turnPct
+                      : null;
+                    return pct !== null ? `${pct.toFixed(1)}% by river` : 'Traps & threats';
+                  })()}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={cx(styles.kpiTile, inspectorTab === 'odds' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('odds')}
+              >
+                <span className={styles.kpiLabel}>River Odds</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {nonZeroRiverCategories[0]
+                      ? `${formatPercent(nonZeroRiverCategories[0].share, 1)}`
+                      : '-'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {nonZeroRiverCategories[0]
+                    ? formatCategoryLabel(nonZeroRiverCategories[0].category)
+                    : 'Hand distribution'}
+                </span>
+              </button>
+            </div>
 
             {rangeBreakdown && breakdownTarget && (
               <Panel
@@ -1339,16 +1389,49 @@ export function EquityRoom({
           </div>
 
           <div className={styles.column}>
-            <SegmentedControl<'runouts' | 'price_ev' | 'outs'>
-              ariaLabel="Equity inspector"
-              value={inspectorTab}
-              onChange={(v) => setInspectorTab(v)}
-              options={[
-                { value: 'runouts', label: 'Runouts' },
-                { value: 'price_ev', label: 'Pot Price & EV' },
-                { value: 'outs', label: 'Outs & Threats' },
-              ]}
-            />
+            <div className={styles.inspectorBar}>
+              <SegmentedControl<'runouts' | 'price_ev' | 'outs' | 'odds'>
+                ariaLabel="Equity inspector"
+                value={inspectorTab}
+                onChange={(v) => setInspectorTab(v)}
+                options={[
+                  { value: 'runouts', label: 'Runouts' },
+                  { value: 'price_ev', label: 'Pot Price & EV' },
+                  {
+                    value: 'outs',
+                    label: outsAnalysis?.winningOuts
+                      ? `Outs (${outsAnalysis.winningOuts.count})`
+                      : 'Outs & Threats',
+                  },
+                  { value: 'odds', label: 'Hand Odds' },
+                ]}
+              />
+            </div>
+
+            {inspectorTab === 'odds' && (
+              <Panel title={t('equity.riverDist.heading')}>
+                {nonZeroRiverCategories.length === 0 ? (
+                  <p className={styles.mutedHint}>{t('equity.method.incompleteBoard')}</p>
+                ) : (
+                  <div className={styles.distList}>
+                    {nonZeroRiverCategories.map((item) => (
+                      <div key={item.category} className={styles.distRow}>
+                        <span className={styles.distLabel}>{formatCategoryLabel(item.category)}</span>
+                        <div className={styles.distTrack} aria-hidden="true">
+                          <div
+                            className={styles.distFill}
+                            style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, item.share))})` }}
+                          />
+                        </div>
+                        <span className={styles.distPct}>
+                          <PokerNotation>{formatPercent(item.share, 1)}</PokerNotation>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Panel>
+            )}
 
             {inspectorTab === 'price_ev' && (
               <>
