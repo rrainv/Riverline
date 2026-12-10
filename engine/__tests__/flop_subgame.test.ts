@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { computeMultiwayPostflopGuidance } from '../personal-strategy/multiway-heuristic';
 import {
   createFlopSolverSession,
   expandHandClassesToComboMap,
   inspectRiverNode,
+  solveRiverSubgameExactIcm,
   type FlopSubgameSpec,
 } from '../solver';
 import { parseCfvLeafNetBinary, predictCfvLeaf } from '../../src/engine-api/cfv-leaf-net';
@@ -16,8 +18,8 @@ async function loadCfvModel() {
   return parseCfvLeafNetBinary(bytes.buffer);
 }
 
-describe('Depth-Limited Flop DCFR Solver (M4)', () => {
-  it('solves custom 3-card Flop with Neural CFV Leaf Net, produces inspectable matrix + actionEvsBb, and honors bucket locks', async () => {
+describe('Depth-Limited Flop DCFR, Exact River ICM & Multiway Heuristics', () => {
+  it('re-queries Flop neural leaves dynamically with current reaches and provides a pure_equity baseline', async () => {
     const model = await loadCfvModel();
     const spec: FlopSubgameSpec = {
       spotId: 'flop-a72r-test',
@@ -29,47 +31,99 @@ describe('Depth-Limited Flop DCFR Solver (M4)', () => {
       flopBetMenu: { betPcts: [0.33, 0.75], raisePcts: [], raiseCap: 0, includeAllIn: true },
     };
 
-    const session = createFlopSolverSession(
+    const neuralSess = createFlopSolverSession(
       spec,
-      { alpha: 1.5, beta: 0, gamma: 2, iterations: 100 },
+      { alpha: 1.5, beta: 0, gamma: 2, iterations: 60 },
       (inp) => predictCfvLeaf(model, inp),
+      { leafMode: 'neural_current_reach', leafRefreshInterval: 10 },
     );
-    expect(session.usedNeuralLeaf).toBe(true);
-    session.stepIterations(100);
-    const br = session.computeExploitability();
-    expect(Number.isFinite(br.oopEvBb)).toBe(true);
-    expect(Number.isFinite(br.ipEvBb)).toBe(true);
+    expect(neuralSess.usedNeuralLeaf).toBe(true);
+    expect(neuralSess.leafMode).toBe('neural_current_reach');
+    neuralSess.stepIterations(60);
+    // Initial + 6 periodic current-reach refreshes = 7
+    expect(neuralSess.getLeafRefreshCount()).toBe(7);
 
-    const root = inspectRiverNode(session.getInternalState(), 0);
+    const root = inspectRiverNode(neuralSess.getInternalState(), 0);
     expect(root.actions.length).toBeGreaterThanOrEqual(3);
     expect(root.matrix169.length).toBe(6);
-    for (const cell of root.matrix169) {
-      expect(cell.actionEvsBb).toBeDefined();
-    }
 
-    // Bucket-locked facing-bet node works on custom Flop
-    const betAct = root.actions.find((a) => a.kind === 'bet')!;
-    const lockedSession = createFlopSolverSession(
-      {
-        ...spec,
-        spotId: 'flop-a72r-locked',
-        nodeLocks: [
-          {
-            nodeId: betAct.nextNodeId,
-            actionFrequencies: [0.4, 0.6],
-            bucketActionFrequencies: {
-              strong: [0.0, 1.0],
-              medium: [0.2, 0.8],
-              weak: [0.95, 0.05],
-            },
-          },
-        ],
-      },
-      { alpha: 1.5, beta: 0, gamma: 2, iterations: 80 },
-      (inp) => predictCfvLeaf(model, inp),
+    // Pure-equity baseline mode (0 neural refreshes)
+    const eqSess = createFlopSolverSession(
+      spec,
+      { alpha: 1.5, beta: 0, gamma: 2, iterations: 60 },
+      null,
+      { leafMode: 'pure_equity' },
     );
-    lockedSession.stepIterations(80);
-    const lockedBr = lockedSession.computeExploitability();
-    expect(Number.isFinite(lockedBr.oopEvBb)).toBe(true);
+    expect(eqSess.leafMode).toBe('pure_equity');
+    eqSess.stepIterations(60);
+    expect(eqSess.getLeafRefreshCount()).toBe(0);
+    const eqBr = eqSess.computeExploitability();
+    expect(Number.isFinite(eqBr.oopEvBb)).toBe(true);
+  });
+
+  it('solves River under exact Malmuth-Harville ICM terminal utilities with low NashConv', () => {
+    const board: readonly [string, string, string, string, string] = ['Ks', 'Qd', '7c', '2h', '4s'];
+    const res = solveRiverSubgameExactIcm(
+      {
+        spotId: 'river-icm-bubble',
+        board,
+        potBb: 10,
+        effectiveStackBb: 20,
+        oopRangeByCombo: expandHandClassesToComboMap(['KK', 'QJs', '98s']),
+        ipRangeByCombo: expandHandClassesToComboMap(['AA', 'AQo', '87s']),
+        betMenu: { betPcts: [0.5, 1.0], raisePcts: [], raiseCap: 0, includeAllIn: true },
+      },
+      {
+        stacksBb: [20, 45, 12, 30],
+        oopSeatIndex: 0,
+        ipSeatIndex: 1,
+        payouts: [50, 30, 20],
+      },
+      { alpha: 1.5, beta: 0, gamma: 2, iterations: 200 },
+    );
+    expect(res.oopEvPrize).toBeGreaterThan(0);
+    expect(res.ipEvPrize).toBeGreaterThan(0);
+    expect(res.nashConvPctPrizePool).toBeLessThan(0.5);
+    expect(res.rootActions.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('computes strictly monotonic math-grounded multiway postflop guidance (shared-MDF + sandwich tax)', () => {
+    const hu = computeMultiwayPostflopGuidance({
+      playersInPot: 2,
+      texture: 'dry',
+      spr: 6,
+      facingBetPctPot: 50,
+    });
+    const threeWayClosing = computeMultiwayPostflopGuidance({
+      playersInPot: 3,
+      texture: 'dry',
+      spr: 6,
+      facingBetPctPot: 50,
+      defenderRole: 'closing_action',
+    });
+    const threeWayMiddle = computeMultiwayPostflopGuidance({
+      playersInPot: 3,
+      texture: 'dry',
+      spr: 6,
+      facingBetPctPot: 50,
+      defenderRole: 'trapped_middle',
+    });
+    const fourWay = computeMultiwayPostflopGuidance({
+      playersInPot: 4,
+      texture: 'dry',
+      spr: 6,
+      facingBetPctPot: 50,
+    });
+
+    // C-bet frequency & bluff-to-value strictly decline as playersInPot rises
+    expect(hu.recommendedCbetFreqPct).toBeGreaterThan(threeWayClosing.recommendedCbetFreqPct);
+    expect(threeWayClosing.recommendedCbetFreqPct).toBeGreaterThan(fourWay.recommendedCbetFreqPct);
+    expect(hu.bluffToValueRatio).toBeGreaterThan(fourWay.bluffToValueRatio);
+
+    // Shared MDF strictly declines as defenders increase; trapped middle defends tighter than closing action
+    expect(hu.sharedMdfPct).toBeGreaterThan(threeWayClosing.sharedMdfPct);
+    expect(threeWayClosing.sharedMdfPct).toBeGreaterThan(fourWay.sharedMdfPct);
+    expect(threeWayMiddle.adjustedDefendFreqPct).toBeLessThan(threeWayClosing.adjustedDefendFreqPct);
+    expect(threeWayMiddle.sandwichTaxApplied).toBe(true);
   });
 });

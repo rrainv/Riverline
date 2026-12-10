@@ -2,9 +2,21 @@
 
 Updated at the end of every session. The next session starts here.
 
-**Last updated:** 2026-12-10, v2 Math & Playable Table Upgrade on `feat/v2-math-wasm-turn-cfv-table` (25,000-spot Exact OOP+IP WASM Dataset, 96-wide ResMLP `3.064%` pot MAE, Continuous Flop->Turn->River Playable Table)
+**Last updated:** 2026-12-10, V1 Solver Foundation & Multiway Heuristic Upgrade on `feat/v1-turn-rust-flop-current-reach-icm` (Rust Turn DCFR Core, Current-Reach Flop Leaves + Pure-Equity Baseline, Exact Malmuth-Harville River ICM + `NashConv`, Math-Grounded Multiway Heuristic `multiway-mdf-eqr-v1`)
 
 ## What is true now
+- **V1 Solver Foundation & Multiway Heuristic Upgrade (`crates/riverline-solver/src/turn.rs`, `engine/solver/flop-subgame.ts`, `engine/solver/icm-river.ts`, `engine/personal-strategy/multiway-heuristic.ts`, `tools/benchmark-solver.mjs`):**
+  - **Rust Turn->River DCFR Core (`crates/riverline-solver/src/turn.rs`):** Added zero-dependency `TurnSolverCore` (`f64` turn street + `f32` river subtrees, exact O(R) fold/showdown terminals, deterministic reduction order) exported in `crates/riverline-solver/src/lib.rs` and compiled to `public/assets/wasm/riverline-solver.wasm` (`58,514 B` raw / `22,379 B` gz, zero warnings).
+  - **True Current-Reach Depth-Limited Flop Solver + Pure-Equity Baseline (`engine/solver/flop-subgame.ts`):** Removed frozen root-prior leaf evaluation and arbitrary 65/35 equity blend; added `leafMode: 'neural_current_reach' | 'pure_equity'`, dynamic per-leaf reach tracking (`leafOopReachByNode` / `leafIpReachByNode`), `refreshLeafSharesFromCurrentReaches()` every `leafRefreshInterval` iterations (default `10`), and `getLeafRefreshCount()`.
+  - **Exact Malmuth-Harville River Terminal ICM + `NashConv` Verifier (`engine/solver/icm-river.ts`):** Precomputes exact Malmuth-Harville `$EV` at every terminal stack outcome via `calculateIcmEquities` and verifies general-sum convergence via exact `NashConv = (oopBR - oopEV) + (ipBR - ipEV)` (`0.0317%` prize pool in `benchmark:solver`).
+  - **Math-Grounded Multiway Postflop Heuristic (`engine/personal-strategy/multiway-heuristic.ts`, `multiway-mdf-eqr-v1`, `tier: 'estimated'`):** Replaces flat texture heuristics with exact shared-MDF `1 - (1 - pot/(pot+bet))^(1/(k-1))`, `trapped_middle` (`0.8x`) vs `closing_action` (`1.0x`) position sandwich tax, geometric multiway fold-equity decay, range/nut-advantage shifts, and SPR-aware sizing, exported via `engine/personal-strategy/index.ts` and `src/engine-api/index.ts`.
+  - **Gates (post-final code edit on `feat/v1-turn-rust-flop-current-reach-icm`, all exit 0):**
+    - `npm run typecheck`: `tsc --noEmit && tsc -p engine --noEmit` -> exit 0
+    - `npm run check:raw`: `check-no-raw-values: ok` -> exit 0
+    - `npm run golden`: `2 passed (2)` files, `5 passed (5)` tests -> exit 0
+    - `npm test`: `97 passed (97)` files, `355 passed (355)` tests -> exit 0
+    - `npm run build`: `0` warnings, `engine-core` `432.39 kB` (`112.11 kB` gz) -> exit 0
+    - `npm run benchmark:solver`: `15/15` checks passed (`flop_depth_limited_cfv`: `23ms, refreshes=11`, `river_exact_icm_nashconv`: `18ms, OOP=$23.985, IP=$34.503, NashConv=0.0317% pool`) -> exit 0
 - **v2 Math & Playable Table Upgrade (`crates/riverline-solver/`, `tools/generate-cfv-dataset.mjs`, `tools/train_cfv_net.py`, `public/assets/models/cfv-leaf-v1.bin`, `src/domain/training/fullHandSolverStore.ts`, `src/ui/rooms/training/PlayableSolverTableView.tsx`):**
   - **Exact OOP+IP WASM Combo EV Extraction (`river_compute_root_combo_evs`):** Added O(R) inclusion-exclusion normalized per-combo OOP and IP root EV extraction directly inside `crates/riverline-solver/src/river.rs` (`58,514 B` raw / `22,382 B` gz).
   - **25,000-Spot Exact Dataset & 96-Wide ResMLP (`cfv-leaf-v1.bin`):** Generated 25,000 polarized/capped/linear River DCFR spots in `93.2 s` (`21,250` train / `3,750` held-out val) and trained `ResMLP(26->96->96->20)` (`13,844` params, `14,516 B` raw / `9,901 B` gz), lowering held-out EV MAE to `3.064%` pot (`R² = 0.9641`, `zeroSumErr = 6.84e-9`).

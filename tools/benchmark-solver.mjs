@@ -92,6 +92,7 @@ try {
     PUSHFOLD_REFERENCE_TABLE,
     solveKuhnDcfr,
     solveRiverSubgame,
+    solveRiverSubgameExactIcm,
     solveTurnSubgame,
   } = mod;
 
@@ -526,12 +527,14 @@ try {
       flopSpec,
       { alpha: 1.5, beta: 0, gamma: 2, iterations: 100 },
       (inp) => predictCfvLeaf(model, inp),
+      { leafMode: 'neural_current_reach', leafRefreshInterval: 10 },
     );
     sess.stepIterations(100);
     const br = sess.computeExploitability();
     const elapsedMs = Date.now() - t0;
     const passed =
       sess.usedNeuralLeaf &&
+      sess.getLeafRefreshCount() >= 10 &&
       Number.isFinite(br.oopEvBb) &&
       Number.isFinite(br.ipEvBb) &&
       elapsedMs < 1500;
@@ -542,8 +545,46 @@ try {
         oopEvBb: Number(br.oopEvBb.toFixed(3)),
         ipEvBb: Number(br.ipEvBb.toFixed(3)),
         usedNeuralLeaf: sess.usedNeuralLeaf,
+        refreshes: sess.getLeafRefreshCount(),
       },
       elapsedMs,
+    );
+  }
+
+  // 15. Exact Malmuth-Harville River ICM + NashConv Gate
+  {
+    const t0 = Date.now();
+    const icmRes = solveRiverSubgameExactIcm(
+      {
+        spotId: 'bench-river-icm',
+        board: ['Ks', 'Qd', '7c', '2h', '4s'],
+        potBb: 10,
+        effectiveStackBb: 20,
+        oopRangeByCombo: expandHandClassesToComboMap(['KK', 'QJs', '98s']),
+        ipRangeByCombo: expandHandClassesToComboMap(['AA', 'AQo', '87s']),
+        betMenu: { betPcts: [0.5, 1.0], raisePcts: [], raiseCap: 0, includeAllIn: true },
+      },
+      {
+        stacksBb: [20, 45, 12, 30],
+        oopSeatIndex: 0,
+        ipSeatIndex: 1,
+        payouts: [50, 30, 20],
+      },
+      { alpha: 1.5, beta: 0, gamma: 2, iterations: 200 },
+    );
+    const passed =
+      Number.isFinite(icmRes.oopEvPrize) &&
+      Number.isFinite(icmRes.ipEvPrize) &&
+      icmRes.nashConvPctPrizePool < 0.5;
+    pushCheck(
+      'river_exact_icm_nashconv',
+      passed,
+      {
+        oopPrize: Number(icmRes.oopEvPrize.toFixed(3)),
+        ipPrize: Number(icmRes.ipEvPrize.toFixed(3)),
+        nashConvPct: Number(icmRes.nashConvPctPrizePool.toFixed(4)),
+      },
+      Date.now() - t0,
     );
   }
 
@@ -578,8 +619,10 @@ try {
                           : c.name === 'neural_cfv_leaf_net'
                             ? `valEvMAE=${c.detail.valEvMaePctPot}% pot, R2=${c.detail.valR2}, zeroSumErr=${c.detail.zeroSumErr}, ${c.detail.rawBytes}B raw / ${c.detail.gzBytes}B gz`
                             : c.name === 'flop_depth_limited_cfv'
-                              ? `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, neuralLeaf=${c.detail.usedNeuralLeaf}`
-                              : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
+                              ? `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, neuralLeaf=${c.detail.usedNeuralLeaf}, refreshes=${c.detail.refreshes}`
+                              : c.name === 'river_exact_icm_nashconv'
+                                ? `OOP=$${c.detail.oopPrize}, IP=$${c.detail.ipPrize}, NashConv=${c.detail.nashConvPct}% pool`
+                                : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
       console.log(`[${status}] ${c.name.padEnd(26)} (${String(c.elapsedMs).padStart(4)}ms) ${summary}`);
     }
     console.log('------------------------------------------------------------------------');

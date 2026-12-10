@@ -13,3 +13,4 @@ export * from './preflop-eqr';
 export * from './tournament-tables';
 export * from './causal-teacher';
 export * from './hand-explainer';
+export * from './multiway-heuristic';
