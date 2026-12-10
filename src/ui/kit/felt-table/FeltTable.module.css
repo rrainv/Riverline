@@ -27,6 +27,31 @@
     inset 0 10px 26px color-mix(in srgb, var(--bg) 44%, transparent),
     inset 0 -4px 14px color-mix(in srgb, var(--bg) 30%, transparent),
     var(--elev-4);
+  transition: box-shadow var(--dur-3) var(--ease-out);
+}
+
+.feltOvalAllIn {
+  animation: allInRimPulse var(--dur-notice) var(--ease-inout) infinite;
+}
+
+@keyframes allInRimPulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 0 0 8px var(--felt-rim),
+      inset 0 0 0 11px color-mix(in srgb, var(--danger) 55%, var(--felt-rim2)),
+      inset 0 10px 26px color-mix(in srgb, var(--bg) 44%, transparent),
+      0 0 28px color-mix(in srgb, var(--danger) 28%, transparent),
+      var(--elev-4);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 8px var(--felt-rim),
+      inset 0 0 0 11px color-mix(in srgb, var(--accent) 75%, var(--danger)),
+      inset 0 10px 26px color-mix(in srgb, var(--bg) 44%, transparent),
+      0 0 42px color-mix(in srgb, var(--accent) 34%, transparent),
+      var(--elev-4);
+  }
 }
 
 .compactStage .feltOval {
@@ -103,8 +128,22 @@
   color: var(--overlay-ink);
   font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
-  box-shadow: var(--elev-1);
+  box-shadow:
+    0 0 18px color-mix(in srgb, var(--accent) 32%, transparent),
+    var(--elev-2);
   white-space: nowrap;
+  animation: showdownPop var(--dur-3) var(--ease-spring) both;
+}
+
+@keyframes showdownPop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .menuCenter {
