@@ -8,6 +8,12 @@ description = "Clean-room zero-dependency Rust/WASM DCFR postflop poker solver c
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+rayon = { version = "1.10", optional = true }
+
+[features]
+default = []
+# Parallelizes Turn->River 48-branch DCFR traversals across all CPU cores (used by Riverline Desktop)
+parallel = ["dep:rayon"]
 
 [profile.release]
 opt-level = 3

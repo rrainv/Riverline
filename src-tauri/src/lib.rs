@@ -21,6 +21,8 @@ pub fn run() {
             solver_commands::get_native_capabilities,
             solver_commands::solve_river_native,
             solver_commands::inspect_native_river_node,
+            solver_commands::solve_turn_native,
+            solver_commands::inspect_native_turn_node,
             solver_commands::cancel_native_solve,
             storage_commands::pick_sync_folder,
             storage_commands::write_backup_file,
