@@ -52,6 +52,8 @@ export {
   PUSHFOLD_REFERENCE_TABLE,
   SOLVED_PILOT_SPOTS,
   SPOT_COLLECTIONS,
+  solveRiverSubgameExactIcm,
+  type RiverIcmSolveResult,
   adjustFrequencyForPoolStyle,
   lookupPreflopEqrSpot,
   queryMultidimensionalPreflop,

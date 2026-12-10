@@ -10,7 +10,7 @@ import { formatNumber, formatPercent, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
-import { SegmentedControl } from '../../kit/choice/Choice';
+import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { HeatGrid } from '../../kit/heat-grid/HeatGrid';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import {
@@ -32,6 +32,7 @@ export function RunoutExplorerPanel({ store }: { store: EquityStore }) {
   const [perspective, setPerspective] = useState<'hero' | 'villain'>('hero');
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   const [hoveredGroupId, setHoveredGroupId] = useState<string | null>(null);
+  const [showBreakdown, setShowBreakdown] = useState(false);
   const effectivePerspective = players.length === 2 ? perspective : 'hero';
   const invertDelta = effectivePerspective === 'villain';
 
@@ -280,7 +281,17 @@ export function RunoutExplorerPanel({ store }: { store: EquityStore }) {
                 </div>
               </div>
             )}
-            {hasVolatilityShape && (() => {
+            {hasVolatilityShape && (
+              <div className={styles.blockerChipRow}>
+                <ChipButton
+                  selected={showBreakdown}
+                  onToggle={() => setShowBreakdown((prev) => !prev)}
+                >
+                  {showBreakdown ? 'Hide breakdown' : 'Suit & effect breakdown'}
+                </ChipButton>
+              </div>
+            )}
+            {hasVolatilityShape && showBreakdown && (() => {
               const shifts = computeRunoutSuitAndRankShifts(runoutRows, invertDelta);
               if (shifts.suits.length === 0 && shifts.rankTiers.length === 0) return null;
               return (
@@ -357,7 +368,7 @@ export function RunoutExplorerPanel({ store }: { store: EquityStore }) {
             </p>
           </PanelSection>
 
-          {runouts.groups.length > 0 && (
+          {showBreakdown && runouts.groups.length > 0 && (
             <PanelSection label={t('equity.effects.heading')}>
               <div className={styles.effectList}>
                 {runouts.groups.map((group) => {

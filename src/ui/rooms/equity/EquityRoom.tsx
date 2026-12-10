@@ -120,7 +120,7 @@ export function EquityRoom({
   const customDeadCards = store.customDeadCardsSignal.value;
   const handProjection = store.handProjectionSignal.value;
   const runoutSnap = store.runoutSnapshotSignal.value;
-  const [showRiverDist, setShowRiverDist] = useState(true);
+  const [showRiverDist, setShowRiverDist] = useState(false);
   const [matrixWeightBrush, setMatrixWeightBrush] = useState<1 | 0.75 | 0.5 | 0.25>(1);
   const saveTimerRef = useRef<number | null>(null);
   const potBeforeBetBb = store.potBeforeBetBbSignal.value;
