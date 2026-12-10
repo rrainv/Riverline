@@ -1120,6 +1120,17 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
             </Panel>
           ) : (
             <>
+              <div className={styles.recTimelineBar} role="status" aria-live="polite">
+                <span className={styles.recPill}>
+                  <span className={styles.recDot} aria-hidden="true" />
+                  REC
+                </span>
+                <span className={styles.recLineText}>
+                  {store.stepsSignal.value.length === 0
+                    ? 'Hand log ready · tap actions below or switch to Typed shorthand'
+                    : `${store.stepsSignal.value.length} action${store.stepsSignal.value.length === 1 ? '' : 's'} logged · ${formatStreetLabel(state.street)}`}
+                </span>
+              </div>
               {historyGroups.length > 0 && (
                 <Panel>
                   <div className={styles.historyScroll}>

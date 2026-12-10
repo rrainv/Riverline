@@ -45,7 +45,8 @@ export type StrategyViewId =
   | 'commitment'
   | 'rangeWalk'
   | 'textureSubset'
-  | 'postflopLab';
+  | 'postflopLab'
+  | 'toolsHub';
 export type StrategyPaintAction = 'raise' | 'call' | 'fold' | 'clear';
 
 export interface SelectedStrategySpot {

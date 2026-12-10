@@ -18,6 +18,7 @@ import { PlanBuilderView } from './PlanBuilderView';
 import { PlaybookView } from './PlaybookView';
 import { PostflopSolverView } from './PostflopSolverView';
 import { RangeWalkView } from './RangeWalkView';
+import { SolverToolsHub } from './SolverToolsHub';
 import { SpotMapView } from './SpotMapView';
 import { TextureSubsetView } from './TextureSubsetView';
 import styles from './StrategyRoom.module.css';
@@ -42,10 +43,25 @@ export function StrategyRoom({ store, onDrillSpot, onDrillTexture }: StrategyRoo
     { value: '8', label: t('strategy.rules.table8') },
   ];
 
-  const showCashRulesBar = activeView !== 'playbook' && activeView !== 'postflopLab';
+  const showCashRulesBar =
+    activeView !== 'playbook' && activeView !== 'postflopLab' && activeView !== 'toolsHub';
+  const isSecondaryTool =
+    activeView === 'playbook' ||
+    activeView === 'builder' ||
+    activeView === 'leakMap' ||
+    activeView === 'commitment' ||
+    activeView === 'rangeWalk' ||
+    activeView === 'textureSubset';
 
   return (
     <div className={styles.room}>
+      {isSecondaryTool && (
+        <div className={styles.rulesControls}>
+          <Button variant="secondary" onClick={() => store.setActiveView('toolsHub')}>
+            ← All Solver Tools
+          </Button>
+        </div>
+      )}
       {showCashRulesBar && (
         <div className={styles.rulesBar}>
           <div className={styles.rulesControls}>
@@ -102,6 +118,8 @@ export function StrategyRoom({ store, onDrillSpot, onDrillTexture }: StrategyRoo
         <TextureSubsetView store={store} />
       ) : activeView === 'postflopLab' ? (
         <PostflopSolverView store={store} onDrillTexture={onDrillTexture} />
+      ) : activeView === 'toolsHub' ? (
+        <SolverToolsHub store={store} />
       ) : (
         <LeakMapView store={store} onDrillSpot={onDrillSpot} />
       )}

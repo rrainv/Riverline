@@ -375,6 +375,57 @@
   color: var(--text2);
 }
 
+.recTimelineBar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--danger) 8%, var(--well));
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+}
+
+.recPill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 2px var(--sp-3);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--danger) 22%, var(--well));
+  border: 1px solid color-mix(in srgb, var(--danger) 65%, transparent);
+  color: var(--text);
+  font-family: var(--font-num);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--ls-label);
+  flex: none;
+}
+
+.recDot {
+  inline-size: var(--sp-2);
+  block-size: var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  animation: recBlink var(--dur-notice) var(--ease-inout) infinite;
+}
+
+@keyframes recBlink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.recLineText {
+  font-size: var(--fs-caption);
+  color: var(--text2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
 .revealRow {
   display: flex;
   flex-wrap: wrap;

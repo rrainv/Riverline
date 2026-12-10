@@ -414,57 +414,17 @@ export function App() {
       },
     },
     {
-      id: 'textureSubset',
-      label: t('strategy.side.textureSubset'),
-      active: !onEquity && strategyStore?.activeViewSignal.value === 'textureSubset',
+      id: 'toolsHub',
+      label: 'More tools',
+      badge: 6,
+      active:
+        !onEquity &&
+        strategyStore !== null &&
+        strategyStore.activeViewSignal.value !== 'postflopLab' &&
+        strategyStore.activeViewSignal.value !== 'spotMap',
       onSelect: () => {
         if (onEquity) navigateTo('strategy');
-        void loadStrategyStore().then((st) => st.setActiveView('textureSubset'));
-      },
-    },
-    {
-      id: 'rangeWalk',
-      label: t('strategy.side.rangeWalk'),
-      active: !onEquity && strategyStore?.activeViewSignal.value === 'rangeWalk',
-      onSelect: () => {
-        if (onEquity) navigateTo('strategy');
-        void loadStrategyStore().then((st) => st.setActiveView('rangeWalk'));
-      },
-    },
-    {
-      id: 'builder',
-      label: t('strategy.side.builder'),
-      active: !onEquity && strategyStore?.activeViewSignal.value === 'builder',
-      onSelect: () => {
-        if (onEquity) navigateTo('strategy');
-        void loadStrategyStore().then((st) => st.setActiveView('builder'));
-      },
-    },
-    {
-      id: 'leakMap',
-      label: t('strategy.side.leakMap'),
-      active: !onEquity && strategyStore?.activeViewSignal.value === 'leakMap',
-      onSelect: () => {
-        if (onEquity) navigateTo('strategy');
-        void loadStrategyStore().then((st) => st.setActiveView('leakMap'));
-      },
-    },
-    {
-      id: 'commitment',
-      label: t('strategy.side.commitment'),
-      active: !onEquity && strategyStore?.activeViewSignal.value === 'commitment',
-      onSelect: () => {
-        if (onEquity) navigateTo('strategy');
-        void loadStrategyStore().then((st) => st.setActiveView('commitment'));
-      },
-    },
-    {
-      id: 'playbook',
-      label: t('strategy.side.playbook'),
-      active: !onEquity && strategyStore?.activeViewSignal.value === 'playbook',
-      onSelect: () => {
-        if (onEquity) navigateTo('strategy');
-        void loadStrategyStore().then((st) => st.setActiveView('playbook'));
+        void loadStrategyStore().then((st) => st.setActiveView('toolsHub'));
       },
     },
   ];
