@@ -59,7 +59,7 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
   return (
     <div className={styles.hubGrid}>
       <div className={styles.hubTableCol}>
-        <Panel label={t('training.title')} title={t('training.hub.eyebrow')} fullHeight>
+        <Panel title={t('training.hub.eyebrow')} fullHeight>
           <FeltTable
             mode="menu"
             heading={t('training.hub.heading')}
