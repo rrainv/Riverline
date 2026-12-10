@@ -746,8 +746,23 @@ export function createEquityStore(options: {
           if (card) rowsByCard[card] = row;
         }
         const groupedResp = engine.sync.groupRunouts(res.rows, 'effect');
-        const grouped = groupedResp.ok ? groupedResp.data : [];
-        const groups: RunoutGroupedBucket[] = grouped.map((g) => {
+        const rawGrouped = groupedResp.ok ? groupedResp.data : [];
+        const expandedGroups: Array<{ key: string; rows: readonly RunoutRow[] }> = [];
+        for (const g of rawGrouped) {
+          if (g.key === 'blank') {
+            const hurtsOpp = g.rows.filter((r) => (r.equityDelta ?? 0) <= -0.04);
+            const trueBricks = g.rows.filter((r) => (r.equityDelta ?? 0) > -0.04);
+            if (hurtsOpp.length > 0) {
+              expandedGroups.push({ key: 'helps_opponent', rows: hurtsOpp });
+            }
+            if (trueBricks.length > 0) {
+              expandedGroups.push({ key: 'blank', rows: trueBricks });
+            }
+          } else {
+            expandedGroups.push(g);
+          }
+        }
+        const groups: RunoutGroupedBucket[] = expandedGroups.map((g) => {
           const avgDelta =
             g.rows.reduce((sum, r) => sum + (r.equityDelta ?? 0), 0) / Math.max(1, g.rows.length);
           const bestRow = g.rows.reduce((best, r) =>

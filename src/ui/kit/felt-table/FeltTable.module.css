@@ -204,12 +204,14 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: 58px;
-  height: 58px;
-  margin: -29px 0 0 -29px;
+  width: 62px;
+  height: 62px;
+  margin: -31px 0 0 -31px;
   border-radius: 50%;
-  border: 2.5px solid var(--accent);
-  box-shadow: var(--elev-1);
+  border: 3px solid var(--accent);
+  box-shadow:
+    0 0 20px color-mix(in srgb, var(--accent) 72%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 /* Seat node anchored at seat (x%, y%) */
@@ -251,6 +253,26 @@
 
 .seatActive .disc {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--seat-bg));
+  color: var(--accent-text);
+  box-shadow:
+    0 0 18px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 0 4px var(--seat-ring),
+    var(--elev-2);
+  transform: scale(1.06);
+}
+
+.seatHero .disc {
+  border-color: var(--ok);
+  box-shadow:
+    0 0 14px color-mix(in srgb, var(--ok) 45%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--ok) 32%, transparent),
+    var(--elev-2);
+}
+
+.seatHero .name {
+  color: var(--accent-text);
+  font-weight: var(--fw-bold);
 }
 
 .dealerMark {

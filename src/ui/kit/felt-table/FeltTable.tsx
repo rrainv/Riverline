@@ -416,6 +416,7 @@ function FeltHandTable({
                 slot.tagAbove && styles.tagAbove,
                 slot.x === 50 && !slot.tagAbove && styles.bubbleSideLeft,
                 seat.folded && styles.seatFolded,
+                seat.isHero && styles.seatHero,
                 isActive && styles.seatActive,
               )}
               style={{ '--seat-x': slot.x, '--seat-y': slot.y } as JSX.CSSProperties}

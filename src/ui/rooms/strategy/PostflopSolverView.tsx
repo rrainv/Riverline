@@ -1135,31 +1135,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         {`${localizeSolverLabel(act.label)}: ${formatNumber(Math.round(act.frequency * 100))}%`}
                       </Button>
                     ))}
-                    {board.length >= 3 && (
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          playTableSound('card');
-                          void import('../../../domain/training').then((m) => {
-                            const boardSet = new Set(board);
-                            const safeHero = ['Ah', 'Kh', 'As', 'Ks', 'Qd', 'Jd', 'Tc', '9c'].filter(
-                              (c) => !boardSet.has(c),
-                            );
-                            m.queueSandboxSpot({
-                              heroCards: [safeHero[0] ?? 'Ah', safeHero[1] ?? 'Kh'] as [string, string],
-                              board: [...board],
-                              potBb: solver.potBbSignal.value,
-                              stackBb: solver.effectiveStackBbSignal.value,
-                              position: inspection.player === 0 ? 'BB' : 'BTN',
-                            });
-                            m.getSharedTrainingStore().setActiveView('sandbox');
-                            navigateTo('training');
-                          });
-                        }}
-                      >
-                        Play this spot
-                      </Button>
-                    )}
                   </div>
                 </PanelSection>
 
