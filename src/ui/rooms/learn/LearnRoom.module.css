@@ -1,7 +1,7 @@
 .room {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-5);
+  gap: var(--sp-3);
   min-width: 0;
 }
 
@@ -16,9 +16,13 @@
 .roomHeaderCompact {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  border: 1px solid var(--line);
 }
 
 .headingGroup {
@@ -31,7 +35,7 @@
 .roomTitle {
   margin: 0;
   font-family: var(--font-head);
-  font-size: var(--fs-display);
+  font-size: var(--fs-title);
   font-weight: var(--head-w);
   letter-spacing: var(--ls-display);
   line-height: var(--lh-tight);
