@@ -41,6 +41,10 @@
   color: var(--text);
 }
 
+.valueNegative {
+  color: var(--over-text);
+}
+
 .emptyValue {
   font-size: var(--fs-lead);
   font-weight: var(--fw-medium);
