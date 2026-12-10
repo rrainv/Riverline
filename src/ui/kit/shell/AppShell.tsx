@@ -418,7 +418,7 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
               </div>
             </div>
           )}
-          {children}
+          <div className={styles.stage}>{children}</div>
         </main>
       </div>
 
