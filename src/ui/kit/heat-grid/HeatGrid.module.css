@@ -350,6 +350,24 @@
   background: color-mix(in srgb, var(--well) 88%, var(--bg));
 }
 
+.cellShimmer {
+  animation: cellShiftShimmer var(--dur-4) var(--ease-out) both;
+}
+
+@keyframes cellShiftShimmer {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 85%, transparent);
+    border-color: var(--accent);
+  }
+  45% {
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+    border-color: var(--accent);
+  }
+  100% {
+    box-shadow: none;
+  }
+}
+
 /* ---- Leak map footer summary */
 .footerCell {
   display: flex;

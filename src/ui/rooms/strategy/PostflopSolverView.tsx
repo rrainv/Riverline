@@ -97,6 +97,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [importCodeOpen, setImportCodeOpen] = useState(false);
   const [importCodeDraft, setImportCodeDraft] = useState('');
   const [nativeThreads, setNativeThreads] = useState<number | null>(null);
+  const [explHistory, setExplHistory] = useState<Array<{ iter: number; pct: number }>>([]);
+  const prevBetMapRef = useRef<Map<string, number>>(new Map());
   const prevStatusRef = useRef<string>('idle');
   const [customLockPcts, setCustomLockPcts] = useState<number[]>([]);
   const [testOpponent, setTestOpponent] = useState<StrategyTestOpponentId>('realistic_rec');
@@ -156,8 +158,24 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
     if (prevStatusRef.current === 'running' && status === 'solved') {
       playTableSound('win');
     }
+    if (prevStatusRef.current !== 'running' && status === 'running') {
+      setExplHistory([]);
+    }
     prevStatusRef.current = status;
   }, [status]);
+
+  useEffect(() => {
+    if (!progress || progress.exploitabilityPctPot === null || progress.exploitabilityPctPot === undefined) {
+      return;
+    }
+    const iter = progress.iteration;
+    const pct = progress.exploitabilityPctPot;
+    setExplHistory((prev) => {
+      if (prev.length > 0 && prev[prev.length - 1]!.iter === iter) return prev;
+      const next = [...prev, { iter, pct }];
+      return next.length > 32 ? next.slice(next.length - 32) : next;
+    });
+  }, [progress?.iteration, progress?.exploitabilityPctPot]);
 
   useEffect(() => {
     if (!inspection) {
@@ -257,17 +275,33 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               ].filter((seg) => seg.pct >= 0.5)
             : [];
 
+          const prevBet = prevBetMapRef.current.get(hc);
+          const shifted = prevBet !== undefined && Math.abs(betFreq - prevBet) >= 0.15;
+
           return {
             id: hc,
             label: hc,
             subLabel: `${Math.round((betFreq > 0 ? betFreq : checkCallFreq) * 100)}%${cell.isCloseCall ? ' ~' : ''}`,
             tone,
             mixSegments,
+            shimmer: shifted,
             ariaLabel: `${hc}: ${cell.dominantActionLabel}, EV ${cell.evBb} bb${cell.isCloseCall ? ' (close call)' : ''}`,
           };
         }),
       }))
     : [];
+
+  useEffect(() => {
+    if (!inspection) return;
+    const next = new Map<string, number>();
+    for (const c of inspection.matrix169) {
+      const bf = Object.entries(c.actionFrequencies)
+        .filter(([lbl]) => lbl.startsWith('Bet') || lbl.startsWith('Raise') || lbl.startsWith('All-in'))
+        .reduce((s, [, f]) => s + f, 0);
+      next.set(c.handClass, bf);
+    }
+    prevBetMapRef.current = next;
+  }, [inspection]);
 
   const selectedCellCombos =
     inspection && selectedHandClass ? (inspection.combosByHandClass[selectedHandClass] ?? []) : [];
@@ -779,6 +813,40 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       ? ` · ${formatNumber(progress.exploitabilityPctPot, { maximumFractionDigits: 2 })}%`
                       : ''}
                   </p>
+                  {explHistory.length >= 2 && (() => {
+                    const maxPct = Math.max(0.5, ...explHistory.map((p) => p.pct));
+                    const w = 220;
+                    const h = 34;
+                    const pts = explHistory.map((p, idx) => {
+                      const x = (idx / Math.max(1, explHistory.length - 1)) * w;
+                      const y = h - 4 - Math.min(1, p.pct / maxPct) * (h - 8);
+                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    });
+                    const last = pts[pts.length - 1]!.split(',');
+                    return (
+                      <svg
+                        className={styles.solverSparkline}
+                        viewBox={`0 0 ${w} ${h}`}
+                        preserveAspectRatio="none"
+                        aria-label="Solver convergence curve"
+                      >
+                        <polyline
+                          fill="none"
+                          stroke="var(--accent)"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          points={pts.join(' ')}
+                        />
+                        <circle
+                          cx={last[0]}
+                          cy={last[1]}
+                          r="3"
+                          fill="var(--ok)"
+                        />
+                      </svg>
+                    );
+                  })()}
                 </div>
               )}
 
