@@ -52,9 +52,9 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding-inline: var(--sp-5);
-  margin-inline: calc(var(--sp-5) * -1);
-  padding-block-end: var(--sp-5);
+  padding-inline: var(--sp-9);
+  margin-inline: calc(var(--sp-9) * -1);
+  padding-block-end: var(--sp-6);
   animation: viewIn var(--dur-3) var(--ease-out) both;
 }
 
@@ -62,6 +62,18 @@
   display: flex;
   justify-content: flex-start;
   margin-block-end: var(--sp-3);
+  animation: subNavIn var(--dur-3) var(--ease-spring) both;
+}
+
+@keyframes subNavIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .subNavBar {

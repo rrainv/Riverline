@@ -152,6 +152,28 @@
   gap: var(--sp-3);
 }
 
+.heroFeltCards > * {
+  transition: transform var(--dur-3) var(--ease-spring);
+}
+
+.heroFeltOval:hover .heroFeltCards > :first-child {
+  transform: translate(-4px, -4px) rotate(-5deg);
+}
+
+.heroFeltOval:hover .heroFeltCards > :last-child {
+  transform: translate(4px, -4px) rotate(5deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroFeltOval:hover .heroFeltCards > * {
+    transform: none;
+  }
+}
+
+:global([data-motion='reduced']) .heroFeltOval:hover .heroFeltCards > * {
+  transform: none;
+}
+
 .heroCtaStack {
   display: flex;
   flex-direction: column;

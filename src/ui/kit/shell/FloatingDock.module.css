@@ -50,13 +50,18 @@
 }
 
 .navItem:hover {
-  transform: translateY(-4px) scale(1.05);
+  transform: translateY(-7px) scale(1.1);
   background: var(--hover);
   color: var(--text);
 }
 
+.navItem:has(+ .navItem:hover),
+.navItem:hover + .navItem {
+  transform: translateY(-2px) scale(1.04);
+}
+
 .navItem:active {
-  transform: translateY(1px) scale(0.97);
+  transform: translateY(1px) scale(0.96);
 }
 
 .navItemActive {
