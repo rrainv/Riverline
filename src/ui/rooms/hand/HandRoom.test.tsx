@@ -45,7 +45,7 @@ describe('HandRoom integration', () => {
     expect(host.textContent).toContain('Record a hand');
     expect(host.textContent).toContain('price only');
     expect(host.textContent).toContain('Bet or raise sizes');
-    expect(host.textContent).toContain('What were you thinking?');
+    expect(host.textContent).toContain('Notes & Thinking');
 
     // Reset hand to UTG's turn -> shows 'Everyone else folds to you' shortcut
     store.resetHand();
@@ -178,7 +178,14 @@ describe('HandRoom integration', () => {
     );
     await flush();
 
-    // Multiline textareas for both per-action thinking note and hand summary note
+    // Switch to Notes & Thinking tab -> multiline textareas for per-action and hand summary notes
+    const notesTabBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.startsWith('Notes & Thinking'),
+    );
+    expect(notesTabBtn).toBeTruthy();
+    notesTabBtn!.click();
+    await flush();
+
     const thinkingTextarea = host.querySelector<HTMLTextAreaElement>(
       'textarea[aria-label="Your thinking note"]',
     );
