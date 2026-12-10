@@ -1,116 +1,79 @@
-# Riverline Pro Solver & Cloud Training Architecture — Final Master Design Spec
+# Riverline Pro Solver Architecture — Grounded Master Spec (v2, Post-Adversarial Review)
 
 **Date:** 2026-12-10
-**Status:** Finalized Master Spec (Ready for Independent Adversarial Review & P1 Kickoff)
-**Budget Target:** **~\$38–\$42 Cloud** (or **\$0** via Technion Darwin/Lambda HPC + Azure Student Credits) + **Free Local Fleet** (Desktop Ryzen 5 + GTX 1660 Super 32 GB + Zenbook 14 OLED Ultra 9 185H 22 threads + Intel Arc 32 GB = **34 free CPU threads**).
+**Status:** Review-Corrected & Locked (Zero cloud spend until the \$0 Vertical Slice passes its golden exploitability gate)
+**Review Record:** Incorporates all measured benchmarks and mathematical corrections from [2026-12-10-deep-solver-architecture-review.md](./2026-12-10-deep-solver-architecture-review.md) and `crates/riverline-solver/examples/rbench.rs`.
 
 ---
 
-## 1. Architecture Rigidity & Multi-Year Contract Lock (Never Rebuild Twice)
+## 1. Ground-Truth Performance Baseline (Measured, Not Guessed)
 
-Every layer sits behind an immutable, versioned contract so future models, anchors, and UI upgrades drop in cleanly for years without ever throwing away earlier work:
+Measured natively on `crates/riverline-solver` (`--release`, `f64`, single cloud vCPU, pot 20, stack 100, bets `33%/75%/All-in`):
 
-1. **Single Source of Truth in Rust (`crates/riverline-solver/`):**
-   - Owns ALL postflop solving (River HU/3W/4W, Turn HU, Flop HU/3W/4W, Best-Response, Tree Inspection, and Atomic Shard Data Factory), compiling to **native x86_64 (`rayon`)** for the Tauri 2.0 PC executable + cloud data gen, AND **`wasm32-unknown-unknown`** for web preview/tests.
-   - TS `engine/` stays focused on fast synchronous UI math (cards, replay, exact equity, Malmuth-Harville ICM, shorthand).
-2. **Strict Rust Trait Boundaries:**
-   - `trait LeafValueModel` — abstracts neural evaluation (`ONNX opset 17` or exact fallback). Upgrading a model years from now is a **1-file binary swap** with zero changes to DCFR trees, node-locking, Tauri IPC, or UI.
-   - `trait TreeSolver` — uniform River / Turn / Flop / 3-Way / 4-Way DCFR interface with custom bet menus, dead cards, rake, asymmetric ICM `(oop_bf, ip_bf)`, and live bucket/combo node-locks.
-   - `trait PreflopAnchorStore` — uniform multi-axis anchor lookup + exact mathematical interpolator.
-3. **Versioned Self-Describing Storage (`%LOCALAPPDATA%/Riverline/`):**
-   - **`RCFV v2` / ONNX `opset 17` + JSON Manifest:** `abi_version`, `feature_schema_id`, `sha256`, per-slice held-out MAE (`overall`, `monotone`, `paired`, `ultradeep`, `3bp`). Exported FP32/FP16 (no Turing-incompatible BF16!) so ONE binary runs on both Desktop (CUDA/DirectML) and Zenbook (DirectML/OpenVINO/CPU).
-   - **`RANC v1` (Preflop Anchor Packs)** + **SQLite/LMDB Local Cache** (caches solved canonical Flops for `< 1 ms` instant reload + stores imported hand histories). Keeps `public/assets/` and git tiny.
-4. **Pure GTO Brains + Live Native Exploits:**
-   - Neural models stay **100% pure GTO** (zero opponent-bias dilution).
-   - Live custom node-locks (`Realistic Rec`, `Nit`, `Maniac`, custom bucket locks, "Test My Strategy") are solved dynamically on the active 1–2 streets across native CPU cores; exploit explanation lives in the Teacher layer.
-5. **Dedicated `ml/` Workspace:**
-   - `ml/train/`, `ml/eval/`, `ml/cloud_run.sh`, `ml/pyproject.toml` separated cleanly from `tools/` UI audits, enabling 1-command deployment on Vast.ai, RunPod, or Technion Darwin/Lambda.
-6. **Automated Trust & Regression Gate (`benchmark:solver`):**
-   - Enforces zero-sum/rake conservation (`< 1e-6`), strict game-theory monotonicity, per-slice held-out MAE ceilings (overall, monotone, paired, ultradeep, 3BP), and 2-street exploitability verification on **50 frozen golden Flop fixtures**.
+| Range Size & Tree | Decision Nodes | ms / DCFR Iter (1 core) | Convergence |
+|---|---|---|---|
+| `R = 60`, no raises (old toy generator) | 12 | `0.035 ms` | — |
+| `R = 1,081`, no raises | 12 | `0.65 ms` | — |
+| **`R = 1,081`, `raise_cap = 1`** | 28 | **`1.40 ms`** | `1.54%` pot @100 it · `0.73%` @200 · **`0.36%` @400** · `0.17%` @800 |
+| `R = 1,081`, `raise_cap = 2` | 56 | `2.7–2.9 ms` | — |
+
+**Realistic Runtime Targets (Native Multi-Core `f32` SIMD on Desktop Ryzen 5 / Zenbook Ultra 9):**
+- **Exact River HU (`R = 1,081, raise_cap = 1`):** `~100–300 ms` (`< 0.15%` pot expl).
+- **Exact Turn HU (`R = 1,081`, all 48 isomorphic rivers, 12 threads):** `~2–5 s` (`< 0.35%` pot expl; note: rainbow turns have zero suit isomorphism reduction).
+- **Depth-Limited Flop HU (MLP leaf refreshed every `k` iterations, batched turn cards):** `~0.3–1.0 s`.
 
 ---
 
-## 2. Full Street-by-Street & Multi-Format Architecture
+## 2. Core Architectural Decisions (What Stays, What Changed, and Why)
 
-### 2.1 Exact Multi-Player Asymmetric Push/Fold & Reshove Atlas (`1..15 bb` + `18–25 bb`, **\$0 Local**)
-- Exact `169 × 169` DCFR (`< 0.0001 bb` exploitability) run locally on Zenbook (~40 min).
-- Covers every integer depth `1..15 bb` + `18/20/25 bb` reshove, exact `players_behind ∈ [1..8]` wake-up probability, first-order **card bunching** adjustment, and asymmetric ICM pairs `(hero_bf, caller_bf)`: `(1.0, 1.0)`, `(1.5, 1.5)`, `(2.2, 2.2)`, `(1.8, 1.1)`, `(2.5, 1.1)`, `(1.1, 1.8)`, `(1.1, 2.5)`.
-- Formats: Cash (0%/5% rake), Ante Cash, Live Straddle (`2x`), MTT BB-Ante. Bridges into `FlopCFVNet` at `12–20 bb`. *(PKO/Bounty excluded so `BF ∈ [1.0, 3.0]` stays pure.)*
+### 2.1 What Stays (Validated as Strong)
+1. **Single-Source Rust Core (`crates/riverline-solver`):** Native x86_64 (`rayon` `cfg`-gated out of `wasm32` so WASM stays zero-dependency) + `wasm32` target for web preview/tests. Fixed-order reductions for cross-platform determinism.
+2. **Full 1,326-Combo HU Representation (`LeafValueModel` trait):** Zero bucketing loss, exact card removal, swappable binary contract (`RCFV v2`), pure-GTO neural leaf + live custom node-locking on active streets.
+3. **Exact Solvers Where Exact Is Feasible:**
+   - **River HU & 3-Way:** 100% exact native Rust DCFR (`f64` / `f32`).
+   - **Turn HU:** 100% exact native Rust 48-river isomorphic DCFR.
+   - **Short-Stack Push/Fold & Reshove (`1..15 bb` + `18–25 bb`):** 100% exact multi-player `169 × 169` DCFR with `players_behind` and card bunching (run locally for \$0).
+   - **ICM on Exact River & Turn:** Exact **Malmuth-Harville terminal stack utilities** (`engine/icm.ts`) evaluated on each terminal outcome — capturing true nonlinear bet-size risk premium, gated by **`NashConv`** (not zero-sum exploitability).
+4. **Honesty & Verification Culture:** `benchmark:solver` gates all solver claims; unsafe continual re-solving across streets in Playable Table is explicitly disclosed unless a re-solving gadget (CFR-D/DeepStack) is added.
 
-### 2.2 Postflop-Backed Multi-Seat Preflop (Anchors + Live Custom Solving, **\$0 Local**)
-- **Lean, High-ROI Anchor Axes:**
-  - `players_behind`: **All 8 seats `0..7`** (SB through 9-max UTG — **\$0** locally, zero seat interpolation error!).
-  - Stack Depth: **7 log-spaced anchors** (`6, 12, 20, 40, 100, 200, 400 bb` ultradeep).
-  - Open Sizing: **2 anchors** (`2.2x` MTT/Online, `3.0x` Live/Deep) + exact pot-odds/MDF shifts for `2.0x / 2.5x / 4.0x`.
-  - Rake: **3 anchors** (`0%`, `5%/2.5bb`, `10%/5.0bb`) with strict **"No Flop, No Drop"** (`0%` rake on preflop folds, full capped rake on Flop leaves).
-  - Formats: Standard Cash, **Ante Cash** (`0.25 bb/p` & `1 bb` BB-Ante), **Live Straddle** (`2x` UTG/BTN), **Limp-Heavy Home Games** (`Open-Limp`, `Over-Limp`, `Limp-Iso`, `Limp-3Bet`), **MTT BB-Ante + Asymmetric ICM**, and **3-Way Squeeze / Cold-4-Bet**.
-- **Live Custom Preflop Solving (`< 200 ms`):** Thanks to bringing back compact **`FlopCFVNet`** (~\$4), non-anchor custom preflop spots (e.g., `3.5x` open at `250 bb` with straddle) can also be solved live on demand!
-
-### 2.3 Flop -> Turn -> River Postflop Pipeline (HU, 3-Way, 4-Way & 5+ Way)
-
-| Street / Format | Engine (Native Multi-Core Rust) | Leaf Evaluator | Target Speed (PC) | Target Accuracy |
-|---|---|---|---|---|
-| **River HU (5 cards)** | 100% Exact Rust DCFR (`f64`) | Exact Showdown / Fold | **`< 8 ms`** | **`< 0.1%` pot expl** |
-| **River 3-Way & 4-Way** | 100% Exact Rust Multiway DCFR (**\$0 cloud**) | Exact Multiway Showdown | **`< 40–90 ms`** | **`< 0.4%` pot expl** |
-| **Turn HU (4 cards)** | 100% Exact Rust Isomorphic 48-River DCFR | Exact 48-River Subtrees | **`< 35 ms`** | **`< 0.3%` pot expl** |
-| **Flop HU Fast (3 cards)** | Exact 1,326-Combo Rust Flop DCFR | **Full 1,326-Combo Cross-Attention `TurnCFVNet`** | **`50–120 ms`** | **`0.20%–0.35%` pot MAE** |
-| **Flop HU "Deep Verify"** | Exact 2-Street Rust DCFR (`Flop -> Top 12 Iso Turns`) | `TurnCFVNet` at depth-2 (**\$0 extra training**) | **`~0.8 s`** | **`~0.10%–0.20%` pot MAE** |
-| **Flop/Turn 3-Way** | Exact 3-Player Rust MCCFR/DCFR | **`Turn3WayCFVNet`** (256-bucket + blockers, 1.5M spots) | **`120–300 ms`** | **`~0.7%–0.9%` pot MAE** (CCE) |
-| **Flop/Turn 4-Way** | Exact 4-Player Rust MCCFR/DCFR | **`Turn4WayCFVNet`** (64-bucket, 250k spots) | **`180–400 ms`** | **`~1.5%–2.0%` pot MAE** (CCE) |
-| **Flop/Turn 5+ Way** | Exact Multiway Equity + **Position-Aware Field Folding** | Merge extra villains (middle-trap vs closing-action) onto **4-Way/3-Way Specialist** + shared-MDF | **`200–450 ms`** | Honest `Estimated · Multiway reduction` |
-
----
-
-## 3. Neural Brain Specifications & Zero-Loss Optimizations
-
-### 3.1 Core Models (Only 4 Compact ONNX Brains Total)
-1. **`TurnCFVNet` (HU Flagship — 3-Seed Ensemble, ~15–20 MB FP16/INT8 each):**
-   - **Suit-Canonicalized Full 1,326-Combo Representation** (24× symmetry reduction, **zero bucketing error, exact suit blockers**).
-   - **Rank × Suit Cross-Attention + Residual Backbone** (~10M–15M params).
-   - **Residual ICM Delta Head:** `cfv = cfv_chipev + icm_head(x, oop_bf, ip_bf)` forced to **exact `0`** at `BF = 1.0` (80% Chip-EV / 20% ICM data split — zero Chip-EV dilution!).
-   - **Auxiliary Policy Head:** Predicts root action mix for free from the same DCFR data -> **`< 2 ms` live preview + 3× faster DCFR warm-start**!
-   - **OOD Guard:** Whenever the 3-seed ensemble disagrees by `> 1.5%` pot on an unusual custom range, auto-triggers **Deep Verify** or falls back to exact stratified Turn->River Rust DCFR.
-2. **`FlopCFVNet` (HU Preflop Leaf, ~\$4):** Compact net trained on 500k Flop->Turn solves via `TurnCFVNet` for instant `< 200 ms` live custom Preflop solving.
-3. **`Turn3WayCFVNet` (3-Way Specialist, 2-Seed):** 256 potential-aware buckets + blocker channels, trained on **1.5M** 3-way Turn spots.
-4. **`Turn4WayCFVNet` (4-Way Specialist):** 64 potential-aware buckets, trained on **250k** 4-way Turn spots.
-
-### 3.2 Smart Training & Zero-Loss Optimizations
-- **Flop-Filtered Realistic + 15–20% Safety-Padded Ranges:** Sample realistic preflop ranges (SRP, 3BP, 4BP, Limp-Iso, Straddle, BvB), widen by `+15–20%` for safety, pass through a 20-iter Flop DCFR filter, and prune dead trash combos (`weight < 1e-4`).
-- **16 Stratified Rivers for Bulk Gen (`10M` spots), 48 Exact Isomorphic Rivers for Hard Mining (`2M` spots):** 3× faster data generation with `< 0.05%` pot difference, paired with **4 rounds of ReBeL hard-example mining** on monotone, paired, ultradeep (`SPR 6..35` with `150%/200%` overbets & `raise_cap = 1..2`), and narrow 3BP/4BP spots.
-- **Isomorphic Turn Card Compression on Flop Solves:** ~30% faster Flop solving, 0% math loss.
-- **Regret-Based Dead-Action Pruning (Pluribus/Libratus):** 2.5×–4× faster DCFR convergence, 0% equilibrium loss.
-- **Warm-Start DCFR on Exploit Lab Edits:** ~50% fewer iterations.
-- **SIMD `f32` Inner Turn/Flop Subtrees + Atomic Deterministic `10,000`-Spot Shards + `--threads` Thermal Cap** (e.g., `14` on Zenbook, `10` on Desktop).
+### 2.2 Critical Corrections Adopted From the Review
+1. **DeepStack / ReBeL MLP Instead of `1,326 × 1,326` Cross-Attention:**
+   - Input: `2 × 1,326` current reach vectors + board/pot/stack/rake encoding; Output: `2 × 1,326` per-combo CFVs with an outer zero-sum layer.
+   - Backbone: `4–6` hidden layers × `512–1,024` width (`~3–8M` params, `~6–16 MFLOP`/eval) — **3,000–5,000× cheaper** than cross-attention, trains directly on the **GTX 1660 Super**, and runs fast on **CPU** (pure-Rust GEMM or ONNX CPU, eliminating Windows CUDA/DirectML DLL headaches in v1!).
+2. **Exact Suit-Stabilizer `G` Equivariance:**
+   - Canonicalize board suits by `(count, sorted_ranks_desc)`. For tied suits (empty suits or paired suits, `|G| <= 6`), augment training with random permutations in `G` and average over all `|G|` permutations at inference. Property-test `f(π·x) == π·f(x)` on exact solver outputs.
+3. **True Depth-Limited Flop Solving (Fixing `flop-subgame.ts`):**
+   - Must **re-query the Turn leaf net with current reaches** every `k` iterations across enumerated Turn cards — NEVER evaluate once from root priors, and NEVER blend heuristically 65/35 with raw equity!
+   - Disclose in Exploit Lab that a Flop node-lock assumes equilibrium play from the Turn leaf onward.
+4. **Unbiased Labels & Broad Non-Pruned Training Ranges:**
+   - Use **random unbiased river sampling** per Turn spot (no rank-only 16-river flush bias) and validate label convergence at `400` iterations (`~0.35%` pot expl).
+   - **Never drop zero-reach combos from the label set** (node-locks and re-solving gadgets need CFVs for all combos).
+   - Training mixture: **~50% realistic Flop-filtered ranges + ~30% DeepStack random recursive ranges + ~20% node-lock-distorted ranges**, paired with a **range-space Mahalanobis OOD score** (1 model, not 3-seed ensemble) falling back to the exact Turn solver.
+5. **Cut Ill-Posed & Premature Scope (Deferred to v2+):**
+   - **Cut `Turn3WayCFVNet` & `Turn4WayCFVNet`:** With `>= 3` players, subgame values are non-unique (Pluribus avoided value nets for this exact reason). v1 uses exact 3-Way River CFR + labeled `Estimated · Multiway` heuristics; v2 can explore Pluribus-style blueprint continuation strategies if needed.
+   - **Cut Constant-BF Neural `icm_head`:** Replaced by exact Malmuth-Harville terminal utilities in exact River/Turn solvers (`NashConv`-gated).
+   - **Defer until V1 Gate Passes:** Tauri 2.0 packaging, GPU ONNX EPs, `FlopCFVNet` / live preflop, Hand-History batch audit / Pool MDA, and any cloud spending.
 
 ---
 
-## 4. Real Hand Histories & Unified `/training` Experience
+## 3. Milestone V1 — The \$0 Local Vertical Slice (Mandatory Gate Before Any Cloud Spend)
 
-- **Real Hand History Engine (extending `handHistoryParser.ts` + `batchImport.ts`):**
-  1. **100% Offline Overnight Batch Leak Audit:** Native 22-core Rust audits thousands of imported PokerStars / GGPoker / 888 / Winamax / PokerNow hands for exact `bb/100` EV loss by street, position, and texture.
-  2. **Real Pool MDA -> Exploit Lab:** Extracts your real pool's fold-to-cbet / fold-to-turn-barrel / bluff-catch rates as custom **Pool Archetypes**.
-  3. **Real-Distribution Seeding & "Drill My Leaks":** Weights cloud data generation by real poker spot frequencies, and drops your top 10 EV-loss hands straight into the **Playable Solver Table**.
-- **Unified `/training` Room:** Elevates **Playable Solver Table** (Continuous Flop->Turn->River + 5-Hand Rapid + "Drill My Leaks") as the flagship engine, keeping Quick Drill & 5-Spot Gauntlet as crisp 2-minute warmups.
+All work below runs **100% locally on your Desktop (Ryzen 5 + GTX 1660 Super) + Zenbook (Ultra 9 185H, 22 threads)** for **\$0**:
 
----
-
-## 5. Final ~\$40 Hybrid Budget Breakdown (Vast.ai / RunPod vs. \$0 Academic/Student)
-
-| Workstream | Hardware | Est. Cost |
-|---|---|---|
-| **10M bulk (16-river) + 2M hard-mined (48-river) HU Turn spots** | Cloud 64–128 core CPU (~45 hrs @ \$0.30/hr) | ~\$14 |
-| **1.5M 3-Way + 250k 4-Way Turn spots** | Cloud 64-core CPU + local 34-thread fleet | ~\$7 |
-| **3-Seed Cross-Attention `TurnCFVNet` + Policy + ICM Head + 4-Round ReBeL** | Cloud RTX 4090 (~26 hrs @ \$0.38/hr) | ~\$10 |
-| **Compact `FlopCFVNet` (500k Flop spots + 4h 4090)** | Cloud CPU + RTX 4090 | ~\$4 |
-| **`Turn3WayCFVNet` + `Turn4WayCFVNet`** | Cloud RTX 4090 (~10 hrs @ \$0.38/hr) | ~\$4 |
-| **Storage / Buffer** | Cloud | ~\$2 |
-| **Push/Fold Atlas, All `0..7` Seat Preflop Anchors, Exact 3W/4W River, Verification** | Desktop + Zenbook (34 threads) | **\$0** |
-| **Total Out-of-Pocket** | | **~\$41** *(or **\$0** via Technion Darwin/Lambda + Azure Student \$100 credit!)* |
-
----
-
-## 6. Queued Implementation Milestones (Starts Only After Adversarial Review & Approval)
-1. **P1 — Rust Single-Source Solver Core (`crates/riverline-solver`):** `LeafValueModel`/`TreeSolver` traits, native `rayon` Turn->River Isomorphic DCFR, Exact 3W/4W River, Dead-Action Pruning, Atomic Shard Data Factory.
-2. **P2 — `ml/` Workspace & Local Smoke Test:** Smart Flop-Filtered Sampler, Exact Multi-Player Push/Fold Solver, Cross-Attention `TurnCFVNet` + Policy/ICM Heads in PyTorch CUDA, 10k local smoke test, `ml/cloud_run.sh`.
-3. **P3 — Tauri 2.0 Native PC Executable + ONNX Runtime + Hand History Batch Audit + "Deep Verify"**.
-4. **P4 — Hybrid Local + ~\$41 Cloud Training Run (or \$0 Technion/Student) + 50-Flop Calibration Gate + Full Integration**.
+1. **Step 1 — Native Hardware Timing & Rust Turn Port:**
+   - Run `cargo run --release --example rbench -- 1081 1 400` on Desktop & Zenbook to lock true local timings.
+   - Port exact Turn->River DCFR to native Rust (`rayon` over river subtrees `cfg`-gated out of `wasm32`, `f32` inner subtrees, deterministic reduction order, `--threads` thermal cap). Add a real exploitability threshold on realistic ranges to `benchmark:solver`.
+2. **Step 2 — True Depth-Limited Flop Solver + Pure-Equity Baseline:**
+   - Implement current-reach leaf queries every `k` iterations across enumerated Turn cards in Rust.
+   - Implement a **pure-equity-leaf baseline** using the exact same Flop tree so we have an honest yardstick.
+3. **Step 3 — Golden Full-Game Flop Reference (20–50 Flops):**
+   - Solve 20–50 representative Flops (dry, wet, paired, monotone, 3BP) **exactly Flop->Turn->River** overnight on Desktop using compact trees (`1` bet size + all-in, `raise_cap = 1`).
+   - Primary metric: **full-game exploitability** of the Flop strategy produced with the neural leaf (best response computed against exact Turn+River!), alongside range-weighted MAE and worst-decile MAE.
+4. **Step 4 — Local Turn Dataset (~500k–700k Spots, 3–4 Days, \$0):**
+   - Generate ~500k–700k HU Turn spots across your 34 local threads (~170k–225k spots/day) using the 50/30/20 range mixture, random unbiased river sampling, and a 400-iteration held-out subset to measure label noise.
+5. **Step 5 — GTX 1660 Super MLP Training & Empirical Scaling Curve:**
+   - Train the DeepStack/ReBeL MLP (`3–8M` params) on your GTX 1660 Super at **`100k`**, **`250k`**, and **`500k`** spots.
+   - Plot full-game Flop exploitability vs. dataset size and compare directly against the **pure-equity-leaf baseline**.
+6. **Step 6 — Go / No-Go Decision Gate:**
+   - **PASS:** The MLP decisively beats the pure-equity baseline on the golden Flops, and the scaling curve tells us *empirically* whether 2M–5M spots is worth generating (via **Technion Darwin** free CPU cluster first, or rented CPU second).
+   - **Then (and only then) unlock Milestone V2:** Scale up data (Darwin / Cloud), package **Tauri 2.0 PC Executable** (pure-Rust GEMM / ONNX CPU), expand local **Exact Push/Fold + Anchored Preflop (Limp / Straddle / Ante / Ultradeep / ICM)**, and build **Hand-History Batch Audit & Pool MDA**.
