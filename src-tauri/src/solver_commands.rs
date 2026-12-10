@@ -5,16 +5,36 @@
 
 use crate::onnx_slot::default_onnx_status;
 use riverline_solver::river::{RiverNodeFlat, RiverSolverCore};
+use riverline_solver::runouts::compute_next_card_runouts;
 use riverline_solver::turn::{RiverBranchSpec, TurnSolverCore};
 use serde::{Deserialize, Serialize};
+use std::collections::hash_map::DefaultHasher;
+use std::collections::VecDeque;
+use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::{Emitter, State};
 
+const SOLVER_LRU_CAPACITY: usize = 8;
+
+struct CachedRiverEntry {
+    key: u64,
+    core: Arc<RiverSolverCore>,
+    response: NativeRiverSolveResponse,
+}
+
+struct CachedTurnEntry {
+    key: u64,
+    core: Arc<TurnSolverCore>,
+    response: NativeRiverSolveResponse,
+}
+
 pub struct NativeSolverState {
-    pub active_river: Mutex<Option<RiverSolverCore>>,
-    pub active_turn: Mutex<Option<TurnSolverCore>>,
+    pub active_river: Mutex<Option<Arc<RiverSolverCore>>>,
+    pub active_turn: Mutex<Option<Arc<TurnSolverCore>>>,
+    river_lru: Mutex<VecDeque<CachedRiverEntry>>,
+    turn_lru: Mutex<VecDeque<CachedTurnEntry>>,
     pub cancel_flag: Arc<AtomicBool>,
 }
 
@@ -23,9 +43,66 @@ impl Default for NativeSolverState {
         Self {
             active_river: Mutex::new(None),
             active_turn: Mutex::new(None),
+            river_lru: Mutex::new(VecDeque::with_capacity(SOLVER_LRU_CAPACITY)),
+            turn_lru: Mutex::new(VecDeque::with_capacity(SOLVER_LRU_CAPACITY)),
             cancel_flag: Arc::new(AtomicBool::new(false)),
         }
     }
+}
+
+fn hash_f64_slice(h: &mut DefaultHasher, vals: &[f64]) {
+    vals.len().hash(h);
+    for &v in vals {
+        v.to_bits().hash(h);
+    }
+}
+
+fn hash_river_request(req: &NativeRiverSolveRequest) -> u64 {
+    let mut h = DefaultHasher::new();
+    req.pot_bb.to_bits().hash(&mut h);
+    req.rake_pct.to_bits().hash(&mut h);
+    req.rake_cap_bb.to_bits().hash(&mut h);
+    req.card0.hash(&mut h);
+    req.card1.hash(&mut h);
+    hash_f64_slice(&mut h, &req.scores);
+    hash_f64_slice(&mut h, &req.oop_prior);
+    hash_f64_slice(&mut h, &req.ip_prior);
+    req.nodes.len().hash(&mut h);
+    for n in &req.nodes {
+        n.is_terminal.hash(&mut h);
+        n.player.hash(&mut h);
+        n.invest0.to_bits().hash(&mut h);
+        n.invest1.to_bits().hash(&mut h);
+        n.action_next.hash(&mut h);
+    }
+    req.locks.len().hash(&mut h);
+    for l in &req.locks {
+        l.node_id.hash(&mut h);
+        hash_f64_slice(&mut h, &l.matrix_flat);
+    }
+    req.max_iterations.hash(&mut h);
+    req.target_exploitability_pct.to_bits().hash(&mut h);
+    h.finish()
+}
+
+fn hash_turn_request(req: &NativeTurnSolveRequest) -> u64 {
+    let mut h = DefaultHasher::new();
+    req.pot_bb.to_bits().hash(&mut h);
+    req.rake_pct.to_bits().hash(&mut h);
+    req.rake_cap_bb.to_bits().hash(&mut h);
+    req.turn_card0.hash(&mut h);
+    req.turn_card1.hash(&mut h);
+    hash_f64_slice(&mut h, &req.oop_prior);
+    hash_f64_slice(&mut h, &req.ip_prior);
+    req.turn_nodes.len().hash(&mut h);
+    req.branches.len().hash(&mut h);
+    for b in &req.branches {
+        b.weight.to_bits().hash(&mut h);
+        b.card0.len().hash(&mut h);
+    }
+    req.max_iterations.hash(&mut h);
+    req.target_exploitability_pct.to_bits().hash(&mut h);
+    h.finish()
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -140,6 +217,21 @@ pub async fn solve_river_native(
     state: State<'_, NativeSolverState>,
     request: NativeRiverSolveRequest,
 ) -> Result<NativeRiverSolveResponse, String> {
+    let cache_key = hash_river_request(&request);
+    if let Ok(mut lru) = state.river_lru.lock() {
+        if let Some(pos) = lru.iter().position(|e| e.key == cache_key) {
+            let entry = lru.remove(pos).unwrap();
+            let mut resp = entry.response.clone();
+            resp.elapsed_ms = 0.2;
+            let core_arc = Arc::clone(&entry.core);
+            lru.push_front(entry);
+            if let Ok(mut active) = state.active_river.lock() {
+                *active = Some(core_arc);
+            }
+            return Ok(resp);
+        }
+    }
+
     state.cancel_flag.store(false, Ordering::Relaxed);
     let cancel = Arc::clone(&state.cancel_flag);
     let app_for_events = app.clone();
@@ -242,11 +334,25 @@ pub async fn solve_river_native(
     .await
     .map_err(|e| format!("Native river solve thread failed: {e}"))?;
 
+    let core_arc = Arc::new(core);
+    if response.stop_reason != "cancelled" {
+        if let Ok(mut lru) = state.river_lru.lock() {
+            if lru.len() >= SOLVER_LRU_CAPACITY {
+                lru.pop_back();
+            }
+            lru.push_front(CachedRiverEntry {
+                key: cache_key,
+                core: Arc::clone(&core_arc),
+                response: response.clone(),
+            });
+        }
+    }
+
     let mut guard = state
         .active_river
         .lock()
         .map_err(|_| "Native solver state lock poisoned".to_string())?;
-    *guard = Some(core);
+    *guard = Some(core_arc);
 
     Ok(response)
 }
@@ -310,6 +416,21 @@ pub async fn solve_turn_native(
     state: State<'_, NativeSolverState>,
     request: NativeTurnSolveRequest,
 ) -> Result<NativeRiverSolveResponse, String> {
+    let cache_key = hash_turn_request(&request);
+    if let Ok(mut lru) = state.turn_lru.lock() {
+        if let Some(pos) = lru.iter().position(|e| e.key == cache_key) {
+            let entry = lru.remove(pos).unwrap();
+            let mut resp = entry.response.clone();
+            resp.elapsed_ms = 0.2;
+            let core_arc = Arc::clone(&entry.core);
+            lru.push_front(entry);
+            if let Ok(mut active) = state.active_turn.lock() {
+                *active = Some(core_arc);
+            }
+            return Ok(resp);
+        }
+    }
+
     state.cancel_flag.store(false, Ordering::Relaxed);
     let cancel = Arc::clone(&state.cancel_flag);
     let app_for_events = app.clone();
@@ -448,11 +569,76 @@ pub async fn solve_turn_native(
     .await
     .map_err(|e| format!("Native turn solve thread failed: {e}"))?;
 
+    let core_arc = Arc::new(core);
+    if response.stop_reason != "cancelled" {
+        if let Ok(mut lru) = state.turn_lru.lock() {
+            if lru.len() >= SOLVER_LRU_CAPACITY {
+                lru.pop_back();
+            }
+            lru.push_front(CachedTurnEntry {
+                key: cache_key,
+                core: Arc::clone(&core_arc),
+                response: response.clone(),
+            });
+        }
+    }
+
     let mut guard = state
         .active_turn
         .lock()
         .map_err(|_| "Native solver state lock poisoned".to_string())?;
-    *guard = Some(core);
+    *guard = Some(core_arc);
 
     Ok(response)
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeRunoutRequest {
+    pub hero: [u8; 2],
+    pub villains: Vec<[u8; 2]>,
+    pub board: Vec<u8>,
+    pub dead: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeRunoutCardDto {
+    pub card: u8,
+    pub hero_equity_pct: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeRunoutResponse {
+    pub elapsed_ms: f64,
+    pub cards: Vec<NativeRunoutCardDto>,
+}
+
+#[tauri::command]
+pub async fn compute_runouts_native(
+    request: NativeRunoutRequest,
+) -> Result<NativeRunoutResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let t0 = Instant::now();
+        let raw = compute_next_card_runouts(
+            request.hero,
+            &request.villains,
+            &request.board,
+            &request.dead,
+        );
+        let cards = raw
+            .into_iter()
+            .map(|r| NativeRunoutCardDto {
+                card: r.card,
+                hero_equity_pct: r.hero_equity_pct,
+            })
+            .collect();
+        NativeRunoutResponse {
+            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+            cards,
+        }
+    })
+    .await
+    .map_err(|e| format!("Native runout thread failed: {e}"))
 }

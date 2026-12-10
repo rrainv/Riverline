@@ -23,6 +23,7 @@ pub fn run() {
             solver_commands::inspect_native_river_node,
             solver_commands::solve_turn_native,
             solver_commands::inspect_native_turn_node,
+            solver_commands::compute_runouts_native,
             solver_commands::cancel_native_solve,
             storage_commands::pick_sync_folder,
             storage_commands::write_backup_file,
