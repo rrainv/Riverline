@@ -28,6 +28,7 @@ export function NightsSettleView({
   const [showReceiptAmounts, setShowReceiptAmounts] = useState(true);
   const [showReceiptHands, setShowReceiptHands] = useState(false);
   const [receiptCopied, setReceiptCopied] = useState(false);
+  const [receiptPngStatus, setReceiptPngStatus] = useState<string | null>(null);
   const [transfersCopied, setTransfersCopied] = useState(false);
   const [settleMode, setSettleMode] = useState<'fewest' | 'banker'>('fewest');
   const [bankerPlayerId, setBankerPlayerId] = useState<string>('');
@@ -544,6 +545,117 @@ export function NightsSettleView({
                   onClick={handleDownloadReceipt}
                 >
                   {t('nights.receipt.downloadBtn')}
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={!isBalanced}
+                  onClick={() => {
+                    const lines = receiptText.split('\n').filter((l) => l.trim().length > 0);
+                    const width = 920;
+                    const pad = 48;
+                    const lineH = 30;
+                    const height = Math.max(360, 170 + lines.length * lineH + 44);
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) return;
+
+                    const cs = getComputedStyle(document.documentElement);
+                    const tok = (name: string) => cs.getPropertyValue(name).trim() || 'currentColor';
+                    const colBg = tok('--bg');
+                    const colPanel = tok('--panel');
+                    const colAccent = tok('--accent');
+                    const colText = tok('--text');
+                    const colText2 = tok('--text2');
+                    const colOk = tok('--ok');
+                    const colLine = tok('--line2');
+
+                    const grad = ctx.createRadialGradient(
+                      width * 0.5,
+                      height * 0.25,
+                      40,
+                      width * 0.5,
+                      height * 0.5,
+                      width * 0.72,
+                    );
+                    grad.addColorStop(0, colPanel);
+                    grad.addColorStop(1, colBg);
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, width, height);
+
+                    ctx.strokeStyle = colAccent;
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(18, 18, width - 36, height - 36);
+
+                    ctx.fillStyle = colAccent;
+                    ctx.beginPath();
+                    ctx.arc(pad + 22, pad + 22, 22, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = colBg;
+                    ctx.font = '800 22px system-ui, -apple-system, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('R', pad + 22, pad + 23);
+
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'alphabetic';
+                    ctx.fillStyle = colAccent;
+                    ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+                    ctx.fillText('RIVERLINE · MORNING-AFTER RECEIPT', pad + 58, pad + 18);
+                    ctx.fillStyle = colText;
+                    ctx.font = '700 24px system-ui, -apple-system, sans-serif';
+                    ctx.fillText(`${night.session.title} · ${dateStamp}`, pad + 58, pad + 44);
+
+                    ctx.strokeStyle = colLine;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(pad, pad + 64);
+                    ctx.lineTo(width - pad, pad + 64);
+                    ctx.stroke();
+
+                    ctx.font = '500 18px ui-monospace, SFMono-Regular, Consolas, monospace';
+                    lines.slice(1).forEach((line, idx) => {
+                      const y = pad + 102 + idx * lineH;
+                      ctx.fillStyle = line.includes('+')
+                        ? colOk
+                        : line.includes('->') || line.includes('→')
+                          ? colAccent
+                          : colText;
+                      ctx.fillText(line.slice(0, 82), pad, y);
+                    });
+
+                    ctx.fillStyle = colText2;
+                    ctx.font = '500 12px system-ui, -apple-system, sans-serif';
+                    ctx.fillText('Zero-rake balanced ledger · Riverline Desktop', pad, height - 32);
+
+                    canvas.toBlob((blob) => {
+                      if (!blob) return;
+                      const tryCopy =
+                        typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write
+                          ? navigator.clipboard
+                              .write([new ClipboardItem({ 'image/png': blob })])
+                              .then(() => true)
+                              .catch(() => false)
+                          : Promise.resolve(false);
+                      void tryCopy.then((copied) => {
+                        if (copied) {
+                          setReceiptPngStatus('PNG copied');
+                        } else {
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `riverline-night-${dateStamp}.png`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                          setReceiptPngStatus('PNG saved');
+                        }
+                        window.setTimeout(() => setReceiptPngStatus(null), 2600);
+                      });
+                    }, 'image/png');
+                  }}
+                >
+                  {receiptPngStatus ?? 'Copy Receipt PNG'}
                 </Button>
                 <Button
                   variant="secondary"
