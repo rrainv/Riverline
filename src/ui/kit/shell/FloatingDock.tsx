@@ -1,8 +1,10 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   DOCK_ROOM_IDS,
   getDockRoomId,
   navigateTo,
   toggleFocusMode,
+  type RoomId,
   type RouteId,
 } from '../../../domain/shellState';
 import { t } from '../../../i18n';
@@ -16,6 +18,28 @@ interface FloatingDockProps {
 
 export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
   const activeDockRoom = getDockRoomId(activeRoute);
+  const itemRefs = useRef<Partial<Record<RoomId, HTMLButtonElement | null>>>({});
+  const [indicator, setIndicator] = useState<{ x: number; visible: boolean }>({
+    x: 0,
+    visible: false,
+  });
+
+  const measureIndicator = () => {
+    if (!activeDockRoom) {
+      setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const btn = itemRefs.current[activeDockRoom];
+    if (!btn) return;
+    const center = btn.offsetLeft + btn.offsetWidth / 2;
+    setIndicator({ x: center, visible: true });
+  };
+
+  useLayoutEffect(measureIndicator, [activeDockRoom]);
+  useEffect(() => {
+    window.addEventListener('resize', measureIndicator);
+    return () => window.removeEventListener('resize', measureIndicator);
+  }, [activeDockRoom]);
 
   return (
     <>
@@ -24,11 +48,23 @@ export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
         aria-label={t('dock.ariaLabel')}
         aria-hidden={focusMode || undefined}
       >
+        <span
+          className={
+            indicator.visible
+              ? `${styles.dockIndicator} ${styles.dockIndicatorVisible}`
+              : styles.dockIndicator
+          }
+          style={{ transform: `translateX(${indicator.x}px) translateX(-50%)` }}
+          aria-hidden="true"
+        />
         {DOCK_ROOM_IDS.map((roomId) => {
           const isActive = activeDockRoom === roomId;
           return (
             <button
               key={roomId}
+              ref={(el) => {
+                itemRefs.current[roomId] = el;
+              }}
               type="button"
               className={isActive ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem}
               onClick={() => navigateTo(roomId)}
