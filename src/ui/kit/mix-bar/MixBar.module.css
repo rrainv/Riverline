@@ -36,8 +36,8 @@
 }
 
 .tone_fold {
-  background: var(--track);
-  color: var(--text);
+  background: var(--act-fold);
+  color: var(--act-fold-text);
 }
 
 .tone_call {
@@ -57,7 +57,7 @@
 
 .tone_raise3 {
   background: var(--seg-raise-3);
-  color: var(--seg-ink);
+  color: var(--seg-raise-3-ink);
 }
 
 .tone_brass {

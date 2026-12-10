@@ -111,9 +111,9 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
   const [pocketMode, setPocketMode] = useState<'context' | 'pad'>('context');
   const [flowHidden, setFlowHidden] = useState(() => {
     try {
-      return typeof window !== 'undefined' && window.localStorage.getItem(FLOW_BAR_HIDDEN_KEY) === '1';
+      return typeof window === 'undefined' || window.localStorage.getItem(FLOW_BAR_HIDDEN_KEY) !== '0';
     } catch {
-      return false;
+      return true;
     }
   });
   const flowConfig = !focusMode ? FLOW_ROUTE_CONFIG[activeRoute] : undefined;
