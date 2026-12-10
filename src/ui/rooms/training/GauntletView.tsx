@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
   createGauntletStore,
@@ -28,6 +28,36 @@ export function GauntletView() {
   const isComplete = store.isCompleteSignal.value;
   const alignedCount = store.alignedCountSignal.value;
   const activeChallenge = store.challengeSignal.value;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const curSpot = store.currentSpotSignal.value;
+      const curAns = store.currentAnswerSignal.value;
+      if (store.isCompleteSignal.value || !curSpot) return;
+      if (!curAns) {
+        const num = Number.parseInt(e.key, 10);
+        if (num >= 1 && num <= curSpot.options.length) {
+          e.preventDefault();
+          playTableSound('confirm');
+          store.submitAnswer(curSpot.options[num - 1]!.id);
+        }
+      } else if (e.key === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        playTableSound('card');
+        if (store.currentIndexSignal.value < store.spotsSignal.value.length - 1) {
+          store.nextSpot();
+        } else {
+          store.startNewRun();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [store]);
 
   const copyChallengeCode = (includeScore: boolean) => {
     const code = encodeGauntletChallenge(

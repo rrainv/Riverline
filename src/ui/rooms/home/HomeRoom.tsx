@@ -772,7 +772,16 @@ export function HomeRoom({
         {/* Right Wing: Sleek Mode Menu + Clean Single-Column Offers */}
         <div className={styles.wingCol}>
           <Panel label={t('home.week.openTraining')}>
-            <div className={styles.modeMenuList}>
+            <div
+              className={styles.modeMenuList}
+              onPointerMove={(e) => {
+                const target = (e.target as HTMLElement | null)?.closest('button');
+                if (!target) return;
+                const rect = target.getBoundingClientRect();
+                target.style.setProperty('--mx', `${Math.round(e.clientX - rect.left)}px`);
+                target.style.setProperty('--my', `${Math.round(e.clientY - rect.top)}px`);
+              }}
+            >
               <button
                 type="button"
                 className={styles.modeMenuRow}

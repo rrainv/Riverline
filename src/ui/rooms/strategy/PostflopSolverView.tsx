@@ -134,6 +134,25 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   }, []);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'SELECT') return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (subTab !== 'workbench') return;
+      e.preventDefault();
+      if (solver.statusSignal.value === 'running') {
+        solver.cancelSolve();
+      } else {
+        playTableSound('card');
+        void solver.confirmAndSolve();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [solver, subTab]);
+
+  useEffect(() => {
     if (prevStatusRef.current === 'running' && status === 'solved') {
       playTableSound('win');
     }

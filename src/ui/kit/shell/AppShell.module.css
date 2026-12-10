@@ -103,6 +103,7 @@
 }
 
 .subNavTabs {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -110,7 +111,25 @@
   min-inline-size: 0;
 }
 
+.subNavSlider {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0;
+  z-index: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 16%, var(--well));
+  border: 1px solid color-mix(in srgb, var(--accent) 65%, var(--line));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 26%, transparent);
+  pointer-events: none;
+  transition:
+    transform var(--dur-3) var(--ease-spring),
+    width var(--dur-3) var(--ease-spring),
+    height var(--dur-2) var(--ease-out);
+}
+
 .subNavTab {
+  position: relative;
+  z-index: 1;
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -149,11 +168,8 @@
 }
 
 .subNavTabActive {
-  background: color-mix(in srgb, var(--accent) 16%, var(--well));
-  border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
   color: var(--text);
   font-weight: var(--fw-semibold);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 26%, transparent);
 }
 
 .subNavDot {
@@ -460,6 +476,7 @@
   place-items: center;
   padding: var(--sp-6);
   background: var(--scrim);
+  backdrop-filter: blur(10px);
   animation: overlayFade var(--dur-2) var(--ease-out) both;
 }
 
