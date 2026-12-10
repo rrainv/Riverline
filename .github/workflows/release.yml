@@ -52,8 +52,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          releaseName: 'Riverline ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}'
+          tagName: 'v__VERSION__'
+          releaseName: 'Riverline v__VERSION__'
           releaseBody: 'Standalone Windows installer (`Riverline_*_x64-setup.exe`) and signed auto-updater manifest (`latest.json`). Existing installs update automatically in one click.'
           releaseDraft: false
           prerelease: false
