@@ -1,4 +1,5 @@
 import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
+import { computeDesktopRunouts, isTauriDesktop } from '../desktop/desktopBridge';
 import {
   EQUITY_REQUEST_SCHEMA_VERSION,
   getSharedEngineClient,
@@ -651,6 +652,59 @@ export function createEquityStore(options: {
       status: 'calculating',
       reason: undefined,
     };
+
+    // Fast-path on Riverline Desktop: Rayon multi-threaded Rust 45-card exact sweep (<5 ms!)
+    if (
+      isTauriDesktop() &&
+      (gridBoard.length === 3 || gridBoard.length === 4) &&
+      players.length >= 2 &&
+      players.every((p) => p.cards && p.cards.length === 2)
+    ) {
+      const RANKS = '23456789TJQKA';
+      const SUITS = 'cdhs';
+      const toCode = (c: string): number =>
+        RANKS.indexOf(c[0]!) * 4 + SUITS.indexOf(c[1]!);
+      const heroCards = players[0]!.cards!;
+      const heroPair: [number, number] = [toCode(heroCards[0]!), toCode(heroCards[1]!)];
+      const villainPairs = players.slice(1).map((p) => [
+        toCode(p.cards![0]!),
+        toCode(p.cards![1]!),
+      ] as readonly [number, number]);
+      const boardCodes = gridBoard.map(toCode);
+      const deadCodes = deadCardsSignal.value.map(toCode);
+      const nativeRes = await computeDesktopRunouts({
+        hero: heroPair,
+        villains: villainPairs,
+        board: boardCodes,
+        dead: deadCodes,
+      });
+      if (runNonce !== recomputeNonce || disposed) return;
+      if (nativeRes && nativeRes.cards.length > 0) {
+        const baseEq =
+          equitySnapshotSignal.value.players[players[0]!.id]?.equityPct ?? null;
+        const baseRatio = baseEq !== null ? baseEq / 100 : null;
+        const fastRows: Record<string, RunoutRow> = {};
+        for (const entry of nativeRes.cards) {
+          const cardStr = `${RANKS[Math.floor(entry.card / 4)]}${SUITS[entry.card % 4]}`;
+          const eqRatio = entry.heroEquityPct / 100;
+          fastRows[cardStr] = {
+            cards: [cardStr],
+            equity: eqRatio,
+            equityDelta: baseRatio !== null ? eqRatio - baseRatio : null,
+            deltaEstimated: false,
+          } as unknown as RunoutRow;
+        }
+        runoutSnapshotSignal.value = {
+          status: 'ready',
+          method: 'exact',
+          baseEquityPct: baseEq,
+          rowsByCard: fastRows,
+          groups: runoutSnapshotSignal.value.groups,
+          result: runoutSnapshotSignal.value.result,
+        };
+      }
+    }
+
     const runoutReq = buildDispatchRequest(players, gridBoard);
     const runoutSamples = refinedSamplesSignal.value
       ? REFINED_RUNOUT_SAMPLES
