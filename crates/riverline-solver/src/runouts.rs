@@ -24,7 +24,7 @@ fn eval_single_next_card(
         // Turn -> River: exact single 7-card showdown
         let b = [board[0], board[1], board[2], board[3], next_card];
         let hero_score = evaluate_seven_codes([hero[0], hero[1], b[0], b[1], b[2], b[3], b[4]]);
-        let mut best_villain = 0u32;
+        let mut best_villain = 0u64;
         let mut ties = 0u32;
         for v in villains {
             let s = evaluate_seven_codes([v[0], v[1], b[0], b[1], b[2], b[3], b[4]]);
@@ -52,7 +52,7 @@ fn eval_single_next_card(
             }
             let b = [board[0], board[1], board[2], next_card, river];
             let hero_score = evaluate_seven_codes([hero[0], hero[1], b[0], b[1], b[2], b[3], b[4]]);
-            let mut best_villain = 0u32;
+            let mut best_villain = 0u64;
             let mut ties = 0u32;
             for v in villains {
                 let s = evaluate_seven_codes([v[0], v[1], b[0], b[1], b[2], b[3], b[4]]);
