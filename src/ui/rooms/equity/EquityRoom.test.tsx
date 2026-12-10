@@ -108,7 +108,21 @@ describe('EquityRoom integration', () => {
     render(<EquityRoom store={store} />, host);
     await flush();
 
-    // 1. "Can I call?" price strip defaults (pot 12, bet 6, stack 40):
+    // 1. Runout volatility shape strip on the flop (default Runouts tab)
+    expect(host.textContent).toContain('Runout volatility shape');
+    expect(host.textContent).toMatch(/Upgrades \(\+5%\+\): \d+/);
+    expect(host.textContent).toMatch(/Bricks \(within 5%\): \d+/);
+    expect(host.textContent).toMatch(/Equity drops \(-5%\+\): \d+/);
+
+    // Switch to Pot Price & EV tab for "Can I call?" and Blocker X-Ray
+    const priceTabBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Pot Price & EV'),
+    );
+    expect(priceTabBtn).toBeDefined();
+    priceTabBtn!.click();
+    await flush();
+
+    // 2. "Can I call?" price strip defaults (pot 12, bet 6, stack 40):
     // required equity = 6 / (12 + 12) = 25.0%, SPR = 34 / 24 = 1.42, MDF = 18 / 24 = 75.0%
     expect(host.textContent).toContain('Can I call? (Pot price & commitment)');
     expect(host.textContent).toContain('25.0%');
@@ -125,12 +139,6 @@ describe('EquityRoom integration', () => {
     await flush();
     // With bet = 6.5, pot = 12, stack = 40: required equity = 6.5 / 25 = 26.0%
     expect(host.textContent).toContain('26.0%');
-
-    // 2. Runout volatility shape strip on the flop
-    expect(host.textContent).toContain('Runout volatility shape');
-    expect(host.textContent).toMatch(/Upgrades \(\+5%\+\): \d+/);
-    expect(host.textContent).toMatch(/Bricks \(within 5%\): \d+/);
-    expect(host.textContent).toMatch(/Equity drops \(-5%\+\): \d+/);
 
     // 3. Blocker X-Ray appears when a range villain (QQ+) is added against Hero's exact cards (AhKh)
     expect(host.textContent).not.toContain('Blocker X-Ray (Card removal)');
