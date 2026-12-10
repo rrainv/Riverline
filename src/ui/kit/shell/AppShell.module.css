@@ -24,8 +24,11 @@
   display: grid;
   grid-template-columns: 206px minmax(0, 1fr);
   gap: 20px;
+  inline-size: 100%;
+  max-inline-size: 1420px;
+  margin-inline: auto;
   padding-block-start: var(--sp-4);
-  padding-inline: 40px;
+  padding-inline: 32px;
   padding-block-end: 104px;
   min-height: 0;
   transition:

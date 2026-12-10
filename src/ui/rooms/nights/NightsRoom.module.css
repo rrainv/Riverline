@@ -5,6 +5,13 @@
   min-inline-size: 0;
 }
 
+.emptyWrap {
+  inline-size: 100%;
+  max-inline-size: 820px;
+  margin-inline: auto;
+  padding-block-start: var(--sp-3);
+}
+
 .roomHeader {
   display: flex;
   flex-wrap: wrap;

@@ -1181,6 +1181,7 @@ export function App() {
       ) : route === 'nights' && nightsStore ? (
         <NightsRoom
           store={nightsStore}
+          hideTabStrip
           onRecordFullHand={(
             nightSessionId,
             unitPreset,
