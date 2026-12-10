@@ -160,55 +160,67 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
           </PanelSection>
 
           <PanelSection label={t('training.hub.prepHeading')}>
-            <div className={styles.filterGroup}>
-              <Button
-                variant="primary"
+            <div className={styles.hubModeMenu}>
+              <button
+                type="button"
+                className={`${styles.hubModeRow} ${styles.hubModeRowFeatured}`}
                 onClick={() => {
                   store.setActiveView('solver_table');
                 }}
               >
-                {t('training.rail.solverTable')}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  store.setActiveView('gauntlet');
-                }}
-              >
-                {t('training.rail.gauntlet')}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  void store.startPreGameWarmUp();
-                }}
-              >
-                {t('training.hub.warmUpBtn')}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  store.openLimpLab();
-                }}
-              >
-                {t('training.hub.limpLabBtn')}
-              </Button>
-              <Button
-                variant="secondary"
+                <span>{t('training.rail.solverTable')}</span>
+                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
+              </button>
+              <button
+                type="button"
+                className={styles.hubModeRow}
                 onClick={() => {
                   store.setActiveView('orbit');
                 }}
               >
-                {t('training.hub.orbitBtn')}
-              </Button>
-              <Button
-                variant="secondary"
+                <span>{t('training.hub.orbitBtn')}</span>
+                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
+              </button>
+              <button
+                type="button"
+                className={styles.hubModeRow}
+                onClick={() => {
+                  store.setActiveView('gauntlet');
+                }}
+              >
+                <span>{t('training.rail.gauntlet')}</span>
+                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
+              </button>
+              <button
+                type="button"
+                className={styles.hubModeRow}
+                onClick={() => {
+                  void store.startPreGameWarmUp();
+                }}
+              >
+                <span>{t('training.hub.warmUpBtn')}</span>
+                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
+              </button>
+              <button
+                type="button"
+                className={styles.hubModeRow}
+                onClick={() => {
+                  store.openLimpLab();
+                }}
+              >
+                <span>{t('training.hub.limpLabBtn')}</span>
+                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
+              </button>
+              <button
+                type="button"
+                className={styles.hubModeRow}
                 onClick={() => {
                   store.setActiveView('hand_reading');
                 }}
               >
-                {t('training.handReading.heading')}
-              </Button>
+                <span>{t('training.handReading.heading')}</span>
+                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
+              </button>
             </div>
           </PanelSection>
 

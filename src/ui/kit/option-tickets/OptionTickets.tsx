@@ -70,6 +70,21 @@ function roundToStep(value: number, step: number): number {
   return Math.round(value * factor) / factor;
 }
 
+function resolveTicketActionTone(id: string): 'fold' | 'check' | 'bet' | 'allin' | null {
+  const k = id.toLowerCase();
+  if (k === 'fold' || k.startsWith('fold')) return 'fold';
+  if (k === 'check' || k === 'call' || k === 'limp' || k.startsWith('check') || k.startsWith('call')) {
+    return 'check';
+  }
+  if (k === 'all_in' || k === 'allin' || k === 'jam' || k === 'push' || k.includes('all_in') || k.includes('all-in')) {
+    return 'allin';
+  }
+  if (k === 'bet' || k === 'raise' || k === 'open' || k.startsWith('bet') || k.startsWith('raise')) {
+    return 'bet';
+  }
+  return null;
+}
+
 /**
  * Option tickets and customisable size ladder (#7).
  * Select a ticket, adjust or pick a size underneath, then confirm with the primary button.
@@ -194,6 +209,14 @@ export function OptionTickets({
               data-outcome={ticket.outcome}
               className={cx(
                 styles.ticket,
+                (() => {
+                  const tone = resolveTicketActionTone(ticket.id);
+                  if (tone === 'fold') return styles.ticketToneFold;
+                  if (tone === 'check') return styles.ticketToneCheck;
+                  if (tone === 'bet') return styles.ticketToneBet;
+                  if (tone === 'allin') return styles.ticketToneAllIn;
+                  return undefined;
+                })(),
                 isChosen && styles.ticketChosen,
                 isOtherDimmed && styles.ticketDimmed,
                 ticket.outcome === 'correct' && styles.ticketOutcomeCorrect,

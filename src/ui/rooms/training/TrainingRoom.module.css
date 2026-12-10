@@ -5,6 +5,58 @@
   min-inline-size: 0;
 }
 
+.hubModeMenu {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: var(--sp-2);
+}
+
+.hubModeRow {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-block-size: 40px;
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  background: var(--well);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.hubModeRow:hover {
+  background: var(--hover);
+  border-color: var(--accent);
+  transform: translateX(2px);
+}
+
+.hubModeRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hubModeRowFeatured {
+  border-color: var(--accent);
+  background: var(--sel-bg);
+  font-weight: var(--fw-semibold);
+}
+
+.hubModeArrow {
+  color: var(--accent-text);
+  font-size: var(--fs-lead);
+  line-height: 1;
+}
+
 .roomHeader {
   display: flex;
   flex-wrap: wrap;
