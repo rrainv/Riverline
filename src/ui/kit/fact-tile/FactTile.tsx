@@ -119,7 +119,12 @@ export function FactTile({
         <span className={cx(shimmer.shimmer, styles.skeletonValue)} aria-hidden="true" />
       ) : formatted !== null ? (
         <div className={styles.valueRow} data-exact-value={value ?? undefined}>
-          <PokerNotation className={styles.value}>
+          <PokerNotation
+            className={cx(
+              styles.value,
+              effectiveValue !== null && effectiveValue < 0 && styles.valueNegative,
+            )}
+          >
             {unit
               ? unitPosition === 'prefix'
                 ? effectiveValue !== null && effectiveValue < 0

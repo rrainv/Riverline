@@ -5,6 +5,7 @@ import {
   sessionPadVersionSignal,
   shortcutsSignal,
 } from '../../../domain/appearance';
+import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
   activeRouteSignal,
   closePalette,
@@ -336,38 +337,53 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
 
         <main key={activeRoute} className={styles.main} tabindex={-1}>
           {!focusMode && railCollapsed && hasMultipleSections && sideSections && (
-            <nav className={styles.subNavBar} aria-label={t('rail.title')}>
-              <div className={styles.subNavTabs}>
-                {sideSections.map((section) => (
-                  <button
-                    key={section.id}
-                    type="button"
-                    className={
-                      section.active
-                        ? `${styles.subNavTab} ${styles.subNavTabActive}`
-                        : styles.subNavTab
-                    }
-                    aria-current={section.active ? 'page' : undefined}
-                    onClick={section.onSelect}
-                  >
-                    <span>{section.label}</span>
-                    {section.badge !== undefined && (
-                      <span className={styles.subNavBadge}>{section.badge}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className={styles.subNavRailBtn}
-                onClick={() => {
-                  railCollapsedSignal.value = false;
-                }}
-                title="Open sidebar & study pad"
-              >
-                Pad
-              </button>
-            </nav>
+            <div className={styles.subNavWrap}>
+              <nav className={styles.subNavBar} aria-label={t('rail.title')}>
+                <div className={styles.subNavTabs}>
+                  {sideSections.map((section) => (
+                    <button
+                      key={section.id}
+                      type="button"
+                      className={
+                        section.active
+                          ? `${styles.subNavTab} ${styles.subNavTabActive}`
+                          : styles.subNavTab
+                      }
+                      aria-current={section.active ? 'page' : undefined}
+                      onClick={() => {
+                        playTableSound('confirm');
+                        section.onSelect();
+                      }}
+                    >
+                      <span
+                        className={
+                          section.active
+                            ? `${styles.subNavDot} ${styles.subNavDotActive}`
+                            : styles.subNavDot
+                        }
+                        aria-hidden="true"
+                      />
+                      <span>{section.label}</span>
+                      {section.badge !== undefined && (
+                        <span className={styles.subNavBadge}>{section.badge}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                <span className={styles.subNavDivider} aria-hidden="true" />
+                <button
+                  type="button"
+                  className={styles.subNavRailBtn}
+                  onClick={() => {
+                    playTableSound('confirm');
+                    railCollapsedSignal.value = false;
+                  }}
+                  title="Open sidebar & study pad"
+                >
+                  Pad
+                </button>
+              </nav>
+            </div>
           )}
           {flowConfig && !flowHidden && (
             <div className={styles.flowStrip} role="region" aria-label={t('flow.ariaLabel')}>
