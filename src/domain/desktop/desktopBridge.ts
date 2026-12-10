@@ -118,6 +118,37 @@ export async function checkDesktopUpdate(): Promise<DesktopUpdateInfo | null> {
   }
 }
 
+export interface NativeRunoutCardResult {
+  readonly card: number;
+  readonly heroEquityPct: number;
+}
+
+export interface NativeRunoutResponse {
+  readonly elapsedMs: number;
+  readonly cards: readonly NativeRunoutCardResult[];
+}
+
+export async function computeDesktopRunouts(request: {
+  readonly hero: readonly [number, number];
+  readonly villains: readonly (readonly [number, number])[];
+  readonly board: readonly number[];
+  readonly dead?: readonly number[];
+}): Promise<NativeRunoutResponse | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    return await tauriInvoke<NativeRunoutResponse>('compute_runouts_native', {
+      request: {
+        hero: [request.hero[0], request.hero[1]],
+        villains: request.villains.map((v) => [v[0], v[1]]),
+        board: [...request.board],
+        dead: [...(request.dead ?? [])],
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function installDesktopUpdate(): Promise<boolean> {
   if (!isTauriDesktop()) return false;
   return tauriInvoke<boolean>('install_update');
