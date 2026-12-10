@@ -68,6 +68,11 @@ export function formatEffectGroupLabel(group: RunoutEffectGroup): string {
     case 'overcard':
       return t('equity.effects.overcard');
     case 'blank':
+      return 'True brick (helps nobody)';
+    default:
+      if ((group as string) === 'helps_opponent') {
+        return 'Helps opponent';
+      }
       return t('equity.effects.blank');
   }
 }
