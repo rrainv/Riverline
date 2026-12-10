@@ -78,6 +78,7 @@ try {
     computeRiverBestResponse,
     createFlopSolverSession,
     createRiverSolverSession,
+    createTurnSolverSession,
     createWasmRiverSolverSession,
     decodeQuantizedFreqPct,
     expandHandClassesToComboMap,
@@ -575,15 +576,47 @@ try {
     const passed =
       Number.isFinite(icmRes.oopEvPrize) &&
       Number.isFinite(icmRes.ipEvPrize) &&
-      icmRes.nashConvPctPrizePool < 0.5;
+      icmRes.nashConvPctAllInSwing < 0.5;
     pushCheck(
       'river_exact_icm_nashconv',
       passed,
       {
         oopPrize: Number(icmRes.oopEvPrize.toFixed(3)),
         ipPrize: Number(icmRes.ipEvPrize.toFixed(3)),
-        nashConvPct: Number(icmRes.nashConvPctPrizePool.toFixed(4)),
+        nashConvPctSwing: Number(icmRes.nashConvPctAllInSwing.toFixed(4)),
       },
+      Date.now() - t0,
+    );
+  }
+
+  // 16. Turn Suit-Mirror Per-Combo EV Equality Gate (C2 regression check)
+  {
+    const t0 = Date.now();
+    const oop = expandHandClassesToComboMap(['76s', '87s', 'A7s']);
+    const ip = expandHandClassesToComboMap(['KK', 'QQ', '76s', 'A7s']);
+    const sess = createTurnSolverSession(
+      {
+        spotId: 'bench-c2-suit-mirror',
+        turnBoard: ['Ks', 'Qs', '7c', '2c'],
+        potBb: 20,
+        effectiveStackBb: 40,
+        oopRangeByCombo: oop,
+        ipRangeByCombo: ip,
+        turnBetMenu: { betPcts: [0.66], raisePcts: [], raiseCap: 0, includeAllIn: true },
+        riverSamplingMode: 'exact_isomorphic',
+      },
+      { alpha: 1.5, beta: 0, gamma: 2, iterations: 60 },
+    );
+    sess.stepIterations(60);
+    const root = sess.inspectNode(0);
+    const combos76 = root.combosByHandClass['76s'] ?? [];
+    const c6h7h = combos76.find((c) => c.cards.includes('7h') && c.cards.includes('6h'));
+    const c6d7d = combos76.find((c) => c.cards.includes('7d') && c.cards.includes('6d'));
+    const mirrorDiff = c6h7h && c6d7d ? Math.abs(c6h7h.evBb - c6d7d.evBb) : Number.POSITIVE_INFINITY;
+    pushCheck(
+      'turn_suit_mirror_ev_gate',
+      mirrorDiff < 1e-6,
+      { mirrorDiff: Number(mirrorDiff.toExponential(2)) },
       Date.now() - t0,
     );
   }
@@ -621,8 +654,10 @@ try {
                             : c.name === 'flop_depth_limited_cfv'
                               ? `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, neuralLeaf=${c.detail.usedNeuralLeaf}, refreshes=${c.detail.refreshes}`
                               : c.name === 'river_exact_icm_nashconv'
-                                ? `OOP=$${c.detail.oopPrize}, IP=$${c.detail.ipPrize}, NashConv=${c.detail.nashConvPct}% pool`
-                                : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
+                                ? `OOP=$${c.detail.oopPrize}, IP=$${c.detail.ipPrize}, NashConv=${c.detail.nashConvPctSwing}% swing`
+                                : c.name === 'turn_suit_mirror_ev_gate'
+                                  ? `mirrorDiff=${c.detail.mirrorDiff}`
+                                  : `OOP=${c.detail.oopEvBb}bb, IP=${c.detail.ipEvBb}bb, expl=${c.detail.exploitabilityPctPot}% pot | OOP=[${c.detail.oopRoot}]`;
       console.log(`[${status}] ${c.name.padEnd(26)} (${String(c.elapsedMs).padStart(4)}ms) ${summary}`);
     }
     console.log('------------------------------------------------------------------------');

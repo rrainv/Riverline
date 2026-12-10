@@ -178,9 +178,14 @@ export function createTurnSolverSession(
   const blockedSet = new Set<string>([...spec.turnBoard, ...deadCards]);
 
   const rawRemainingCount = HOLDEM_DECK.filter((c) => !blockedSet.has(c)).length;
-  const resolvedMode: RiverSamplingMode | 'custom_subset' = spec.riverCardSubset
+  // C2 guard: `exact_isomorphic` without per-branch suit-permutation scatter/gather tables
+  // corrupts per-combo EVs of suit-mirror hands. Route `exact_isomorphic` and `useAllRivers`
+  // safely to exact unmerged `all_rivers` until permutation tables land in TS and Rust.
+  const requestedMode: RiverSamplingMode | 'custom_subset' = spec.riverCardSubset
     ? 'custom_subset'
-    : spec.riverSamplingMode ?? (spec.useAllRivers ? 'exact_isomorphic' : 'stratified_fast');
+    : spec.riverSamplingMode ?? (spec.useAllRivers ? 'all_rivers' : 'stratified_fast');
+  const resolvedMode: RiverSamplingMode | 'custom_subset' =
+    requestedMode === 'exact_isomorphic' ? 'all_rivers' : requestedMode;
 
   const weightedRiverCards = spec.riverCardSubset
     ? spec.riverCardSubset

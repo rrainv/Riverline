@@ -40,7 +40,7 @@ export interface FlopLeafEvaluator {
   };
 }
 
-export type FlopLeafMode = 'neural_current_reach' | 'pure_equity';
+export type FlopLeafMode = 'neural_current_reach' | 'pure_equity' | 'equity_realization';
 
 export interface FlopSolverSession extends RiverSolverSession {
   readonly usedNeuralLeaf: boolean;
@@ -51,9 +51,122 @@ export interface FlopSolverSession extends RiverSolverSession {
 const DECK_INDEX = new Map<string, number>(HOLDEM_DECK.map((c, idx) => [c, idx]));
 const COMBO_1326_INDEX = new Map<string, number>(HOLDEM_COMBOS.map((c, idx) => [c.id, idx]));
 
+interface PrecomputedRunoutTable {
+  readonly liveIdx: Int32Array;
+  readonly card0: Int32Array;
+  readonly card1: Int32Array;
+  readonly bucketStarts: Int32Array;
+  readonly bucketEnds: Int32Array;
+}
+
 /**
- * Builds a deterministic stratified 8-runout (turn, river) sample from the remaining deck
- * so flop hand strength captures both made hands and flush/straight draw equity in < 5 ms.
+ * Builds a deterministic, unbiased (turn, river) runout set from all remaining pairs
+ * (exact all 1,176 pairs for small ranges R <= 24, or 96 seeded Fisher-Yates pairs otherwise)
+ * so true check-down equity captures flush draws, straight draws, and overcards accurately.
+ */
+function buildBalancedFlopRunouts(
+  blockedSet: ReadonlySet<string>,
+  comboCount: number,
+): readonly [number, number, number, number][] {
+  const remaining: { deckIdx: number; evalCode: number }[] = [];
+  for (let i = 0; i < HOLDEM_DECK.length; i += 1) {
+    const c = HOLDEM_DECK[i]!;
+    if (!blockedSet.has(c)) {
+      remaining.push({ deckIdx: i, evalCode: encodeCard(c) });
+    }
+  }
+  const n = remaining.length;
+  const allPairs: [number, number, number, number][] = [];
+  for (let i = 0; i < n; i += 1) {
+    const a = remaining[i]!;
+    for (let j = i + 1; j < n; j += 1) {
+      const b = remaining[j]!;
+      allPairs.push([a.deckIdx, b.deckIdx, a.evalCode, b.evalCode]);
+    }
+  }
+  if (comboCount <= 24 || allPairs.length <= 96) {
+    return allPairs;
+  }
+  // Deterministic Mulberry32 Fisher-Yates partial shuffle for unbiased 96-runout coverage
+  let seed = 0x5f3759df ^ (n * 2654435761);
+  const nextRand = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const target = 96;
+  for (let i = 0; i < target; i += 1) {
+    const j = i + Math.floor(nextRand() * (allPairs.length - i));
+    const tmp = allPairs[i]!;
+    allPairs[i] = allPairs[j]!;
+    allPairs[j] = tmp;
+  }
+  return allPairs.slice(0, target);
+}
+
+function buildRunoutShowdownTables(
+  spec: FlopSubgameSpec,
+  combos: RiverComboContext,
+): readonly PrecomputedRunoutTable[] {
+  const blockedSet = new Set<string>([...spec.flopBoard, ...(spec.deadCards ?? [])]);
+  const runouts = buildBalancedFlopRunouts(blockedSet, combos.count);
+  const b0 = encodeCard(spec.flopBoard[0]);
+  const b1 = encodeCard(spec.flopBoard[1]);
+  const b2 = encodeCard(spec.flopBoard[2]);
+  const R = combos.count;
+  const evalC0 = new Int32Array(R);
+  const evalC1 = new Int32Array(R);
+  for (let i = 0; i < R; i += 1) {
+    evalC0[i] = encodeCard(combos.comboCards[i]![0]);
+    evalC1[i] = encodeCard(combos.comboCards[i]![1]);
+  }
+
+  const tables: PrecomputedRunoutTable[] = [];
+  for (let r = 0; r < runouts.length; r += 1) {
+    const [tDeck, rDeck, tEval, rEval] = runouts[r]!;
+    const entries: { idx: number; c0: number; c1: number; score: number }[] = [];
+    for (let i = 0; i < R; i += 1) {
+      const c0 = combos.card0[i]!;
+      const c1 = combos.card1[i]!;
+      if (c0 === tDeck || c1 === tDeck || c0 === rDeck || c1 === rDeck) continue;
+      const sc = evaluateSevenCodesUnchecked(evalC0[i]!, evalC1[i]!, b0, b1, b2, tEval, rEval);
+      entries.push({ idx: i, c0, c1, score: sc });
+    }
+    entries.sort((a, b) => a.score - b.score);
+    const m = entries.length;
+    const liveIdx = new Int32Array(m);
+    const card0 = new Int32Array(m);
+    const card1 = new Int32Array(m);
+    const starts: number[] = [];
+    const ends: number[] = [];
+    for (let j = 0; j < m; j += 1) {
+      const e = entries[j]!;
+      liveIdx[j] = e.idx;
+      card0[j] = e.c0;
+      card1[j] = e.c1;
+    }
+    let cur = 0;
+    while (cur < m) {
+      let end = cur + 1;
+      while (end < m && entries[end]!.score === entries[cur]!.score) end += 1;
+      starts.push(cur);
+      ends.push(end);
+      cur = end;
+    }
+    tables.push({
+      liveIdx,
+      card0,
+      card1,
+      bucketStarts: Int32Array.from(starts),
+      bucketEnds: Int32Array.from(ends),
+    });
+  }
+  return tables;
+}
+
+/**
+ * Builds a deterministic stratified 8-runout (turn, river) sample for coarse hand ordering.
  */
 function buildStratifiedFlopRunouts(blockedSet: ReadonlySet<string>): readonly [number, number][] {
   const remaining: number[] = [];
@@ -248,26 +361,41 @@ export function createFlopSolverSession(
   const requestedMode: FlopLeafMode =
     options?.leafMode ?? (leafEvaluator ? 'neural_current_reach' : 'pure_equity');
   const useNeural = requestedMode === 'neural_current_reach' && Boolean(leafEvaluator);
-  const activeLeafMode: FlopLeafMode = useNeural ? 'neural_current_reach' : 'pure_equity';
+  const activeLeafMode: FlopLeafMode = useNeural
+    ? 'neural_current_reach'
+    : requestedMode === 'equity_realization'
+      ? 'equity_realization'
+      : 'pure_equity';
   const refreshInterval = Math.max(1, options?.leafRefreshInterval ?? 10);
   let leafRefreshCount = 0;
 
-  // Per-terminal-node dynamic current reaches and neural leaf shares
-  const leafOopReachByNode = new Map<number, Float64Array>();
-  const leafIpReachByNode = new Map<number, Float64Array>();
-  const leafShareByNode = new Map<
+  // True multi-runout check-down equity tables (C4 fix: avoids 100/0 winner-takes-all strawman)
+  const runoutTables = activeLeafMode === 'neural_current_reach' ? [] : buildRunoutShowdownTables(spec, combos);
+  const runoutOppScratch = new Float64Array(R);
+  const runoutCardSum = new Float64Array(52);
+  const runoutLowerCard = new Float64Array(52);
+  const runoutBucketCard = new Float64Array(52);
+  const runoutByIdx = new Float64Array(R);
+  const runoutBucketByIdx = new Float64Array(R);
+
+  // Per-terminal-node EMA reaches (C5 fix: avoids raw current-iterate oscillation) and neural leaf EVs (C3 fix: no [0,1] clamp)
+  const leafOopEmaByNode = new Map<number, Float64Array>();
+  const leafIpEmaByNode = new Map<number, Float64Array>();
+  const leafEvByNode = new Map<
     number,
-    { readonly oopShare: Float32Array; readonly ipShare: Float32Array }
+    { readonly oopEvBb: Float32Array; readonly ipEvBb: Float32Array }
   >();
+  const flooredOopScratch = new Float64Array(R);
+  const flooredIpScratch = new Float64Array(R);
 
   for (const node of nodes) {
     if (!node.terminal || node.reason !== 'showdown') continue;
-    leafOopReachByNode.set(node.id, new Float64Array(combos.oopPrior));
-    leafIpReachByNode.set(node.id, new Float64Array(combos.ipPrior));
+    leafOopEmaByNode.set(node.id, new Float64Array(combos.oopPrior));
+    leafIpEmaByNode.set(node.id, new Float64Array(combos.ipPrior));
     if (useNeural) {
-      leafShareByNode.set(node.id, {
-        oopShare: new Float32Array(R),
-        ipShare: new Float32Array(R),
+      leafEvByNode.set(node.id, {
+        oopEvBb: new Float32Array(R),
+        ipEvBb: new Float32Array(R),
       });
     }
   }
@@ -277,8 +405,19 @@ export function createFlopSolverSession(
     leafRefreshCount += 1;
     for (const node of nodes) {
       if (!node.terminal || node.reason !== 'showdown') continue;
-      const oopW = leafOopReachByNode.get(node.id)!;
-      const ipW = leafIpReachByNode.get(node.id)!;
+      const oopEma = leafOopEmaByNode.get(node.id)!;
+      const ipEma = leafIpEmaByNode.get(node.id)!;
+      // C5 fix: floor query reaches with 0.02 * prior so zero-reach leaves never feed all-zeros to the net
+      let oopSum = 0;
+      let ipSum = 0;
+      for (let i = 0; i < R; i += 1) {
+        const ow = 0.98 * oopEma[i]! + 0.02 * combos.oopPrior[i]!;
+        const iw = 0.98 * ipEma[i]! + 0.02 * combos.ipPrior[i]!;
+        flooredOopScratch[i] = ow;
+        flooredIpScratch[i] = iw;
+        oopSum += ow;
+        ipSum += iw;
+      }
       const totalPot = spec.potBb + node.invest0 + node.invest1;
       const remStack = Math.max(0, spec.effectiveStackBb - node.invest0);
       const pred = leafEvaluator({
@@ -286,14 +425,32 @@ export function createFlopSolverSession(
         potBb: totalPot,
         effectiveStackBb: remStack,
         scores: combos.scores,
-        oopWeights: oopW,
-        ipWeights: ipW,
+        oopWeights: flooredOopScratch,
+        ipWeights: flooredIpScratch,
       });
-      const entry = leafShareByNode.get(node.id)!;
-      const invPot = totalPot > 0 ? 1 / totalPot : 0;
+      // C3 fix: bound to physical range [-remStack, totalPot + remStack] (never [0, 1]*pot)
+      // and re-apply zero-sum pot conservation across the floored reaches.
+      const entry = leafEvByNode.get(node.id)!;
+      const lo = -remStack;
+      const hi = totalPot + remStack;
+      let oopWeightedEv = 0;
+      let ipWeightedEv = 0;
       for (let i = 0; i < R; i += 1) {
-        entry.oopShare[i] = Math.max(0, Math.min(1, pred.oopComboEvBb[i]! * invPot));
-        entry.ipShare[i] = Math.max(0, Math.min(1, pred.ipComboEvBb[i]! * invPot));
+        const oe = Math.max(lo, Math.min(hi, pred.oopComboEvBb[i]!));
+        const ie = Math.max(lo, Math.min(hi, pred.ipComboEvBb[i]!));
+        entry.oopEvBb[i] = oe;
+        entry.ipEvBb[i] = ie;
+        oopWeightedEv += flooredOopScratch[i]! * oe;
+        ipWeightedEv += flooredIpScratch[i]! * ie;
+      }
+      const oopMean = oopSum > 1e-12 ? oopWeightedEv / oopSum : totalPot * 0.5;
+      const ipMean = ipSum > 1e-12 ? ipWeightedEv / ipSum : totalPot * 0.5;
+      const drift = (oopMean + ipMean - totalPot) * 0.5;
+      if (Math.abs(drift) > 1e-9) {
+        for (let i = 0; i < R; i += 1) {
+          entry.oopEvBb[i] = entry.oopEvBb[i]! - drift;
+          entry.ipEvBb[i] = entry.ipEvBb[i]! - drift;
+        }
       }
     }
   }
@@ -362,6 +519,108 @@ export function createFlopSolverSession(
 
   const leafCfvScratch = new Float64Array(R);
 
+  function evalMultiRunoutEquityTerminal(
+    node: Extract<RiverTreeNode, { terminal: true }>,
+    traverser: 0 | 1,
+    oppWeightedReach: Float64Array,
+    outCfv: Float64Array,
+    applyRealization: boolean,
+  ): void {
+    outCfv.fill(0);
+    const totalPot = spec.potBb + node.invest0 + node.invest1;
+    const rakePct = spec.rakePct ?? 0;
+    const rakeCapBb = spec.rakeCapBb ?? 0;
+    const rakeBb =
+      rakePct > 0 ? Math.min(totalPot * rakePct, rakeCapBb > 0 ? rakeCapBb : totalPot) : 0;
+    const netPot = Math.max(0, totalPot - rakeBb);
+    const commit = node.invest0;
+
+    // Optional fixed equity-realization shift (IP ~1.05x, OOP ~0.90x -> zero-sum +/- 0.05 * netPot shift)
+    const eqrShift = applyRealization ? (traverser === 0 ? -0.05 * netPot : 0.05 * netPot) : 0;
+    const winPayoff = netPot - commit + eqrShift;
+    const tiePayoff = netPot * 0.5 - commit + eqrShift;
+    const losePayoff = -commit + eqrShift;
+
+    // Track per-combo valid opponent mass across non-colliding runouts to avoid card-removal shrinkage
+    runoutOppScratch.fill(0);
+    for (let rIdx = 0; rIdx < runoutTables.length; rIdx += 1) {
+      const tbl = runoutTables[rIdx]!;
+      const m = tbl.liveIdx.length;
+      runoutCardSum.fill(0);
+      let totalX = 0;
+      for (let j = 0; j < m; j += 1) {
+        const x = oppWeightedReach[tbl.liveIdx[j]!]!;
+        runoutByIdx[j] = x;
+        if (x === 0) continue;
+        totalX += x;
+        const c0 = tbl.card0[j]!;
+        const c1 = tbl.card1[j]!;
+        runoutCardSum[c0] = runoutCardSum[c0]! + x;
+        runoutCardSum[c1] = runoutCardSum[c1]! + x;
+      }
+      if (totalX <= 0) continue;
+
+      runoutLowerCard.fill(0);
+      let lowerTotal = 0;
+      for (let bk = 0; bk < tbl.bucketStarts.length; bk += 1) {
+        const start = tbl.bucketStarts[bk]!;
+        const end = tbl.bucketEnds[bk]!;
+        let bucketTotal = 0;
+        runoutBucketCard.fill(0);
+        for (let j = start; j < end; j += 1) {
+          const x = runoutByIdx[j]!;
+          runoutBucketByIdx[j] = x;
+          if (x === 0) continue;
+          bucketTotal += x;
+          const c0 = tbl.card0[j]!;
+          const c1 = tbl.card1[j]!;
+          runoutBucketCard[c0] = runoutBucketCard[c0]! + x;
+          runoutBucketCard[c1] = runoutBucketCard[c1]! + x;
+        }
+        for (let i = start; i < end; i += 1) {
+          const c0 = tbl.card0[i]!;
+          const c1 = tbl.card1[i]!;
+          const validOpp = totalX - runoutCardSum[c0]! - runoutCardSum[c1]! + runoutByIdx[i]!;
+          const winReach = lowerTotal - runoutLowerCard[c0]! - runoutLowerCard[c1]!;
+          const tieReach = bucketTotal - runoutBucketCard[c0]! - runoutBucketCard[c1]! + runoutBucketByIdx[i]!;
+          const loseReach = validOpp - winReach - tieReach;
+          const tIdx = tbl.liveIdx[i]!;
+          outCfv[tIdx] = outCfv[tIdx]! + (winReach * winPayoff + tieReach * tiePayoff + loseReach * losePayoff);
+          runoutOppScratch[tIdx] = runoutOppScratch[tIdx]! + validOpp;
+        }
+        if (bucketTotal !== 0) {
+          lowerTotal += bucketTotal;
+          for (let c = 0; c < 52; c += 1) {
+            runoutLowerCard[c] = runoutLowerCard[c]! + runoutBucketCard[c]!;
+          }
+        }
+      }
+    }
+
+    // Re-scale each combo's accumulated runout CFV to its exact flop-level validOpp weight
+    const { cardSum, byLiveIdx } = terminalScratch;
+    cardSum.fill(0);
+    let directTotalX = 0;
+    for (let j = 0; j < R; j += 1) {
+      const x = oppWeightedReach[j]!;
+      byLiveIdx[j] = x;
+      if (x === 0) continue;
+      directTotalX += x;
+      cardSum[combos.card0[j]!] = cardSum[combos.card0[j]!]! + x;
+      cardSum[combos.card1[j]!] = cardSum[combos.card1[j]!]! + x;
+    }
+    for (let i = 0; i < R; i += 1) {
+      const denom = runoutOppScratch[i]!;
+      if (denom > 1e-12) {
+        const directValidOpp =
+          directTotalX - cardSum[combos.card0[i]!]! - cardSum[combos.card1[i]!]! + byLiveIdx[i]!;
+        outCfv[i] = (outCfv[i]! / denom) * directValidOpp;
+      } else {
+        outCfv[i] = 0;
+      }
+    }
+  }
+
   function evalFlopTerminal(
     node: Extract<RiverTreeNode, { terminal: true }>,
     traverser: 0 | 1,
@@ -369,15 +628,17 @@ export function createFlopSolverSession(
     outCfv: Float64Array,
     recordReach = false,
   ): void {
-    // Record current conditioned opponent reach reaching this continuation leaf
+    // C5 fix: update EMA of opponent reach reaching this continuation leaf (avoids raw iterate oscillation)
     if (recordReach && node.reason === 'showdown') {
-      const targetReach = traverser === 0 ? leafIpReachByNode.get(node.id) : leafOopReachByNode.get(node.id);
-      if (targetReach) {
-        targetReach.set(oppWeightedReach);
+      const targetEma = traverser === 0 ? leafIpEmaByNode.get(node.id) : leafOopEmaByNode.get(node.id);
+      if (targetEma) {
+        for (let i = 0; i < R; i += 1) {
+          targetEma[i] = 0.85 * targetEma[i]! + 0.15 * oppWeightedReach[i]!;
+        }
       }
     }
 
-    if (node.reason === 'fold' || activeLeafMode === 'pure_equity') {
+    if (node.reason === 'fold') {
       evalTerminalCfv(
         node,
         spec.potBb,
@@ -392,23 +653,24 @@ export function createFlopSolverSession(
       return;
     }
 
-    const leaf = leafShareByNode.get(node.id);
+    if (activeLeafMode === 'pure_equity' || activeLeafMode === 'equity_realization') {
+      evalMultiRunoutEquityTerminal(
+        node,
+        traverser,
+        oppWeightedReach,
+        outCfv,
+        activeLeafMode === 'equity_realization',
+      );
+      return;
+    }
+
+    const leaf = leafEvByNode.get(node.id);
     if (!leaf) {
-      evalTerminalCfv(
-        node,
-        spec.potBb,
-        traverser,
-        combos,
-        oppWeightedReach,
-        outCfv,
-        terminalScratch,
-        spec.rakePct ?? 0,
-        spec.rakeCapBb ?? 0,
-      );
+      evalMultiRunoutEquityTerminal(node, traverser, oppWeightedReach, outCfv, false);
       return;
     }
 
-    // Pure current-reach neural CFV leaf with exact O(R) card-removal validOpp scaling (zero heuristic blend)
+    // Pure current-reach neural CFV leaf with exact O(R) card-removal validOpp scaling (unclamped physical bounds)
     const { cardSum, byLiveIdx } = terminalScratch;
     cardSum.fill(0);
     let totalX = 0;
@@ -428,14 +690,14 @@ export function createFlopSolverSession(
     const rakeCapBb = spec.rakeCapBb ?? 0;
     const rakeBb =
       rakePct > 0 ? Math.min(totalPot * rakePct, rakeCapBb > 0 ? rakeCapBb : totalPot) : 0;
-    const netPot = Math.max(0, totalPot - rakeBb);
+    const rakeScale = totalPot > 0 ? Math.max(0, totalPot - rakeBb) / totalPot : 1;
     const commit = node.invest0;
-    const shares = traverser === 0 ? leaf.oopShare : leaf.ipShare;
+    const leafEvs = traverser === 0 ? leaf.oopEvBb : leaf.ipEvBb;
 
     for (let i = 0; i < R; i += 1) {
       const validOpp =
         totalX - cardSum[combos.card0[i]!]! - cardSum[combos.card1[i]!]! + byLiveIdx[i]!;
-      leafCfvScratch[i] = (shares[i]! * netPot - commit) * validOpp;
+      leafCfvScratch[i] = (leafEvs[i]! * rakeScale - commit) * validOpp;
     }
     outCfv.set(leafCfvScratch);
   }
