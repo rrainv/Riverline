@@ -58,6 +58,23 @@
   color: var(--text3);
 }
 
+.itemDot {
+  flex: none;
+  inline-size: var(--sp-2);
+  block-size: var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--line2);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.item:hover .itemDot {
+  background: var(--text2);
+}
+
+.itemDotActive {
+  background: var(--accent);
+}
+
 .item:hover .itemIcon,
 .itemActive .itemIcon {
   color: var(--accent-text);

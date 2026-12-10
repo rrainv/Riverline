@@ -15,9 +15,10 @@ interface SideRailProps {
   activeRoute: RouteId;
   collapsed: boolean;
   sections?: readonly SideRailSectionItem[];
+  onCollapse?: () => void;
 }
 
-export function SideRail({ activeRoute, collapsed, sections }: SideRailProps) {
+export function SideRail({ activeRoute, collapsed, sections, onCollapse }: SideRailProps) {
   const sectionLabel =
     activeRoute === 'settings'
       ? t('rail.settingsAppearance')
@@ -42,7 +43,10 @@ export function SideRail({ activeRoute, collapsed, sections }: SideRailProps) {
               title={collapsed ? section.label : undefined}
               onClick={section.onSelect}
             >
-              <RouteIcon route={activeRoute} size={18} className={styles.itemIcon} />
+              <span
+                className={section.active ? `${styles.itemDot} ${styles.itemDotActive}` : styles.itemDot}
+                aria-hidden="true"
+              />
               <span className={styles.label}>{section.label}</span>
               {section.badge !== undefined && (
                 <span className={styles.badge}>{section.badge}</span>
@@ -61,6 +65,13 @@ export function SideRail({ activeRoute, collapsed, sections }: SideRailProps) {
           </button>
         )}
       </div>
+      {onCollapse && (
+        <div className={styles.footer}>
+          <button type="button" className={styles.item} onClick={onCollapse}>
+            <span className={styles.label}>{t('rail.collapse')}</span>
+          </button>
+        </div>
+      )}
     </aside>
   );
 }
