@@ -1026,3 +1026,9 @@
   border: 1px solid var(--line);
   padding: var(--sp-1);
 }
+
+.toolsHubGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: var(--sp-4);
+}
