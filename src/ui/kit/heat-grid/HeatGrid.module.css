@@ -292,15 +292,62 @@
 }
 
 .mainLabel {
+  position: relative;
+  z-index: 1;
   display: inline-block;
   font-weight: 700;
 }
 
 .subLabel {
+  position: relative;
+  z-index: 1;
   display: inline-block;
   font-size: 11px;
   font-weight: 500;
   color: var(--text2);
+}
+
+/* ---- Proportional multi-action solver matrix fills */
+.cellMixed {
+  overflow: hidden;
+  background: var(--well);
+  border-color: color-mix(in srgb, var(--line3) 70%, transparent);
+  color: var(--text);
+}
+
+.cellMixed .mainLabel,
+.cellMixed .subLabel {
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--bg) 78%, transparent);
+}
+
+.mixFill {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: row;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mixSeg {
+  block-size: 100%;
+  transition: width var(--dur-3) var(--ease-out);
+}
+
+.mixRaise {
+  background: color-mix(in srgb, var(--danger) 56%, var(--well));
+}
+
+.mixBet {
+  background: color-mix(in srgb, var(--act-bet-md) 52%, var(--well));
+}
+
+.mixCheck {
+  background: color-mix(in srgb, var(--act-check) 44%, var(--well));
+}
+
+.mixFold {
+  background: color-mix(in srgb, var(--well) 88%, var(--bg));
 }
 
 /* ---- Leak map footer summary */
