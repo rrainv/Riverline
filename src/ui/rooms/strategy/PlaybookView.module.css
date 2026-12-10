@@ -5,6 +5,42 @@
   min-width: 0;
 }
 
+.hudBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.hudLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hudPreset {
+  font-family: var(--font-head);
+  font-weight: var(--head-w);
+  font-size: var(--fs-body);
+  color: var(--text);
+}
+
+.hudSetupDrawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
 .contextStrip {
   display: flex;
   flex-wrap: wrap;
