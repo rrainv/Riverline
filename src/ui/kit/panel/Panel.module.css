@@ -4,11 +4,7 @@
   gap: var(--sp-3);
   min-width: 0;
   padding: var(--panel-pad);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--text) 2.5%, var(--panel-bg)) 0%,
-    var(--panel-bg) 100%
-  );
+  background: var(--panel-bg);
   border: var(--panel-border);
   border-radius: var(--radius);
   box-shadow:

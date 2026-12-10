@@ -1036,6 +1036,163 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                 />
               </div>
             )}
+
+            {(() => {
+              const decisionBoard = currentDecision?.boardAtDecision ?? [];
+              const heroCardsPair =
+                record.payload.heroCards.length === 2
+                  ? ([record.payload.heroCards[0]!, record.payload.heroCards[1]!] as const)
+                  : null;
+              const canOpenDecisionInEquity =
+                Boolean(onOpenInEquity) &&
+                heroCardsPair !== null &&
+                [0, 3, 4, 5].includes(decisionBoard.length);
+              const canDrillDecision = Boolean(onDrillDecision) && heroCardsPair !== null;
+              if (!canOpenDecisionInEquity && !canDrillDecision && !heroCardsPair) return null;
+
+              return (
+                <div className={styles.decisionActions}>
+                  {canDrillDecision && heroCardsPair && (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        onDrillDecision?.({
+                          position:
+                            currentDecision?.actionMeta.positionLabel ??
+                            record.payload.heroPositionLabel,
+                          heroCards: heroCardsPair,
+                        });
+                      }}
+                    >
+                      {t('review.actions.drillThis')}
+                    </Button>
+                  )}
+                  {canOpenDecisionInEquity && heroCardsPair && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        onOpenInEquity?.({
+                          board: [...decisionBoard],
+                          players: [
+                            {
+                              label:
+                                currentDecision?.actionMeta.positionLabel ??
+                                (record.payload.heroPositionLabel || t('recorder.table.heroLabel')),
+                              rawInput: heroCardsPair.join(''),
+                              isHero: true,
+                            },
+                            {
+                              label:
+                                evalData.villainPositionLabel ??
+                                t('equity.row.villain', { index: 1 }),
+                              rawInput:
+                                evalData.villainRevealedCards?.join('') ||
+                                evalData.villainRangeSpec?.canonical ||
+                                'any',
+                              isHero: false,
+                            },
+                            ...(evalData.additionalVillains ?? []).map((v) => ({
+                              label: v.positionLabel,
+                              rawInput: v.revealedCards?.join('') || 'any',
+                              isHero: false,
+                            })),
+                          ],
+                          potBeforeBetBb: currentDecision
+                            ? currentDecision.potBeforeDecisionMilliBb / 1000
+                            : undefined,
+                          betToCallBb:
+                            currentDecision && currentDecision.facingBet
+                              ? currentDecision.callEconomics.callCommitmentMilliBb / 1000
+                              : undefined,
+                          remainingStackBb: (() => {
+                            const heroAtState = pokerState.players.find(
+                              (p) => p.playerId === record.payload.heroPlayerId,
+                            );
+                            if (!heroAtState) return undefined;
+                            const callExtra =
+                              currentDecision && currentDecision.facingBet
+                                ? currentDecision.callEconomics.callCommitmentMilliBb
+                                : 0;
+                            return (heroAtState.currentStackMilliBb + callExtra) / 1000;
+                          })(),
+                        });
+                      }}
+                    >
+                      {t('review.actions.openInEquity')}
+                    </Button>
+                  )}
+                  {onSolveSpot && (decisionBoard.length === 4 || decisionBoard.length === 5) && heroCardsPair && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        const potBb = currentDecision
+                          ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
+                          : 12;
+                        const heroAtState = pokerState.players.find(
+                          (p) => p.playerId === record.payload.heroPlayerId,
+                        );
+                        const stackBb = heroAtState
+                          ? Math.max(1, heroAtState.currentStackMilliBb / 1000)
+                          : 40;
+                        const oopText = heroCardsPair.join('');
+                        const ipText =
+                          evalData.villainRevealedCards?.join('') ||
+                          evalData.villainRangeSpec?.canonical ||
+                          'KK+, QQ, JJ, AKs, AQs';
+                        onSolveSpot({
+                          sourceRoomLabel: t('rooms.review.nav'),
+                          board: [...decisionBoard],
+                          oopRangeText: oopText,
+                          ipRangeText: ipText,
+                          potBb,
+                          effectiveStackBb: stackBb,
+                          summaryLine: `Board ${decisionBoard.join(' ')} · Pot ${potBb} bb · Stack ${stackBb} bb · ${oopText} vs ${ipText}`,
+                        });
+                      }}
+                    >
+                      {t('strategy.solver.solveSpotBtn')}
+                    </Button>
+                  )}
+                  {heroCardsPair && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        const potBb = currentDecision
+                          ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
+                          : 7.5;
+                        const heroAtState = pokerState.players.find(
+                          (p) => p.playerId === record.payload.heroPlayerId,
+                        );
+                        const stackBb = heroAtState
+                          ? Math.max(4, heroAtState.currentStackMilliBb / 1000)
+                          : record.payload.startingStackBb;
+                        const posLabel =
+                          currentDecision?.actionMeta.positionLabel ??
+                          record.payload.heroPositionLabel;
+                        void import('../../../domain/training').then((m) => {
+                          m.queueSandboxSpot({
+                            heroCards: heroCardsPair,
+                            board: [...decisionBoard],
+                            potBb,
+                            stackBb,
+                            position: posLabel,
+                          });
+                          m.getSharedTrainingStore().setActiveView('sandbox');
+                          navigateTo('training');
+                        });
+                      }}
+                    >
+                      {t('training.sandbox.openFromBridge')}
+                    </Button>
+                  )}
+                  {onPlayAgain && (
+                    <Button variant="secondary" onClick={() => onPlayAgain()}>
+                      {t('review.actions.playAgainBtn')}
+                    </Button>
+                  )}
+                </div>
+              );
+            })()}
           </Panel>
         </div>
 
@@ -1373,163 +1530,6 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     </>
                   )}
                 </div>
-
-                {(() => {
-                  const decisionBoard = currentDecision?.boardAtDecision ?? [];
-                  const heroCardsPair =
-                    record.payload.heroCards.length === 2
-                      ? ([record.payload.heroCards[0]!, record.payload.heroCards[1]!] as const)
-                      : null;
-                  const canOpenDecisionInEquity =
-                    Boolean(onOpenInEquity) &&
-                    heroCardsPair !== null &&
-                    [0, 3, 4, 5].includes(decisionBoard.length);
-                  const canDrillDecision = Boolean(onDrillDecision) && heroCardsPair !== null;
-                  if (!canOpenDecisionInEquity && !canDrillDecision && !heroCardsPair) return null;
-
-                  return (
-                    <div className={styles.decisionActions}>
-                      {canDrillDecision && heroCardsPair && (
-                        <Button
-                          variant="primary"
-                          onClick={() => {
-                            onDrillDecision?.({
-                              position:
-                                currentDecision?.actionMeta.positionLabel ??
-                                record.payload.heroPositionLabel,
-                              heroCards: heroCardsPair,
-                            });
-                          }}
-                        >
-                          {t('review.actions.drillThis')}
-                        </Button>
-                      )}
-                      {canOpenDecisionInEquity && heroCardsPair && (
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            onOpenInEquity?.({
-                              board: [...decisionBoard],
-                              players: [
-                                {
-                                  label:
-                                    currentDecision?.actionMeta.positionLabel ??
-                                    (record.payload.heroPositionLabel || t('recorder.table.heroLabel')),
-                                  rawInput: heroCardsPair.join(''),
-                                  isHero: true,
-                                },
-                                {
-                                  label:
-                                    evalData.villainPositionLabel ??
-                                    t('equity.row.villain', { index: 1 }),
-                                  rawInput:
-                                    evalData.villainRevealedCards?.join('') ||
-                                    evalData.villainRangeSpec?.canonical ||
-                                    'any',
-                                  isHero: false,
-                                },
-                                ...(evalData.additionalVillains ?? []).map((v) => ({
-                                  label: v.positionLabel,
-                                  rawInput: v.revealedCards?.join('') || 'any',
-                                  isHero: false,
-                                })),
-                              ],
-                              potBeforeBetBb: currentDecision
-                                ? currentDecision.potBeforeDecisionMilliBb / 1000
-                                : undefined,
-                              betToCallBb:
-                                currentDecision && currentDecision.facingBet
-                                  ? currentDecision.callEconomics.callCommitmentMilliBb / 1000
-                                  : undefined,
-                              remainingStackBb: (() => {
-                                const heroAtState = pokerState.players.find(
-                                  (p) => p.playerId === record.payload.heroPlayerId,
-                                );
-                                if (!heroAtState) return undefined;
-                                const callExtra =
-                                  currentDecision && currentDecision.facingBet
-                                    ? currentDecision.callEconomics.callCommitmentMilliBb
-                                    : 0;
-                                return (heroAtState.currentStackMilliBb + callExtra) / 1000;
-                              })(),
-                            });
-                          }}
-                        >
-                          {t('review.actions.openInEquity')}
-                        </Button>
-                      )}
-                      {onSolveSpot && (decisionBoard.length === 4 || decisionBoard.length === 5) && heroCardsPair && (
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            const potBb = currentDecision
-                              ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
-                              : 12;
-                            const heroAtState = pokerState.players.find(
-                              (p) => p.playerId === record.payload.heroPlayerId,
-                            );
-                            const stackBb = heroAtState
-                              ? Math.max(1, heroAtState.currentStackMilliBb / 1000)
-                              : 40;
-                            const oopText = heroCardsPair.join('');
-                            const ipText =
-                              evalData.villainRevealedCards?.join('') ||
-                              evalData.villainRangeSpec?.canonical ||
-                              'KK+, QQ, JJ, AKs, AQs';
-                            onSolveSpot({
-                              sourceRoomLabel: t('rooms.review.nav'),
-                              board: [...decisionBoard],
-                              oopRangeText: oopText,
-                              ipRangeText: ipText,
-                              potBb,
-                              effectiveStackBb: stackBb,
-                              summaryLine: `Board ${decisionBoard.join(' ')} · Pot ${potBb} bb · Stack ${stackBb} bb · ${oopText} vs ${ipText}`,
-                            });
-                          }}
-                        >
-                          {t('strategy.solver.solveSpotBtn')}
-                        </Button>
-                      )}
-                      {heroCardsPair && (
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            const potBb = currentDecision
-                              ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
-                              : 7.5;
-                            const heroAtState = pokerState.players.find(
-                              (p) => p.playerId === record.payload.heroPlayerId,
-                            );
-                            const stackBb = heroAtState
-                              ? Math.max(4, heroAtState.currentStackMilliBb / 1000)
-                              : record.payload.startingStackBb;
-                            const posLabel =
-                              currentDecision?.actionMeta.positionLabel ??
-                              record.payload.heroPositionLabel;
-                            void import('../../../domain/training').then((m) => {
-                              m.queueSandboxSpot({
-                                heroCards: heroCardsPair,
-                                board: [...decisionBoard],
-                                potBb,
-                                stackBb,
-                                position: posLabel,
-                              });
-                              m.getSharedTrainingStore().setActiveView('sandbox');
-                              navigateTo('training');
-                            });
-                          }}
-                        >
-                          {t('training.sandbox.openFromBridge')}
-                        </Button>
-                      )}
-                      {onPlayAgain && (
-                        <Button variant="secondary" onClick={() => onPlayAgain()}>
-                          {t('review.actions.playAgainBtn')}
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })()}
               </div>
             )}
 
