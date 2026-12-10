@@ -30,11 +30,24 @@
   --dock-bg: rgba(10,24,18,.72);  /* floating dock */
   --pill-bg: rgba(10,24,18,.6);  /* top-bar pills */
   --seg-gap: rgba(8,16,12,.55);  /* hairline between mix-bar segments */
-  --seg-ink: #0f1713;  /* dark ink on solid coloured mix-bar segments (4.5:1+ in all themes) */
-  --seg-call: var(--under);  /* mix-bar call segment */
-  --seg-raise-1: #eba878;  /* mix-bar small raise step (solid light amber) */
-  --seg-raise-2: var(--over);  /* mix-bar medium raise step */
-  --seg-raise-3: #d47e42;  /* mix-bar large raise step (solid deep amber) */
+  --seg-ink: #0c1410;  /* dark ink on bright coloured mix-bar segments (4.5:1+ in all dark themes) */
+  --act-fold: #2f3d44;
+  --act-fold-text: #c2cfd6;
+  --act-check: #42c286;
+  --act-check-text: #8ee8bc;
+  --act-bet-sm: #f0946e;
+  --act-bet-sm-text: #f8bc9f;
+  --act-bet-md: #e86b5e;
+  --act-bet-md-text: #ffa298;
+  --act-bet-lg: #bf3434;
+  --act-bet-lg-ink: #ffffff;
+  --diff-agg: #ff7b6b;
+  --diff-pas: #4dd0e1;
+  --seg-call: var(--act-check);  /* mix-bar check/call segment (crisp emerald) */
+  --seg-raise-1: var(--act-bet-sm);  /* mix-bar small bet/raise step (warm coral) */
+  --seg-raise-2: var(--act-bet-md);  /* mix-bar medium bet/raise step (poker crimson) */
+  --seg-raise-3: var(--act-bet-lg);  /* mix-bar large bet/all-in step (deep ruby) */
+  --seg-raise-3-ink: var(--act-bet-lg-ink);
   --seg-brass: var(--brass);  /* mix-bar brass highlight segment */
   --seg-ok: #5bc28f;  /* mix-bar match segment (solid high-luminance green) */
 
@@ -332,6 +345,19 @@
   --dock-bg: rgba(255,255,255,.93);
   --pill-bg: #ffffff;
   --seg-gap: rgba(255,255,255,.92);
+  --seg-ink: #ffffff;
+  --act-fold: #cfd8dc;
+  --act-fold-text: #37474f;
+  --act-check: #1f8a58;
+  --act-check-text: #14633e;
+  --act-bet-sm: #c85a32;
+  --act-bet-sm-text: #8c3718;
+  --act-bet-md: #b8322c;
+  --act-bet-md-text: #851a15;
+  --act-bet-lg: #8f1b1b;
+  --act-bet-lg-ink: #ffffff;
+  --diff-agg: #c93b33;
+  --diff-pas: #0e7a8c;
 
   /* ---- Text */
   --text: #0f1713;
@@ -409,6 +435,19 @@
   --dock-bg: rgba(255,255,255,.93);
   --pill-bg: #ffffff;
   --seg-gap: rgba(255,255,255,.92);
+  --seg-ink: #ffffff;
+  --act-fold: #cfd8dc;
+  --act-fold-text: #37474f;
+  --act-check: #1f8a58;
+  --act-check-text: #14633e;
+  --act-bet-sm: #c85a32;
+  --act-bet-sm-text: #8c3718;
+  --act-bet-md: #b8322c;
+  --act-bet-md-text: #851a15;
+  --act-bet-lg: #8f1b1b;
+  --act-bet-lg-ink: #ffffff;
+  --diff-agg: #c93b33;
+  --diff-pas: #0e7a8c;
 
   /* ---- Text */
   --text: #231d12;

@@ -26,6 +26,7 @@ import {
 } from '../../kit/heat-grid/HeatGrid';
 import { Lamp, type LampMood } from '../../kit/lamp/Lamp';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
+import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import styles from './HomeRoom.module.css';
 
 export interface HomeRoomProps {
@@ -74,9 +75,9 @@ export function HomeRoom({
   const [lampWoken, setLampWoken] = useState(false);
   const [guideDismissed, setGuideDismissed] = useState(() => {
     try {
-      return typeof window !== 'undefined' && window.localStorage.getItem('riverline.study-guide-dismissed.v1') === '1';
+      return typeof window === 'undefined' || window.localStorage.getItem('riverline.study-guide-dismissed.v1') !== '0';
     } catch {
-      return false;
+      return true;
     }
   });
 
@@ -278,6 +279,15 @@ export function HomeRoom({
 
   const dayFormatter = new Intl.DateTimeFormat(prefs.lang, { weekday: 'narrow' });
   const dayLongFormatter = new Intl.DateTimeFormat(prefs.lang, { weekday: 'short' });
+  const greetingText = prefs.playerName.trim()
+    ? t('home.greeting.named', {
+        greeting: t(`home.greeting.${greetingBucket}`).replace(/\.$/, ''),
+        name: prefs.playerName.trim(),
+      })
+    : t(`home.greeting.${greetingBucket}`);
+  const primaryStep = visitState !== 'first_visit' ? nextSteps[0] : undefined;
+  const primaryStepContent = primaryStep ? renderStepContent(primaryStep) : undefined;
+  const secondarySteps = visitState !== 'first_visit' ? nextSteps.slice(1) : [];
 
   return (
     <div className={styles.room}>
@@ -309,10 +319,72 @@ export function HomeRoom({
           </div>
         </Panel>
       )}
+
+      {/* Card Room Hero Stage (table-first centerpiece) */}
+      <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading">
+        <div className={styles.eyebrow}>{t('home.teacher.eyebrow')}</div>
+        <h1 id="home-greeting-heading" className={styles.heroGreeting}>
+          {greetingText}
+        </h1>
+
+        <button
+          type="button"
+          className={styles.heroFeltOval}
+          onClick={() => onOpenTraining('solver_table')}
+          aria-label={t('home.solverTableCta')}
+        >
+          <span className={styles.heroFeltCards} dir="ltr">
+            <PlayingCard card="Ah" />
+            <PlayingCard card="Kh" />
+          </span>
+        </button>
+
+        {visitState === 'first_visit' ? (
+          <div className={styles.heroCtaStack}>
+            <p className={styles.heroSubtitle}>{t('home.firstVisit.title')}</p>
+            <div className={styles.heroActionRow}>
+              <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
+                {t('home.solverTableCta')}
+              </Button>
+              <Button variant="secondary" onClick={onOpenHandRecorder}>
+                {t('home.firstVisit.primaryCta')}
+              </Button>
+              <Button variant="secondary" onClick={() => onOpenTraining('quick_drill')}>
+                {t('home.firstVisit.drillCta')}
+              </Button>
+              <Button variant="secondary" onClick={() => onOpenEquity()}>
+                {t('home.firstVisit.equityCta')}
+              </Button>
+            </div>
+          </div>
+        ) : primaryStep && primaryStepContent ? (
+          <div className={styles.heroCtaStack}>
+            <p className={styles.heroSubtitle}>{primaryStepContent.title}</p>
+            <p className={styles.heroReason}>{primaryStepContent.reason}</p>
+            <div className={styles.heroActionRow}>
+              <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
+                {primaryStepContent.cta}
+              </Button>
+              <Button variant="secondary" onClick={() => onOpenTraining('solver_table')}>
+                {t('home.solverTableCta')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className={styles.heroCtaStack}>
+            <p className={styles.heroSubtitle}>{t('home.coach.returningSummary', { count: 0 })}</p>
+            <div className={styles.heroActionRow}>
+              <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
+                {t('home.solverTableCta')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </section>
+
       <div className={styles.coachGrid}>
         <Panel
           as="section"
-          titleId="home-greeting-heading"
           tier={
             topLeak
               ? { tier: topLeak.tier, source: t('tier.source.baseline') }
@@ -324,22 +396,13 @@ export function HomeRoom({
             {prefs.showLamp && (
               <div className={styles.lampStage}>
                 <Lamp
-                  size={128}
+                  size={72}
                   mood={lampMood}
                   onWake={() => setLampWoken(true)}
                 />
               </div>
             )}
 
-            <div className={styles.eyebrow}>{t('home.teacher.eyebrow')}</div>
-            <h1 id="home-greeting-heading" className={styles.greeting}>
-              {prefs.playerName.trim()
-                ? t('home.greeting.named', {
-                    greeting: t(`home.greeting.${greetingBucket}`).replace(/\.$/, ''),
-                    name: prefs.playerName.trim(),
-                  })
-                : t(`home.greeting.${greetingBucket}`)}
-            </h1>
             <p className={styles.coachSummary}>
               {visitState === 'first_visit'
                 ? t('home.coach.firstVisitSummary')
@@ -425,29 +488,17 @@ export function HomeRoom({
             >
               <p className={styles.firstVisitBody}>{t('home.firstVisit.body')}</p>
               <div className={styles.actionRow}>
-                <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
-                  {t('home.solverTableCta')}
-                </Button>
                 <Button variant="secondary" onClick={() => onOpenTraining('sandbox')}>
                   {t('home.firstVisit.sandboxCta')}
                 </Button>
                 <Button variant="secondary" onClick={() => onOpenStrategy('playbook')}>
                   {t('home.firstVisit.playbookCta')}
                 </Button>
-                <Button variant="secondary" onClick={onOpenHandRecorder}>
-                  {t('home.firstVisit.primaryCta')}
-                </Button>
-                <Button variant="secondary" onClick={() => onOpenTraining('quick_drill')}>
-                  {t('home.firstVisit.drillCta')}
-                </Button>
-                <Button variant="secondary" onClick={() => onOpenEquity()}>
-                  {t('home.firstVisit.equityCta')}
-                </Button>
               </div>
             </Panel>
-          ) : (
+          ) : secondarySteps.length > 0 ? (
             <section aria-label={t('home.steps.heading')} className={styles.stepsList}>
-              {nextSteps.map((step, index) => {
+              {secondarySteps.map((step, index) => {
                 const content = renderStepContent(step);
                 const rankClass =
                   step.rank === 1
@@ -489,7 +540,7 @@ export function HomeRoom({
                 );
               })}
             </section>
-          )}
+          ) : null}
 
           <div className={nightCard ? `${styles.twoUpGrid} ${styles.twoUpGridSplit}` : styles.twoUpGrid}>
             {nightCard && (

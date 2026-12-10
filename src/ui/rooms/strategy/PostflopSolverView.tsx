@@ -39,6 +39,7 @@ import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { HeatGrid, type HeatGridRow, type HeatTone } from '../../kit/heat-grid/HeatGrid';
 import { TextField } from '../../kit/input/TextField';
+import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
@@ -771,6 +772,30 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 </div>
 
                 <PanelSection label={t('strategy.solver.actionsHeading')}>
+                  <MixBar
+                    wipeKey={inspection.nodeId}
+                    segments={inspection.actions
+                      .filter((act) => act.frequency > 0.005)
+                      .map((act, idx): MixSegment => {
+                        const tone: MixSegmentTone =
+                          act.kind === 'fold'
+                            ? 'fold'
+                            : act.kind === 'check' || act.kind === 'call'
+                              ? 'call'
+                              : act.kind === 'all_in'
+                                ? 'raise3'
+                                : idx <= 1
+                                  ? 'raise1'
+                                  : 'raise2';
+                        const pct = Math.round(act.frequency * 100);
+                        return {
+                          id: `solver-mix-${act.actionIndex}`,
+                          pct: act.frequency * 100,
+                          label: `${localizeSolverLabel(act.label)} ${pct}%`,
+                          tone,
+                        };
+                      })}
+                  />
                   <div className={styles.chipGroup}>
                     {inspection.actions.map((act) => (
                       <Button
