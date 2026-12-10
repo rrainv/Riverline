@@ -106,6 +106,20 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
     chipSeats: [],
   });
 
+  const duelTerminalKey =
+    live && live.pokerState.terminal.isTerminal
+      ? `${live.handNumber}:${live.pokerState.terminal.winnerPlayerIds.join(',')}`
+      : null;
+
+  useEffect(() => {
+    if (!duelTerminalKey || !live) return;
+    if (live.pokerState.terminal.winnerPlayerIds.includes('hero')) {
+      playTableSound('win');
+    } else {
+      playTableSound('warn');
+    }
+  }, [duelTerminalKey]);
+
   const canDealNext = Boolean(
     live && live.pokerState.terminal.isTerminal && live.handNumber < live.totalHands,
   );

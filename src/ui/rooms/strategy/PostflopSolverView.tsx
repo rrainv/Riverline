@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
+import { navigateTo } from '../../../domain/shellState';
 import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
 import {
   createSolverQuizStore,
@@ -90,6 +91,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [boardPickerSlot, setBoardPickerSlot] = useState<number | null>(null);
   const [deadPickerOpen, setDeadPickerOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [nodeLockOpen, setNodeLockOpen] = useState(false);
+  const prevStatusRef = useRef<string>('idle');
   const [customLockPcts, setCustomLockPcts] = useState<number[]>([]);
   const [testOpponent, setTestOpponent] = useState<StrategyTestOpponentId>('realistic_rec');
   const [testReport, setTestReport] = useState<StrategyTestReport | null>(null);
@@ -117,6 +120,13 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
   const baselineInspection = inspection ? (baselineGtoInspections[inspection.nodeId] ?? null) : null;
   const canShowDiff = nodeLocks.length > 0 && baselineInspection !== null;
+
+  useEffect(() => {
+    if (prevStatusRef.current === 'running' && status === 'solved') {
+      playTableSound('win');
+    }
+    prevStatusRef.current = status;
+  }, [status]);
 
   useEffect(() => {
     if (!inspection) {
@@ -795,21 +805,52 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       </ChipButton>
                     ))}
                   </div>
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      playTableSound('card');
-                      quizStore.startNodeQuiz({
-                        inspection,
-                        board,
-                        potBb: inspection.potBb || solver.potBbSignal.value,
-                        stackBb: solver.effectiveStackBbSignal.value,
-                        lineSummary: nodePath.map((s) => localizeSolverLabel(s.label)).join(' -> '),
-                      });
-                    }}
-                  >
-                    {t('strategy.solver.quiz.launchBtn')}
-                  </Button>
+                  <div className={styles.chipGroup}>
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        playTableSound('card');
+                        quizStore.startNodeQuiz({
+                          inspection,
+                          board,
+                          potBb: inspection.potBb || solver.potBbSignal.value,
+                          stackBb: solver.effectiveStackBbSignal.value,
+                          lineSummary: nodePath.map((s) => localizeSolverLabel(s.label)).join(' -> '),
+                        });
+                      }}
+                    >
+                      {t('strategy.solver.quiz.launchBtn')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        playTableSound('card');
+                        void import('../../../domain/training').then((m) => {
+                          m.queueSandboxSpot({
+                            handClass: selectedHandClass ?? 'AKs',
+                            board: [...board],
+                            potBb: inspection.potBb || solver.potBbSignal.value,
+                            stackBb: solver.effectiveStackBbSignal.value,
+                            position: inspection.player === 0 ? 'BB' : 'BTN',
+                          });
+                          m.getSharedTrainingStore().setActiveView('sandbox');
+                          navigateTo('training');
+                        });
+                      }}
+                    >
+                      Play this spot
+                    </Button>
+                    <ChipButton
+                      selected={nodeLockOpen || nodeLocks.length > 0}
+                      onToggle={() => setNodeLockOpen((v) => !v)}
+                    >
+                      {nodeLocks.length > 0
+                        ? `Node Lock (${nodeLocks.length})`
+                        : nodeLockOpen
+                          ? 'Hide Node Lock'
+                          : 'Node Lock & Exploit'}
+                    </ChipButton>
+                  </div>
                 </div>
 
                 <PanelSection label={t('strategy.solver.actionsHeading')}>
@@ -877,7 +918,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   </div>
                 </PanelSection>
 
-                <PanelSection label={t('strategy.solver.exploit.heading')}>
+                {(nodeLockOpen || nodeLocks.length > 0) && (
+                  <PanelSection label={t('strategy.solver.exploit.heading')}>
                   <div className={styles.chipGroup}>
                     {(
                       [
@@ -968,7 +1010,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       {t('strategy.solver.exploit.applyCustomBtn')}
                     </Button>
                   </div>
-                </PanelSection>
+                  </PanelSection>
+                )}
 
                 <PanelSection label={t('strategy.solver.matrixHeading')}>
                   <div className={styles.rulesBar}>

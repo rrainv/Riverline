@@ -86,7 +86,19 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
 
   useEffect(() => {
     setConfidence(undefined);
+    if (ex?.exerciseId) {
+      playTableSound('card');
+    }
   }, [ex?.exerciseId]);
+
+  useEffect(() => {
+    if (!grade) return;
+    if (grade.matchesUserPlan === false) {
+      playTableSound('warn');
+    } else if (grade.matchesUserPlan === true || grade.baselineTier !== 'unavailable') {
+      playTableSound('win');
+    }
+  }, [grade]);
   const motionRef = useRef<DrillMotionTracker>({
     lastSig: null,
     lastExerciseId: null,
