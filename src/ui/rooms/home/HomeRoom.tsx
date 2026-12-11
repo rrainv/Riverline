@@ -18,7 +18,6 @@ import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import {
-  HeatGrid,
   type HeatGridCell,
   type HeatGridRow,
   type HeatTone,
@@ -483,7 +482,11 @@ export function HomeRoom({
         name: prefs.playerName.trim(),
       })
     : t(`home.greeting.${greetingBucket}`);
-  const primaryStep = visitState !== 'first_visit' ? nextSteps[0] : undefined;
+  // The live game night already has its own tile on the right, so never repeat it as the center CTA.
+  const primaryStep =
+    visitState !== 'first_visit'
+      ? nextSteps.find((s) => !(nightCard && s.action.kind === 'continue_night'))
+      : undefined;
   const primaryStepContent = primaryStep ? renderStepContent(primaryStep) : undefined;
   void guideDismissed;
   void setGuideDismissed;
@@ -573,27 +576,27 @@ export function HomeRoom({
               </div>
 
               {topLeak !== null || visitState !== 'first_visit' ? (
-                <div dir="ltr">
-                  <HeatGrid
-                    variant="leakMap"
-                    compact
-                    ariaLabel={t('home.leak.aria')}
-                    columnHeaders={leakMap.positions}
-                    rows={leakRows}
-                    activeId={topLeak?.key ?? store.selectedLeakCellKeySignal.value}
-                    animateEntrance={false}
-                    onActivateCell={(cell) => {
-                      store.selectLeakCell(cell.id);
-                      const pos = cell.id.split('|')[1];
-                      if (pos) {
-                        onOpenStrategy('leakMap', {
-                          rowId: 'first_in',
-                          position: pos,
-                          leakCellKey: cell.id,
-                        });
-                      }
-                    }}
-                  />
+                <div
+                  className={`${styles.leakGhostGrid} ${styles.leakGhostLive}`}
+                  style={{ '--leak-cols': leakMap.positions.length } as Record<string, number>}
+                  role="img"
+                  aria-label={t('home.leak.aria')}
+                  dir="ltr"
+                >
+                  {leakRows.flatMap((row) =>
+                    row.cells.map((cell) => (
+                      <span
+                        key={cell.id}
+                        className={
+                          cell.tone === 'overHigh' || cell.tone === 'underHigh'
+                            ? `${styles.leakGhostCell} ${styles.leakGhostCellAccent}`
+                            : cell.tone === 'okLow' || cell.tone === 'overLow' || cell.tone === 'underLow'
+                              ? `${styles.leakGhostCell} ${styles.leakGhostCellOk}`
+                              : styles.leakGhostCell
+                        }
+                      />
+                    )),
+                  )}
                 </div>
               ) : (
                 <div className={styles.leakGhostGrid} aria-hidden="true">
