@@ -20,6 +20,7 @@ export default defineConfig({
     entries: ['index.html'],
   },
   build: {
+    target: 'es2022',
     rollupOptions: {
       output: {
         manualChunks(id) {

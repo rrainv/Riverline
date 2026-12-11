@@ -28,9 +28,16 @@ tract-onnx = { version = "0.21", optional = true }
 default = ["onnx"]
 onnx = ["dep:tract-onnx"]
 
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release]
 opt-level = 3
-lto = true
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 panic = "abort"
 strip = true
+
+[profile.release.package.riverline-solver]
+opt-level = 3
+codegen-units = 1

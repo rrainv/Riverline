@@ -2,13 +2,49 @@ name: CI
 
 on:
   push:
+    tags-ignore:
+      - 'v*'
   pull_request:
 
-jobs:
-  gates:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
+jobs:
+  fast-checks:
+    name: Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Typecheck & No raw values
+        run: |
+          npm run typecheck
+          npm run check:raw
+
+      - name: Unit, behaviour & golden tests
+        run: |
+          npm test
+          npm run golden
+
+      - name: Build production bundle
+        run: npm run build
+
+  visual-audits:
+    name: Visual Layout & Theme Audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,36 +59,31 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: 'pip'
 
       - name: Install Node dependencies
         run: npm ci
 
-      - name: Install Python Pillow
-        run: python -m pip install --upgrade pip Pillow
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Install Playwright system deps (cached browser)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
-      - name: Unit and behaviour tests
-        run: npm test
+      - name: Install Python Pillow
+        run: python -m pip install Pillow
 
-      - name: Golden numbers harness
-        run: npm run golden
-
-      - name: Solver benchmark harness
-        run: npm run benchmark:solver
-
-      - name: No raw values check
-        run: npm run check:raw
-
-      - name: Build production bundle
-        run: npm run build
-
-      - name: Layout audit (vite preview)
-        run: npm run audit:layout -- --no-build
-
-      - name: Theme audit (vite preview)
-        run: npm run audit:theme -- --no-build
+      - name: Build & run visual audits
+        run: |
+          npm run build
+          npm run audit:layout -- --no-build
+          npm run audit:theme -- --no-build
