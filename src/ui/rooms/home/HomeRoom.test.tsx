@@ -69,7 +69,7 @@ describe('HomeRoom (/)', () => {
     expect(heading?.textContent).toBe('Good evening.');
     expect(host.textContent).toContain("Friday at Dan's");
     expect(
-      host.querySelector('[role="grid"][aria-label="Compact leak map snapshot"]'),
+      host.querySelector('[role="img"][aria-label="Compact leak map snapshot"]'),
     ).not.toBeNull();
 
     findButtonByText(host, 'Training').click();

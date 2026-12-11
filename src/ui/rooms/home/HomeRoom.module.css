@@ -9,9 +9,9 @@
 .cardRoomStage {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-5);
-  align-items: center;
-  min-block-size: calc(100dvh - 180px);
+  gap: var(--sp-3);
+  align-items: stretch;
+  min-block-size: calc(100dvh - 190px);
   padding-block: var(--sp-2);
   min-inline-size: 0;
 }
@@ -19,15 +19,25 @@
 @media (min-width: 1120px) {
   .cardRoomStage {
     grid-template-columns: minmax(265px, 305px) minmax(0, 1fr) minmax(280px, 325px);
-    gap: var(--sp-5);
+    gap: var(--sp-3);
   }
 }
 
+/* Bento columns: every tile stretches so all three columns share the same top and bottom edge */
 .wingCol {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
   min-inline-size: 0;
+}
+
+.wingCol > * {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.wingCol > .bentoOffersRail {
+  flex: 0 0 auto;
 }
 
 .heroTeacherLine {
@@ -125,8 +135,17 @@
   justify-content: center;
   text-align: center;
   gap: var(--sp-3);
-  padding-block: var(--sp-4);
+  padding-block: var(--sp-5);
   padding-inline: var(--sp-4);
+  min-inline-size: 0;
+  border-radius: var(--radius);
+  background: radial-gradient(
+    120% 80% at 50% 30%,
+    color-mix(in srgb, var(--accent) 7%, var(--panel-bg)),
+    var(--panel-bg)
+  );
+  border: 1px solid var(--panel-border);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
 }
 
 .heroGreeting {
@@ -830,10 +849,14 @@
 
 .leakGhostGrid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--leak-cols, 6), minmax(0, 1fr));
   gap: var(--sp-1);
   padding-block: var(--sp-1);
   opacity: 0.28;
+}
+
+.leakGhostLive {
+  opacity: 0.6;
 }
 
 .leakGhostCell {
