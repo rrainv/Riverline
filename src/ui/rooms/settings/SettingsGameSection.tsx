@@ -130,16 +130,18 @@ export function SettingsGameSection() {
         </PanelSection>
 
         <PanelSection label={t('settings.game.poolLabel')}>
-          <SegmentedControl<PreflopPoolStyle>
-            ariaLabel={t('settings.game.poolLabel')}
-            value={active.poolStyle}
-            onChange={(p) => updateGameSettings({ poolStyle: p })}
-            options={[
-              { value: 'standard', label: t('settings.game.pool.standard') },
-              { value: 'loose_calling', label: t('settings.game.pool.looseCalling') },
-              { value: 'tight_passive', label: t('settings.game.pool.tightPassive') },
-            ]}
-          />
+          <div className={styles.fitControl}>
+            <SegmentedControl<PreflopPoolStyle>
+              ariaLabel={t('settings.game.poolLabel')}
+              value={active.poolStyle}
+              onChange={(p) => updateGameSettings({ poolStyle: p })}
+              options={[
+                { value: 'standard', label: t('settings.game.pool.standard') },
+                { value: 'loose_calling', label: t('settings.game.pool.looseCalling') },
+                { value: 'tight_passive', label: t('settings.game.pool.tightPassive') },
+              ]}
+            />
+          </div>
         </PanelSection>
 
         <PanelSection label={t('settings.game.customProfilesLabel')}>

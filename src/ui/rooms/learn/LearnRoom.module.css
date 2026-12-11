@@ -24,12 +24,12 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-4);
+  gap: var(--sp-5);
+  padding: var(--sp-4) var(--sp-6);
   border-radius: var(--radius);
   background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
+  border: var(--panel-border);
+  box-shadow: var(--shadow);
 }
 
 .headingGroup {
@@ -93,6 +93,13 @@
   min-width: 0;
 }
 
+@media (min-width: 960px) {
+  .detailColumn {
+    position: sticky;
+    top: var(--sp-5);
+  }
+}
+
 .pathMetaRow {
   display: flex;
   align-items: center;
@@ -109,6 +116,7 @@
 }
 
 .pathNode {
+  position: relative;
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   gap: var(--sp-3);
@@ -618,20 +626,24 @@
 .trackFilterRow {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-1-5);
-  margin-block-end: var(--sp-2);
+  gap: var(--sp-3);
+  margin-block: var(--sp-3) var(--sp-4);
 }
 
 .trackPill {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--h-chip);
   border: 1px solid var(--line2);
   border-radius: var(--radius-pill);
   background: var(--well);
   color: var(--text2);
   font-family: var(--font);
-  font-size: var(--fs-micro);
+  font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
-  padding: var(--sp-1) var(--sp-2-5);
+  padding-inline: var(--sp-5);
   cursor: pointer;
   transition:
     background-color var(--dur-1) var(--ease-out),
@@ -647,79 +659,99 @@
 .trackPillActive {
   background: var(--sel-bg);
   border-color: var(--accent);
-  color: var(--text);
+  color: var(--accent-text);
 }
 
 .trackPillEmerald.trackPillActive {
-  border-color: var(--good);
-  background: color-mix(in srgb, var(--good) 14%, var(--well));
-  color: var(--text);
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 16%, var(--well));
+  color: var(--ok-text);
 }
 
 .trackPillCoral.trackPillActive {
-  border-color: var(--bad);
-  background: color-mix(in srgb, var(--bad) 14%, var(--well));
-  color: var(--text);
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 16%, var(--well));
+  color: var(--danger);
 }
 
 .trackGroupEmerald {
-  color: var(--good);
+  color: var(--ok-text);
 }
 
 .trackGroupBrass {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .trackGroupCoral {
-  color: var(--bad);
+  color: var(--danger);
 }
 
-.pathNodeEmerald {
-  border-inline-start: 2px solid color-mix(in srgb, var(--good) 45%, transparent);
+.pathNodeEmerald .statusDotReady {
+  border-color: color-mix(in srgb, var(--ok) 65%, var(--text2));
 }
 
 .pathNodeEmerald.pathNodeActive {
-  border-color: color-mix(in srgb, var(--good) 55%, var(--line2));
-  border-inline-start: 3px solid var(--good);
-  background: color-mix(in srgb, var(--good) 11%, var(--well));
+  border-color: color-mix(in srgb, var(--ok) 55%, var(--line2));
+  background: color-mix(in srgb, var(--ok) 12%, var(--well));
 }
 
-.pathNodeBrass {
-  border-inline-start: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+.pathNodeEmerald.pathNodeActive::before,
+.pathNodeBrass.pathNodeActive::before,
+.pathNodeCoral.pathNodeActive::before {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 0;
+  inline-size: 3px;
+  border-radius: var(--radius-pill);
+}
+
+.pathNodeEmerald.pathNodeActive::before {
+  background: var(--ok);
+}
+
+.pathNodeBrass .statusDotReady {
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--text2));
 }
 
 .pathNodeBrass.pathNodeActive {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line2));
-  border-inline-start: 3px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 11%, var(--well));
+  background: color-mix(in srgb, var(--accent) 12%, var(--well));
 }
 
-.pathNodeCoral {
-  border-inline-start: 2px solid color-mix(in srgb, var(--bad) 45%, transparent);
+.pathNodeBrass.pathNodeActive::before {
+  background: var(--accent);
+}
+
+.pathNodeCoral .statusDotReady {
+  border-color: color-mix(in srgb, var(--danger) 65%, var(--text2));
 }
 
 .pathNodeCoral.pathNodeActive {
-  border-color: color-mix(in srgb, var(--bad) 55%, var(--line2));
-  border-inline-start: 3px solid var(--bad);
-  background: color-mix(in srgb, var(--bad) 11%, var(--well));
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--line2));
+  background: color-mix(in srgb, var(--danger) 12%, var(--well));
+}
+
+.pathNodeCoral.pathNodeActive::before {
+  background: var(--danger);
 }
 
 .statusDotEmerald {
-  background: var(--good);
-  border-color: var(--good);
+  background: var(--ok);
+  border-color: var(--ok);
 }
 
 .statusDotCoral {
-  background: var(--bad);
-  border-color: var(--bad);
+  background: var(--danger);
+  border-color: var(--danger);
 }
 
 /* Visual Mini-Diagrams */
 .visualAnchor {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
+  gap: var(--sp-4);
+  padding: var(--sp-5);
   border-radius: var(--radius-s);
   background: linear-gradient(
     180deg,
@@ -736,13 +768,13 @@
   block-size: 12px;
   border-radius: var(--radius-pill);
   overflow: hidden;
-  background: var(--tint);
-  border: 1px solid var(--line);
+  background: var(--track);
+  border: 1px solid var(--line2);
 }
 
 .visualSegEmerald {
   block-size: 100%;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--good) 75%, var(--accent) 15%), var(--good));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ok) 80%, var(--accent) 12%), var(--ok));
   transition: width var(--dur-2) var(--ease-out);
 }
 
@@ -754,7 +786,7 @@
 
 .visualSegCoral {
   block-size: 100%;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--bad) 75%, transparent), var(--bad));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 80%, transparent), var(--danger));
   transition: width var(--dur-2) var(--ease-out);
 }
 
@@ -762,7 +794,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--sp-2);
+  gap: var(--sp-4);
   font-size: var(--fs-caption);
   color: var(--text2);
 }
@@ -770,7 +802,7 @@
 .visualLegendItem {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1-5);
+  gap: var(--sp-3);
 }
 
 .legendSwatchEmerald,
@@ -783,7 +815,7 @@
 }
 
 .legendSwatchEmerald {
-  background: var(--good);
+  background: var(--ok);
 }
 
 .legendSwatchBrass {
@@ -791,7 +823,7 @@
 }
 
 .legendSwatchCoral {
-  background: var(--bad);
+  background: var(--danger);
 }
 
 .sprZones {

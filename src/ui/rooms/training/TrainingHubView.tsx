@@ -59,9 +59,9 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
       <div className={styles.lobbyHeroGrid}>
         <div className={`${styles.lobbyHeroCard} ${styles.lobbyHeroCardAccent}`}>
           <svg className={styles.lobbyCardWatermark} viewBox="0 0 180 80" aria-hidden="true">
-            <rect x="16" y="14" width="148" height="54" rx="27" fill="none" stroke="currentColor" strokeWidth="2" />
-            <rect x="74" y="28" width="14" height="20" rx="2" fill="currentColor" opacity="0.5" />
-            <rect x="92" y="28" width="14" height="20" rx="2" fill="currentColor" opacity="0.3" />
+            <rect x="16" y="14" width="148" height="54" rx="27" fill="none" stroke="currentColor" strokeWidth="2.2" />
+            <rect x="73" y="27" width="15" height="22" rx="2.5" fill="currentColor" fillOpacity="0.82" stroke="currentColor" strokeWidth="1.2" />
+            <rect x="92" y="27" width="15" height="22" rx="2.5" fill="currentColor" fillOpacity="0.58" stroke="currentColor" strokeWidth="1.2" />
           </svg>
           <div className={styles.lobbyCardHeader}>
             <span className={styles.lobbyEyebrow}>

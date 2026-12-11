@@ -7,7 +7,7 @@ import {
   updateAppearance,
 } from '../../../domain/appearance';
 import { playTableSound } from '../../../domain/audio/tableAudio';
-import { t } from '../../../i18n';
+import { loc, t } from '../../../i18n';
 import { Button } from '../../kit/button/Button';
 import { ChipButton } from '../../kit/choice/Choice';
 import { TeacherCallout } from '../../kit/lamp/Lamp';
@@ -55,7 +55,9 @@ export function SettingsMotionSection() {
         </div>
 
         <div className={styles.section}>
-          <div className={styles.sectionLabel}>{t('settings.minimalCards.label')}</div>
+          <div className={styles.sectionLabel}>
+            {loc('Card animation', 'Анимация карт', 'אנימציית קלפים')}
+          </div>
           <div className={styles.toggleRow}>
             <button
               type="button"
@@ -80,7 +82,9 @@ export function SettingsMotionSection() {
 
         <div className={styles.section}>
           <div className={styles.sectionHeaderRow}>
-            <div className={styles.sectionLabel}>{t('settings.sound.label')}</div>
+            <div className={styles.sectionLabel}>
+              {loc('Table audio', 'Звук стола', 'שמע שולחן')}
+            </div>
             <Button
               variant="secondary"
               onClick={() => {

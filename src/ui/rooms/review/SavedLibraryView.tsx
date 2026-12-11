@@ -387,7 +387,7 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
   return (
     <div className={styles.savedLibraryLayout}>
       <div className={styles.savedListCol}>
-        <Panel title={t('savedLibrary.heading')}>
+        <Panel>
           <div className={styles.libraryToolbar}>
             <div className={styles.filterRow}>
               <div className={styles.chipGroup}>
@@ -614,10 +614,17 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
                       </span>
 
                       <span className={styles.savedSub}>
-                        {`${t('recorder.saved.metaLine', {
-                          preset: presetLabel,
-                          count: item.actionCount,
-                        })} · `}
+                        {`${
+                          item.actionCount === 1
+                            ? t('recorder.saved.metaLine', {
+                                preset: presetLabel,
+                                count: item.actionCount,
+                              }).replace(/\b1 actions\b/, '1 action')
+                            : t('recorder.saved.metaLine', {
+                                preset: presetLabel,
+                                count: item.actionCount,
+                              })
+                        } · `}
                         <PokerNotation>{formatPotAmount(item.finalPotBb, unit)}</PokerNotation>
                       </span>
 

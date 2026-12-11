@@ -140,13 +140,16 @@ export function SettingsTeacherSection() {
       <Panel as="div">
         <div className={styles.sectionFirst}>
           <div className={styles.sectionLabel}>{t('settings.profile.heading')}</div>
-          <TextField
-            value={prefs.playerName}
-            ariaLabel={t('settings.profile.nameLabel')}
-            placeholder={t('settings.profile.namePlaceholder')}
-            ltrInput={false}
-            onValueChange={(next) => updateAppearance({ playerName: next.slice(0, 24) })}
-          />
+          <div className={styles.profileNameField}>
+            <div className={styles.fieldLabel}>{t('settings.profile.nameLabel')}</div>
+            <TextField
+              value={prefs.playerName}
+              ariaLabel={t('settings.profile.nameLabel')}
+              placeholder={t('settings.profile.namePlaceholder')}
+              ltrInput={false}
+              onValueChange={(next) => updateAppearance({ playerName: next.slice(0, 24) })}
+            />
+          </div>
           <div className={styles.fieldLabel}>{t('settings.profile.goalLabel')}</div>
           <div
             className={styles.chipRow}
@@ -169,7 +172,9 @@ export function SettingsTeacherSection() {
 
       <Panel as="div">
         <div className={styles.sectionFirst}>
-          <div className={styles.sectionLabel}>{t('settings.teacher.showLamp')}</div>
+          <div className={styles.sectionLabel}>
+            {loc('Lamp companion', 'Компаньон Лампа', 'מנורת המורה')}
+          </div>
           <div className={styles.toggleRow}>
             <button
               type="button"
@@ -190,7 +195,9 @@ export function SettingsTeacherSection() {
         </div>
 
         <div className={styles.section}>
-          <div className={styles.sectionLabel}>{t('settings.teacher.askBeforeVerdict')}</div>
+          <div className={styles.sectionLabel}>
+            {loc('Review reflection', 'Рефлексия в разборе', 'חשיבה לפני פסק דין')}
+          </div>
           <div className={styles.toggleRow}>
             <button
               type="button"

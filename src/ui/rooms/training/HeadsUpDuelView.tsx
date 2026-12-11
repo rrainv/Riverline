@@ -190,7 +190,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
 
   if (!live) {
     return (
-      <div className={styles.column}>
+      <div className={styles.duelSetupWrap}>
         <Panel title={t('training.duel.heading')}>
           <div className={styles.spotSummary}>
             <p className={styles.promptText}>{t('training.setup.duelIntro')}</p>
@@ -351,13 +351,15 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
     ? [
         {
           card: live.heroCards[0],
+          state: 'face',
           winning: heroIsWinner && winningCardSet.has(live.heroCards[0]),
-          motion: allowCardMotion && activeMotion.dealHero ? 'deal' : 'none',
+          motion: 'none',
         },
         {
           card: live.heroCards[1],
+          state: 'face',
           winning: heroIsWinner && winningCardSet.has(live.heroCards[1]),
-          motion: allowCardMotion && activeMotion.dealHero ? 'deal' : 'none',
+          motion: 'none',
         },
       ]
     : allowCardMotion && activeMotion.heroFoldAnim
@@ -424,22 +426,26 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
     motion: allowCardMotion && idx >= activeMotion.dealBoardFrom ? 'deal' : 'none',
   }));
 
-  const sizes: LadderSizeOption[] = live.sizePresets.map((preset) => ({
-    id: preset.id,
-    label: preset.labelKey ? t(preset.labelKey) : preset.pctLabel,
-    displayAmount: `${preset.amountBb} bb`,
-    value: preset.amountBb,
-    adjustable: preset.adjustable,
-    step: 0.5,
-    min: preset.amountBb > 0 ? 1 : 0.5,
-    max: 100,
-    costDetail: t('training.duel.costDetail', {
-      call: preset.costLineValues.callBb,
-      pot: preset.costLineValues.potIfCalledBb,
-      behind: preset.costLineValues.behindBb,
-      spr: preset.costLineValues.spr,
-    }),
-  }));
+  const sizes: LadderSizeOption[] = live.sizePresets.map((preset) => {
+    const rawLabel = preset.labelKey ? t(preset.labelKey) : preset.pctLabel;
+    const displayAmount = `${preset.amountBb} bb`;
+    return {
+      id: preset.id,
+      label: rawLabel && rawLabel !== displayAmount ? rawLabel : undefined,
+      displayAmount,
+      value: preset.amountBb,
+      adjustable: preset.adjustable,
+      step: 0.5,
+      min: preset.amountBb > 0 ? 1 : 0.5,
+      max: 100,
+      costDetail: t('training.duel.costDetail', {
+        call: preset.costLineValues.callBb,
+        pot: preset.costLineValues.potIfCalledBb,
+        behind: preset.costLineValues.behindBb,
+        spr: preset.costLineValues.spr,
+      }),
+    };
+  });
 
   const activePreset =
     live.sizePresets.find((s) => s.id === selectedSizeId) ?? live.sizePresets[1] ?? live.sizePresets[0] ?? null;

@@ -523,6 +523,20 @@
   align-items: center;
 }
 
+.fitControl {
+  align-self: flex-start;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+}
+
+.profileNameField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  inline-size: 100%;
+  max-inline-size: 360px;
+}
+
 .accentBtn {
   display: inline-flex;
   align-items: center;

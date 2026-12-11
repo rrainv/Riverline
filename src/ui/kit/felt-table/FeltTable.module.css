@@ -2,21 +2,21 @@
   position: relative;
   width: 100%;
   max-width: 740px;
-  height: 296px;
+  height: 320px;
   margin-inline: auto;
   user-select: none;
 }
 
 .tableStage.compactStage {
-  height: 264px;
+  height: 288px;
 }
 
 .feltOval {
   position: absolute;
-  top: 48px;
-  bottom: 48px;
-  left: 64px;
-  right: 64px;
+  top: 52px;
+  bottom: 64px;
+  left: 68px;
+  right: 68px;
   border-radius: var(--radius-pill);
   background:
     radial-gradient(ellipse 68% 60% at 50% 38%, color-mix(in srgb, var(--text) 7%, transparent), transparent 72%),
@@ -56,9 +56,9 @@
 
 .compactStage .feltOval {
   top: 48px;
-  bottom: 50px;
-  left: 72px;
-  right: 72px;
+  bottom: 60px;
+  left: 68px;
+  right: 68px;
 }
 
 /* Center pot, board cards, showdown result */
@@ -314,10 +314,10 @@
 
 .dealerMark {
   position: absolute;
-  inset-inline-end: -4px;
-  bottom: -4px;
-  width: 20px;
-  height: 20px;
+  inset-inline-end: -8px;
+  bottom: -6px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -329,13 +329,14 @@
   font-weight: var(--fw-bold);
   border: 1px solid var(--felt-rim2);
   box-shadow: var(--elev-1);
+  z-index: 2;
 }
 
 .tag {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  top: calc(100% + 6px);
+  top: calc(100% + 10px);
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -350,7 +351,7 @@
 
 .tagAbove .tag {
   top: auto;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 8px);
 }
 
 .seatNameRow {
@@ -369,7 +370,7 @@
 .heroBadge {
   display: inline-flex;
   align-items: center;
-  padding: 1px var(--sp-2);
+  padding: 1px var(--sp-3);
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brass) 22%, var(--overlay-bg));
   border: 1px solid var(--brass);
@@ -385,7 +386,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
-  padding: 1px var(--sp-2);
+  padding: 1px var(--sp-3);
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ok) 20%, var(--overlay-bg));
   border: 1px solid color-mix(in srgb, var(--ok) 65%, var(--brass));
@@ -436,7 +437,7 @@
 }
 
 .tagAbove .bubble {
-  bottom: calc(100% + 44px);
+  bottom: calc(100% + 48px);
 }
 
 .bubbleSideLeft .bubble {
@@ -485,8 +486,16 @@
   transform: translateY(-50%);
   display: flex;
   direction: ltr;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
   z-index: var(--z-table);
+}
+
+.seatHero .seatCards {
+  gap: var(--sp-2);
+}
+
+.seatHero .cardsRight {
+  left: calc(100% + 14px);
 }
 
 .seatCards > * {

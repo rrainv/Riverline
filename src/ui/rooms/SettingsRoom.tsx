@@ -13,6 +13,7 @@ import {
   type SettingsSectionId,
 } from '../../domain/shellState';
 import type { StudyRepository } from '../../domain/storage';
+import pkg from '../../../package.json';
 import { loc, t } from '../../i18n';
 import { Button } from '../kit/button/Button';
 import { cx } from '../kit/state';
@@ -262,12 +263,34 @@ export function SettingsRoom({
 }: SettingsRoomProps) {
   void langSignal.value;
   const currentSection = activeSection ?? settingsSectionSignal.value;
+  const roomRef = useRef<HTMLElement | null>(null);
+  const didMountRef = useRef(false);
   const tabRefs = useRef(new Map<SettingsSectionId, HTMLButtonElement>());
   const isDesktop = isTauriDesktop();
   const [filterQuery, setFilterQuery] = useState('');
   const [caps, setCaps] = useState<NativeCapabilities | null>(null);
   const [updateInfo, setUpdateInfo] = useState<DesktopUpdateInfo | null>(null);
   const [updateStatus, setUpdateStatus] = useState<'idle' | 'checking' | 'installing' | 'uptodate' | 'error'>('idle');
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.scrollTo === 'function' &&
+      !(typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))
+    ) {
+      window.scrollTo({ top: 0 });
+    }
+    const workspaceEl =
+      roomRef.current?.closest('.workspace') ??
+      (typeof document !== 'undefined' ? document.querySelector('.workspace') : null);
+    if (workspaceEl && 'scrollTop' in workspaceEl) {
+      (workspaceEl as HTMLElement).scrollTop = 0;
+    }
+  }, [currentSection]);
 
   useEffect(() => {
     if (!isDesktop) return;
@@ -372,7 +395,7 @@ export function SettingsRoom({
   const filterPlaceholder = loc('Filter settings...', 'Фильтр настроек...', 'סינון הגדרות...');
 
   return (
-    <section className={styles.room} aria-labelledby="settings-heading">
+    <section ref={roomRef} className={styles.room} aria-labelledby="settings-heading">
       <div className={styles.studioLayout}>
         <aside className={styles.sidebar}>
           <div className={styles.sidebarHeader}>
@@ -447,7 +470,7 @@ export function SettingsRoom({
                   : loc('Riverline Web', 'Riverline Web', 'Riverline ווב')}
               </span>
               <span className={styles.versionBadge} dir="ltr">
-                {caps?.appVersion ? `v${caps.appVersion}` : 'v0.2.8'}
+                {`v${caps?.appVersion ?? pkg.version}`}
               </span>
             </div>
             <p className={styles.desktopMeta}>

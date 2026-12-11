@@ -9,35 +9,25 @@
 .cardRoomStage {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-3);
-  align-items: stretch;
+  gap: var(--sp-6);
+  align-items: center;
   min-block-size: calc(100dvh - 190px);
-  padding-block: var(--sp-2);
+  padding-block: var(--sp-3);
   min-inline-size: 0;
 }
 
 @media (min-width: 1120px) {
   .cardRoomStage {
-    grid-template-columns: minmax(265px, 305px) minmax(0, 1fr) minmax(280px, 325px);
-    gap: var(--sp-3);
+    grid-template-columns: minmax(290px, 330px) minmax(0, 1fr) minmax(300px, 345px);
+    gap: var(--sp-7);
   }
 }
 
-/* Bento columns: every tile stretches so all three columns share the same top and bottom edge */
 .wingCol {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-5);
   min-inline-size: 0;
-}
-
-.wingCol > * {
-  flex: 1 1 auto;
-  min-block-size: 0;
-}
-
-.wingCol > .bentoOffersRail {
-  flex: 0 0 auto;
 }
 
 .heroTeacherLine {
@@ -134,18 +124,10 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: var(--sp-3);
-  padding-block: var(--sp-5);
+  gap: var(--sp-4);
+  padding-block: var(--sp-4);
   padding-inline: var(--sp-4);
   min-inline-size: 0;
-  border-radius: var(--radius);
-  background: radial-gradient(
-    120% 80% at 50% 30%,
-    color-mix(in srgb, var(--accent) 7%, var(--panel-bg)),
-    var(--panel-bg)
-  );
-  border: 1px solid var(--panel-border);
-  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
 }
 
 .heroGreeting {
@@ -165,7 +147,7 @@
   align-items: center;
   justify-content: center;
   inline-size: min(390px, 100%);
-  block-size: 184px;
+  block-size: 196px;
   margin-block: var(--sp-2);
   border-radius: var(--radius-pill);
   border: 3px solid var(--felt-rim);
@@ -706,7 +688,7 @@
 
 .momentumRank {
   font-size: var(--fs-small);
-  font-weight: var(--fw-semi);
+  font-weight: var(--fw-semibold);
   color: var(--text);
 }
 
@@ -847,21 +829,24 @@
   flex: none;
 }
 
-.leakGhostGrid {
+.leakWatermark {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 48px;
   display: grid;
-  grid-template-columns: repeat(var(--leak-cols, 6), minmax(0, 1fr));
-  gap: var(--sp-1);
-  padding-block: var(--sp-1);
-  opacity: 0.28;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--sp-2);
+  opacity: 0.14;
+  pointer-events: none;
 }
 
-.leakGhostLive {
-  opacity: 0.6;
+.leakVisSpacer {
+  block-size: var(--sp-8);
 }
 
 .leakGhostCell {
   block-size: 10px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-card);
   background: var(--tint);
   border: 1px solid var(--line2);
 }
@@ -906,7 +891,7 @@
 
 .feltEasterEgg {
   position: absolute;
-  inset-block-start: var(--sp-2);
+  inset-block-start: var(--sp-5);
   inset-inline: 0;
   margin-inline: auto;
   inline-size: fit-content;
@@ -925,7 +910,7 @@
 
 .feltClickHint {
   position: absolute;
-  inset-block-end: var(--sp-2);
+  inset-block-end: var(--sp-5);
   inset-inline-start: 50%;
   transform: translateX(-50%);
   padding: var(--sp-1) var(--sp-3);
@@ -993,7 +978,7 @@
 .warmupBtn {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-block-size: 30px;
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-pill);
@@ -1090,7 +1075,7 @@
   font-size: var(--fs-caption);
   line-height: var(--lh-snug);
   color: var(--text2);
-  font-weight: var(--fw-normal);
+  font-weight: var(--fw-regular);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1137,8 +1122,8 @@
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius);
   background: var(--panel-bg);
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--panel-border));
-  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line2));
+  box-shadow: var(--shadow);
   text-align: start;
 }
 
@@ -1213,7 +1198,7 @@
 .bentoOffersRail {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-4);
 }
 
 .bentoOfferPill {
@@ -1221,13 +1206,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-2);
+  gap: var(--sp-4);
   inline-size: 100%;
-  padding: var(--sp-2) var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
   border-radius: var(--radius);
   background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
+  border: var(--panel-border);
+  box-shadow: var(--shadow);
   color: var(--text);
   font-family: inherit;
   text-align: start;
@@ -1238,8 +1223,12 @@
     transform var(--dur-1) var(--ease-out);
 }
 
+.bentoOfferPrimary {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line2));
+}
+
 .bentoOfferPill:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--panel-border));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line2));
   background: var(--hover);
   transform: translateY(-1px);
 }
@@ -1258,4 +1247,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.coachCard {
+  position: relative;
+  overflow: hidden;
 }

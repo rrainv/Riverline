@@ -103,7 +103,19 @@ export function NightsCreateDialog({ store }: NightsCreateDialogProps) {
     <Dialog
       open={open}
       onClose={() => store.setCreateModalOpen(false)}
-      title={t('nights.create.title')}
+      title={
+        <span className={styles.dialogTitleRow}>
+          <span className={styles.dialogTitleText}>{t('nights.create.title')}</span>
+          <button
+            type="button"
+            className={styles.dialogCloseBtn}
+            aria-label={t('kit.overlay.close')}
+            onClick={() => store.setCreateModalOpen(false)}
+          >
+            ×
+          </button>
+        </span>
+      }
       description={t('nights.create.description')}
       confirmLabel={t('nights.actions.createNight')}
       onConfirm={() => void handleConfirm()}

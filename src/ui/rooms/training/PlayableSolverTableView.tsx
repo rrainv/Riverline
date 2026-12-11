@@ -21,12 +21,21 @@ import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { TeacherStrip } from '../../kit/teacher-strip/TeacherStrip';
 import styles from './TrainingRoom.module.css';
 
+function normalizeZero(v: number): number {
+  return Math.abs(v) < 0.005 ? 0 : v;
+}
+
 function localizeAction(raw: string): string {
   const s = raw.trim();
   if (s === 'Check') return t('strategy.solver.action.check');
   if (s === 'Fold') return t('strategy.solver.action.fold');
   if (s === 'Call') return t('strategy.solver.action.call');
-  if (s.startsWith('All-in')) return `${t('training.duel.allIn')}${s.slice(6)}`;
+  if (s.startsWith('All-in')) {
+    const rest = s.slice(6).trim();
+    if (!rest) return t('training.duel.allIn');
+    const suffix = /\bbb$/i.test(rest) ? rest : `${rest} bb`;
+    return `${t('training.duel.allIn')} ${suffix}`;
+  }
   if (s.startsWith('Bet ')) return `${t('strategy.solver.action.bet')} ${s.slice(4)}`;
   if (s.startsWith('Raise ')) return `${t('strategy.solver.action.raise')} ${s.slice(6)}`;
   return s;
@@ -76,6 +85,20 @@ export function PlayableSolverTableView() {
 
   const fh = fullHand.stateSignal.value;
 
+  const setupBadgeLabel =
+    tableMode === 'rapid_5' && hand && hand.board.length > 0
+      ? (() => {
+          const streetName =
+            hand.board.length >= 5
+              ? loc('River', 'Ривер', 'ריבר')
+              : hand.board.length === 4
+                ? loc('Turn', 'Тёрн', 'טרן')
+                : loc('Flop', 'Флоп', 'פלופ');
+          const ranks = hand.board.map((c) => c.slice(0, -1).toUpperCase()).join('-');
+          return `${streetName} · ${ranks}`;
+        })()
+      : t(scenario.labelKey as never);
+
   return (
     <div className={styles.column}>
       {/* Slim Top HUD Strip matching Heads-up duel */}
@@ -114,7 +137,7 @@ export function PlayableSolverTableView() {
           <ChipButton selected={setupOpen} onToggle={() => setSetupOpen((v) => !v)}>
             {setupOpen
               ? loc('Hide setup', 'Скрыть настройки', 'הסתר הגדרות')
-              : `${loc('Setup', 'Настройки', 'הגדרות')} · ${t(scenario.labelKey as never)}`}
+              : `${loc('Setup', 'Настройки', 'הגדרות')} · ${setupBadgeLabel}`}
           </ChipButton>
         </div>
       </div>
@@ -330,7 +353,7 @@ export function PlayableSolverTableView() {
                       <FactTileRow>
                         <FactTile
                           label={t('strategy.solver.quiz.totalLoss')}
-                          value={fullHand.totalEvLossBbSignal.value}
+                          value={normalizeZero(fullHand.totalEvLossBbSignal.value)}
                           decimals={2}
                           unit="bb"
                           instant
@@ -344,7 +367,7 @@ export function PlayableSolverTableView() {
                             <Chip>
                               <PokerNotation>
                                 {t('strategy.solver.quiz.evLoss', {
-                                  loss: formatNumber(rec.evLossBb, { maximumFractionDigits: 2 }),
+                                  loss: formatNumber(normalizeZero(rec.evLossBb), { maximumFractionDigits: 2 }),
                                 })}
                               </PokerNotation>
                             </Chip>
@@ -378,7 +401,7 @@ export function PlayableSolverTableView() {
             />
             <FactTile
               label={t('strategy.solver.quiz.totalLoss')}
-              value={store.totalEvLossBbSignal.value}
+              value={normalizeZero(store.totalEvLossBbSignal.value)}
               decimals={2}
               unit="bb"
               instant
@@ -399,7 +422,7 @@ export function PlayableSolverTableView() {
                 <Chip>
                   <PokerNotation>
                     {t('strategy.solver.quiz.evLoss', {
-                      loss: formatNumber(biggestMistake.evLossBb, { maximumFractionDigits: 2 }),
+                      loss: formatNumber(normalizeZero(biggestMistake.evLossBb), { maximumFractionDigits: 2 }),
                     })}
                   </PokerNotation>
                 </Chip>
@@ -479,6 +502,8 @@ export function PlayableSolverTableView() {
               })
             : null;
 
+          const evLossVal = ans ? normalizeZero(ans.evLossBb) : 0;
+
           return (
             <>
               <TeacherStrip
@@ -495,14 +520,14 @@ export function PlayableSolverTableView() {
                   ans
                     ? ans.isAligned
                       ? loc(
-                          `Clean GTO play with ${hand.handClass} — ${localizeAction(ans.chosenLabel)} matches the solver mix (EV loss ${ans.evLossBb.toFixed(2)} bb).`,
-                          `Чистая GTO-игра с ${hand.handClass} — ${localizeAction(ans.chosenLabel)} попадает в микс солвера (потеря EV ${ans.evLossBb.toFixed(2)} bb).`,
-                          `מהלך GTO נקי עם ${hand.handClass} — ${localizeAction(ans.chosenLabel)} תואם למיקס הסולבר (הפסד EV ${ans.evLossBb.toFixed(2)} bb).`,
+                          `Clean GTO play with ${hand.handClass} — ${localizeAction(ans.chosenLabel)} matches the solver mix (EV loss ${evLossVal.toFixed(2)} bb).`,
+                          `Чистая GTO-игра с ${hand.handClass} — ${localizeAction(ans.chosenLabel)} попадает в микс солвера (потеря EV ${evLossVal.toFixed(2)} bb).`,
+                          `מהלך GTO נקי עם ${hand.handClass} — ${localizeAction(ans.chosenLabel)} תואם למיקס הסולבר (הפסד EV ${evLossVal.toFixed(2)} bb).`,
                         )
                       : loc(
-                          `${localizeAction(ans.chosenLabel)} leaks ${ans.evLossBb.toFixed(2)} bb with ${hand.handClass} here — solver prefers ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
-                          `${localizeAction(ans.chosenLabel)} теряет ${ans.evLossBb.toFixed(2)} bb с ${hand.handClass} — солвер предпочитает ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
-                          `${localizeAction(ans.chosenLabel)} מאבד ${ans.evLossBb.toFixed(2)} bb עם ${hand.handClass} — הסולבר מעדיף ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
+                          `${localizeAction(ans.chosenLabel)} leaks ${evLossVal.toFixed(2)} bb with ${hand.handClass} here — solver prefers ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
+                          `${localizeAction(ans.chosenLabel)} теряет ${evLossVal.toFixed(2)} bb с ${hand.handClass} — солвер предпочитает ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
+                          `${localizeAction(ans.chosenLabel)} מאבד ${evLossVal.toFixed(2)} bb עם ${hand.handClass} — הסולבר מעדיף ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
                         )
                     : loc(
                         `You hold ${hand.handClass} (${hand.actorLabel}) with ${hand.stackBb} bb behind into a ${hand.potBb} bb pot. Pick your line below to see exact DCFR frequencies.`,
@@ -568,7 +593,7 @@ export function PlayableSolverTableView() {
                         <Chip>
                           <PokerNotation>
                             {t('strategy.solver.quiz.evLoss', {
-                              loss: formatNumber(ans.evLossBb, { maximumFractionDigits: 2 }),
+                              loss: formatNumber(evLossVal, { maximumFractionDigits: 2 }),
                             })}
                           </PokerNotation>
                         </Chip>
@@ -577,7 +602,7 @@ export function PlayableSolverTableView() {
                           .map((opt) => (
                             <Chip key={`mix-${opt.label}`}>
                               <PokerNotation>
-                                {`${localizeAction(opt.label)} ${formatNumber(Math.round(opt.frequency * 100))}%${opt.evBb !== null ? ` (${opt.evBb} bb)` : ''}`}
+                                {`${localizeAction(opt.label)} ${formatNumber(Math.round(opt.frequency * 100))}%${opt.evBb !== null ? ` (${normalizeZero(opt.evBb)} bb)` : ''}`}
                               </PokerNotation>
                             </Chip>
                           ))}
@@ -589,41 +614,45 @@ export function PlayableSolverTableView() {
                         </p>
                       )}
 
-                      <div className={styles.chipRow}>
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            playTableSound('confirm');
-                            store.rewindCurrentHand();
-                          }}
-                        >
-                          {t('training.solverTable.rewindBtn')}
-                        </Button>
-                        {why && (
+                      <div className={styles.verdictActions}>
+                        <div className={styles.verdictSecondaryActions}>
                           <Button
                             variant="secondary"
                             onClick={() => {
                               playTableSound('confirm');
-                              addPinnedNote({
-                                title: `${hand.handClass} · ${hand.board.join(' ')}`,
-                                body: t(`strategy.explainer.${why.reasonId}` as never, why.params),
-                                sourceRoom: 'solver',
-                                handClass: hand.handClass,
-                              });
+                              store.rewindCurrentHand();
                             }}
                           >
-                            {t('pinboard.pinBtn')}
+                            {t('training.solverTable.rewindBtn')}
                           </Button>
-                        )}
-                        <Button
-                          variant="primary"
-                          onClick={() => {
-                            playTableSound('card');
-                            store.nextHand();
-                          }}
-                        >
-                          {t('strategy.solver.quiz.nextBtn')}
-                        </Button>
+                          {why && (
+                            <Button
+                              variant="secondary"
+                              onClick={() => {
+                                playTableSound('confirm');
+                                addPinnedNote({
+                                  title: `${hand.handClass} · ${hand.board.join(' ')}`,
+                                  body: t(`strategy.explainer.${why.reasonId}` as never, why.params),
+                                  sourceRoom: 'solver',
+                                  handClass: hand.handClass,
+                                });
+                              }}
+                            >
+                              {t('pinboard.pinBtn')}
+                            </Button>
+                          )}
+                        </div>
+                        <div className={styles.verdictPrimaryAction}>
+                          <Button
+                            variant="primary"
+                            onClick={() => {
+                              playTableSound('card');
+                              store.nextHand();
+                            }}
+                          >
+                            {t('strategy.solver.quiz.nextBtn')}
+                          </Button>
+                        </div>
                       </div>
                     </>
                   ) : (

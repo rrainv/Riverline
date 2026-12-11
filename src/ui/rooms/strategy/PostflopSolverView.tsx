@@ -520,7 +520,10 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
         <SegmentedControl<'workbench' | 'playbook' | 'icm_mw'>
           ariaLabel={t('strategy.side.postflopLab')}
           value={subTab}
-          onChange={(v) => setSubTab(v)}
+          onChange={(v) => {
+            setSubTab(v);
+            setMatrixMenu(null);
+          }}
           options={[
             { value: 'workbench', label: loc('Solver', 'Солвер', 'סולבר') },
             { value: 'playbook', label: loc('Playbook', 'Плейбук', 'ספר משחק') },
@@ -589,7 +592,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 : loc('Verify & Load', 'Проверить и загрузить', 'אמת וטען')}
             </Button>
           </div>
-          {rlmStatusMsg && <p className={styles.eyebrow}>{rlmStatusMsg}</p>}
+          {rlmStatusMsg && <p className={styles.panelDesc}>{rlmStatusMsg}</p>}
         </Panel>
       )}
 
@@ -601,7 +604,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 title={t('strategy.solver.confirmHeading', { room: pendingConf.sourceRoomLabel })}
                 tier={{ tier: 'estimated', detail: t('strategy.solver.confirmTier') }}
               >
-                <p className={styles.eyebrow}>{pendingConf.summaryLine}</p>
+                <p className={styles.panelDesc}>{pendingConf.summaryLine}</p>
                 <div className={styles.rulesControls}>
                   <Button variant="primary" onClick={() => void solver.confirmAndSolve()}>
                     {t('strategy.solver.confirmSolveBtn')}
@@ -625,7 +628,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     : t('strategy.solver.idleTier'),
               }}
             >
-              <p className={styles.eyebrow}>{t('strategy.solver.beginnerGuide')}</p>
+              <p className={styles.panelDesc}>{t('strategy.solver.beginnerGuide')}</p>
               <PanelSection label={t('strategy.solver.templatesLabel')}>
                 <div className={styles.chipGroup}>
                   <ChipButton
@@ -815,24 +818,34 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               </div>
 
               <div className={styles.colStack}>
-                <TextField
-                  ariaLabel={t('strategy.solver.oopRangeLabel')}
-                  value={solver.oopRangeTextSignal.value}
-                  placeholder="QQ, JJ, TT, AQo, KJs"
-                  ltrInput
-                  onValueChange={(v) => {
-                    solver.oopRangeTextSignal.value = v;
-                  }}
-                />
-                <TextField
-                  ariaLabel={t('strategy.solver.ipRangeLabel')}
-                  value={solver.ipRangeTextSignal.value}
-                  placeholder="KK, AA, AKs, QJs, 98s"
-                  ltrInput
-                  onValueChange={(v) => {
-                    solver.ipRangeTextSignal.value = v;
-                  }}
-                />
+                <div className={styles.rangeFieldGroup}>
+                  <span className={styles.rangeFieldLabel}>
+                    {t('strategy.solver.oopRangeLabel')}
+                  </span>
+                  <TextField
+                    ariaLabel={t('strategy.solver.oopRangeLabel')}
+                    value={solver.oopRangeTextSignal.value}
+                    placeholder="QQ, JJ, TT, AQo, KJs"
+                    ltrInput
+                    onValueChange={(v) => {
+                      solver.oopRangeTextSignal.value = v;
+                    }}
+                  />
+                </div>
+                <div className={styles.rangeFieldGroup}>
+                  <span className={styles.rangeFieldLabel}>
+                    {t('strategy.solver.ipRangeLabel')}
+                  </span>
+                  <TextField
+                    ariaLabel={t('strategy.solver.ipRangeLabel')}
+                    value={solver.ipRangeTextSignal.value}
+                    placeholder="KK, AA, AKs, QJs, 98s"
+                    ltrInput
+                    onValueChange={(v) => {
+                      solver.ipRangeTextSignal.value = v;
+                    }}
+                  />
+                </div>
                 <div className={styles.chipGroup}>
                   <SegmentedControl<'oop' | 'ip'>
                     ariaLabel="Target range for preset"
@@ -1187,7 +1200,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               )}
 
               {solver.errorMessageSignal.value && (
-                <p className={styles.eyebrow}>{solver.errorMessageSignal.value}</p>
+                <p className={styles.panelDesc}>{solver.errorMessageSignal.value}</p>
               )}
 
               {evSummary && (
@@ -1302,7 +1315,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                               </Chip>
                             ))}
                         </div>
-                        <p className={styles.eyebrow}>
+                        <p className={styles.panelDesc}>
                           {t(`strategy.explainer.${why.reasonId}` as never, why.params)}
                         </p>
                         {!isDone ? (
@@ -1629,12 +1642,10 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       if (!handClass) return;
                       e.preventDefault();
                       solver.selectedHandClassSignal.value = handClass;
-                      const menuW = 240;
-                      const menuH = 176;
                       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
                       const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-                      const x = Math.max(8, Math.min(e.clientX, vw - menuW - 8));
-                      const y = Math.max(8, Math.min(e.clientY, vh - menuH - 8));
+                      const x = Math.max(12, Math.min(e.clientX, vw - 230));
+                      const y = Math.max(12, Math.min(e.clientY, vh - 170));
                       setMatrixMenu({ handClass, x, y });
                     }}
                   >
@@ -1654,111 +1665,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       {matrixMenuFeedback}
                     </p>
                   )}
-                  {matrixMenu && (() => {
-                    const menuCell = cellMap.get(matrixMenu.handClass) ?? null;
-                    return (
-                      <div
-                        ref={matrixMenuRef}
-                        role="menu"
-                        aria-label={loc(
-                          `Actions for ${matrixMenu.handClass}`,
-                          `Действия для ${matrixMenu.handClass}`,
-                          `פעולות עבור ${matrixMenu.handClass}`,
-                        )}
-                        className={styles.matrixContextMenu}
-                        style={{ left: `${matrixMenu.x}px`, top: `${matrixMenu.y}px` }}
-                      >
-                        <div className={styles.matrixContextHead} dir="ltr">
-                          <span className={styles.matrixContextHand}>{matrixMenu.handClass}</span>
-                          <span className={styles.matrixContextMeta}>
-                            {menuCell
-                              ? `EV ${menuCell.evBb} bb`
-                              : loc('Not in range', 'Не в диапазоне', 'לא בטווח')}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className={styles.matrixContextItem}
-                          disabled={!menuCell}
-                          onClick={() => {
-                            if (!menuCell || !inspection) return;
-                            const domFreq = Math.round(
-                              (menuCell.actionFrequencies[menuCell.dominantActionLabel] ?? 0.5) * 100,
-                            );
-                            const why = explainHandClassDecision({
-                              handClass: menuCell.handClass,
-                              position: inspection.player === 0 ? 'OOP' : 'IP',
-                              stackBb: solver.effectiveStackBbSignal.value,
-                              dominantAction: menuCell.dominantActionLabel,
-                              dominantPct: domFreq,
-                              isCloseCall: menuCell.isCloseCall,
-                            });
-                            addPinnedNote({
-                              title: `${menuCell.handClass} · ${board.join(' ')}`,
-                              body: t(`strategy.explainer.${why.reasonId}` as never, why.params),
-                              sourceRoom: 'solver',
-                              handClass: menuCell.handClass,
-                            });
-                            setMatrixMenu(null);
-                            setMatrixMenuFeedback(
-                              loc(
-                                `Pinned ${menuCell.handClass} takeaway`,
-                                `Вывод по ${menuCell.handClass} закреплён`,
-                                `תובנת ${menuCell.handClass} ננעצה`,
-                              ),
-                            );
-                            window.setTimeout(() => setMatrixMenuFeedback(null), 2200);
-                          }}
-                        >
-                          {loc('Pin takeaway', 'Закрепить вывод', 'נעץ תובנה')}
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className={styles.matrixContextItem}
-                          disabled={!menuCell}
-                          onClick={() => {
-                            if (!menuCell) return;
-                            const parts = Object.entries(menuCell.actionFrequencies)
-                              .filter(([, f]) => f >= 0.005)
-                              .sort((a, b) => b[1] - a[1])
-                              .map(
-                                ([lbl, f]) =>
-                                  `${localizeSolverLabel(lbl)} ${Math.round(f * 100)}%`,
-                              );
-                            const summary = `${menuCell.handClass}: ${parts.join(' · ')}`;
-                            if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                              void navigator.clipboard.writeText(summary).catch(() => {});
-                            }
-                            setMatrixMenu(null);
-                            setMatrixMenuFeedback(
-                              loc(
-                                `Copied: ${summary}`,
-                                `Скопировано: ${summary}`,
-                                `הועתק: ${summary}`,
-                              ),
-                            );
-                            window.setTimeout(() => setMatrixMenuFeedback(null), 2400);
-                          }}
-                        >
-                          {loc('Copy frequencies', 'Скопировать частоты', 'העתק תדירויות')}
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className={styles.matrixContextItem}
-                          onClick={() => {
-                            solver.selectedHandClassSignal.value = matrixMenu.handClass;
-                            setNodeLockOpen(true);
-                            setMatrixMenu(null);
-                          }}
-                        >
-                          {loc('Open Node-Locking', 'Открыть нод-локинг', 'פתח נעילת צומת')}
-                        </button>
-                      </div>
-                    );
-                  })()}
                 </PanelSection>
 
                 {selectedCellSummary && (
@@ -1808,7 +1714,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         isCloseCall: selectedCellSummary.isCloseCall,
                       });
                       return (
-                        <p className={styles.eyebrow}>
+                        <p className={styles.panelDesc}>
                           {t(`strategy.explainer.${why.reasonId}` as never, why.params)}
                         </p>
                       );
@@ -1886,7 +1792,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       </ChipButton>
                     ))}
                   </div>
-                  <p className={styles.eyebrow}>{activePilotSpot.abstractionLabel}</p>
+                  <p className={styles.panelDesc}>{activePilotSpot.abstractionLabel}</p>
                   <FactTileRow>
                     <FactTile label={t('strategy.solver.potLabel')} value={activePilotSpot.potBb} unit="bb" instant />
                     <FactTile label={t('strategy.solver.oopEvLabel')} value={activePilotSpot.oopEvBb} decimals={2} unit="bb" instant />
@@ -1896,7 +1802,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     const eqr = lookupPreflopEqrSpot(solver.rakePctSignal.value);
                     return (
                       <PanelSection label={t('strategy.solver.eqrHeading')}>
-                        <p className={styles.eyebrow}>{eqr.label}</p>
+                        <p className={styles.panelDesc}>{eqr.label}</p>
                         <div className={styles.chipGroup}>
                           <Chip>
                             {t('strategy.solver.eqrSummary', {
@@ -1926,7 +1832,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   : 'General-sum $EV',
               }}
             >
-              <p className={styles.eyebrow}>
+              <p className={styles.panelDesc}>
                 4-player bubble (payouts 50 / 30 / 20, other stacks 12 bb & 30 bb) on K♠ Q♦ 7♣ 2♥ 4♠
               </p>
               <div className={styles.rulesControls}>
@@ -2201,7 +2107,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   : t('strategy.tester.tierIdle'),
               }}
             >
-              <p className={styles.eyebrow}>{t('strategy.tester.subtitle')}</p>
+              <p className={styles.panelDesc}>{t('strategy.tester.subtitle')}</p>
               <div className={styles.chipGroup}>
                 {(
                   [
@@ -2301,7 +2207,10 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
             <Panel
               title={t('strategy.pushfold.heading')}
-              tier={{ tier: 'estimated', detail: t('strategy.pushfold.tierDetail') }}
+              tier={{
+                tier: 'estimated',
+                detail: loc('offline Nash reference', 'офлайн-расчёт Нэша', 'ייחוס נאש אופליין'),
+              }}
             >
               <div className={styles.chipGroup}>
                 {PUSHFOLD_REFERENCE_TABLE.map((row) => (
@@ -2316,6 +2225,112 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           </div>
         </div>
       )}
+
+      {matrixMenu && (() => {
+        const menuCell = cellMap.get(matrixMenu.handClass) ?? null;
+        return (
+          <div
+            ref={matrixMenuRef}
+            role="menu"
+            aria-label={loc(
+              `Actions for ${matrixMenu.handClass}`,
+              `Действия для ${matrixMenu.handClass}`,
+              `פעולות עבור ${matrixMenu.handClass}`,
+            )}
+            className={styles.matrixContextMenu}
+            style={{ left: `${matrixMenu.x}px`, top: `${matrixMenu.y}px` }}
+          >
+            <div className={styles.matrixContextHead} dir="ltr">
+              <span className={styles.matrixContextHand}>{matrixMenu.handClass}</span>
+              <span className={styles.matrixContextMeta}>
+                {menuCell
+                  ? `EV ${menuCell.evBb} bb`
+                  : loc('Not in range', 'Не в диапазоне', 'לא בטווח')}
+              </span>
+            </div>
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.matrixContextItem}
+              disabled={!menuCell}
+              onClick={() => {
+                if (!menuCell || !inspection) return;
+                const domFreq = Math.round(
+                  (menuCell.actionFrequencies[menuCell.dominantActionLabel] ?? 0.5) * 100,
+                );
+                const why = explainHandClassDecision({
+                  handClass: menuCell.handClass,
+                  position: inspection.player === 0 ? 'OOP' : 'IP',
+                  stackBb: solver.effectiveStackBbSignal.value,
+                  dominantAction: menuCell.dominantActionLabel,
+                  dominantPct: domFreq,
+                  isCloseCall: menuCell.isCloseCall,
+                });
+                addPinnedNote({
+                  title: `${menuCell.handClass} · ${board.join(' ')}`,
+                  body: t(`strategy.explainer.${why.reasonId}` as never, why.params),
+                  sourceRoom: 'solver',
+                  handClass: menuCell.handClass,
+                });
+                setMatrixMenu(null);
+                setMatrixMenuFeedback(
+                  loc(
+                    `Pinned ${menuCell.handClass} takeaway`,
+                    `Вывод по ${menuCell.handClass} закреплён`,
+                    `תובנת ${menuCell.handClass} ננעצה`,
+                  ),
+                );
+                window.setTimeout(() => setMatrixMenuFeedback(null), 2200);
+              }}
+            >
+              {loc('Pin takeaway', 'Закрепить вывод', 'נעץ תובנה')}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.matrixContextItem}
+              disabled={!menuCell}
+              onClick={() => {
+                if (!menuCell) return;
+                const parts = Object.entries(menuCell.actionFrequencies)
+                  .filter(([, f]) => f >= 0.005)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(
+                    ([lbl, f]) =>
+                      `${localizeSolverLabel(lbl)} ${Math.round(f * 100)}%`,
+                  );
+                const summary = `${menuCell.handClass}: ${parts.join(' · ')}`;
+                if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(summary).catch(() => {});
+                }
+                setMatrixMenu(null);
+                setMatrixMenuFeedback(
+                  loc(
+                    `Copied: ${summary}`,
+                    `Скопировано: ${summary}`,
+                    `הועתק: ${summary}`,
+                  ),
+                );
+                window.setTimeout(() => setMatrixMenuFeedback(null), 2400);
+              }}
+            >
+              {loc('Copy frequencies', 'Скопировать частоты', 'העתק תדירויות')}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.matrixContextItem}
+              onClick={() => {
+                solver.selectedHandClassSignal.value = matrixMenu.handClass;
+                setNodeLockOpen(true);
+                setMatrixMenu(null);
+              }}
+            >
+              {loc('Open Node-Locking', 'Открыть нод-локинг', 'פתח נעילת צומת')}
+            </button>
+          </div>
+        );
+      })()}
 
       <CardPicker
         open={boardPickerSlot !== null}

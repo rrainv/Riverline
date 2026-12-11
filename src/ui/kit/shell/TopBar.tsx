@@ -1,18 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
+  appearanceSignal,
   confidenceLensSignal,
   langSignal,
   shortcutsSignal,
   updateAppearance,
 } from '../../../domain/appearance';
-import { playTableSound } from '../../../domain/audio/tableAudio';
-import {
-  activeGameSettingsSignal,
-  applyGamePreset,
-  GAME_SETTINGS_PRESETS,
-  savedGameProfilesSignal,
-  saveCustomGameProfile,
-} from '../../../domain/gameSettings';
 import {
   checkDesktopUpdate,
   desktopCloseWindow,
@@ -28,6 +21,7 @@ import {
   toggleFocusMode,
   type RouteId,
 } from '../../../domain/shellState';
+import { getStudyStorageHealth } from '../../../domain/storage';
 import { loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { SearchIcon, SettingsIcon } from '../icons/Icons';
@@ -51,30 +45,53 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
         ? t('rail.kitSheet')
         : t('rail.overview'));
 
-  const breadcrumb = t('topbar.breadcrumb', { room: roomTitle, section: sectionLabel });
+  const normRoom = roomTitle.trim().toLowerCase();
+  const normSection = sectionLabel.trim().toLowerCase();
+  const sectionWords = normSection.split(/\s+/).filter(Boolean);
+  const isRedundantSection =
+    normSection.length === 0 ||
+    normSection === normRoom ||
+    normRoom.includes(normSection) ||
+    (sectionWords.length > 0 && sectionWords.every((w) => normRoom.includes(w)));
+  const breadcrumb = isRedundantSection
+    ? roomTitle
+    : t('topbar.breadcrumb', { room: roomTitle, section: sectionLabel });
   const isSettings = activeRoute === 'settings';
   const isDesktop = isTauriDesktop();
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [newPresetName, setNewPresetName] = useState('');
-  const profileWrapRef = useRef<HTMLDivElement | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [nameDraft, setNameDraft] = useState(() => appearanceSignal.value.playerName);
+  const accountWrapRef = useRef<HTMLDivElement | null>(null);
 
-  const gs = activeGameSettingsSignal.value;
+  const prefs = appearanceSignal.value;
   const curLang = langSignal.value;
   const confidenceOn = confidenceLensSignal.value;
-  const allGamePresets = [...GAME_SETTINGS_PRESETS, ...savedGameProfilesSignal.value];
+  const storageHealth = getStudyStorageHealth();
+  const displayName = prefs.playerName.trim();
+  const initials = displayName ? displayName.slice(0, 1).toUpperCase() : null;
 
   useEffect(() => {
-    if (!profileMenuOpen) return;
+    setNameDraft(prefs.playerName);
+  }, [prefs.playerName]);
+
+  useEffect(() => {
+    if (!accountOpen) return;
     const onOutside = (e: MouseEvent) => {
-      if (profileWrapRef.current && !profileWrapRef.current.contains(e.target as Node)) {
-        setProfileMenuOpen(false);
+      if (accountWrapRef.current && !accountWrapRef.current.contains(e.target as Node)) {
+        setAccountOpen(false);
       }
     };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountOpen(false);
+    };
     window.addEventListener('mousedown', onOutside);
-    return () => window.removeEventListener('mousedown', onOutside);
-  }, [profileMenuOpen]);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [accountOpen]);
 
   useEffect(() => {
     if (!isDesktop) return;
@@ -91,6 +108,13 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
       window.clearTimeout(timer);
     };
   }, [isDesktop]);
+
+  const commitName = () => {
+    const trimmed = nameDraft.trim();
+    if (trimmed !== prefs.playerName) {
+      updateAppearance({ playerName: trimmed });
+    }
+  };
 
   return (
     <header
@@ -198,102 +222,94 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
           <span>{t('topbar.settings')}</span>
         </button>
 
-        <div className={styles.presetWrap} ref={profileWrapRef}>
+        <div className={styles.accountWrap} ref={accountWrapRef}>
           <button
             type="button"
-            className={profileMenuOpen ? `${styles.avatarBtn} ${styles.avatarBtnActive}` : styles.avatarBtn}
-            onClick={() => setProfileMenuOpen((prev) => !prev)}
-            aria-expanded={profileMenuOpen}
-            aria-label={loc('Profile & quick settings', 'Профиль и быстрые настройки', 'פרופיל והגדרות מהירות')}
-            title={`${gs.tableSize}-max · ${gs.defaultStackBb}bb`}
+            className={accountOpen ? `${styles.avatarBtn} ${styles.avatarBtnActive}` : styles.avatarBtn}
+            onClick={() => setAccountOpen((prev) => !prev)}
+            aria-expanded={accountOpen}
+            aria-label={loc('Account & sync', 'Аккаунт и синхронизация', 'חשבון וסנכרון')}
+            title={displayName || loc('Local Account', 'Локальный аккаунт', 'חשבון מקומי')}
           >
-            <svg viewBox="0 0 20 20" className={styles.avatarSvg} aria-hidden="true">
-              <circle cx="10" cy="7.2" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-              <path
-                d="M4.2 16.6c1.2-2.7 3.3-4.1 5.8-4.1s4.6 1.4 5.8 4.1"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
+            {initials ? (
+              <span className={styles.avatarInitial}>{initials}</span>
+            ) : (
+              <svg viewBox="0 0 20 20" className={styles.avatarSvg} aria-hidden="true">
+                <circle cx="10" cy="7.2" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <path
+                  d="M4.2 16.6c1.2-2.7 3.3-4.1 5.8-4.1s4.6 1.4 5.8 4.1"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
           </button>
 
-          {profileMenuOpen && (
+          {accountOpen && (
             <div
-              className={styles.presetMenu}
+              className={styles.accountMenu}
               role="menu"
-              aria-label={loc('Profile & game presets', 'Профиль и пресеты игры', 'פרופיל והגדרות משחק')}
+              aria-label={loc('Account menu', 'Меню аккаунта', 'תפריט חשבון')}
             >
-              <div className={styles.profileHead}>
-                <span className={styles.profileTitle}>{loc('Study Profile', 'Профиль игрока', 'פרופיל שחקן')}</span>
-                <span className={styles.profileMeta} dir="ltr">{`${gs.tableSize}-max · ${gs.defaultStackBb}bb`}</span>
+              <div className={styles.accountHead}>
+                <div className={styles.accountBadge} aria-hidden="true">
+                  {initials ?? 'R'}
+                </div>
+                <div className={styles.accountIdentity}>
+                  <span className={styles.accountName}>
+                    {displayName || loc('Local Study Account', 'Локальный аккаунт', 'חשבון מקומי')}
+                  </span>
+                  <span className={styles.accountStatus}>
+                    <span
+                      className={
+                        storageHealth === 'degraded' ? styles.statusDotWarn : styles.statusDotOk
+                      }
+                      aria-hidden="true"
+                    />
+                    {storageHealth === 'degraded'
+                      ? loc('Storage degraded', 'Сбой хранилища', 'אחסון מוגבל')
+                      : isDesktop
+                        ? loc('Local DB · Desktop Sync', 'Локальная БД · Синхронизация', 'מסד מקומי · סנכרון')
+                        : loc('Local IndexedDB · Connected', 'Локальная БД · Подключена', 'מסד נתונים מקומי · מחובר')}
+                  </span>
+                </div>
               </div>
 
-              <div className={styles.presetHeader}>{loc('Global Game Presets', 'Пресеты стола', 'הגדרות משחק גלובליות')}</div>
-              {allGamePresets.map((preset) => {
-                const isCur = preset.profileId === gs.profileId;
-                return (
+              <div className={styles.accountField}>
+                <label className={styles.accountFieldLabel} htmlFor="topbar-account-name">
+                  {loc('Display name', 'Имя игрока', 'שם תצוגה')}
+                </label>
+                <div className={styles.accountNameRow}>
+                  <input
+                    id="topbar-account-name"
+                    type="text"
+                    className={styles.accountInput}
+                    value={nameDraft}
+                    placeholder={loc('Your name...', 'Ваше имя...', 'השם שלך...')}
+                    onInput={(e) => setNameDraft((e.target as HTMLInputElement).value)}
+                    onBlur={commitName}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        commitName();
+                        setAccountOpen(false);
+                      }
+                    }}
+                  />
                   <button
-                    key={preset.profileId}
                     type="button"
-                    role="menuitem"
-                    className={
-                      isCur
-                        ? `${styles.presetItem} ${styles.presetItemActive}`
-                        : styles.presetItem
-                    }
+                    className={styles.accountSaveBtn}
                     onClick={() => {
-                      playTableSound('confirm');
-                      applyGamePreset(preset.profileId);
-                      setProfileMenuOpen(false);
+                      commitName();
                     }}
                   >
-                    <span className={styles.presetName}>{preset.name}</span>
-                    <span className={styles.presetMeta} dir="ltr">
-                      {`${preset.tableSize}p · ${preset.defaultStackBb}bb`}
-                    </span>
+                    {loc('Save', 'Сохр.', 'שמור')}
                   </button>
-                );
-              })}
-
-              <div className={styles.presetFooter}>
-                <input
-                  type="text"
-                  className={styles.presetInput}
-                  value={newPresetName}
-                  placeholder={loc('Save current as...', 'Сохранить как...', 'שמור נוכחי בשם...')}
-                  onInput={(e) => setNewPresetName((e.target as HTMLInputElement).value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newPresetName.trim()) {
-                      saveCustomGameProfile(newPresetName.trim());
-                      setNewPresetName('');
-                      setProfileMenuOpen(false);
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className={styles.presetManageBtn}
-                  onClick={() => {
-                    if (newPresetName.trim()) {
-                      saveCustomGameProfile(newPresetName.trim());
-                      setNewPresetName('');
-                      setProfileMenuOpen(false);
-                    } else {
-                      settingsSectionSignal.value = 'game';
-                      navigateTo('settings');
-                      setProfileMenuOpen(false);
-                    }
-                  }}
-                >
-                  {newPresetName.trim()
-                    ? loc('Save', 'Сохр.', 'שמור')
-                    : loc('Edit', 'Изм.', 'ערוך')}
-                </button>
+                </div>
               </div>
 
-              <div className={styles.profileDivider} />
+              <div className={styles.accountDivider} />
 
               <div className={styles.quickRow}>
                 <span className={styles.quickLabel}>{loc('Language', 'Язык', 'שפה')}</span>
@@ -322,6 +338,35 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
                   {confidenceOn ? loc('On', 'Вкл', 'פעיל') : loc('Hover', 'Наведение', 'ריחוף')}
                 </button>
               </div>
+
+              <div className={styles.accountDivider} />
+
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.accountActionRow}
+                onClick={() => {
+                  settingsSectionSignal.value = 'data';
+                  navigateTo('settings');
+                  setAccountOpen(false);
+                }}
+              >
+                <span>{loc('Database, Backup & Sync', 'База данных, бэкап и синхронизация', 'מסד נתונים, גיבוי וסנכרון')}</span>
+                <span className={styles.accountArrow} aria-hidden="true">›</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.accountActionRow}
+                onClick={() => {
+                  settingsSectionSignal.value = 'game';
+                  navigateTo('settings');
+                  setAccountOpen(false);
+                }}
+              >
+                <span>{loc('Game Rules & Saved Ranges', 'Правила стола и диапазоны', 'חוקי משחק וטווחים שמורים')}</span>
+                <span className={styles.accountArrow} aria-hidden="true">›</span>
+              </button>
             </div>
           )}
         </div>

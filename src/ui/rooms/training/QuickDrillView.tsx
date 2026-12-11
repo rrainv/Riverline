@@ -348,7 +348,8 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
           if (!isFolded) {
             cards = ex.heroCards.map((card) => ({
               card,
-              motion: allowCardMotion && activeMotion.dealHero ? 'deal' : 'none',
+              state: 'face' as const,
+              motion: 'none' as const,
             }));
           } else if (allowCardMotion && activeMotion.heroFoldAnim) {
             cards = ex.heroCards.map((card) => ({
@@ -734,7 +735,6 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
           ) : null}
 
           <Panel
-            label={t('training.drill.mixHeading')}
             title={t('training.drill.mixHeading')}
             tier={{ tier: grade?.baselineTier ?? (ex?.baselineTier ?? 'estimated') }}
           >

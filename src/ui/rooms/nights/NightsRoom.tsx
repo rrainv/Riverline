@@ -100,7 +100,7 @@ export function NightsRoom({
 
     const message = isSettled
       ? loc(
-          `${night.session.title} is settled with ${playerCount} players and ${totalInText} total in (${handsCount} hands logged).`,
+          `${night.session.title} is settled with ${playerCount} players and ${totalInText} total in (${handsCount} ${handsCount === 1 ? 'hand' : 'hands'} logged).`,
           `${night.session.title} закрыт: ${playerCount} игроков, всего в игре ${totalInText} (записано раздач: ${handsCount}).`,
           `${night.session.title} סגור ומאוזן עם ${playerCount} שחקנים וסה"כ ${totalInText} בשולחן (${handsCount} ידיים מתועדות).`,
         )
@@ -295,25 +295,10 @@ export function NightsRoom({
               </span>
             </div>
 
-            <div
-              className={cx(
-                styles.bentoTile,
-                nightSummary.statusTone === 'ok' && styles.bentoTileOk,
-                nightSummary.statusTone === 'danger' && styles.bentoTileDanger,
-              )}
-            >
+            <div className={styles.bentoTile}>
               <div className={styles.bentoTileHead}>
                 <span className={styles.bentoLabel}>
                   {loc('Hands logged', 'Записано раздач', 'ידיים מתועדות')}
-                </span>
-                <span
-                  className={cx(
-                    styles.bentoStatusPill,
-                    nightSummary.statusTone === 'ok' && styles.bentoStatusOk,
-                    nightSummary.statusTone === 'danger' && styles.bentoStatusDanger,
-                  )}
-                >
-                  {nightSummary.statusBadge}
                 </span>
               </div>
               <div className={styles.bentoValueRow}>
