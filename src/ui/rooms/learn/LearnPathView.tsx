@@ -5,6 +5,15 @@ import {
   EQUITY_INTUITION_BUCKETS,
   EQUITY_INTUITION_SPOTS,
 } from '../../../domain/learn/equityIntuitionSpots';
+import {
+  FOUNDATION_BRIDGES,
+  GTO_CONCEPT_IDS,
+  GTO_CONCEPTS,
+  readGtoUnderstoodMap,
+  writeGtoUnderstoodMap,
+  type GtoConceptId,
+} from '../../../domain/learn/gtoConcepts';
+import type { ExternalSolverSpotInput } from '../../../domain/solver';
 import { formatNumber, t, tNodes } from '../../../i18n';
 import type { MessageKey } from '../../../i18n/types';
 import { PokerNotation } from '../../../i18n/PokerNotation';
@@ -14,12 +23,14 @@ import { OptionTickets, type OptionTicketItem } from '../../kit/option-tickets/O
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
-import { LearnGlossaryView } from './LearnGlossaryView';
 import styles from './LearnRoom.module.css';
 
 interface LearnPathViewProps {
   readonly store: LearnStore;
   readonly onDrillInTraining: () => void;
+  readonly onOpenEquity?: () => void;
+  readonly onSolveSpot?: (input: ExternalSolverSpotInput) => void;
+  readonly onOpenTourney?: () => void;
 }
 
 const SUIT_GLYPHS: Readonly<Record<string, string>> = {
@@ -171,13 +182,39 @@ function renderExampleLine(conceptId: LearnConceptId, store: LearnStore) {
   }
 }
 
-export function LearnPathView({ store, onDrillInTraining }: LearnPathViewProps) {
+export function LearnPathView({
+  store,
+  onDrillInTraining,
+  onOpenEquity,
+  onSolveSpot,
+  onOpenTourney,
+}: LearnPathViewProps) {
   const selectedId = store.selectedConceptIdSignal.value;
   const understoodMap = store.understoodMapSignal.value;
   const ex = store.conceptExampleSignal.value;
 
-  const doneCount = LEARN_CONCEPT_IDS.filter((id) => understoodMap[id]).length;
+  const [selectedGtoId, setSelectedGtoId] = useState<GtoConceptId | null>(null);
+  const [gtoUnderstood, setGtoUnderstood] = useState<Partial<Record<GtoConceptId, boolean>>>(() =>
+    readGtoUnderstoodMap(),
+  );
+  const [betPctSlider, setBetPctSlider] = useState<number>(66);
+  const [sprStackSlider, setSprStackSlider] = useState<number>(60);
+  const [bubbleFactorSlider, setBubbleFactorSlider] = useState<number>(16); // tenths -> 1.6x
+
+  const foundationDoneCount = LEARN_CONCEPT_IDS.filter((id) => understoodMap[id]).length;
+  const gtoDoneCount = GTO_CONCEPT_IDS.filter((id) => gtoUnderstood[id]).length;
+  const totalConcepts = LEARN_CONCEPT_IDS.length + GTO_CONCEPT_IDS.length;
+  const totalDoneCount = foundationDoneCount + gtoDoneCount;
+  const masteryPct = Math.round((totalDoneCount / totalConcepts) * 100);
   const nextConceptId = store.getSuggestedNextConcept();
+
+  const toggleGtoUnderstood = (id: GtoConceptId) => {
+    setGtoUnderstood((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      writeGtoUnderstoodMap(next);
+      return next;
+    });
+  };
 
   const showTrainer = selectedId === 'pot_odds' || selectedId === 'equity';
   const trainerMode = store.trainerModeSignal.value;
@@ -307,30 +344,132 @@ export function LearnPathView({ store, onDrillInTraining }: LearnPathViewProps) 
   const activeRoundResults = equityGuessActive ? equityResults : roundResults;
   const activeSpotIndex = equityGuessActive ? equitySpotIdx : trainerRound.spotIndex;
 
+  const activeGto = selectedGtoId ? GTO_CONCEPTS[selectedGtoId] : null;
+  const activeFoundationBridge = FOUNDATION_BRIDGES[selectedId];
+
+  const renderInteractiveSlider = (kind: 'pot_odds' | 'bluff' | 'spr' | 'mdf_slider' | 'icm_slider') => {
+    if (kind === 'spr') {
+      const potBb = 10;
+      const spr = sprStackSlider / potBb;
+      const commitment =
+        spr <= 3
+          ? 'Low SPR: top pair+ is stack-off territory.'
+          : spr <= 7
+            ? 'Mid SPR: strong top pair calls down, two-pair+ stacks off.'
+            : 'Deep SPR: implied odds dominate; sets and nut draws gain value.';
+      return (
+        <div className={styles.interactiveLab}>
+          <div className={styles.interactiveHeader}>
+            <span className={styles.microLabel}>Live SPR sandbox (10 bb pot)</span>
+            <PokerNotation>{`Stack ${sprStackSlider} bb · SPR ${spr.toFixed(1)}`}</PokerNotation>
+          </div>
+          <input
+            type="range"
+            min={10}
+            max={150}
+            step={5}
+            value={sprStackSlider}
+            className={styles.labSlider}
+            aria-label="Effective stack in big blinds"
+            onInput={(e) => setSprStackSlider(Number((e.target as HTMLInputElement).value))}
+          />
+          <p className={styles.interactiveHint}>{commitment}</p>
+        </div>
+      );
+    }
+
+    if (kind === 'icm_slider') {
+      const bf = bubbleFactorSlider / 10;
+      const chipEq = 50;
+      const icmEq = (bf / (bf + 1)) * 100;
+      const extraEq = icmEq - chipEq;
+      return (
+        <div className={styles.interactiveLab}>
+          <div className={styles.interactiveHeader}>
+            <span className={styles.microLabel}>Live ICM call-off tax</span>
+            <PokerNotation>{`BF ${bf.toFixed(1)}x · Need ${icmEq.toFixed(1)}% (+${extraEq.toFixed(1)}% vs chip EV)`}</PokerNotation>
+          </div>
+          <input
+            type="range"
+            min={10}
+            max={25}
+            step={1}
+            value={bubbleFactorSlider}
+            className={styles.labSlider}
+            aria-label="ICM bubble factor"
+            onInput={(e) => setBubbleFactorSlider(Number((e.target as HTMLInputElement).value))}
+          />
+          <p className={styles.interactiveHint}>
+            Even in a 50/50 chip-EV flip, ICM demands {icmEq.toFixed(1)}% equity to call off your tournament life.
+          </p>
+        </div>
+      );
+    }
+
+    const betFrac = betPctSlider / 100;
+    const reqEq = (betFrac / (1 + 2 * betFrac)) * 100;
+    const autoFold = (betFrac / (1 + betFrac)) * 100;
+    const mdf = (1 / (1 + betFrac)) * 100;
+    return (
+      <div className={styles.interactiveLab}>
+        <div className={styles.interactiveHeader}>
+          <span className={styles.microLabel}>Live bet-size sandbox</span>
+          <PokerNotation>{`Bet ${betPctSlider}% pot`}</PokerNotation>
+        </div>
+        <input
+          type="range"
+          min={25}
+          max={150}
+          step={5}
+          value={betPctSlider}
+          className={styles.labSlider}
+          aria-label="Bet size percentage of pot"
+          onInput={(e) => setBetPctSlider(Number((e.target as HTMLInputElement).value))}
+        />
+        <div className={styles.labMetricsRow}>
+          <span className={styles.labMetric}>
+            Call needs <strong>{reqEq.toFixed(1)}%</strong>
+          </span>
+          <span className={styles.labMetric}>
+            Bluff needs <strong>{autoFold.toFixed(1)}%</strong> folds
+          </span>
+          <span className={styles.labMetric}>
+            MDF <strong>{mdf.toFixed(1)}%</strong>
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className={styles.pathLayout}>
       <div className={styles.pathColumn}>
         <Panel label={t('learn.path.heading')} headingLevel="h2">
           <div className={styles.pathMetaRow}>
             <span>
-              {t('learn.path.progress', {
-                done: formatNumber(doneCount),
-                total: formatNumber(LEARN_CONCEPT_IDS.length),
-              })}
+              {`${formatNumber(totalDoneCount)} of ${formatNumber(totalConcepts)} mastered`}
             </span>
+            <PokerNotation>{`${masteryPct}%`}</PokerNotation>
+          </div>
+          <div className={styles.masteryTrack} aria-hidden="true">
+            <div className={styles.masteryFill} style={{ width: `${masteryPct}%` }} />
           </div>
 
+          <div className={styles.trackGroupLabel}>Foundations</div>
           <div className={styles.pathList}>
             {LEARN_CONCEPT_IDS.map((id, index) => {
               const status = store.getConceptStatus(id, index);
-              const isSelected = selectedId === id;
+              const isSelected = selectedGtoId === null && selectedId === id;
               return (
                 <button
                   key={id}
                   type="button"
                   className={cx(styles.pathNode, isSelected && styles.pathNodeActive)}
                   aria-current={isSelected ? 'step' : undefined}
-                  onClick={() => store.selectConcept(id)}
+                  onClick={() => {
+                    setSelectedGtoId(null);
+                    store.selectConcept(id);
+                  }}
                 >
                   <span
                     className={cx(
@@ -351,256 +490,367 @@ export function LearnPathView({ store, onDrillInTraining }: LearnPathViewProps) 
             })}
           </div>
 
+          <div className={styles.trackGroupLabel}>Solver &amp; GTO</div>
+          <div className={styles.pathList}>
+            {GTO_CONCEPT_IDS.map((gtoId) => {
+              const spec = GTO_CONCEPTS[gtoId];
+              const isSelected = selectedGtoId === gtoId;
+              const isDone = Boolean(gtoUnderstood[gtoId]);
+              return (
+                <button
+                  key={gtoId}
+                  type="button"
+                  className={cx(styles.pathNode, isSelected && styles.pathNodeActive)}
+                  aria-current={isSelected ? 'step' : undefined}
+                  onClick={() => setSelectedGtoId(gtoId)}
+                >
+                  <span
+                    className={cx(
+                      styles.statusDot,
+                      isDone ? styles.statusDotDone : isSelected ? styles.statusDotNow : styles.statusDotReady,
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className={styles.nodeText}>
+                    <span className={styles.nodeName}>{spec.name}</span>
+                    <span className={styles.nodeState}>{isDone ? t('learn.state.understood') : 'GTO'}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className={styles.pathFooter}>
             <Button
               variant="primary"
-              onClick={() => store.selectConcept(nextConceptId)}
+              onClick={() => {
+                setSelectedGtoId(null);
+                store.selectConcept(nextConceptId);
+              }}
             >
               {t('learn.path.continueWith', {
                 concept: t(CONCEPT_KEYS[nextConceptId].name),
               })}
             </Button>
-            <p className={styles.pathOrderNote}>{t('learn.path.orderNote')}</p>
           </div>
         </Panel>
       </div>
 
       <div className={styles.detailColumn}>
-        <Panel
-          label={t('learn.concept.eyebrow')}
-          title={t(CONCEPT_KEYS[selectedId].name)}
-          headingLevel="h2"
-          tier={{ tier: 'exact', detail: conceptTierDetail }}
-        >
-          <div key={selectedId} className={styles.conceptBody}>
-            <div className={styles.conceptLeadRow}>
-              <p className={styles.conceptLead}>{t(CONCEPT_KEYS[selectedId].one)}</p>
-              <ChipButton
-                selected={isUnderstood}
-                onToggle={() => {
-                  void store.toggleConceptUnderstood(selectedId);
-                }}
-              >
-                {isUnderstood
-                  ? t('learn.concept.understoodBtn')
-                  : t('learn.concept.markUnderstood')}
-              </ChipButton>
-            </div>
-
-            <div className={styles.exampleBox}>
-              <div className={styles.exampleHeader}>
-                <span className={styles.microLabel}>{t('learn.concept.workedExample')}</span>
+        {activeGto ? (
+          <Panel
+            label="Solver & GTO Lab"
+            title={activeGto.name}
+            headingLevel="h2"
+          >
+            <div key={activeGto.id} className={styles.conceptBody}>
+              <div className={styles.conceptLeadRow}>
+                <p className={styles.conceptLead}>{activeGto.lead}</p>
+                <ChipButton
+                  selected={Boolean(gtoUnderstood[activeGto.id])}
+                  onToggle={() => toggleGtoUnderstood(activeGto.id)}
+                >
+                  {gtoUnderstood[activeGto.id]
+                    ? t('learn.concept.understoodBtn')
+                    : t('learn.concept.markUnderstood')}
+                </ChipButton>
               </div>
-              {(ex?.cards || ex?.board) && (
-                <div className={styles.cardsStrip} dir="ltr">
-                  {ex.cards && (
-                    <div className={styles.cardGroup}>
-                      {ex.cards.map((code) => (
-                        <PlayingCard key={`hero-${code}`} card={code} size="small" />
-                      ))}
-                    </div>
-                  )}
-                  {ex.board && (
-                    <div className={styles.cardGroup}>
-                      {ex.board.map((code) => (
-                        <PlayingCard key={`board-${code}`} card={code} size="small" />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-              <p className={styles.exampleText}>{renderExampleLine(selectedId, store)}</p>
-            </div>
 
-            {showTrainer ? (
-              <PanelSection label={t('learn.trainer.heading')}>
-                <div className={styles.trainerStack}>
-                  <div className={styles.trainerToolbar}>
-                    <SegmentedControl<LearnTrainerMode | 'equity_guess'>
-                      options={[
-                        { value: 'pot_odds', label: t('learn.trainer.modePotOdds') },
-                        { value: 'outs', label: t('learn.trainer.modeOuts') },
-                        { value: 'equity_guess', label: t('learn.trainer.modeEquityGuess') },
-                      ]}
-                      value={activeUiMode}
-                      onChange={(nextMode) => {
-                        if (nextMode === 'equity_guess') {
-                          setEquityGuessActive(true);
-                        } else {
-                          setEquityGuessActive(false);
-                          store.setTrainerMode(nextMode);
-                        }
-                      }}
-                      ariaLabel={t('learn.trainer.ariaMode')}
-                    />
-                    <div className={styles.progressDots} aria-hidden="true">
-                      {activeRoundResults.map((res, idx) => (
-                        <span
-                          key={idx}
-                          className={cx(
-                            styles.progressDot,
-                            res === true && styles.progressDotHit,
-                            res === false && styles.progressDotMiss,
-                            res === null && idx === activeSpotIndex && styles.progressDotCurrent,
-                          )}
-                        />
+              <div className={styles.exampleBox}>
+                <div className={styles.exampleHeader}>
+                  <span className={styles.microLabel}>{activeGto.insightLabel}</span>
+                </div>
+                {activeGto.board && (
+                  <div className={styles.cardsStrip} dir="ltr">
+                    <div className={styles.cardGroup}>
+                      {activeGto.board.map((code) => (
+                        <PlayingCard key={`gto-${code}`} card={code} size="small" />
                       ))}
                     </div>
                   </div>
+                )}
+                <p className={styles.exampleText}>{activeGto.insightBody}</p>
+                {activeGto.interactiveKind && renderInteractiveSlider(activeGto.interactiveKind)}
+              </div>
 
-                  {equityGuessActive ? (
-                    <div className={styles.cardsStrip} dir="ltr">
-                      <div className={styles.cardGroup}>
-                        {equitySpot.heroCards.map((code) => (
-                          <PlayingCard key={`eh-${code}`} card={code} size="small" />
-                        ))}
-                      </div>
-                      <div className={styles.cardGroup}>
-                        {equitySpot.villainCards.map((code) => (
-                          <PlayingCard key={`ev-${code}`} card={code} size="small" />
-                        ))}
-                      </div>
-                      <div className={styles.cardGroup}>
-                        {equitySpot.board.map((code) => (
-                          <PlayingCard key={`eb-${code}`} card={code} size="small" />
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    trainerRound.mode === 'outs' &&
-                    trainerRound.heroCards &&
-                    trainerRound.board && (
-                      <div className={styles.cardsStrip} dir="ltr">
-                        <div className={styles.cardGroup}>
-                          {trainerRound.heroCards.map((code) => (
-                            <PlayingCard key={`th-${code}`} card={code} size="small" />
-                          ))}
-                        </div>
-                        <div className={styles.cardGroup}>
-                          {trainerRound.board.map((code) => (
-                            <PlayingCard key={`tb-${code}`} card={code} size="small" />
-                          ))}
-                        </div>
-                      </div>
-                    )
-                  )}
-
-                  <p className={styles.trainerPrompt}>
-                    {equityGuessActive
-                      ? tNodes('learn.trainer.equityGuessPrompt', {
-                          hero: <PokerNotation>{formatCardsInline(equitySpot.heroCards)}</PokerNotation>,
-                          villain: <PokerNotation>{formatCardsInline(equitySpot.villainCards)}</PokerNotation>,
-                          board: <PokerNotation>{formatCardsInline(equitySpot.board)}</PokerNotation>,
-                        })
-                      : trainerRound.mode === 'pot_odds'
-                        ? tNodes('learn.trainer.potOddsPrompt', {
-                            pot: <PokerNotation>{formatNumber(trainerRound.potBeforeBetBb ?? 0)}</PokerNotation>,
-                            bet: <PokerNotation>{formatNumber(trainerRound.betBb ?? 0)}</PokerNotation>,
-                          })
-                        : tNodes('learn.trainer.outsPrompt', {
-                            board: <PokerNotation>{formatCardsInline(trainerRound.board)}</PokerNotation>,
-                            hero: <PokerNotation>{formatCardsInline(trainerRound.heroCards)}</PokerNotation>,
-                          })}
-                  </p>
-
-                  <OptionTickets
-                    tickets={tickets}
-                    selectedTicketId={
-                      equityGuessActive
-                        ? equityChosenBucket !== null
-                          ? `opt-${equityChosenBucket}`
-                          : undefined
-                        : trainerChosen !== null
-                          ? `opt-${trainerChosen}`
-                          : undefined
-                    }
-                    onSelectTicket={(ticketId) => {
-                      const idx = Number(ticketId.replace('opt-', ''));
-                      if (!Number.isInteger(idx)) return;
-                      if (equityGuessActive) {
-                        if (equityChosenBucket !== null) return;
-                        const isCorrect = idx === equitySpot.correctBucketIndex;
-                        setEquityChosenBucket(idx);
-                        setEquitySessionTotal((n) => n + 1);
-                        if (isCorrect) setEquitySessionCorrect((n) => n + 1);
-                        setEquityResults((prev) => {
-                          const next = [...prev];
-                          next[equitySpotIdx] = isCorrect;
-                          return next;
-                        });
-                        void store.recordEquityIntuitionAttempt(equitySpot.id, isCorrect);
-                      } else {
-                        void store.pickTrainerOption(idx);
-                      }
-                    }}
-                    showConfirm={false}
-                    ariaLabel={t('learn.trainer.heading')}
-                  />
-
-                  <div className={styles.trainerFeedbackRow} aria-live="polite">
-                    <p className={styles.trainerFeedbackText}>{trainerFeedback}</p>
-                    {(equityGuessActive ? equityChosenBucket !== null : trainerGrade !== null) && (
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          if (equityGuessActive) {
-                            const nextIdx = (equitySpotIdx + 1) % EQUITY_INTUITION_SPOTS.length;
-                            setEquitySpotIdx(nextIdx);
-                            setEquityChosenBucket(null);
-                            if (nextIdx === 0) {
-                              setEquityResults(
-                                Array.from({ length: EQUITY_INTUITION_SPOTS.length }, () => null),
-                              );
-                            }
-                          } else {
-                            store.nextTrainerSpot();
-                          }
-                        }}
-                      >
-                        {isLastSpot
-                          ? t('learn.trainer.startOver')
-                          : t('learn.trainer.nextSpot')}
-                      </Button>
-                    )}
-                  </div>
-
-                  <p className={styles.trainerRecordLine}>
-                    {equityGuessActive
-                      ? `${t('learn.trainer.recordEquityGuess', {
-                          correct: formatNumber(equitySessionCorrect),
-                          total: formatNumber(equitySessionTotal),
-                        })}${
-                          recordSummary.equityGuessTotal > equitySessionTotal
-                            ? ` · ${t('learn.trainer.equityGuessAllTime', {
-                                correct: formatNumber(recordSummary.equityGuessCorrect),
-                                total: formatNumber(recordSummary.equityGuessTotal),
-                              })}`
-                            : ''
-                        }`
-                      : trainerMode === 'pot_odds'
-                        ? t('learn.trainer.recordPotOdds', {
-                            correct: formatNumber(recordSummary.potOddsCorrect),
-                            total: formatNumber(recordSummary.potOddsTotal),
-                          })
-                        : t('learn.trainer.recordOuts', {
-                            correct: formatNumber(recordSummary.outsCorrect),
-                            total: formatNumber(recordSummary.outsTotal),
-                          })}
-                  </p>
-                </div>
-              </PanelSection>
-            ) : (
-              <div className={styles.conceptFooter}>
+              <div className={styles.bridgeBar}>
                 <div className={styles.cardGroup}>
+                  {activeGto.bridgeKind === 'solver' && activeGto.solverSpot && onSolveSpot && (
+                    <Button
+                      variant="primary"
+                      onClick={() => onSolveSpot(activeGto.solverSpot!)}
+                    >
+                      {activeGto.bridgeLabel}
+                    </Button>
+                  )}
+                  {activeGto.bridgeKind === 'tourney' && onOpenTourney && (
+                    <Button variant="primary" onClick={onOpenTourney}>
+                      {activeGto.bridgeLabel}
+                    </Button>
+                  )}
                   <Button variant="secondary" onClick={onDrillInTraining}>
                     {t('learn.concept.drillBtn')}
                   </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() => store.selectConcept('pot_odds')}
-                  >
-                    {t('learn.concept.openTrainerBtn')}
+                </div>
+              </div>
+            </div>
+          </Panel>
+        ) : (
+          <Panel
+            label={t('learn.concept.eyebrow')}
+            title={t(CONCEPT_KEYS[selectedId].name)}
+            headingLevel="h2"
+            tier={{ tier: 'exact', detail: conceptTierDetail }}
+          >
+            <div key={selectedId} className={styles.conceptBody}>
+              <div className={styles.conceptLeadRow}>
+                <p className={styles.conceptLead}>{t(CONCEPT_KEYS[selectedId].one)}</p>
+                <ChipButton
+                  selected={isUnderstood}
+                  onToggle={() => {
+                    void store.toggleConceptUnderstood(selectedId);
+                  }}
+                >
+                  {isUnderstood
+                    ? t('learn.concept.understoodBtn')
+                    : t('learn.concept.markUnderstood')}
+                </ChipButton>
+              </div>
+
+              <div className={styles.exampleBox}>
+                <div className={styles.exampleHeader}>
+                  <span className={styles.microLabel}>{t('learn.concept.workedExample')}</span>
+                </div>
+                {(ex?.cards || ex?.board) && (
+                  <div className={styles.cardsStrip} dir="ltr">
+                    {ex.cards && (
+                      <div className={styles.cardGroup}>
+                        {ex.cards.map((code) => (
+                          <PlayingCard key={`hero-${code}`} card={code} size="small" />
+                        ))}
+                      </div>
+                    )}
+                    {ex.board && (
+                      <div className={styles.cardGroup}>
+                        {ex.board.map((code) => (
+                          <PlayingCard key={`board-${code}`} card={code} size="small" />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <p className={styles.exampleText}>{renderExampleLine(selectedId, store)}</p>
+                {activeFoundationBridge.interactiveSlider &&
+                  renderInteractiveSlider(activeFoundationBridge.interactiveSlider)}
+              </div>
+
+              {showTrainer ? (
+                <PanelSection label={t('learn.trainer.heading')}>
+                  <div className={styles.trainerStack}>
+                    <div className={styles.trainerToolbar}>
+                      <SegmentedControl<LearnTrainerMode | 'equity_guess'>
+                        options={[
+                          { value: 'pot_odds', label: t('learn.trainer.modePotOdds') },
+                          { value: 'outs', label: t('learn.trainer.modeOuts') },
+                          { value: 'equity_guess', label: t('learn.trainer.modeEquityGuess') },
+                        ]}
+                        value={activeUiMode}
+                        onChange={(nextMode) => {
+                          if (nextMode === 'equity_guess') {
+                            setEquityGuessActive(true);
+                          } else {
+                            setEquityGuessActive(false);
+                            store.setTrainerMode(nextMode);
+                          }
+                        }}
+                        ariaLabel={t('learn.trainer.ariaMode')}
+                      />
+                      <div className={styles.progressDots} aria-hidden="true">
+                        {activeRoundResults.map((res, idx) => (
+                          <span
+                            key={idx}
+                            className={cx(
+                              styles.progressDot,
+                              res === true && styles.progressDotHit,
+                              res === false && styles.progressDotMiss,
+                              res === null && idx === activeSpotIndex && styles.progressDotCurrent,
+                            )}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    {equityGuessActive ? (
+                      <div className={styles.cardsStrip} dir="ltr">
+                        <div className={styles.cardGroup}>
+                          {equitySpot.heroCards.map((code) => (
+                            <PlayingCard key={`eh-${code}`} card={code} size="small" />
+                          ))}
+                        </div>
+                        <div className={styles.cardGroup}>
+                          {equitySpot.villainCards.map((code) => (
+                            <PlayingCard key={`ev-${code}`} card={code} size="small" />
+                          ))}
+                        </div>
+                        <div className={styles.cardGroup}>
+                          {equitySpot.board.map((code) => (
+                            <PlayingCard key={`eb-${code}`} card={code} size="small" />
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      trainerRound.mode === 'outs' &&
+                      trainerRound.heroCards &&
+                      trainerRound.board && (
+                        <div className={styles.cardsStrip} dir="ltr">
+                          <div className={styles.cardGroup}>
+                            {trainerRound.heroCards.map((code) => (
+                              <PlayingCard key={`th-${code}`} card={code} size="small" />
+                            ))}
+                          </div>
+                          <div className={styles.cardGroup}>
+                            {trainerRound.board.map((code) => (
+                              <PlayingCard key={`tb-${code}`} card={code} size="small" />
+                            ))}
+                          </div>
+                        </div>
+                      )
+                    )}
+
+                    <p className={styles.trainerPrompt}>
+                      {equityGuessActive
+                        ? tNodes('learn.trainer.equityGuessPrompt', {
+                            hero: <PokerNotation>{formatCardsInline(equitySpot.heroCards)}</PokerNotation>,
+                            villain: <PokerNotation>{formatCardsInline(equitySpot.villainCards)}</PokerNotation>,
+                            board: <PokerNotation>{formatCardsInline(equitySpot.board)}</PokerNotation>,
+                          })
+                        : trainerRound.mode === 'pot_odds'
+                          ? tNodes('learn.trainer.potOddsPrompt', {
+                              pot: <PokerNotation>{formatNumber(trainerRound.potBeforeBetBb ?? 0)}</PokerNotation>,
+                              bet: <PokerNotation>{formatNumber(trainerRound.betBb ?? 0)}</PokerNotation>,
+                            })
+                          : tNodes('learn.trainer.outsPrompt', {
+                              board: <PokerNotation>{formatCardsInline(trainerRound.board)}</PokerNotation>,
+                              hero: <PokerNotation>{formatCardsInline(trainerRound.heroCards)}</PokerNotation>,
+                            })}
+                    </p>
+
+                    <OptionTickets
+                      tickets={tickets}
+                      selectedTicketId={
+                        equityGuessActive
+                          ? equityChosenBucket !== null
+                            ? `opt-${equityChosenBucket}`
+                            : undefined
+                          : trainerChosen !== null
+                            ? `opt-${trainerChosen}`
+                            : undefined
+                      }
+                      onSelectTicket={(ticketId) => {
+                        const idx = Number(ticketId.replace('opt-', ''));
+                        if (!Number.isInteger(idx)) return;
+                        if (equityGuessActive) {
+                          if (equityChosenBucket !== null) return;
+                          const isCorrect = idx === equitySpot.correctBucketIndex;
+                          setEquityChosenBucket(idx);
+                          setEquitySessionTotal((n) => n + 1);
+                          if (isCorrect) setEquitySessionCorrect((n) => n + 1);
+                          setEquityResults((prev) => {
+                            const next = [...prev];
+                            next[equitySpotIdx] = isCorrect;
+                            return next;
+                          });
+                          void store.recordEquityIntuitionAttempt(equitySpot.id, isCorrect);
+                        } else {
+                          void store.pickTrainerOption(idx);
+                        }
+                      }}
+                      showConfirm={false}
+                      ariaLabel={t('learn.trainer.heading')}
+                    />
+
+                    <div className={styles.trainerFeedbackRow} aria-live="polite">
+                      <p className={styles.trainerFeedbackText}>{trainerFeedback}</p>
+                      {(equityGuessActive ? equityChosenBucket !== null : trainerGrade !== null) && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            if (equityGuessActive) {
+                              const nextIdx = (equitySpotIdx + 1) % EQUITY_INTUITION_SPOTS.length;
+                              setEquitySpotIdx(nextIdx);
+                              setEquityChosenBucket(null);
+                              if (nextIdx === 0) {
+                                setEquityResults(
+                                  Array.from({ length: EQUITY_INTUITION_SPOTS.length }, () => null),
+                                );
+                              }
+                            } else {
+                              store.nextTrainerSpot();
+                            }
+                          }}
+                        >
+                          {isLastSpot
+                            ? t('learn.trainer.startOver')
+                            : t('learn.trainer.nextSpot')}
+                        </Button>
+                      )}
+                    </div>
+
+                    <p className={styles.trainerRecordLine}>
+                      {equityGuessActive
+                        ? `${t('learn.trainer.recordEquityGuess', {
+                            correct: formatNumber(equitySessionCorrect),
+                            total: formatNumber(equitySessionTotal),
+                          })}${
+                            recordSummary.equityGuessTotal > equitySessionTotal
+                              ? ` · ${t('learn.trainer.equityGuessAllTime', {
+                                  correct: formatNumber(recordSummary.equityGuessCorrect),
+                                  total: formatNumber(recordSummary.equityGuessTotal),
+                                })}`
+                              : ''
+                          }`
+                        : trainerMode === 'pot_odds'
+                          ? t('learn.trainer.recordPotOdds', {
+                              correct: formatNumber(recordSummary.potOddsCorrect),
+                              total: formatNumber(recordSummary.potOddsTotal),
+                            })
+                          : t('learn.trainer.recordOuts', {
+                              correct: formatNumber(recordSummary.outsCorrect),
+                              total: formatNumber(recordSummary.outsTotal),
+                            })}
+                    </p>
+                  </div>
+                </PanelSection>
+              ) : null}
+
+              <div className={styles.bridgeBar}>
+                <div className={styles.cardGroup}>
+                  {activeFoundationBridge.kind === 'solver' &&
+                    activeFoundationBridge.solverSpot &&
+                    onSolveSpot && (
+                      <Button
+                        variant="primary"
+                        onClick={() => onSolveSpot(activeFoundationBridge.solverSpot!)}
+                      >
+                        {activeFoundationBridge.label}
+                      </Button>
+                    )}
+                  {activeFoundationBridge.kind === 'equity' && onOpenEquity && (
+                    <Button variant="primary" onClick={onOpenEquity}>
+                      {activeFoundationBridge.label}
+                    </Button>
+                  )}
+                  <Button variant="secondary" onClick={onDrillInTraining}>
+                    {t('learn.concept.drillBtn')}
                   </Button>
+                  {!showTrainer && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => store.selectConcept('pot_odds')}
+                    >
+                      {t('learn.concept.openTrainerBtn')}
+                    </Button>
+                  )}
                 </div>
                 <span className={styles.termTriplet}>
                   {t('learn.concept.keyTerm', {
@@ -608,11 +858,9 @@ export function LearnPathView({ store, onDrillInTraining }: LearnPathViewProps) 
                   })}
                 </span>
               </div>
-            )}
-          </div>
-        </Panel>
-
-        <LearnGlossaryView store={store} compact />
+            </div>
+          </Panel>
+        )}
       </div>
     </div>
   );

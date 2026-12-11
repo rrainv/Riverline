@@ -634,16 +634,7 @@ export function App() {
                       },
                     },
                   ]
-                : route === 'settings'
-                  ? SETTINGS_SECTION_IDS.map((sectionId) => ({
-                      id: sectionId,
-                      label: t(`settings.tab.${sectionId}`),
-                      active: settingsSectionSignal.value === sectionId,
-                      onSelect: () => {
-                        settingsSectionSignal.value = sectionId;
-                      },
-                    }))
-                  : undefined;
+                : undefined;
 
   const storageHealth = getStudyStorageHealth();
 
@@ -1199,6 +1190,22 @@ export function App() {
           store={learnStore}
           onNavigateRoom={(target) => {
             navigateTo(target);
+          }}
+          onSolveSpot={(input: ExternalSolverSpotInput) => {
+            setReturnContext({
+              fromRoute: 'learn',
+              label: t('rooms.learn.nav'),
+              onReturn: () => navigateTo('learn'),
+            });
+            void import('./domain/solver').then(({ getSharedSolverStore }) => {
+              getSharedSolverStore().loadExternalSpot(input);
+            });
+            navigateTo('strategy', { preserveReturn: true });
+            void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('postflopLab')));
+          }}
+          onOpenTourney={() => {
+            navigateTo('strategy');
+            void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('playbook')));
           }}
         />
       ) : route === 'kit' ? (
