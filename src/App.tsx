@@ -345,6 +345,55 @@ export function App() {
             },
           },
           {
+            id: 'action:play-vs-solver',
+            group: 'rooms',
+            label: loc('Play vs Solver', 'Играть против солвера', 'שחק מול הסולבר'),
+            hint: t('rooms.training.nav'),
+            searchIndex: 'play vs solver dcfr gto live hand table солвер סולבר',
+            iconRoute: 'training',
+            onSelect: () => {
+              navigateTo('training');
+              void loadTrainingStore().then((tr) => tr.hydrate().then(() => tr.setActiveView('solver_table')));
+            },
+          },
+          {
+            id: 'action:solve-a72r',
+            group: 'rooms',
+            label: loc('Solve A-7-2r (BTN vs BB)', 'Рассчитать A-7-2r (BTN vs BB)', 'פתור A-7-2r (BTN מול BB)'),
+            hint: t('rooms.strategy.nav'),
+            searchIndex: 'solve a72r a-7-2 flop cbet solver gto dcfr солвер סולבר',
+            iconRoute: 'strategy',
+            onSelect: () => {
+              navigateTo('strategy');
+              void loadStrategyStore().then((s) => {
+                s.setActiveView('postflopLab');
+              });
+              void import('./domain/solver').then(({ getSharedSolverStore }) => {
+                const solver = getSharedSolverStore();
+                solver.streetSignal.value = 'flop';
+                solver.boardSignal.value = ['As', '7d', '2c'];
+                solver.oopRangeTextSignal.value =
+                  'A9s-A2s, KJs-K9s, QJs-Q9s, JTs-J9s, T9s, 98s, 87s, 76s, 77-22, ATo-A8o, KQo-KJo';
+                solver.ipRangeTextSignal.value =
+                  'AA-22, AKs-A2s, KQs-K7s, QJs-Q8s, JTs-J8s, T9s-T8s, 98s, 87s, 76s, AKo-A9o, KQo-KTo, QJo';
+                solver.potBbSignal.value = 6.5;
+                solver.effectiveStackBbSignal.value = 96;
+              });
+            },
+          },
+          {
+            id: 'action:leak-lab',
+            group: 'rooms',
+            label: loc('Open Leak Lab', 'Открыть лабораторию ликов', 'פתח מעבדת דליפות'),
+            hint: t('rooms.training.nav'),
+            searchIndex: 'leak lab drill gaps mistakes лики דליפות',
+            iconRoute: 'training',
+            onSelect: () => {
+              navigateTo('training');
+              void loadTrainingStore().then((tr) => tr.hydrate().then(() => tr.setActiveView('leak_lab')));
+            },
+          },
+          {
             id: 'action:toggle-focus',
             group: 'rooms',
             label: t('topbar.focusEnter'),

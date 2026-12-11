@@ -26,9 +26,10 @@
   justify-content: space-between;
   gap: var(--sp-3);
   padding: var(--sp-2) var(--sp-4);
-  border-radius: var(--radius-m);
-  background: var(--panel);
-  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
 }
 
 .headingGroup {
@@ -611,4 +612,254 @@
   gap: var(--sp-3);
   padding-block-start: var(--sp-3);
   border-block-start: 1px solid var(--line);
+}
+
+/* Color-coded track filter pills & accented concept nodes */
+.trackFilterRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1-5);
+  margin-block-end: var(--sp-2);
+}
+
+.trackPill {
+  appearance: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--well);
+  color: var(--text2);
+  font-family: var(--font);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  padding: var(--sp-1) var(--sp-2-5);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.trackPill:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.trackPillActive {
+  background: var(--sel-bg);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.trackPillEmerald.trackPillActive {
+  border-color: var(--good);
+  background: color-mix(in srgb, var(--good) 14%, var(--well));
+  color: var(--text);
+}
+
+.trackPillCoral.trackPillActive {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 14%, var(--well));
+  color: var(--text);
+}
+
+.trackGroupEmerald {
+  color: var(--good);
+}
+
+.trackGroupBrass {
+  color: var(--accent);
+}
+
+.trackGroupCoral {
+  color: var(--bad);
+}
+
+.pathNodeEmerald {
+  border-inline-start: 2px solid color-mix(in srgb, var(--good) 45%, transparent);
+}
+
+.pathNodeEmerald.pathNodeActive {
+  border-color: color-mix(in srgb, var(--good) 55%, var(--line2));
+  border-inline-start: 3px solid var(--good);
+  background: color-mix(in srgb, var(--good) 11%, var(--well));
+}
+
+.pathNodeBrass {
+  border-inline-start: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.pathNodeBrass.pathNodeActive {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line2));
+  border-inline-start: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--well));
+}
+
+.pathNodeCoral {
+  border-inline-start: 2px solid color-mix(in srgb, var(--bad) 45%, transparent);
+}
+
+.pathNodeCoral.pathNodeActive {
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--line2));
+  border-inline-start: 3px solid var(--bad);
+  background: color-mix(in srgb, var(--bad) 11%, var(--well));
+}
+
+.statusDotEmerald {
+  background: var(--good);
+  border-color: var(--good);
+}
+
+.statusDotCoral {
+  background: var(--bad);
+  border-color: var(--bad);
+}
+
+/* Visual Mini-Diagrams */
+.visualAnchor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--radius-s);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--well) 90%, var(--accent) 6%),
+    var(--well)
+  );
+  border: 1px solid var(--line2);
+}
+
+.visualBarTrack {
+  position: relative;
+  display: flex;
+  inline-size: 100%;
+  block-size: 12px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--tint);
+  border: 1px solid var(--line);
+}
+
+.visualSegEmerald {
+  block-size: 100%;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--good) 75%, var(--accent) 15%), var(--good));
+  transition: width var(--dur-2) var(--ease-out);
+}
+
+.visualSegBrass {
+  block-size: 100%;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 80%, transparent), var(--accent));
+  transition: width var(--dur-2) var(--ease-out);
+}
+
+.visualSegCoral {
+  block-size: 100%;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--bad) 75%, transparent), var(--bad));
+  transition: width var(--dur-2) var(--ease-out);
+}
+
+.visualLegendRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--fs-caption);
+  color: var(--text2);
+}
+
+.visualLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+}
+
+.legendSwatchEmerald,
+.legendSwatchBrass,
+.legendSwatchCoral {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--radius-pill);
+  flex: none;
+}
+
+.legendSwatchEmerald {
+  background: var(--good);
+}
+
+.legendSwatchBrass {
+  background: var(--accent);
+}
+
+.legendSwatchCoral {
+  background: var(--bad);
+}
+
+.sprZones {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20fr 27fr 53fr;
+  inline-size: 100%;
+  block-size: 12px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.sprNeedle {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  inline-size: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+  box-shadow: 0 0 8px var(--accent);
+  transform: translateX(-50%);
+  transition: left var(--dur-1) var(--ease-out);
+  pointer-events: none;
+}
+
+.shapeBars {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-2);
+  align-items: end;
+  min-block-size: 54px;
+  padding-block-start: var(--sp-1);
+}
+
+.shapeCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.shapeBarWrap {
+  display: flex;
+  align-items: flex-end;
+  inline-size: 100%;
+  block-size: 38px;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  background: var(--tint);
+}
+
+.shapeBarFill {
+  inline-size: 100%;
+  border-radius: var(--radius-s);
+  transition: height var(--dur-2) var(--ease-out);
+}
+
+.shapeBarLabel {
+  font-size: var(--fs-micro);
+  color: var(--text3);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.trainerToggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
 }

@@ -23,7 +23,69 @@ import { OptionTickets, type OptionTicketItem } from '../../kit/option-tickets/O
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
+import { TeacherStrip } from '../../kit/teacher-strip/TeacherStrip';
 import styles from './LearnRoom.module.css';
+
+type LearnTrackFilter = 'all' | 'foundations' | 'gto' | 'exploits';
+
+const GTO_THEORY_IDS: readonly GtoConceptId[] = [
+  'range_nut_advantage',
+  'mdf_indifference',
+  'depth_limited_gto',
+];
+
+const EXPLOIT_ICM_IDS: readonly GtoConceptId[] = ['node_locking', 'icm_bubble'];
+
+interface ShapeBarSpec {
+  readonly label: string;
+  readonly pct: number;
+  readonly tone: 'emerald' | 'brass' | 'coral';
+}
+
+function getConceptShapeBars(key: string): readonly ShapeBarSpec[] {
+  switch (key) {
+    case 'range_nut_advantage':
+      return [
+        { label: loc('Nuts', 'Натсы', 'נאטס'), pct: 92, tone: 'brass' },
+        { label: loc('Strong', 'Сильные', 'חזק'), pct: 74, tone: 'emerald' },
+        { label: loc('Mid', 'Средние', 'בינוני'), pct: 48, tone: 'emerald' },
+        { label: loc('Draws', 'Дро', 'דרוז'), pct: 40, tone: 'brass' },
+        { label: loc('Air', 'Воздух', 'אוויר'), pct: 24, tone: 'coral' },
+      ];
+    case 'node_locking':
+      return [
+        { label: loc('Value', 'Велью', 'ווליו'), pct: 88, tone: 'emerald' },
+        { label: loc('Thin', 'Тонкое', 'דק'), pct: 55, tone: 'brass' },
+        { label: loc('Catch', 'Блефкетч', 'קצ׳'), pct: 22, tone: 'coral' },
+        { label: loc('Semi', 'Полублеф', 'סמי'), pct: 85, tone: 'coral' },
+        { label: loc('Pure', 'Блеф', 'בלוף'), pct: 70, tone: 'coral' },
+      ];
+    case 'blockers':
+      return [
+        { label: loc('Nut Blk', 'Блок натс', 'חוסם'), pct: 95, tone: 'emerald' },
+        { label: loc('Set Blk', 'Блок сет', 'סט'), pct: 68, tone: 'brass' },
+        { label: loc('Neutral', 'Нейтр.', 'ניטרלי'), pct: 42, tone: 'brass' },
+        { label: loc('Unblk', 'Не блок', 'פתוח'), pct: 82, tone: 'emerald' },
+        { label: loc('Bad Blk', 'Плохой', 'חלש'), pct: 18, tone: 'coral' },
+      ];
+    case 'multiway':
+      return [
+        { label: loc('HU Eq', 'Хедз-ап', 'HU'), pct: 78, tone: 'emerald' },
+        { label: loc('3-Way', '3-вей', '3-way'), pct: 52, tone: 'brass' },
+        { label: loc('4-Way', '4-вей', '4-way'), pct: 36, tone: 'coral' },
+        { label: loc('Bluff', 'Блефы', 'בלוף'), pct: 20, tone: 'coral' },
+        { label: loc('Nutted', 'Натсы', 'נאטס'), pct: 92, tone: 'emerald' },
+      ];
+    default:
+      return [
+        { label: loc('Nuts', 'Натсы', 'נאטס'), pct: 86, tone: 'emerald' },
+        { label: loc('Value', 'Велью', 'ווליו'), pct: 70, tone: 'emerald' },
+        { label: loc('Showdn', 'ШДВ', 'SDV'), pct: 52, tone: 'brass' },
+        { label: loc('Draws', 'Дро', 'דרוז'), pct: 62, tone: 'brass' },
+        { label: loc('Bluffs', 'Блеф', 'בלוף'), pct: 34, tone: 'coral' },
+      ];
+  }
+}
 
 interface LearnPathViewProps {
   readonly store: LearnStore;
@@ -194,6 +256,8 @@ export function LearnPathView({
   const ex = store.conceptExampleSignal.value;
 
   const [selectedGtoId, setSelectedGtoId] = useState<GtoConceptId | null>(null);
+  const [trackFilter, setTrackFilter] = useState<LearnTrackFilter>('all');
+  const [trainerOpen, setTrainerOpen] = useState<boolean>(true);
   const [gtoUnderstood, setGtoUnderstood] = useState<Partial<Record<GtoConceptId, boolean>>>(() =>
     readGtoUnderstoodMap(),
   );
@@ -369,6 +433,7 @@ export function LearnPathView({
                 'Глубокий SPR: решают имплайд-оддсы; сеты и натс-дро резко растут в цене.',
                 'SPR עמוק: אודס גלומים שולטים; סטים ודרוז לנאטס צוברים ערך.',
               );
+      const needlePct = Math.min(98, Math.max(2, ((sprStackSlider - 10) / 140) * 100));
       return (
         <div className={styles.interactiveLab}>
           <div className={styles.interactiveHeader}>
@@ -376,6 +441,26 @@ export function LearnPathView({
               {loc('Live SPR sandbox (10 bb pot)', 'Интерактивный SPR (банк 10 bb)', 'ארגז חול SPR חי (קופה 10 bb)')}
             </span>
             <PokerNotation>{`Stack ${sprStackSlider} bb · SPR ${spr.toFixed(1)}`}</PokerNotation>
+          </div>
+          <div className={styles.sprZones} aria-hidden="true">
+            <div className={styles.visualSegCoral} />
+            <div className={styles.visualSegBrass} />
+            <div className={styles.visualSegEmerald} />
+            <span className={styles.sprNeedle} style={{ left: `${needlePct}%` }} />
+          </div>
+          <div className={styles.visualLegendRow}>
+            <span className={styles.visualLegendItem}>
+              <span className={styles.legendSwatchCoral} />
+              {loc('≤3 Stack-off', '≤3 На стек', '≤3 אול-אין')}
+            </span>
+            <span className={styles.visualLegendItem}>
+              <span className={styles.legendSwatchBrass} />
+              {loc('3–7 Mid', '3–7 Средний', '3–7 בינוני')}
+            </span>
+            <span className={styles.visualLegendItem}>
+              <span className={styles.legendSwatchEmerald} />
+              {loc('7+ Deep', '7+ Глубокий', '7+ עמוק')}
+            </span>
           </div>
           <input
             type="range"
@@ -404,6 +489,20 @@ export function LearnPathView({
               {loc('Live ICM call-off tax', 'Интерактивный налог ICM', 'מס השוואה של ICM בזמן אמת')}
             </span>
             <PokerNotation>{`BF ${bf.toFixed(1)}x · ${icmEq.toFixed(1)}% (+${extraEq.toFixed(1)}%)`}</PokerNotation>
+          </div>
+          <div className={styles.visualBarTrack} aria-hidden="true">
+            <div className={styles.visualSegEmerald} style={{ width: `${chipEq}%` }} />
+            <div className={styles.visualSegCoral} style={{ width: `${Math.max(0, extraEq)}%` }} />
+          </div>
+          <div className={styles.visualLegendRow}>
+            <span className={styles.visualLegendItem}>
+              <span className={styles.legendSwatchEmerald} />
+              {loc('Chip-EV baseline 50%', 'База по фишкам 50%', 'בסיס צ׳יפים 50%')}
+            </span>
+            <span className={styles.visualLegendItem}>
+              <span className={styles.legendSwatchCoral} />
+              {loc(`ICM survival tax +${extraEq.toFixed(1)}%`, `Налог ICM +${extraEq.toFixed(1)}%`, `מס ICM +${extraEq.toFixed(1)}%`)}
+            </span>
           </div>
           <input
             type="range"
@@ -437,6 +536,20 @@ export function LearnPathView({
             {loc('Live bet-size sandbox', 'Сайзинг-песочница', 'ארגז חול לגודל הימור')}
           </span>
           <PokerNotation>{`${betPctSlider}% pot`}</PokerNotation>
+        </div>
+        <div className={styles.visualBarTrack} aria-hidden="true">
+          <div className={styles.visualSegEmerald} style={{ width: `${mdf}%` }} />
+          <div className={styles.visualSegCoral} style={{ width: `${100 - mdf}%` }} />
+        </div>
+        <div className={styles.visualLegendRow}>
+          <span className={styles.visualLegendItem}>
+            <span className={styles.legendSwatchEmerald} />
+            {loc(`Defend (MDF) ${mdf.toFixed(1)}%`, `Защита (MDF) ${mdf.toFixed(1)}%`, `הגנה (MDF) ${mdf.toFixed(1)}%`)}
+          </span>
+          <span className={styles.visualLegendItem}>
+            <span className={styles.legendSwatchCoral} />
+            {loc(`Max fold ${(100 - mdf).toFixed(1)}%`, `Макс. фолд ${(100 - mdf).toFixed(1)}%`, `מקס׳ פולד ${(100 - mdf).toFixed(1)}%`)}
+          </span>
         </div>
         <input
           type="range"
@@ -483,70 +596,154 @@ export function LearnPathView({
             <div className={styles.masteryFill} style={{ width: `${masteryPct}%` }} />
           </div>
 
-          <div className={styles.trackGroupLabel}>{loc('Foundations', 'Основы', 'יסודות')}</div>
-          <div className={styles.pathList}>
-            {LEARN_CONCEPT_IDS.map((id, index) => {
-              const status = store.getConceptStatus(id, index);
-              const isSelected = selectedGtoId === null && selectedId === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={cx(styles.pathNode, isSelected && styles.pathNodeActive)}
-                  aria-current={isSelected ? 'step' : undefined}
-                  onClick={() => {
-                    setSelectedGtoId(null);
-                    store.selectConcept(id);
-                  }}
-                >
-                  <span
-                    className={cx(
-                      styles.statusDot,
-                      status === 'understood' && styles.statusDotDone,
-                      status === 'in_progress' && styles.statusDotNow,
-                      status === 'ready' && styles.statusDotReady,
-                      status === 'later' && styles.statusDotLater,
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className={styles.nodeText}>
-                    <span className={styles.nodeName}>{t(CONCEPT_KEYS[id].name)}</span>
-                    <span className={styles.nodeState}>{t(STATUS_KEYS[status])}</span>
-                  </span>
-                </button>
-              );
-            })}
+          <div className={styles.trackFilterRow} role="group" aria-label={loc('Filter concept tracks', 'Фильтр разделов', 'סינון מסלולים')}>
+            {(
+              [
+                { id: 'all', label: loc('All', 'Все', 'הכל'), cls: '' },
+                { id: 'foundations', label: loc('Foundations', 'Основы', 'יסודות'), cls: styles.trackPillEmerald },
+                { id: 'gto', label: loc('GTO', 'GTO', 'GTO'), cls: '' },
+                { id: 'exploits', label: loc('Exploits', 'Эксплойты', 'אקספלויט'), cls: styles.trackPillCoral },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={cx(
+                  styles.trackPill,
+                  opt.cls,
+                  trackFilter === opt.id && styles.trackPillActive,
+                )}
+                onClick={() => setTrackFilter(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
 
-          <div className={styles.trackGroupLabel}>{loc('Solver & GTO', 'Солвер и GTO', 'סולבר ו-GTO')}</div>
-          <div className={styles.pathList}>
-            {GTO_CONCEPT_IDS.map((gtoId) => {
-              const spec = getGtoConcept(gtoId);
-              const isSelected = selectedGtoId === gtoId;
-              const isDone = Boolean(gtoUnderstood[gtoId]);
-              return (
-                <button
-                  key={gtoId}
-                  type="button"
-                  className={cx(styles.pathNode, isSelected && styles.pathNodeActive)}
-                  aria-current={isSelected ? 'step' : undefined}
-                  onClick={() => setSelectedGtoId(gtoId)}
-                >
-                  <span
-                    className={cx(
-                      styles.statusDot,
-                      isDone ? styles.statusDotDone : isSelected ? styles.statusDotNow : styles.statusDotReady,
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className={styles.nodeText}>
-                    <span className={styles.nodeName}>{spec.name}</span>
-                    <span className={styles.nodeState}>{isDone ? t('learn.state.understood') : 'GTO'}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {(trackFilter === 'all' || trackFilter === 'foundations') && (
+            <>
+              <div className={cx(styles.trackGroupLabel, styles.trackGroupEmerald)}>
+                {loc('Foundations', 'Основы', 'יסודות')}
+              </div>
+              <div className={styles.pathList}>
+                {LEARN_CONCEPT_IDS.map((id, index) => {
+                  const status = store.getConceptStatus(id, index);
+                  const isSelected = selectedGtoId === null && selectedId === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={cx(
+                        styles.pathNode,
+                        styles.pathNodeEmerald,
+                        isSelected && styles.pathNodeActive,
+                      )}
+                      aria-current={isSelected ? 'step' : undefined}
+                      onClick={() => {
+                        setSelectedGtoId(null);
+                        store.selectConcept(id);
+                      }}
+                    >
+                      <span
+                        className={cx(
+                          styles.statusDot,
+                          status === 'understood' && styles.statusDotEmerald,
+                          status === 'in_progress' && styles.statusDotNow,
+                          status === 'ready' && styles.statusDotReady,
+                          status === 'later' && styles.statusDotLater,
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.nodeText}>
+                        <span className={styles.nodeName}>{t(CONCEPT_KEYS[id].name)}</span>
+                        <span className={styles.nodeState}>{t(STATUS_KEYS[status])}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {(trackFilter === 'all' || trackFilter === 'gto') && (
+            <>
+              <div className={cx(styles.trackGroupLabel, styles.trackGroupBrass)}>
+                {loc('GTO & Solver Theory', 'GTO и теория солвера', 'תיאוריית GTO וסולבר')}
+              </div>
+              <div className={styles.pathList}>
+                {GTO_THEORY_IDS.map((gtoId) => {
+                  const spec = getGtoConcept(gtoId);
+                  const isSelected = selectedGtoId === gtoId;
+                  const isDone = Boolean(gtoUnderstood[gtoId]);
+                  return (
+                    <button
+                      key={gtoId}
+                      type="button"
+                      className={cx(
+                        styles.pathNode,
+                        styles.pathNodeBrass,
+                        isSelected && styles.pathNodeActive,
+                      )}
+                      aria-current={isSelected ? 'step' : undefined}
+                      onClick={() => setSelectedGtoId(gtoId)}
+                    >
+                      <span
+                        className={cx(
+                          styles.statusDot,
+                          isDone ? styles.statusDotDone : isSelected ? styles.statusDotNow : styles.statusDotReady,
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.nodeText}>
+                        <span className={styles.nodeName}>{spec.name}</span>
+                        <span className={styles.nodeState}>{isDone ? t('learn.state.understood') : 'GTO'}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {(trackFilter === 'all' || trackFilter === 'exploits') && (
+            <>
+              <div className={cx(styles.trackGroupLabel, styles.trackGroupCoral)}>
+                {loc('Exploits & ICM', 'Эксплойты и ICM', 'אקספלויטים ו-ICM')}
+              </div>
+              <div className={styles.pathList}>
+                {EXPLOIT_ICM_IDS.map((gtoId) => {
+                  const spec = getGtoConcept(gtoId);
+                  const isSelected = selectedGtoId === gtoId;
+                  const isDone = Boolean(gtoUnderstood[gtoId]);
+                  return (
+                    <button
+                      key={gtoId}
+                      type="button"
+                      className={cx(
+                        styles.pathNode,
+                        styles.pathNodeCoral,
+                        isSelected && styles.pathNodeActive,
+                      )}
+                      aria-current={isSelected ? 'step' : undefined}
+                      onClick={() => setSelectedGtoId(gtoId)}
+                    >
+                      <span
+                        className={cx(
+                          styles.statusDot,
+                          isDone ? styles.statusDotCoral : isSelected ? styles.statusDotNow : styles.statusDotReady,
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.nodeText}>
+                        <span className={styles.nodeName}>{spec.name}</span>
+                        <span className={styles.nodeState}>{isDone ? t('learn.state.understood') : 'EV+'}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
           <div className={styles.pathFooter}>
             <Button
@@ -565,6 +762,47 @@ export function LearnPathView({
       </div>
 
       <div className={styles.detailColumn}>
+        <TeacherStrip
+          mood={activeGto ? 'curious' : isUnderstood ? 'approving' : 'speaking'}
+          accent={
+            activeGto
+              ? EXPLOIT_ICM_IDS.includes(activeGto.id)
+                ? 'coral'
+                : 'brass'
+              : 'emerald'
+          }
+          eyebrow={loc('Study Teacher', 'Наставник · Обучение', 'מורה · למידה')}
+          message={
+            activeGto
+              ? activeGto.lead
+              : t(CONCEPT_KEYS[selectedId].one)
+          }
+          bullets={[
+            {
+              label: loc('At the table', 'За столом', 'בשולחן'),
+              detail: activeGto
+                ? activeGto.insightLabel
+                : t('learn.concept.keyTerm', { term: t(CONCEPT_KEYS[selectedId].term) }),
+            },
+            {
+              label: loc('Progress', 'Прогресс', 'התקדמות'),
+              detail: loc(
+                `${totalDoneCount} of ${totalConcepts} concepts mastered (${masteryPct}%)`,
+                `Освоено ${totalDoneCount} из ${totalConcepts} тем (${masteryPct}%)`,
+                `הושלמו ${totalDoneCount} מתוך ${totalConcepts} מושגים (${masteryPct}%)`,
+              ),
+            },
+            {
+              label: loc('Apply it', 'Применение', 'יישום'),
+              detail: loc(
+                'Drag the live sandbox bar below or jump straight into Solver / Play to test this concept on a real board.',
+                'Двигайте ползунок песочницы ниже или откройте Солвер / Игру, чтобы проверить концепцию на живой доске.',
+                'גרור את ארגז החול למטה או קפוץ ישר לסולבר / משחק כדי לבדוק את המושג על לוח אמיתי.',
+              ),
+            },
+          ]}
+          compact
+        />
         {activeGto ? (
           <Panel
             label={loc('Solver & GTO Lab', 'Лаборатория GTO и солвера', 'מעבדת סולבר ו-GTO')}
@@ -598,7 +836,33 @@ export function LearnPathView({
                   </div>
                 )}
                 <p className={styles.exampleText}>{activeGto.insightBody}</p>
-                {activeGto.interactiveKind && renderInteractiveSlider(activeGto.interactiveKind)}
+                {activeGto.interactiveKind ? (
+                  renderInteractiveSlider(activeGto.interactiveKind)
+                ) : (
+                  <div className={styles.visualAnchor} aria-hidden="true">
+                    <span className={styles.microLabel}>
+                      {loc('Strategic range shape', 'Форма стратегического диапазона', 'צורת טווח אסטרטגית')}
+                    </span>
+                    <div className={styles.shapeBars}>
+                      {getConceptShapeBars(activeGto.id).map((bar) => (
+                        <div key={bar.label} className={styles.shapeCol}>
+                          <div className={styles.shapeBarWrap}>
+                            <div
+                              className={cx(
+                                styles.shapeBarFill,
+                                bar.tone === 'emerald' && styles.visualSegEmerald,
+                                bar.tone === 'brass' && styles.visualSegBrass,
+                                bar.tone === 'coral' && styles.visualSegCoral,
+                              )}
+                              style={{ height: `${bar.pct}%` }}
+                            />
+                          </div>
+                          <span className={styles.shapeBarLabel}>{bar.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className={styles.bridgeBar}>
@@ -668,12 +932,51 @@ export function LearnPathView({
                   </div>
                 )}
                 <p className={styles.exampleText}>{renderExampleLine(selectedId, store)}</p>
-                {activeFoundationBridge.interactiveSlider &&
-                  renderInteractiveSlider(activeFoundationBridge.interactiveSlider)}
+                {activeFoundationBridge.interactiveSlider ? (
+                  renderInteractiveSlider(activeFoundationBridge.interactiveSlider)
+                ) : (
+                  <div className={styles.visualAnchor} aria-hidden="true">
+                    <span className={styles.microLabel}>
+                      {loc('Strategic range shape', 'Форма стратегического диапазона', 'צורת טווח אסטרטגית')}
+                    </span>
+                    <div className={styles.shapeBars}>
+                      {getConceptShapeBars(selectedId).map((bar) => (
+                        <div key={bar.label} className={styles.shapeCol}>
+                          <div className={styles.shapeBarWrap}>
+                            <div
+                              className={cx(
+                                styles.shapeBarFill,
+                                bar.tone === 'emerald' && styles.visualSegEmerald,
+                                bar.tone === 'brass' && styles.visualSegBrass,
+                                bar.tone === 'coral' && styles.visualSegCoral,
+                              )}
+                              style={{ height: `${bar.pct}%` }}
+                            />
+                          </div>
+                          <span className={styles.shapeBarLabel}>{bar.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {showTrainer ? (
                 <PanelSection label={t('learn.trainer.heading')}>
+                  <div className={styles.trainerToggleRow}>
+                    <span className={styles.microLabel}>
+                      {loc('Quick practice check', 'Быстрая проверка', 'תרגול מהיר')}
+                    </span>
+                    <Button
+                      variant="secondary"
+                      onClick={() => setTrainerOpen((v) => !v)}
+                    >
+                      {trainerOpen
+                        ? loc('Hide practice', 'Скрыть тренажёр', 'הסתר תרגול')
+                        : loc('Test yourself', 'Проверить себя', 'בחן את עצמך')}
+                    </Button>
+                  </div>
+                  {trainerOpen && (
                   <div className={styles.trainerStack}>
                     <div className={styles.trainerToolbar}>
                       <SegmentedControl<LearnTrainerMode | 'equity_guess'>
@@ -848,6 +1151,7 @@ export function LearnPathView({
                             })}
                     </p>
                   </div>
+                  )}
                 </PanelSection>
               ) : null}
 

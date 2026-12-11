@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
-import { getNativeCapabilities, isTauriDesktop } from '../../../domain/desktop/desktopBridge';
+import {
+  getNativeCapabilities,
+  isTauriDesktop,
+  loadDesktopTurnModel,
+} from '../../../domain/desktop/desktopBridge';
 import { navigateTo } from '../../../domain/shellState';
 import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
 import {
@@ -50,6 +54,7 @@ import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { HeatGrid, type HeatGridMixSegment, type HeatGridRow, type HeatTone } from '../../kit/heat-grid/HeatGrid';
 import { TextField } from '../../kit/input/TextField';
 import { Lamp } from '../../kit/lamp/Lamp';
+import { TeacherStrip, type TeacherBullet } from '../../kit/teacher-strip/TeacherStrip';
 import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
@@ -104,12 +109,25 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [saveRangeOpen, setSaveRangeOpen] = useState(false);
   const [saveRangeName, setSaveRangeName] = useState('');
   const [nativeThreads, setNativeThreads] = useState<number | null>(null);
+  const [loadedOnnxPath, setLoadedOnnxPath] = useState<string | null>(null);
+  const [rlmPanelOpen, setRlmPanelOpen] = useState(false);
+  const [rlmPathDraft, setRlmPathDraft] = useState('models/riverline_turn_v1.rlm');
+  const [rlmKeyDraft, setRlmKeyDraft] = useState('');
+  const [rlmStatusMsg, setRlmStatusMsg] = useState<string | null>(null);
+  const [rlmLoading, setRlmLoading] = useState(false);
   const [explHistory, setExplHistory] = useState<Array<{ iter: number; pct: number }>>([]);
   const prevBetMapRef = useRef<Map<string, number>>(new Map());
   const prevStatusRef = useRef<string>('idle');
   const [customLockPcts, setCustomLockPcts] = useState<number[]>([]);
   const [testOpponent, setTestOpponent] = useState<StrategyTestOpponentId>('realistic_rec');
   const [testReport, setTestReport] = useState<StrategyTestReport | null>(null);
+  const [matrixMenu, setMatrixMenu] = useState<{
+    handClass: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [matrixMenuFeedback, setMatrixMenuFeedback] = useState<string | null>(null);
+  const matrixMenuRef = useRef<HTMLDivElement | null>(null);
   const quizStore = useMemo(() => createSolverQuizStore(), []);
 
   void postflopPlaybookSignal.value;
@@ -139,6 +157,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
     if (!isTauriDesktop()) return;
     void getNativeCapabilities().then((caps) => {
       if (caps?.cpuThreads) setNativeThreads(caps.cpuThreads);
+      if (caps?.loadedOnnxModel) setLoadedOnnxPath(caps.loadedOnnxModel);
     });
   }, []);
 
@@ -191,6 +210,26 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
     }
     setCustomLockPcts(inspection.actions.map((a) => Math.round(a.frequency * 100)));
   }, [inspection?.nodeId, inspection?.actions.length]);
+
+  useEffect(() => {
+    if (!matrixMenu) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (matrixMenuRef.current && matrixMenuRef.current.contains(e.target as Node)) return;
+      setMatrixMenu(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMatrixMenu(null);
+      }
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [matrixMenu]);
 
   const activePilotSpot =
     SOLVED_PILOT_SPOTS.find((s) => s.spotId === selectedSpotId) ?? SOLVED_PILOT_SPOTS[0];
@@ -315,20 +354,244 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const selectedCellSummary =
     inspection && selectedHandClass ? (cellMap.get(selectedHandClass) ?? null) : null;
 
+  const solverTeacher = (() => {
+    const boardGlyphs = board.map((c) => formatCardGlyph(c)).join(' ');
+    const tags = classifyBoardTexture(board);
+    const textureSummary =
+      tags.length > 0
+        ? tags.slice(0, 2).join(' · ')
+        : loc('custom texture', 'пользовательская доска', 'טקסטורה מותאמת');
+
+    if (status === 'running') {
+      const iter = progress?.iteration ?? 0;
+      return {
+        mood: 'thinking' as const,
+        accent: 'brass' as const,
+        message: loc(
+          `Solving ${boardGlyphs} with DCFR (iteration ${iter}) — watch the range frequencies settle as exploitability drops.`,
+          `Считаю ${boardGlyphs} через DCFR (итерация ${iter}) — частоты стабилизируются по мере снижения эксплойтабельности.`,
+          `פותר ${boardGlyphs} עם DCFR (איטרציה ${iter}) — התדירויות מתייצבות ככל שהניצול יורד.`,
+        ),
+        bullets: undefined as readonly TeacherBullet[] | undefined,
+      };
+    }
+
+    if (status === 'solved' && inspection && inspection.actions.length > 0) {
+      const sorted = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
+      const top = sorted[0]!;
+      const topPct = Math.round(top.frequency * 100);
+      const actor = inspection.player === 0 ? 'OOP' : 'IP';
+      const expl = evSummary?.exploitabilityPctPot;
+      const lockedNote =
+        nodeLocks.length > 0
+          ? loc(
+              ` (${nodeLocks.length} node-lock active — showing exploit counter-strategy)`,
+              ` (активен нод-локинг: ${nodeLocks.length} — показан эксплойт)`,
+              ` (${nodeLocks.length} נעילות פעילות — מוצגת אסטרטגיית אקספלויט)`,
+            )
+          : '';
+
+      const domFreqPct = selectedCellSummary
+        ? Math.round((selectedCellSummary.actionFrequencies[selectedCellSummary.dominantActionLabel] ?? 0) * 100)
+        : 0;
+      const handLine = selectedCellSummary
+        ? loc(
+            ` For ${selectedCellSummary.handClass}, prefer ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
+            ` Для ${selectedCellSummary.handClass} лучше ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
+            ` עבור ${selectedCellSummary.handClass}, העדיף ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
+          )
+        : '';
+
+      const message = loc(
+        `${actor} leans ${localizeSolverLabel(top.label)} (${topPct}%) on ${boardGlyphs}.${handLine}${lockedNote}`,
+        `${actor} чаще выбирает ${localizeSolverLabel(top.label)} (${topPct}%) на ${boardGlyphs}.${handLine}${lockedNote}`,
+        `${actor} נוטה ל-${localizeSolverLabel(top.label)} (${topPct}%) על ${boardGlyphs}.${handLine}${lockedNote}`,
+      );
+
+      const bullets: TeacherBullet[] = [
+        {
+          label: loc('Board texture', 'Текстура доски', 'טקסטורת בורד'),
+          detail: `${boardGlyphs} (${textureSummary})`,
+        },
+        {
+          label: loc('Range EV split', 'Раздел EV диапазонов', 'חלוקת EV'),
+          detail: evSummary
+            ? `OOP ${evSummary.oopEvBb.toFixed(2)} bb · IP ${evSummary.ipEvBb.toFixed(2)} bb`
+            : '—',
+        },
+        {
+          label: loc('Solution precision', 'Точность решения', 'דיוק הפתרון'),
+          detail:
+            expl !== null && expl !== undefined
+              ? loc(
+                  `Exploitability ${expl.toFixed(2)}% pot${expl <= 0.5 ? ' (near-GTO)' : ''}`,
+                  `Эксплойтабельность ${expl.toFixed(2)}% банка${expl <= 0.5 ? ' (близко к GTO)' : ''}`,
+                  `ניצול ${expl.toFixed(2)}% מהקופה${expl <= 0.5 ? ' (קרוב ל-GTO)' : ''}`,
+                )
+              : loc('Converged', 'Сошлось', 'התכנס'),
+        },
+      ];
+
+      return {
+        mood: nodeLocks.length > 0 ? ('curious' as const) : ('approving' as const),
+        accent: nodeLocks.length > 0 ? ('coral' as const) : ('emerald' as const),
+        message,
+        bullets,
+      };
+    }
+
+    return {
+      mood: 'idle' as const,
+      accent: 'brass' as const,
+      message: loc(
+        `Pick a quick template or edit ${boardGlyphs || 'the board'} and press Solve (Space) — click any hand in the 13×13 grid to ask why it bets or checks.`,
+        `Выберите шаблон или измените доску ${boardGlyphs || ''} и нажмите «Рассчитать» (Space) — клик по любой руке в матрице 13×13 объяснит решение.`,
+        `בחר תבנית או ערוך את הלוח ${boardGlyphs || ''} ולחץ פתור (Space) — לחיצה על כל יד במטריצה תסביר למה היא מהמרת או עושה צ׳ק.`,
+      ),
+      bullets: [
+        {
+          label: loc('1. Pick a spot', '1. Выберите спот', '1. בחר ספוט'),
+          detail: loc(
+            'Use a template or customize OOP/IP ranges and pot depth.',
+            'Возьмите шаблон или задайте диапазоны OOP/IP и глубину банка.',
+            'השתמש בתבנית או התאם טווחי OOP/IP ועומק קופה.',
+          ),
+        },
+        {
+          label: loc('2. Inspect the mix', '2. Изучите микс', '2. בדוק את המיקס'),
+          detail: loc(
+            'Click any cell in the 13×13 matrix to see pure vs mixed frequencies.',
+            'Кликните на ячейку 13×13, чтобы увидеть чистые и смешанные частоты.',
+            'לחץ על תא במטריצה 13×13 כדי לראות תדירויות מדויקות.',
+          ),
+        },
+        {
+          label: loc('3. Node-lock leaks', '3. Нод-локинг ликов', '3. נעל דליפות'),
+          detail: loc(
+            'Freeze an opponent tendency to see the highest-EV exploit counter.',
+            'Зафиксируйте лик оппонента, чтобы увидеть максимальный эксплойт.',
+            'קבע נטייה של היריב כדי לראות את האקספלויט הרווחי ביותר.',
+          ),
+        },
+      ],
+    };
+  })();
+
   return (
     <div className={styles.colStack}>
-      <div className={styles.rulesBar}>
+      <TeacherStrip
+        mood={solverTeacher.mood}
+        accent={solverTeacher.accent}
+        eyebrow={loc('Solver Teacher', 'Наставник · Солвер', 'מורה · סולבר')}
+        message={solverTeacher.message}
+        bullets={solverTeacher.bullets}
+        compact
+      />
+      <div className={styles.solverTopStrip}>
+        <div className={styles.solverEngineStatus}>
+          <span className={styles.engineDotLive} aria-hidden="true" />
+          <span className={styles.engineStatusLabel} dir="ltr">
+            {nativeThreads
+              ? `Rust Native · ${nativeThreads}T`
+              : loc('Web DCFR Core', 'Веб-ядро DCFR', 'ליבת DCFR ווב')}
+          </span>
+          <span className={styles.engineSep} aria-hidden="true">·</span>
+          <span
+            className={loadedOnnxPath ? styles.neuralBadgeReady : styles.neuralBadgeStandby}
+            dir="ltr"
+          >
+            {loadedOnnxPath
+              ? loc('Neural Flop: Ready', 'Нейро-флоп: Готов', 'פלופ נוירלי: מוכן')
+              : loc('Neural Flop: Standby', 'Нейро-флоп: Ожидание', 'פלופ נוירלי: המתנה')}
+          </span>
+          {isTauriDesktop() && (
+            <button
+              type="button"
+              className={styles.rlmToggleBtn}
+              onClick={() => setRlmPanelOpen((v) => !v)}
+            >
+              {rlmPanelOpen
+                ? loc('Close .rlm', 'Скрыть .rlm', 'סגור .rlm')
+                : loc('Load .rlm model', 'Загрузить .rlm', 'טען מודל .rlm')}
+            </button>
+          )}
+        </div>
+
         <SegmentedControl<'workbench' | 'playbook' | 'icm_mw'>
           ariaLabel={t('strategy.side.postflopLab')}
           value={subTab}
           onChange={(v) => setSubTab(v)}
           options={[
-            { value: 'workbench', label: t('strategy.solver.workbenchTab') },
-            { value: 'playbook', label: t('strategy.solver.playbookTab') },
-            { value: 'icm_mw', label: 'ICM & Multiway' },
+            { value: 'workbench', label: loc('Solver', 'Солвер', 'סולבר') },
+            { value: 'playbook', label: loc('Playbook', 'Плейбук', 'ספר משחק') },
+            { value: 'icm_mw', label: 'ICM & MW' },
           ]}
         />
       </div>
+
+      {rlmPanelOpen && isTauriDesktop() && (
+        <Panel
+          label={loc('Encrypted Neural Turn Oracle (.rlm)', 'Зашифрованный нейро-оракул (.rlm)', 'אורקל נוירלי מוצפן (.rlm)')}
+          title={loc('Load Private .rlm / .onnx Model', 'Загрузить приватную модель .rlm / .onnx', 'טען מודל פרטי .rlm / .onnx')}
+        >
+          <div className={styles.rlmGrid}>
+            <TextField
+              value={rlmPathDraft}
+              onValueChange={setRlmPathDraft}
+              placeholder="C:\Projects\Riverline\models\riverline_turn_v1.rlm"
+              ariaLabel={loc('Model file path', 'Путь к файлу модели', 'נתיב קובץ המודל')}
+              ltrInput
+            />
+            <TextField
+              value={rlmKeyDraft}
+              onValueChange={setRlmKeyDraft}
+              placeholder={loc('Optional 64-hex AES key (for .rlm)', 'Опционально: 64-hex ключ AES (для .rlm)', 'אופציונלי: מפתח AES 64-hex (ל-.rlm)')}
+              ariaLabel={loc('AES-256-GCM hex key', 'Ключ AES-256-GCM', 'מפתח AES-256-GCM')}
+              ltrInput
+            />
+            <Button
+              variant="primary"
+              disabled={rlmLoading || !rlmPathDraft.trim()}
+              onClick={() => {
+                setRlmLoading(true);
+                setRlmStatusMsg(null);
+                void loadDesktopTurnModel(rlmPathDraft.trim(), rlmKeyDraft.trim() || undefined)
+                  .then((res) => {
+                    if (res?.loadedModelPath) {
+                      setLoadedOnnxPath(res.loadedModelPath);
+                      setRlmStatusMsg(
+                        loc(
+                          `Loaded in memory (${res.inputDim}→${res.outputDim}). Depth-limited neural flop solving is active.`,
+                          `Загружено в память (${res.inputDim}→${res.outputDim}). Нейро-солвер флопа активен.`,
+                          `נטען לזיכרון (${res.inputDim}→${res.outputDim}). פתרון פלופ נוירלי פעיל.`,
+                        ),
+                      );
+                    } else {
+                      setRlmStatusMsg(
+                        loc(
+                          'Model file could not be loaded. Check the path and hex key.',
+                          'Не удалось загрузить модель. Проверьте путь и ключ.',
+                          'טעינת המודל נכשלה. בדוק את הנתיב והמפתח.',
+                        ),
+                      );
+                    }
+                  })
+                  .catch((err: unknown) => {
+                    setRlmStatusMsg(String(err));
+                  })
+                  .finally(() => {
+                    setRlmLoading(false);
+                  });
+              }}
+            >
+              {rlmLoading
+                ? loc('Loading...', 'Загрузка...', 'טוען...')
+                : loc('Verify & Load', 'Проверить и загрузить', 'אמת וטען')}
+            </Button>
+          </div>
+          {rlmStatusMsg && <p className={styles.eyebrow}>{rlmStatusMsg}</p>}
+        </Panel>
+      )}
 
       {subTab === 'workbench' ? (
         <div className={styles.splitGrid}>
@@ -1344,7 +1607,37 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     )}
                   </div>
 
-                  <div dir="ltr">
+                  <div
+                    dir="ltr"
+                    onContextMenu={(e) => {
+                      const targetEl = e.target as HTMLElement | null;
+                      const cellBtn = targetEl?.closest('button[role="gridcell"]') as HTMLButtonElement | null;
+                      let detected: string | null = cellBtn?.getAttribute('data-cell-id') ?? null;
+                      if (!detected && cellBtn) {
+                        const aria = cellBtn.getAttribute('aria-label') ?? '';
+                        const ariaPrefix = aria.split(':')[0]?.trim() ?? '';
+                        if (/^[AKQJT2-9]{2}[so]?$/.test(ariaPrefix)) {
+                          detected = ariaPrefix;
+                        }
+                      }
+                      if (!detected && cellBtn) {
+                        const txt = cellBtn.textContent?.trim() ?? '';
+                        const m = txt.match(/^([AKQJT2-9]{2}[so]?)/);
+                        if (m?.[1]) detected = m[1];
+                      }
+                      const handClass = detected ?? selectedHandClass;
+                      if (!handClass) return;
+                      e.preventDefault();
+                      solver.selectedHandClassSignal.value = handClass;
+                      const menuW = 240;
+                      const menuH = 176;
+                      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+                      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+                      const x = Math.max(8, Math.min(e.clientX, vw - menuW - 8));
+                      const y = Math.max(8, Math.min(e.clientY, vh - menuH - 8));
+                      setMatrixMenu({ handClass, x, y });
+                    }}
+                  >
                     <HeatGrid
                       variant="matrix13"
                       ariaLabel={t('strategy.solver.matrixHeading')}
@@ -1352,9 +1645,120 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       activeId={selectedHandClass}
                       onActivateCell={(cell) => {
                         solver.selectedHandClassSignal.value = cell.id;
+                        setMatrixMenu(null);
                       }}
                     />
                   </div>
+                  {matrixMenuFeedback && (
+                    <p className={styles.matrixContextFeedback} role="status">
+                      {matrixMenuFeedback}
+                    </p>
+                  )}
+                  {matrixMenu && (() => {
+                    const menuCell = cellMap.get(matrixMenu.handClass) ?? null;
+                    return (
+                      <div
+                        ref={matrixMenuRef}
+                        role="menu"
+                        aria-label={loc(
+                          `Actions for ${matrixMenu.handClass}`,
+                          `Действия для ${matrixMenu.handClass}`,
+                          `פעולות עבור ${matrixMenu.handClass}`,
+                        )}
+                        className={styles.matrixContextMenu}
+                        style={{ left: `${matrixMenu.x}px`, top: `${matrixMenu.y}px` }}
+                      >
+                        <div className={styles.matrixContextHead} dir="ltr">
+                          <span className={styles.matrixContextHand}>{matrixMenu.handClass}</span>
+                          <span className={styles.matrixContextMeta}>
+                            {menuCell
+                              ? `EV ${menuCell.evBb} bb`
+                              : loc('Not in range', 'Не в диапазоне', 'לא בטווח')}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={styles.matrixContextItem}
+                          disabled={!menuCell}
+                          onClick={() => {
+                            if (!menuCell || !inspection) return;
+                            const domFreq = Math.round(
+                              (menuCell.actionFrequencies[menuCell.dominantActionLabel] ?? 0.5) * 100,
+                            );
+                            const why = explainHandClassDecision({
+                              handClass: menuCell.handClass,
+                              position: inspection.player === 0 ? 'OOP' : 'IP',
+                              stackBb: solver.effectiveStackBbSignal.value,
+                              dominantAction: menuCell.dominantActionLabel,
+                              dominantPct: domFreq,
+                              isCloseCall: menuCell.isCloseCall,
+                            });
+                            addPinnedNote({
+                              title: `${menuCell.handClass} · ${board.join(' ')}`,
+                              body: t(`strategy.explainer.${why.reasonId}` as never, why.params),
+                              sourceRoom: 'solver',
+                              handClass: menuCell.handClass,
+                            });
+                            setMatrixMenu(null);
+                            setMatrixMenuFeedback(
+                              loc(
+                                `Pinned ${menuCell.handClass} takeaway`,
+                                `Вывод по ${menuCell.handClass} закреплён`,
+                                `תובנת ${menuCell.handClass} ננעצה`,
+                              ),
+                            );
+                            window.setTimeout(() => setMatrixMenuFeedback(null), 2200);
+                          }}
+                        >
+                          {loc('Pin takeaway', 'Закрепить вывод', 'נעץ תובנה')}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={styles.matrixContextItem}
+                          disabled={!menuCell}
+                          onClick={() => {
+                            if (!menuCell) return;
+                            const parts = Object.entries(menuCell.actionFrequencies)
+                              .filter(([, f]) => f >= 0.005)
+                              .sort((a, b) => b[1] - a[1])
+                              .map(
+                                ([lbl, f]) =>
+                                  `${localizeSolverLabel(lbl)} ${Math.round(f * 100)}%`,
+                              );
+                            const summary = `${menuCell.handClass}: ${parts.join(' · ')}`;
+                            if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                              void navigator.clipboard.writeText(summary).catch(() => {});
+                            }
+                            setMatrixMenu(null);
+                            setMatrixMenuFeedback(
+                              loc(
+                                `Copied: ${summary}`,
+                                `Скопировано: ${summary}`,
+                                `הועתק: ${summary}`,
+                              ),
+                            );
+                            window.setTimeout(() => setMatrixMenuFeedback(null), 2400);
+                          }}
+                        >
+                          {loc('Copy frequencies', 'Скопировать частоты', 'העתק תדירויות')}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={styles.matrixContextItem}
+                          onClick={() => {
+                            solver.selectedHandClassSignal.value = matrixMenu.handClass;
+                            setNodeLockOpen(true);
+                            setMatrixMenu(null);
+                          }}
+                        >
+                          {loc('Open Node-Locking', 'Открыть нод-локинг', 'פתח נעילת צומת')}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </PanelSection>
 
                 {selectedCellSummary && (

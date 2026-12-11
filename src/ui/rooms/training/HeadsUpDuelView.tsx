@@ -8,7 +8,7 @@ import {
 import type { DuelActionBubble, TrainingStore } from '../../../domain/training';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import type { DuelBotStyleId, HandCategory } from '../../../engine-api';
-import { formatNumber, t, tNodes } from '../../../i18n';
+import { formatNumber, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip, Kbd } from '../../kit/chip/Chip';
@@ -17,6 +17,7 @@ import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
 import { FeltTable, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
 import { HistoryRail, type HistoryStreetGroup } from '../../kit/history-rail/HistoryRail';
 import { TeacherCallout } from '../../kit/lamp/Lamp';
+import { TeacherStrip } from '../../kit/teacher-strip/TeacherStrip';
 import {
   OptionTickets,
   type LadderSizeOption,
@@ -627,6 +628,52 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
           </p>
         </div>
       ) : null}
+
+      <TeacherStrip
+        mood={
+          live.pokerState.terminal.isTerminal
+            ? heroPlayer.folded
+              ? 'stern'
+              : 'approving'
+            : live.botStyle === 'loose_aggressive'
+              ? 'curious'
+              : 'speaking'
+        }
+        accent={
+          live.pokerState.terminal.isTerminal
+            ? heroPlayer.folded
+              ? 'coral'
+              : 'emerald'
+            : 'brass'
+        }
+        eyebrow={loc('Duel Coach', 'Тренер · Дуэль', 'מאמן · דו-קרב')}
+        message={
+          live.pokerState.terminal.isTerminal
+            ? loc(
+                `Hand ${live.handNumber} complete (pot ${potBb.toFixed(1)} bb). Check the action rail on the right or press Equity (E) to inspect the runout.`,
+                `Раздача ${live.handNumber} завершена (банк ${potBb.toFixed(1)} bb). Проверьте ленту действий справа или нажмите Эквити (E).`,
+                `יד ${live.handNumber} הסתיימה (קופה ${potBb.toFixed(1)} bb). בדוק את יומן המהלכים מימין או לחץ Equity (E).`,
+              )
+            : live.botStyle === 'loose_aggressive'
+              ? loc(
+                  `Astra is in Pressure Reg mode (${live.pokerState.street}, pot ${potBb.toFixed(1)} bb) — expect wider 3-bets and turn barrels; trap strong hands and defend bluff-catchers.`,
+                  `Астра играет агрессивно (${live.pokerState.street}, банк ${potBb.toFixed(1)} bb) — ждите широкие 3-беты и баррели; чаще ловите блефы и слоуплейте сильные руки.`,
+                  `אסטרה במצב לחץ אגרסיבי (${live.pokerState.street}, קופה ${potBb.toFixed(1)} bb) — צפה ל-3-בטים רחבים וברלים; הגן על בלאף-קצ׳רים.`,
+                )
+              : live.botStyle === 'tight_aggressive'
+                ? loc(
+                    `Astra is playing Tight (${live.pokerState.street}, pot ${potBb.toFixed(1)} bb) — steal blinds aggressively and respect big turn/river raises.`,
+                    `Астра играет тайтово (${live.pokerState.street}, банк ${potBb.toFixed(1)} bb) — чаще стилите блайнды и уважайте крупные рейзы на тёрне и ривере.`,
+                    `אסטרה משחקת הדוק (${live.pokerState.street}, קופה ${potBb.toFixed(1)} bb) — גנוב בליינדים בתדירות גבוהה וכבד רייזים גדולים בטרן ובריבר.`,
+                  )
+                : loc(
+                    `Hand ${live.handNumber} vs Balanced Astra (${live.pokerState.street}, pot ${potBb.toFixed(1)} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). Play your range cleanly — Astra only sees her own cards.`,
+                    `Раздача ${live.handNumber} против сбалансированной Астры (${live.pokerState.street}, банк ${potBb.toFixed(1)} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). Астра видит только свои карты.`,
+                    `יד ${live.handNumber} מול אסטרה מאוזנת (${live.pokerState.street}, קופה ${potBb.toFixed(1)} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). אסטרה רואה רק את הקלפים שלה.`,
+                  )
+        }
+        compact
+      />
 
       <div className={styles.mainGrid}>
         <div className={styles.column}>

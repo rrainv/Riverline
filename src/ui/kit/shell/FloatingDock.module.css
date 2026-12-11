@@ -1,9 +1,60 @@
-.dock {
+.revealZone {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  height: 28px;
+  z-index: var(--z-dock);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-block-end: var(--sp-3);
+  cursor: pointer;
+}
+
+.revealHandle {
+  display: block;
+  inline-size: 52px;
+  block-size: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 42%, var(--line2));
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--accent) 28%, transparent),
+    var(--elev-1);
+  opacity: 0.72;
+  transition:
+    transform var(--dur-1) var(--ease-out),
+    opacity var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.revealZone:hover .revealHandle {
+  transform: scaleX(1.18);
+  opacity: 1;
+  background: var(--accent);
+}
+
+.dockHost {
   position: fixed;
   left: 50%;
-  bottom: var(--sp-5);
+  bottom: 0;
   transform: translateX(-50%);
   z-index: var(--z-dock);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-block-end: var(--sp-5);
+  pointer-events: none;
+}
+
+.dockHostRevealed {
+  padding-block-start: var(--sp-3);
+  padding-inline: var(--sp-6);
+  pointer-events: auto;
+}
+
+.dock {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -17,13 +68,16 @@
     inset 0 -1px 0 color-mix(in srgb, var(--bg) 55%, transparent),
     var(--elev-3);
   max-width: calc(100vw - var(--sp-9));
+  pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
-  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) var(--ease-exit);
+  transition:
+    transform var(--dur-3) var(--ease-out),
+    opacity var(--dur-2) var(--ease-exit);
 }
 
 .dockHidden {
-  transform: translateX(-50%) translateY(150%);
+  transform: translateY(150%);
   opacity: 0;
   pointer-events: none;
 }
@@ -102,54 +156,53 @@
 }
 
 .restorePill {
-  position: fixed;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  z-index: var(--z-dock);
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-4);
-  height: var(--h-input);
-  padding-inline: var(--sp-6);
+  gap: var(--sp-3);
+  height: var(--h-chip);
+  padding-inline: var(--sp-5);
   border-radius: var(--radius-pill);
-  background: var(--pill-bg);
-  border: 1px solid var(--line2);
-  color: var(--text);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-medium);
+  background: color-mix(in srgb, var(--overlay-bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line2));
+  color: var(--overlay-ink);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
   box-shadow: var(--elev-2);
+  pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
   transition:
-    transform var(--dur-3) var(--ease-out),
+    transform var(--dur-2) var(--ease-out),
     opacity var(--dur-2) var(--ease-out),
-    border-color var(--dur-2) var(--ease-out);
+    border-color var(--dur-1) var(--ease-out);
 }
 
 .restorePillHidden {
-  transform: translateX(-50%) translateY(150%);
+  transform: translateY(120%);
   opacity: 0;
   pointer-events: none;
 }
 
 .restorePill:hover {
-  transform: translateX(-50%) translateY(-2px);
+  transform: translateY(-2px);
   border-color: var(--accent);
 }
 
 .restorePill:active {
-  transform: translateX(-50%) scale(0.97);
+  transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .dock,
-  .restorePill {
+  .restorePill,
+  .revealHandle {
     transition: none;
   }
 }
 
 :global([data-motion='reduced']) .dock,
-:global([data-motion='reduced']) .restorePill {
+:global([data-motion='reduced']) .restorePill,
+:global([data-motion='reduced']) .revealHandle {
   transition: none;
 }

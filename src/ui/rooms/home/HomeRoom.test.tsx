@@ -77,11 +77,8 @@ describe('HomeRoom (/)', () => {
 
     const expectedLeak = store.topLeakSignal.value;
     expect(expectedLeak).not.toBeNull();
-    findButtonByText(host, 'Start lab').click();
-    expect(onOpenTraining).toHaveBeenCalledWith('leak_lab', {
-      position: expectedLeak?.position,
-      familyId: expectedLeak?.familyId,
-    });
+    findButtonByText(host, 'Open in Review').click();
+    expect(onOpenReview).toHaveBeenCalled();
 
     findButtonByText(host, 'Open night').click();
     expect(onOpenNights).toHaveBeenCalledWith('home-friday', 'settle');
@@ -89,8 +86,8 @@ describe('HomeRoom (/)', () => {
     findButtonByText(host, 'Review hand').click();
     expect(onOpenReview).toHaveBeenCalledWith('home-preset-friday-hand');
 
-    findButtonByText(host, 'Reopen equity matchup').click();
-    expect(onOpenEquity).toHaveBeenCalledWith('home-preset-matchup-1');
+    findButtonByText(host, 'Map facing opens and 3-bets').click();
+    expect(onOpenStrategy).toHaveBeenCalled();
   });
 
   it('renders honest first_visit starter without fake nights or fake leaks', async () => {
@@ -154,7 +151,7 @@ describe('HomeRoom (/)', () => {
     expect(host.querySelector('h1')?.textContent).toBe('צהריים טובים.');
   });
 
-  it('personalizes greeting when playerName is set, renders Study momentum, and passes topTag to Review', async () => {
+  it('personalizes greeting when playerName is set and renders compact Bento level badge', async () => {
     updateAppearance({ lang: 'en', playerName: 'Alex', dailyStudyGoal: 10 }, { persist: false });
     const store = createHomeStore({
       nowFn: () => new Date('2026-11-16T20:00:00').getTime(),
@@ -177,10 +174,9 @@ describe('HomeRoom (/)', () => {
     await flush();
 
     expect(host.querySelector('h1')?.textContent).toBe('Good evening, Alex.');
-    expect(host.textContent).toContain('Study momentum');
-    expect(host.textContent).toContain('Level ');
+    expect(host.textContent).toContain('Lv.');
 
-    findButtonByText(host, 'Review tagged hands').click();
-    expect(onOpenReview).toHaveBeenCalledWith(undefined, 'unsure');
+    findButtonByText(host, 'Open in Review').click();
+    expect(onOpenReview).toHaveBeenCalled();
   });
 });

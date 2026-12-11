@@ -11,12 +11,6 @@ import type {
   HomeOfferItem,
   HomeStore,
 } from '../../../domain/home';
-import { computeWeeklyStudyLetter } from '../../../domain/home/weeklyLetter';
-import {
-  pinnedNotesSignal,
-  removePinnedNote,
-} from '../../../domain/notes/pinboardStore';
-import { customVillainProfilesSignal } from '../../../domain/profiles/villainProfiles';
 import type { SavedObjectTagId } from '../../../domain/storage';
 import type { StrategyFamilyId, StrategySpotRowId } from '../../../engine-api';
 import { formatNumber, loc, t, tNodes } from '../../../i18n';
@@ -30,7 +24,7 @@ import {
   type HeatTone,
 } from '../../kit/heat-grid/HeatGrid';
 import { Lamp, type LampMood } from '../../kit/lamp/Lamp';
-import { Panel, PanelSection } from '../../kit/panel/Panel';
+import { Panel } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import styles from './HomeRoom.module.css';
 
@@ -491,38 +485,13 @@ export function HomeRoom({
     : t(`home.greeting.${greetingBucket}`);
   const primaryStep = visitState !== 'first_visit' ? nextSteps[0] : undefined;
   const primaryStepContent = primaryStep ? renderStepContent(primaryStep) : undefined;
-  const secondarySteps = visitState !== 'first_visit' ? nextSteps.slice(1) : [];
+  void guideDismissed;
+  void setGuideDismissed;
+  void habitSummary;
+  void onOpenLearn;
 
   return (
     <div className={styles.room}>
-      {!guideDismissed && visitState !== 'first_visit' && (
-        <Panel title={t('home.guide.heading')}>
-          <div className={styles.offerGrid}>
-            <Button variant="secondary" onClick={() => (onOpenLearn ? onOpenLearn() : onOpenHandRecorder())}>
-              {t('home.guide.step1')}
-            </Button>
-            <Button variant="secondary" onClick={() => onOpenEquity()}>
-              {t('home.guide.step2')}
-            </Button>
-            <Button variant="secondary" onClick={() => onOpenTraining('quick_drill')}>
-              {t('home.guide.step3')}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setGuideDismissed(true);
-                try {
-                  window.localStorage.setItem('riverline.study-guide-dismissed.v1', '1');
-                } catch {
-                  // Ignore storage errors
-                }
-              }}
-            >
-              {t('home.guide.dismiss')}
-            </Button>
-          </div>
-        </Panel>
-      )}
 
       {/* Symmetrical 3-Column Card Room Stage (matches C · Card Room mockup) */}
       <div className={styles.cardRoomStage}>
@@ -660,71 +629,16 @@ export function HomeRoom({
             </div>
           </Panel>
 
-          {nightCard && (
-            <Panel
-              label={t('home.night.heading')}
-              title={nightCard.title}
-              tier={{ tier: 'exact', detail: t('nights.summary.tierDetail') }}
-            >
-              <div className={styles.nightCardBody}>
-                <div className={styles.nightMetaRow}>
-                  <Chip>
-                    {nightCard.status === 'settled'
-                      ? t('nights.status.settled')
-                      : t('nights.status.active')}
-                  </Chip>
-                  <span className={styles.nightFactLine}>
-                    {tNodes('home.night.meta', {
-                      players: <PokerNotation>{nightCard.playerCount}</PokerNotation>,
-                      status:
-                        nightCard.status === 'settled'
-                          ? t('nights.status.settled')
-                          : t('nights.status.active'),
-                      hands: <PokerNotation>{nightCard.linkedHandsCount}</PokerNotation>,
-                    })}
-                  </span>
-                </div>
-                <p className={styles.nightFactLine}>
-                  {tNodes('home.night.totalIn', {
-                    amount: <PokerNotation>{nightCard.totalInDisplay}</PokerNotation>,
-                  })}
-                </p>
-                {nightCard.topNetDisplay && nightCard.topNetPlayerName ? (
-                  <p className={styles.nightFactLine}>
-                    {tNodes('home.night.topResult', {
-                      name: nightCard.topNetPlayerName,
-                      amount: <PokerNotation>{nightCard.topNetDisplay}</PokerNotation>,
-                    })}
-                  </p>
-                ) : null}
-                <div className={styles.actionRow}>
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
-                      onOpenNights(
-                        nightCard.sessionId,
-                        nightCard.status === 'settled' ? 'settle' : 'ledger',
-                      )
-                    }
-                  >
-                    {t('home.night.openNight')}
-                  </Button>
-                  {nightCard.firstLinkedHandId && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => onOpenReview(nightCard.firstLinkedHandId!)}
-                    >
-                      {t('home.night.reviewHand')}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </Panel>
-          )}
-
           <Panel loading={loading}>
             <div className={styles.weekHeaderRow}>
-              <span className={styles.eyebrow}>{t('home.week.heading')}</span>
+              <div className={styles.weekHeadLeft}>
+                <span className={styles.eyebrow}>{t('home.week.heading')}</span>
+                {momentum.totalXp > 0 && (
+                  <span className={styles.levelPill} dir="ltr">
+                    {`Lv.${formatNumber(momentum.level)}`}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 className={styles.weekHeaderLink}
@@ -788,169 +702,6 @@ export function HomeRoom({
             {!weekly.hasAnyActivity && (
               <p className={styles.weekEmptyNote}>{t('home.week.empty')}</p>
             )}
-            {(visitState !== 'first_visit' || momentum.totalXp > 0) && (
-              <PanelSection label={t('home.momentum.heading')}>
-                <div className={styles.momentumStrip}>
-                  <div className={styles.momentumTop}>
-                    <span className={styles.momentumRank}>
-                      {t('home.momentum.levelRank', {
-                        level: formatNumber(momentum.level),
-                        rank: t(`home.momentum.rank.${momentum.rankTier}`),
-                      })}
-                    </span>
-                    <span className={styles.momentumXp}>
-                      <PokerNotation>
-                        {t('home.momentum.xpProgress', {
-                          into: formatNumber(momentum.xpIntoLevel),
-                          next: formatNumber(momentum.xpForNextLevel),
-                          total: formatNumber(momentum.totalXp),
-                        })}
-                      </PokerNotation>
-                    </span>
-                  </div>
-                  <div className={styles.momentumTrack} aria-hidden="true">
-                    <div
-                      className={styles.momentumFill}
-                      style={{ transform: `scaleX(${Math.max(0.03, momentum.levelProgressPct / 100)})` }}
-                    />
-                  </div>
-                  <div className={styles.momentumPills}>
-                    <Chip>
-                      {t('home.momentum.activeDays', {
-                        count: formatNumber(momentum.activeDaysCount),
-                      })}
-                    </Chip>
-                    <span
-                      className={
-                        momentum.todayGoalMet
-                          ? `${styles.momentumGoalChip} ${styles.momentumGoalMet}`
-                          : styles.momentumGoalChip
-                      }
-                    >
-                      {t('home.momentum.todayGoal', {
-                        today: formatNumber(momentum.todayUnits),
-                        goal: formatNumber(momentum.dailyGoal),
-                      })}
-                    </span>
-                  </div>
-                </div>
-              </PanelSection>
-            )}
-            {visitState !== 'first_visit' && habitSummary && (
-              <PanelSection label={t('home.habits.heading')}>
-                <div className={styles.habitRow}>
-                  <div className={styles.habitMeta}>
-                    {habitSummary.topTag && (
-                      <span className={styles.habitLine}>
-                        {t('home.habits.topTag', {
-                          tag: t(`review.tags.${habitSummary.topTag}`),
-                          count: formatNumber(habitSummary.topTagCount),
-                        })}
-                        {habitSummary.isWatching && (
-                          <Chip>{t('home.habits.watching', { count: habitSummary.topTagCount })}</Chip>
-                        )}
-                      </span>
-                    )}
-                    {habitSummary.duelSessionsCount > 0 && (
-                      <span className={styles.habitSub}>
-                        {t('home.habits.duelsCount', {
-                          count: formatNumber(habitSummary.duelSessionsCount),
-                        })}
-                      </span>
-                    )}
-                  </div>
-                  {habitSummary.topTag && (
-                    <Button variant="secondary" onClick={() => onOpenReview(undefined, habitSummary.topTag!)}>
-                      {t('home.habits.openReview')}
-                    </Button>
-                  )}
-                </div>
-              </PanelSection>
-            )}
-            {visitState !== 'first_visit' && (() => {
-              const letter = computeWeeklyStudyLetter({
-                weekly,
-                momentum,
-                topLeak: store.topLeakSignal.value,
-                nights: store.nightsSignal.value,
-                trainingSessions: store.trainingSessionsSignal.value,
-              });
-              const regulars = customVillainProfilesSignal.value;
-              return (
-                <>
-                  <PanelSection label={t('home.letter.heading')}>
-                    <div className={styles.habitMeta}>
-                      <span className={styles.habitLine}>
-                        {t('home.letter.summary', {
-                          days: formatNumber(letter.activeDaysCount),
-                          spots: formatNumber(letter.totalSpots),
-                          hands: formatNumber(letter.handsRecorded),
-                        })}
-                      </span>
-                      {letter.orbitAndDuelSessions > 0 && (
-                        <span className={styles.habitSub}>
-                          {t('home.letter.tableSummary', {
-                            sessions: formatNumber(letter.orbitAndDuelSessions),
-                            net: `${letter.orbitAndDuelNetBb > 0 ? '+' : ''}${formatNumber(letter.orbitAndDuelNetBb)}`,
-                          })}
-                        </span>
-                      )}
-                    </div>
-                    <Button variant="secondary" onClick={() => onOpenTraining('gauntlet')}>
-                      {t('home.gauntletCta')}
-                    </Button>
-                  </PanelSection>
-                  {pinnedNotesSignal.value.length > 0 && (
-                    <PanelSection label={t('home.pinboard.heading')}>
-                      <div className={styles.habitMeta}>
-                        {pinnedNotesSignal.value.slice(0, 5).map((note) => (
-                          <div key={note.id} className={styles.habitRow}>
-                            <div className={styles.habitMeta}>
-                              <span className={styles.habitLine}>{note.title}</span>
-                              <span className={styles.habitSub}>{note.body}</span>
-                            </div>
-                            <Button
-                              variant="secondary"
-                              onClick={() => removePinnedNote(note.id)}
-                            >
-                              {t('home.pinboard.removeBtn')}
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    </PanelSection>
-                  )}
-                  {regulars.length > 0 && (
-                    <PanelSection label={t('home.regulars.heading')}>
-                      <div className={styles.habitMeta}>
-                        {regulars.slice(0, 4).map((reg) => (
-                          <div key={reg.id} className={styles.habitRow}>
-                            <div className={styles.habitMeta}>
-                              <span className={styles.habitLine}>{reg.name}</span>
-                              <span className={styles.habitSub}>
-                                <PokerNotation>{reg.rangeText}</PokerNotation>
-                                {reg.tendencyNote ? ` · ${reg.tendencyNote}` : ''}
-                              </span>
-                            </div>
-                            <Button
-                              variant="secondary"
-                              onClick={() =>
-                                onOpenEquity(undefined, {
-                                  name: reg.name,
-                                  rangeText: reg.rangeText,
-                                })
-                              }
-                            >
-                              {t('home.regulars.openEquityBtn')}
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    </PanelSection>
-                  )}
-                </>
-              );
-            })()}
           </Panel>
         </div>
 
@@ -1068,14 +819,14 @@ export function HomeRoom({
               <p className={styles.heroSubtitle}>{t('home.firstVisit.title')}</p>
             </div>
           ) : primaryStep && primaryStepContent ? (
-            <div className={styles.heroCtaStack}>
-              <p className={styles.heroSubtitle}>{primaryStepContent.title}</p>
-              <p className={styles.heroReason}>{primaryStepContent.reason}</p>
-              <div className={styles.heroActionRow}>
-                <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
-                  {primaryStepContent.cta}
-                </Button>
+            <div className={styles.bentoNextBar}>
+              <div className={styles.bentoNextText}>
+                <span className={styles.bentoNextTitle}>{primaryStepContent.title}</span>
+                <span className={styles.bentoNextSub}>{primaryStepContent.reason}</span>
               </div>
+              <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
+                {primaryStepContent.cta}
+              </Button>
             </div>
           ) : null}
         </section>
@@ -1219,66 +970,64 @@ export function HomeRoom({
             </div>
           </Panel>
 
-          {secondarySteps.length > 0 ? (
-            <section aria-label={t('home.steps.heading')} className={styles.stepsList}>
-              {secondarySteps.map((step, index) => {
-                const content = renderStepContent(step);
-                const rankClass =
-                  step.rank === 1
-                    ? styles.stepRankPrimary
-                    : step.rank === 2
-                      ? styles.stepRankSecond
-                      : undefined;
-                return (
-                  <div
-                    key={step.id}
-                    className={`${styles.stepItem} ${styles.stepAnimated}`}
-                    style={{ '--home-step': index } as Record<string, number>}
+          {nightCard && (
+            <Panel>
+              <div className={styles.bentoNightTile}>
+                <div className={styles.bentoNightHead}>
+                  <span className={styles.eyebrow}>{t('home.night.heading')}</span>
+                  <Chip>
+                    {nightCard.status === 'settled'
+                      ? t('nights.status.settled')
+                      : t('nights.status.active')}
+                  </Chip>
+                </div>
+                <div className={styles.bentoNightTitleRow}>
+                  <span className={styles.bentoNightTitle}>{nightCard.title}</span>
+                  <span className={styles.bentoNightTotal} dir="ltr">
+                    <PokerNotation>{nightCard.totalInDisplay}</PokerNotation>
+                  </span>
+                </div>
+                <div className={styles.bentoNightActions}>
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      onOpenNights(
+                        nightCard.sessionId,
+                        nightCard.status === 'settled' ? 'settle' : 'ledger',
+                      )
+                    }
                   >
-                    <Panel>
-                      <div className={styles.stepRow}>
-                        <span
-                          className={
-                            rankClass ? `${styles.stepRank} ${rankClass}` : styles.stepRank
-                          }
-                          aria-hidden="true"
-                        >
-                          {step.rank}
-                        </span>
-                        <div className={styles.stepBody}>
-                          <h2 className={styles.stepTitle}>{content.title}</h2>
-                          <p className={styles.stepReason}>{content.reason}</p>
-                        </div>
-                        <div className={styles.stepAction}>
-                          <Button
-                            variant={step.primary ? 'primary' : 'secondary'}
-                            onClick={() => runAction(step.action)}
-                          >
-                            {content.cta}
-                          </Button>
-                        </div>
-                      </div>
-                    </Panel>
-                  </div>
-                );
-              })}
-            </section>
-          ) : null}
+                    {t('home.night.openNight')}
+                  </Button>
+                  {nightCard.firstLinkedHandId && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => onOpenReview(nightCard.firstLinkedHandId!)}
+                    >
+                      {t('home.night.reviewHand')}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </Panel>
+          )}
 
           {visitState !== 'first_visit' && offers.length > 0 && (
-            <section aria-label={t('home.offers.eyebrow')} className={styles.offersGrid}>
-              {offers.map((offer) => {
+            <section aria-label={t('home.offers.eyebrow')} className={styles.bentoOffersRail}>
+              {offers.slice(0, 2).map((offer) => {
                 const info = renderOfferContent(offer);
                 return (
                   <button
                     key={offer.id}
                     type="button"
-                    className={styles.offerTile}
+                    className={styles.bentoOfferPill}
                     onClick={info.onClick}
                   >
-                    <span className={styles.eyebrow}>{t('home.offers.eyebrow')}</span>
-                    <span className={styles.offerTitle}>{info.title}</span>
-                    <span className={styles.offerReason}>{info.reason}</span>
+                    <span className={styles.bentoOfferMeta}>
+                      <span className={styles.eyebrow}>{t('home.offers.eyebrow')}</span>
+                      <span className={styles.bentoOfferTitle}>{info.title}</span>
+                    </span>
+                    <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
                   </button>
                 );
               })}

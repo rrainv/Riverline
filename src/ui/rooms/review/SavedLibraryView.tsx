@@ -25,6 +25,7 @@ import {
 } from '../../kit/felt-table/FeltTable';
 import { TextField } from '../../kit/input/TextField';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
+import { parseCardCode } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
 import styles from './ReviewRoom.module.css';
 
@@ -51,6 +52,38 @@ const ALL_THINKING_REASONS: readonly ThinkingReasonId[] = [
   'bluff_catch',
 ];
 const SEAT_EMBLEMS: readonly SeatEmblem[] = ['wave', 'bars', 'prism', 'orbits', 'arc', 'grid', 'pie', 'eye'];
+const MINI_SUIT_GLYPH: Record<'s' | 'h' | 'd' | 'c', string> = {
+  s: '\u2660\uFE0E',
+  h: '\u2665\uFE0E',
+  d: '\u2666\uFE0E',
+  c: '\u2663\uFE0E',
+};
+
+function renderMiniCard(code: string) {
+  const parsed = parseCardCode(code);
+  if (!parsed) {
+    return (
+      <span key={code} className={styles.miniCard}>
+        {code}
+      </span>
+    );
+  }
+  const rank = parsed.rank === '10' ? 'T' : parsed.rank;
+  const isRed = parsed.suit === 'h' || parsed.suit === 'd';
+  return (
+    <span
+      key={code}
+      className={cx(
+        styles.miniCard,
+        isRed && styles.miniCardRed,
+        parsed.suit === 'd' && styles.miniCardDiamond,
+        parsed.suit === 'c' && styles.miniCardClub,
+      )}
+    >
+      {`${rank}${MINI_SUIT_GLYPH[parsed.suit]}`}
+    </span>
+  );
+}
 
 function formatSignedAmount(value: number, unit: 'bb' | '₪'): string {
   const absFormatted = formatNumber(Math.abs(value), {
@@ -513,6 +546,8 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
                     ? t('recorder.preset.homeGame')
                     : t('recorder.preset.sixMax');
                 const unit = record.payload.unitLabel;
+                const heroCards = record.payload.heroCards;
+                const noteSnippet = (record.payload.handNote ?? '').trim();
 
                 return (
                   <article
@@ -529,17 +564,53 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
                         setSelectedObjectId(record.objectId);
                       }}
                     >
+                      <span className={styles.savedCardTop}>
+                        <span className={styles.handIdentityPill} dir="ltr">
+                          {item.heroPosition && (
+                            <span className={styles.handPosTag}>{item.heroPosition}</span>
+                          )}
+                          {heroCards.length > 0 && (
+                            <span className={styles.handCardGroup}>
+                              {heroCards.map((c) => renderMiniCard(c))}
+                            </span>
+                          )}
+                          {item.board.length > 0 && (
+                            <>
+                              <span className={styles.handBoardDivider} aria-hidden="true" />
+                              <span className={styles.handCardGroup}>
+                                {item.board.map((c) => renderMiniCard(c))}
+                              </span>
+                            </>
+                          )}
+                        </span>
+
+                        {item.heroNetBb !== null ? (
+                          <span
+                            className={cx(
+                              styles.netResultChip,
+                              item.heroNetBb > 0
+                                ? styles.netResultPositive
+                                : item.heroNetBb < 0
+                                  ? styles.netResultNegative
+                                  : undefined,
+                            )}
+                          >
+                            <PokerNotation>{formatSignedAmount(item.heroNetBb, unit)}</PokerNotation>
+                          </span>
+                        ) : (
+                          <span className={styles.netResultChip}>
+                            <PokerNotation>{formatPotAmount(item.finalPotBb, unit)}</PokerNotation>
+                          </span>
+                        )}
+                      </span>
+
                       <span className={styles.savedTitleRow}>
                         <span className={styles.savedTitle}>
                           <PokerNotation>{record.factTitle}</PokerNotation>
                         </span>
                         <Chip>{kindLabel}</Chip>
+                        <Chip>{formatStreetName(record.payload.pokerState.street)}</Chip>
                         {item.isStarterSample && <Chip>{t('review.starterBadge')}</Chip>}
-                        {item.heroNetBb !== null && (
-                          <Chip>
-                            <PokerNotation>{formatSignedAmount(item.heroNetBb, unit)}</PokerNotation>
-                          </Chip>
-                        )}
                       </span>
 
                       <span className={styles.savedSub}>
@@ -549,6 +620,10 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
                         })} · `}
                         <PokerNotation>{formatPotAmount(item.finalPotBb, unit)}</PokerNotation>
                       </span>
+
+                      {noteSnippet && (
+                        <span className={styles.savedNoteSnippet}>{noteSnippet}</span>
+                      )}
                     </button>
 
                     <div

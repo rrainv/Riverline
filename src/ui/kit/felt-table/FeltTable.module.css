@@ -205,14 +205,26 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: 62px;
-  height: 62px;
-  margin: -31px 0 0 -31px;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
   border-radius: 50%;
-  border: 3px solid var(--accent);
+  border: 3px solid var(--ok);
   box-shadow:
-    0 0 20px color-mix(in srgb, var(--accent) 72%, transparent),
-    inset 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent);
+    0 0 0 2px color-mix(in srgb, var(--brass) 58%, transparent),
+    0 0 22px color-mix(in srgb, var(--ok) 72%, transparent),
+    0 0 36px color-mix(in srgb, var(--brass) 42%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--ok) 36%, transparent);
+}
+
+.ringCircle::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--ok) 68%, var(--brass));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--ok) 48%, transparent);
+  animation: activeRingPulse var(--dur-notice) var(--ease-inout) infinite;
 }
 
 /* Seat node anchored at seat (x%, y%) */
@@ -252,28 +264,52 @@
     box-shadow var(--dur-1) var(--ease-out);
 }
 
-.seatActive .disc {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 22%, var(--seat-bg));
-  color: var(--accent-text);
+.seatHero .disc {
+  border-color: var(--brass);
+  background: color-mix(in srgb, var(--brass) 16%, var(--seat-bg));
   box-shadow:
-    0 0 18px color-mix(in srgb, var(--accent) 55%, transparent),
-    0 0 0 4px var(--seat-ring),
+    0 0 18px color-mix(in srgb, var(--brass) 48%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--brass) 42%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--brass) 55%, transparent),
     var(--elev-2);
-  transform: scale(1.06);
 }
 
-.seatHero .disc {
+.seatHero .tag {
+  border-color: color-mix(in srgb, var(--brass) 68%, var(--overlay-line));
+  box-shadow:
+    0 0 14px color-mix(in srgb, var(--brass) 24%, transparent),
+    var(--overlay-shadow);
+}
+
+.seatHero .seatName {
+  color: var(--brass-text);
+  font-weight: var(--fw-bold);
+}
+
+.seatActive .disc {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 22%, var(--seat-bg));
+  color: var(--accent-text);
+  box-shadow:
+    0 0 22px color-mix(in srgb, var(--ok) 68%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--brass) 40%, var(--seat-ring)),
+    var(--elev-2);
+  transform: scale(1.07);
+}
+
+.seatActive .tag {
+  border-color: color-mix(in srgb, var(--ok) 68%, var(--brass));
+  box-shadow:
+    0 0 16px color-mix(in srgb, var(--ok) 26%, transparent),
+    var(--overlay-shadow);
+}
+
+.seatHero.seatActive .disc {
   border-color: var(--ok);
   box-shadow:
-    0 0 14px color-mix(in srgb, var(--ok) 45%, transparent),
-    0 0 0 3px color-mix(in srgb, var(--ok) 32%, transparent),
+    0 0 24px color-mix(in srgb, var(--ok) 70%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--brass) 75%, transparent),
     var(--elev-2);
-}
-
-.seatHero .name {
-  color: var(--accent-text);
-  font-weight: var(--fw-bold);
 }
 
 .dealerMark {
@@ -317,11 +353,57 @@
   bottom: calc(100% + 6px);
 }
 
+.seatNameRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
 .seatName {
   font-size: var(--fs-caption);
   font-weight: var(--fw-medium);
   line-height: var(--lh-tight);
   color: var(--overlay-ink);
+}
+
+.heroBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brass) 22%, var(--overlay-bg));
+  border: 1px solid var(--brass);
+  color: var(--brass-text);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--ls-label);
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.actionBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 1px var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ok) 20%, var(--overlay-bg));
+  border: 1px solid color-mix(in srgb, var(--ok) 65%, var(--brass));
+  color: var(--ok-text);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--ls-label);
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.actionDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+  animation: actionDotPulse var(--dur-notice) var(--ease-inout) infinite;
 }
 
 .seatSub {
@@ -409,6 +491,15 @@
 
 .seatCards > * {
   flex: 0 0 auto;
+}
+
+.holeCardWrap {
+  display: inline-flex;
+  transition: transform var(--dur-1) var(--ease-spring);
+}
+
+.holeCardLift:hover {
+  transform: translateY(-3px);
 }
 
 .cardsRight {
@@ -594,14 +685,49 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .thinkingDots i {
-    animation: none;
+@keyframes activeRingPulse {
+  0%,
+  100% {
+    transform: scale(0.96);
     opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.22;
   }
 }
 
-:global([data-motion='reduced']) .thinkingDots i {
+@keyframes actionDotPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.75);
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinkingDots i,
+  .ringCircle::after,
+  .actionDot {
+    animation: none;
+    opacity: 0.85;
+  }
+  .holeCardWrap {
+    transition: none;
+  }
+}
+
+:global([data-motion='reduced']) .thinkingDots i,
+:global([data-motion='reduced']) .ringCircle::after,
+:global([data-motion='reduced']) .actionDot {
   animation: none;
   opacity: 0.85;
+}
+
+:global([data-motion='reduced']) .holeCardWrap {
+  transition: none;
 }

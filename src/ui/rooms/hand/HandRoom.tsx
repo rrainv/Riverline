@@ -30,9 +30,9 @@ import { Kbd } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl, type SegmentOption } from '../../kit/choice/Choice';
 import { FeltTable, type SeatEmblem, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
 import { HeatGrid, type HeatGridRow } from '../../kit/heat-grid/HeatGrid';
-import { HistoryRail, type HistoryStreetGroup } from '../../kit/history-rail/HistoryRail';
 import { TextField } from '../../kit/input/TextField';
 import { TokenInput } from '../../kit/input/TokenInput';
+import type { LampMood } from '../../kit/lamp/Lamp';
 import {
   OptionTickets,
   type LadderSizeOption,
@@ -42,7 +42,8 @@ import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PopoverMenu } from '../../kit/overlay/PopoverMenu';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
-import { readDurationMs } from '../../kit/state';
+import { cx, readDurationMs } from '../../kit/state';
+import { TeacherStrip, type TeacherBullet } from '../../kit/teacher-strip/TeacherStrip';
 import { formatCategoryLabel } from '../equity/equityFormatters';
 import { InlineEquityDrawer } from '../equity/InlineEquityDrawer';
 import styles from './HandRoom.module.css';
@@ -69,6 +70,78 @@ function formatCardGlyph(code: string): string {
   const r = code[0] === 'T' ? '10' : code[0]!;
   const s = SUIT_GLYPHS[code[1]!] ?? code[1]!;
   return `${r}${s}`;
+}
+
+function isRedSuit(code: string): boolean {
+  return code.length === 2 && (code[1] === 'h' || code[1] === 'd');
+}
+
+const SCRIPT_STREETS = ['preflop', 'flop', 'turn', 'river'] as const;
+type ScriptStreet = (typeof SCRIPT_STREETS)[number];
+
+const STREET_BADGE_CODES: Readonly<Record<ScriptStreet, string>> = {
+  preflop: 'PREFLOP',
+  flop: 'FLOP',
+  turn: 'TURN',
+  river: 'RIVER',
+};
+
+function formatCompactActionCode(act: {
+  readonly type: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'all_in';
+  readonly amountMilliBb?: number;
+  readonly approximate?: boolean;
+}): string {
+  const approx = act.approximate ? '~' : '';
+  const amt =
+    act.amountMilliBb !== undefined && act.type !== 'fold' && act.type !== 'check'
+      ? formatUnitsValue(act.amountMilliBb)
+      : '';
+  switch (act.type) {
+    case 'fold':
+      return 'F';
+    case 'check':
+      return 'X';
+    case 'call':
+      return amt ? `C${amt}` : 'C';
+    case 'bet':
+      return `B${approx}${amt}`;
+    case 'raise':
+      return `R${approx}${amt}`;
+    case 'all_in':
+      return amt ? `AI${amt}` : 'AI';
+  }
+}
+
+function getStreetBoardSlice(street: ScriptStreet, board: readonly string[]): readonly string[] {
+  if (street === 'flop') return board.slice(0, 3);
+  if (street === 'turn') return board.slice(3, 4);
+  if (street === 'river') return board.slice(4, 5);
+  return [];
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to legacy textarea copy fallback
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'true');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 function formatUnitsValue(milliBb: number): string {
@@ -200,6 +273,8 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
   const heroCardRefs = useRef<Array<HTMLButtonElement | null>>([null, null]);
   const [revealStagedFirst, setRevealStagedFirst] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [copiedNotice, setCopiedNotice] = useState(false);
+  const [quickShorthand, setQuickShorthand] = useState('');
   const [lastSavedRecord, setLastSavedRecord] = useState<SavedHandRecord | null>(null);
   const [equityOverlayOpen, setEquityOverlayOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -210,6 +285,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
   const [randomMenuOpen, setRandomMenuOpen] = useState(false);
   const randomBtnRef = useRef<HTMLButtonElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const motionRef = useRef<HandMotionTracker>({
     lastSig: null,
     prev: null,
@@ -330,6 +406,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
     return () => {
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
+      }
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
       }
     };
   }, []);
@@ -474,40 +553,55 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
         ? payoutTotalMilliBb
         : contribTotalMilliBb;
 
-  // HistoryRail grouped by street
-  const historyGroups: HistoryStreetGroup[] = [];
-  const streetOrder = ['preflop', 'flop', 'turn', 'river'] as const;
-  for (const st of streetOrder) {
-    const rowsForStreet = snap.recordedActions.filter((a) => a.street === st);
-    if (rowsForStreet.length === 0) continue;
-    historyGroups.push({
-      id: st,
-      streetLabel: formatStreetLabel(st),
-      potLabel:
-        st === state.street
-          ? t('recorder.history.streetPot', { pot: formatAmountWithUnit(displayPotMilliBb, unit) })
-          : undefined,
-      rows: rowsForStreet.map((act) => {
-        const actWord = formatActionWord(act.type);
-        const amtText =
-          act.amountMilliBb !== undefined && act.type !== 'fold' && act.type !== 'check'
-            ? ` ${act.approximate ? '~' : ''}${formatAmountWithUnit(act.amountMilliBb, unit)}`
-            : '';
-        return {
-          id: `seq-${act.seq}`,
-          actor: act.positionLabel,
-          isHero: act.isHero,
-          action: <PokerNotation>{`${actWord}${amtText}`}</PokerNotation>,
-          tag: act.approximate ? '~' : undefined,
-        };
-      }),
-    });
-  }
+  const heroPlayer = state.players.find((p) => p.playerId === 'hero');
+  const heroPositionLabel = heroPlayer?.position ?? 'BTN';
+  const activeOpponents = state.players.filter((p) => p.playerId !== 'hero' && !p.folded);
+  const heroStackMilliBb = heroPlayer?.currentStackMilliBb ?? startingStackBb * 1000;
+  const maxOppStackMilliBb =
+    activeOpponents.length > 0
+      ? Math.max(...activeOpponents.map((p) => p.currentStackMilliBb))
+      : heroStackMilliBb;
+  const effectiveStackMilliBb = Math.min(heroStackMilliBb, maxOppStackMilliBb);
+  const effectiveSpr =
+    displayPotMilliBb > 0 && !state.terminal.isTerminal
+      ? effectiveStackMilliBb / displayPotMilliBb
+      : null;
 
-  const latestRowId =
+  const currentStreetIndex = Math.max(
+    0,
+    SCRIPT_STREETS.indexOf(state.street as ScriptStreet),
+  );
+  const scriptByStreet = SCRIPT_STREETS.map((st, idx) => {
+    const actions = snap.recordedActions.filter((a) => a.street === st);
+    const boardCards = getStreetBoardSlice(st, state.board);
+    const isCurrent = st === state.street && !state.terminal.isTerminal;
+    const isReached =
+      st === 'preflop' ||
+      actions.length > 0 ||
+      boardCards.length > 0 ||
+      idx <= currentStreetIndex;
+    const isCompleted =
+      state.terminal.isTerminal
+        ? isReached && (actions.length > 0 || boardCards.length > 0 || st === 'preflop')
+        : idx < currentStreetIndex;
+    return {
+      street: st,
+      badge: STREET_BADGE_CODES[st],
+      actions,
+      boardCards,
+      isCurrent,
+      isReached,
+      isCompleted,
+    };
+  });
+  const reachedScriptStreets = scriptByStreet.filter((s) => s.isReached);
+  const upcomingScriptStreets = scriptByStreet.filter((s) => !s.isReached);
+
+  const selectedNoteSeq = store.selectedNoteActionSeqSignal.value;
+  const latestActionSeq =
     snap.recordedActions.length > 0
-      ? `seq-${snap.recordedActions[snap.recordedActions.length - 1]!.seq}`
-      : undefined;
+      ? snap.recordedActions[snap.recordedActions.length - 1]!.seq
+      : null;
 
   // Build OptionTickets list
   const legal = snap.legalActions;
@@ -634,10 +728,299 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
     Boolean(heroCards[0] && heroCards[1]) &&
     [0, 3, 4, 5].includes(state.board.length);
 
+  const canDirectSolve =
+    Boolean(onSolveSpot) &&
+    (state.board.length === 4 || state.board.length === 5) &&
+    heroCards.length === 2;
+
+  const blindLabel = store.blindPresetSignal.value;
+  const anteShortLabel =
+    anteMode === 'bb_ante_1'
+      ? ' · BB Ante'
+      : anteMode === 'per_player_0_2'
+        ? ' · Ante 0.2'
+        : '';
+  const formatSummaryText = `${seatCount}-max · ${startingStackBb} ${unit} · ${blindLabel}${anteShortLabel}`;
+
+  const buildHandScriptText = (): string => {
+    const lines: string[] = [];
+    lines.push(`Riverline Hand · ${formatSummaryText}`);
+    const heroCardsText =
+      heroCards[0] && heroCards[1] ? `${heroCards[0]} ${heroCards[1]}` : '--';
+    lines.push(`Hero (${heroPositionLabel}): ${heroCardsText}`);
+    for (const seg of reachedScriptStreets) {
+      const boardSuffix = seg.boardCards.length > 0 ? ` [${seg.boardCards.join(' ')}]` : '';
+      const actionsText =
+        seg.actions.length > 0
+          ? seg.actions
+              .map((act) => `${act.positionLabel} ${formatCompactActionCode(act)}`)
+              .join(', ')
+          : '—';
+      lines.push(`${seg.badge}${boardSuffix}: ${actionsText}`);
+    }
+    const potSummary = formatAmountWithUnit(displayPotMilliBb, unit);
+    lines.push(
+      state.terminal.isTerminal && winnerLabels
+        ? `Pot: ${potSummary} · Winner: ${winnerLabels}`
+        : `Pot: ${potSummary}`,
+    );
+    const trimmedHandNote = store.handNoteSignal.value.trim();
+    if (trimmedHandNote) {
+      lines.push(`Note: ${trimmedHandNote}`);
+    }
+    return lines.join('\n');
+  };
+
+  const handleCopyScript = async () => {
+    await copyTextToClipboard(buildHandScriptText());
+    setCopiedNotice(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    const noticeMs = readDurationMs('--dur-notice');
+    if (noticeMs > 0) {
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedNotice(false);
+      }, noticeMs);
+    }
+  };
+
+  const handleSaveAndReview = async () => {
+    const saved = await store.saveCurrentHand();
+    setLastSavedRecord(saved);
+    const reviewStore = getSharedReviewStore();
+    reviewStore.openSavedHand(saved);
+    reviewStore.setActiveSideTab('review');
+    navigateTo('review');
+  };
+
+  const handleCheckGto = () => {
+    if (canDirectSolve && onSolveSpot) {
+      const potBb = Math.max(1, displayPotMilliBb / 1000);
+      const stackBb = Math.max(1, effectiveStackMilliBb / 1000);
+      const oopText = heroCards.join('');
+      const ipText = 'QQ+, AKs, AQs, KQs, JTs';
+      onSolveSpot({
+        sourceRoomLabel: t('rooms.hand.nav'),
+        board: [...state.board],
+        oopRangeText: oopText,
+        ipRangeText: ipText,
+        potBb,
+        effectiveStackBb: stackBb,
+        summaryLine: `Board ${state.board.join(' ')} · Pot ${potBb} bb · Stack ${stackBb} bb · ${oopText} vs ${ipText}`,
+      });
+      return;
+    }
+    void handleSaveAndReview();
+  };
+
+  const handleQuickShorthandSubmit = () => {
+    const raw = quickShorthand.trim();
+    if (!raw) return;
+    if (raw.includes('|')) {
+      const parsed = parseHandHistoryText(raw);
+      if (parsed.ok) {
+        if (parsed.seatCount !== undefined) {
+          store.setSeatCount(parsed.seatCount);
+        }
+        const latestState = store.handSnapshotSignal.value.pokerState;
+        if (parsed.heroPositionLabel) {
+          const targetPos = parsed.heroPositionLabel.toUpperCase();
+          const matchSeat = latestState.players.find((p) => p.position.toUpperCase() === targetPos);
+          if (matchSeat) store.setHeroSeatIndex(matchSeat.seat);
+        }
+        if (parsed.heroCards) {
+          store.setHeroCard(0, parsed.heroCards[0]);
+          store.setHeroCard(1, parsed.heroCards[1]);
+        }
+        store.setShorthandTokens([...parsed.tokens]);
+        store.setShorthandDraft('');
+        if (store.applyShorthandLine()) {
+          setQuickShorthand('');
+          return;
+        }
+      }
+      store.setInputMode('shorthand');
+      return;
+    }
+    store.setShorthandTokens(snap.recordedActions.length > 0 ? [...snap.shorthandTokens] : []);
+    store.setShorthandDraft(raw);
+    if (store.applyShorthandLine()) {
+      setQuickShorthand('');
+    } else {
+      store.setInputMode('shorthand');
+    }
+  };
+
+  // Live Logger Coach telemetry (EN / RU / HE)
+  const potText = formatAmountWithUnit(displayPotMilliBb, unit);
+  const effStackText = formatAmountWithUnit(effectiveStackMilliBb, unit);
+  const sprText =
+    effectiveSpr !== null ? formatNumber(effectiveSpr, { maximumFractionDigits: 1 }) : '—';
+  const streetLabel = formatStreetLabel(state.street);
+  const actionCount = snap.recordedActions.length;
+
+  const loggerCoach: {
+    mood: LampMood;
+    accent: 'brass' | 'emerald' | 'coral';
+    message: string;
+    bullets: readonly TeacherBullet[];
+  } = (() => {
+    const baseBullets: TeacherBullet[] = [
+      {
+        label: loc('Street & Pot', 'Улица и банк', 'רחוב וקופה'),
+        detail: `${streetLabel} · ${potText} (${actionCount} ${loc('logged', 'записано', 'תועדו')})`,
+      },
+      {
+        label: loc('Effective SPR', 'Эфф. SPR', 'יחס ערימה לקופה'),
+        detail: state.terminal.isTerminal
+          ? `${loc('Settled', 'Завершена', 'הושלמה')}${winnerLabels ? ` · ${winnerLabels}` : ''}`
+          : `SPR ${sprText} · ${effStackText} ${loc('eff.', 'эфф.', 'אפקטיבי')}`,
+      },
+    ];
+
+    if (state.terminal.isTerminal) {
+      return {
+        mood: 'celebrating',
+        accent: 'emerald',
+        message: loc(
+          `Clean capture · ${streetLabel}, final pot ${potText} (${actionCount} actions). Ready to save & check GTO in Review.`,
+          `Отличная запись · ${streetLabel}, итоговый банк ${potText} (${actionCount} действ.). Готово к сохранению и проверке GTO.`,
+          `תיעוד נקי · ${streetLabel}, קופה סופית ${potText} (${actionCount} פעולות). מוכן לשמירה ובדיקת GTO.`,
+        ),
+        bullets: [
+          ...baseBullets,
+          {
+            label: loc('Next step', 'Следующий шаг', 'השלב הבא'),
+            detail: loc(
+              'Hit Save & Review for street-by-street GTO grading or Copy Hand Script to share.',
+              'Нажмите «Сохранить и разобрать» для оценки GTO или скопируйте запись раздачи.',
+              'לחץ על שמור ונתח לדירוג GTO מלא או העתק את תמליל היד.',
+            ),
+          },
+        ],
+      };
+    }
+
+    if (state.phase === 'showdown') {
+      return {
+        mood: 'thinking',
+        accent: 'brass',
+        message: loc(
+          `${streetLabel} · Pot ${potText}. Reveal the remaining opponent cards below to settle the pot and unlock full GTO review.`,
+          `${streetLabel} · Банк ${potText}. Откройте карты оппонента ниже, чтобы завершить раздачу и открыть разбор GTO.`,
+          `${streetLabel} · קופה ${potText}. חשוף את קלפי היריב למטה כדי לסגור את היד ולפתוח ניתוח GTO.`,
+        ),
+        bullets: [
+          ...baseBullets,
+          {
+            label: loc('Showdown tip', 'Совет по шоудауну', 'טיפ לשואודאון'),
+            detail: loc(
+              'Tap each Reveal button to pick both hole cards, then save straight to Review.',
+              'Нажмите кнопку вскрытия, выберите обе карты и сохраните раздачу в разбор.',
+              'לחץ על חשיפה, בחר שני קלפים ואז שמור ישירות לניתוח.',
+            ),
+          },
+        ],
+      };
+    }
+
+    if (state.phase === 'chance') {
+      return {
+        mood: 'speaking',
+        accent: 'brass',
+        message: loc(
+          `Pot ${potText} · SPR ${sprText}. Pick ${neededBoardCount} card${neededBoardCount === 1 ? '' : 's'} on the grid below (or tap Random) to advance the script.`,
+          `Банк ${potText} · SPR ${sprText}. Выберите ${neededBoardCount} карт(у) на сетке ниже, чтобы продолжить запись.`,
+          `קופה ${potText} · SPR ${sprText}. בחר ${neededBoardCount} קלפים ברשת למטה כדי להמשיך בתמליל.`,
+        ),
+        bullets: [
+          ...baseBullets,
+          {
+            label: loc('Fast runout', 'Быстрый ранаут', 'לוח מהיר'),
+            detail: loc(
+              'Tap cards on the grid or enter "/ Qh7c2h" in Fast Shorthand to deal streets inline.',
+              'Выбирайте карты кликом или вводите «/ Qh7c2h» в быстром шортхенде.',
+              'בחר קלפים ברשת או הקלד "/ Qh7c2h" בקיצור המהיר.',
+            ),
+          },
+        ],
+      };
+    }
+
+    if (actionCount === 0) {
+      const actorPos = currentActor?.position ?? heroPositionLabel;
+      return {
+        mood: 'speaking',
+        accent: 'brass',
+        message: loc(
+          `${streetLabel} · Pot ${potText} · SPR ${sprText}. Log ${actorPos}'s opening move below or type Fast Shorthand like "f f r2.5 c".`,
+          `${streetLabel} · Банк ${potText} · SPR ${sprText}. Запишите ход ${actorPos} ниже или введите быстрый шортхенд вроде «f f r2.5 c».`,
+          `${streetLabel} · קופה ${potText} · SPR ${sprText}. תעד את המהלך של ${actorPos} למטה או הקלד קיצור מהיר כמו "f f r2.5 c".`,
+        ),
+        bullets: [
+          ...baseBullets,
+          {
+            label: loc('Fast logging', 'Быстрая запись', 'תיעוד מהיר'),
+            detail: loc(
+              'Use "Everyone else folds to you" to skip folds, or paste a full hand in Typed mode.',
+              'Пропускайте фолды одной кнопкой или вставьте готовую историю в режиме шортхенда.',
+              'דלג על פולדים בלחיצה אחת או הדבק היסטוריית יד במצב קיצור.',
+            ),
+          },
+        ],
+      };
+    }
+
+    if (currentActor?.playerId === 'hero') {
+      return {
+        mood: 'speaking',
+        accent: 'emerald',
+        message: loc(
+          `${streetLabel} · Pot ${potText} · SPR ${sprText}. Hero (${currentActor.position}) to act — log your move or tag your reasoning in Notes.`,
+          `${streetLabel} · Банк ${potText} · SPR ${sprText}. Ход Hero (${currentActor.position}) — запишите решение или добавьте заметку.`,
+          `${streetLabel} · קופה ${potText} · SPR ${sprText}. תור Hero (${currentActor.position}) — תעד את ההחלטה או הוסף הערת חשיבה.`,
+        ),
+        bullets: [
+          ...baseBullets,
+          {
+            label: loc('Decision audit', 'Аудит решения', 'בקרת החלטה'),
+            detail: loc(
+              'Recording your thought before Check GTO makes Review leaks twice as easy to spot.',
+              'Заметка о ходе мыслей до проверки GTO помогает быстрее находить лики в разборе.',
+              'תיעוד המחשבה לפני בדיקת GTO עוזר לזהות דליפות הרבה יותר מהר.',
+            ),
+          },
+        ],
+      };
+    }
+
+    const nextPos = currentActor?.position ?? heroPositionLabel;
+    return {
+      mood: 'thinking',
+      accent: 'brass',
+      message: loc(
+        `${streetLabel} · Pot ${potText} · SPR ${sprText}. Next up: ${nextPos}. Tap their action below or enter Fast Shorthand to speed ahead.`,
+        `${streetLabel} · Банк ${potText} · SPR ${sprText}. Далее ходит ${nextPos}. Выберите действие или введите шортхенд.`,
+        `${streetLabel} · קופה ${potText} · SPR ${sprText}. הבא בתור: ${nextPos}. לחץ על הפעולה או הקלד קיצור מהיר.`,
+      ),
+      bullets: [
+        ...baseBullets,
+        {
+          label: loc('Speed tip', 'Совет по скорости', 'טיפ למהירות'),
+          detail: loc(
+            'Enable Quick-tap villains to confirm opponent folds, checks, and calls in one click.',
+            'Включите быстрый клик оппонентов, чтобы записывать их фолды, чеки и коллы в одно нажатие.',
+            'הפעל לחיצה מהירה ליריבים כדי לאשר פולד, צ׳ק וקול בלחיצה אחת.',
+          ),
+        },
+      ],
+    };
+  })();
+
   const handleOpenInEquity = () => {
     if (!onOpenInEquity || !canOpenInEquity) return;
-    const heroPlayer = state.players.find((p) => p.playerId === 'hero');
-    const heroPos = heroPlayer?.position ?? 'BTN';
+    const heroPos = heroPositionLabel;
     const revealedOpponents = state.players
       .filter(
         (p) =>
@@ -665,10 +1048,39 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
 
   return (
     <div className={styles.room}>
-      <header className={styles.roomHeader}>
+      <header className={cx(styles.roomHeader, state.terminal.isTerminal && styles.roomHeaderSettled)}>
         <div className={styles.headingGroup}>
-          <h1 className={styles.roomTitle}>{t('recorder.title')}</h1>
-          <p className={styles.roomSubtitle}>{t('recorder.subtitle')}</p>
+          <div className={styles.studioMetaRow}>
+            <span
+              className={cx(styles.recPill, state.terminal.isTerminal && styles.recPillSettled)}
+              role="status"
+              aria-live="polite"
+            >
+              <span
+                className={cx(styles.recDot, state.terminal.isTerminal && styles.recDotSettled)}
+                aria-hidden="true"
+              />
+              REC
+            </span>
+            <span className={styles.studioFormatPill} dir="ltr">
+              {formatSummaryText}
+            </span>
+            {heroCards[0] && heroCards[1] && (
+              <span className={styles.studioHeroPill} dir="ltr">
+                <span>{heroPositionLabel}</span>
+                <span className={isRedSuit(heroCards[0]) ? styles.suitRed : styles.suitInk}>
+                  {formatCardGlyph(heroCards[0])}
+                </span>
+                <span className={isRedSuit(heroCards[1]) ? styles.suitRed : styles.suitInk}>
+                  {formatCardGlyph(heroCards[1])}
+                </span>
+              </span>
+            )}
+          </div>
+          <div className={styles.titleRow}>
+            <h1 className={styles.roomTitle}>{t('recorder.title')}</h1>
+            <p className={styles.roomSubtitle}>{t('recorder.subtitle')}</p>
+          </div>
         </div>
 
         <div className={styles.headerControls}>
@@ -685,6 +1097,15 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
             onChange={(next) => store.setSeatCount(Number(next) as 6 | 8)}
           />
           <div className={styles.headerButtons}>
+            <Button
+              variant="secondary"
+              confirmed={copiedNotice}
+              onClick={() => void handleCopyScript()}
+            >
+              {copiedNotice
+                ? loc('Copied!', 'Скопировано!', 'הועתק!')
+                : loc('Copy Hand Script', 'Копировать запись', 'העתק תמליל יד')}
+            </Button>
             <button
               type="button"
               className={styles.rulesToggleBtn}
@@ -732,29 +1153,6 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                 {t('recorder.actions.backToNight')}
               </Button>
             )}
-            {onSolveSpot && (state.board.length === 4 || state.board.length === 5) && heroCards.length === 2 && (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  const potBb = Math.max(1, state.potMilliBb / 1000);
-                  const heroP = state.players.find((p) => p.playerId === 'hero');
-                  const stackBb = heroP ? Math.max(1, heroP.currentStackMilliBb / 1000) : 40;
-                  const oopText = heroCards.join('');
-                  const ipText = 'QQ+, AKs, AQs, KQs, JTs';
-                  onSolveSpot({
-                    sourceRoomLabel: t('rooms.hand.nav'),
-                    board: [...state.board],
-                    oopRangeText: oopText,
-                    ipRangeText: ipText,
-                    potBb,
-                    effectiveStackBb: stackBb,
-                    summaryLine: `Board ${state.board.join(' ')} · Pot ${potBb} bb · Stack ${stackBb} bb · ${oopText} vs ${ipText}`,
-                  });
-                }}
-              >
-                {t('strategy.solver.solveSpotBtn')}
-              </Button>
-            )}
             <ChipButton
               selected={equityOverlayOpen}
               onToggle={() => setEquityOverlayOpen((prev) => !prev)}
@@ -765,9 +1163,18 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
         </div>
       </header>
 
+      <TeacherStrip
+        compact
+        eyebrow={loc('Logger Coach', 'Коуч записи', 'מאמן תיעוד')}
+        mood={loggerCoach.mood}
+        accent={loggerCoach.accent}
+        message={loggerCoach.message}
+        bullets={loggerCoach.bullets}
+      />
+
       {rulesOpen && (
         <Panel title={t('recorder.rules.heading')}>
-          <div className={styles.rulesChipsRow} style={{ marginBottom: '0.75rem' }}>
+          <div className={styles.rulesSyncRow}>
             <Button
               variant="secondary"
               onClick={() => {
@@ -1072,13 +1479,18 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                 },
               ]}
             />
-            <Button
-              variant="secondary"
-              disabled={store.stepsSignal.value.length === 0}
-              onClick={() => store.stepBack()}
-            >
-              {t('recorder.actions.undo')}
-            </Button>
+            <div className={styles.deckRightControls}>
+              <span className={styles.stepCounterPill} dir="ltr">
+                {actionCount} {loc('acts', 'действ.', 'פעולות')}
+              </span>
+              <Button
+                variant="secondary"
+                disabled={store.stepsSignal.value.length === 0}
+                onClick={() => store.stepBack()}
+              >
+                {t('recorder.actions.undo')}
+              </Button>
+            </div>
           </div>
 
           {rightDeckTab === 'notes' ? (
@@ -1120,115 +1532,234 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
             </Panel>
           ) : (
             <>
-              <div className={styles.recTimelineBar} role="status" aria-live="polite">
-                <span className={styles.recPill}>
-                  <span className={styles.recDot} aria-hidden="true" />
-                  REC
-                </span>
-                <span className={styles.recLineText}>
-                  {store.stepsSignal.value.length === 0
-                    ? loc(
-                        'Hand log ready · tap actions below or switch to Typed shorthand',
-                        'Запись готова · нажимайте действия ниже или введите шортхенд',
-                        'יומן יד מוכן · לחץ על פעולות למטה או עבור לקיצור טקסט',
-                      )
-                    : `${store.stepsSignal.value.length} action${store.stepsSignal.value.length === 1 ? '' : 's'} logged · ${formatStreetLabel(state.street)}`}
-                </span>
-              </div>
-              {historyGroups.length > 0 && (
-                <Panel>
-                  <div className={styles.historyScroll}>
-                    <HistoryRail
-                      groups={historyGroups}
-                      currentRowId={latestRowId}
-                      onSelectRow={(rowId) => {
-                        const seq = Number(rowId.replace('seq-', ''));
-                        if (Number.isInteger(seq)) store.selectNoteActionSeq(seq);
-                      }}
-                    />
+              <section
+                className={styles.scriptCard}
+                aria-label={loc('Live Hand Script', 'Запись раздачи', 'תמליל יד חי')}
+              >
+                <div className={styles.scriptHeader}>
+                  <div className={styles.scriptTitleGroup}>
+                    <span className={styles.scriptEyebrow}>
+                      {loc('Live Hand Script', 'Запись раздачи', 'תמליל יד חי')}
+                    </span>
                   </div>
-                </Panel>
-              )}
+                  <div className={styles.scriptMetrics} dir="ltr">
+                    <span className={styles.scriptMetricPill}>{potText}</span>
+                    {effectiveSpr !== null && (
+                      <span className={styles.scriptMetricPill}>{`SPR ${sprText}`}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className={styles.scriptTimeline}>
+                  {reachedScriptStreets.map((seg) => (
+                    <div
+                      key={seg.street}
+                      className={cx(styles.scriptRow, seg.isCurrent && styles.scriptRowActive)}
+                    >
+                      <span
+                        className={cx(
+                          styles.streetBadge,
+                          seg.isCurrent && styles.streetBadgeActive,
+                          seg.isCompleted && !seg.isCurrent && styles.streetBadgeDone,
+                        )}
+                      >
+                        {seg.badge}
+                      </span>
+
+                      {seg.boardCards.length > 0 && (
+                        <span className={styles.scriptBoard} dir="ltr">
+                          {seg.boardCards.map((c) => (
+                            <span
+                              key={c}
+                              className={cx(
+                                styles.scriptCardGlyph,
+                                isRedSuit(c) ? styles.suitRed : styles.suitInk,
+                              )}
+                            >
+                              {formatCardGlyph(c)}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+
+                      <div className={styles.scriptActions} dir="ltr">
+                        {seg.actions.length > 0 ? (
+                          seg.actions.map((act) => {
+                            const isSelected =
+                              selectedNoteSeq !== null
+                                ? selectedNoteSeq === act.seq
+                                : latestActionSeq === act.seq;
+                            return (
+                              <button
+                                key={`seq-${act.seq}`}
+                                type="button"
+                                className={cx(
+                                  styles.scriptActChip,
+                                  act.isHero && styles.scriptActHero,
+                                  isSelected && styles.scriptActSelected,
+                                )}
+                                onClick={() => store.selectNoteActionSeq(act.seq)}
+                              >
+                                <span className={styles.scriptActActor}>{act.positionLabel}</span>
+                                <span>{formatCompactActionCode(act)}</span>
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <span className={styles.scriptEmptyPrompt}>
+                            {seg.isCurrent && currentActor
+                              ? loc(
+                                  `Waiting for ${currentActor.position}…`,
+                                  `Ожидание хода ${currentActor.position}…`,
+                                  `ממתין למהלך של ${currentActor.position}…`,
+                                )
+                              : seg.isCurrent && state.phase === 'chance'
+                                ? chancePrompt
+                                : loc(
+                                    'Notebook ready · log actions or type shorthand',
+                                    'Блокнот готов · запишите ход или введите шортхенд',
+                                    'המחברת מוכנה · תעד פעולות או הקלד קיצור',
+                                  )}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+
+                  {upcomingScriptStreets.length > 0 && (
+                    <div className={styles.scriptUpcomingRow} aria-hidden="true">
+                      {upcomingScriptStreets.map((seg) => (
+                        <span
+                          key={seg.street}
+                          className={cx(styles.streetBadge, styles.streetBadgeMuted)}
+                        >
+                          {seg.badge}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
 
               <Panel
                 label={t('recorder.mode.label')}
-            title={
-              currentActor
-                ? currentActor.playerId === 'hero'
-                  ? t('recorder.turn.prompt', {
-                      actor: t('recorder.table.heroLabel'),
-                      position: currentActor.position,
-                    })
-                  : t('recorder.turn.promptPositionOnly', {
-                      position: currentActor.position,
-                    })
-                : state.phase === 'chance'
-                  ? chancePrompt
-                  : state.phase === 'showdown'
-                    ? t('recorder.showdown.heading')
-                    : t('recorder.terminal.heading')
-            }
-            tier={tierConfig}
-          >
-            <div className={styles.modeBar}>
-              <SegmentedControl
-                ariaLabel={t('recorder.mode.label')}
-                options={modeOptions}
-                value={inputMode}
-                onChange={(next) => store.setInputMode(next)}
-              />
-              {inputMode === 'tap' && (
-                <div className={styles.headerButtons}>
-                  <ChipButton
-                    selected={store.quickTapVillainsSignal.value}
-                    onToggle={(next) => store.setQuickTapVillains(next)}
-                  >
-                    {t('recorder.actions.quickTapVillains')}
-                  </ChipButton>
-                  {canFoldRemaining && (
-                    <Button variant="secondary" onClick={() => store.foldRemainingToHeroOrEnd()}>
-                      {t('recorder.actions.foldRemaining')}
-                    </Button>
+                title={
+                  currentActor
+                    ? currentActor.playerId === 'hero'
+                      ? t('recorder.turn.prompt', {
+                          actor: t('recorder.table.heroLabel'),
+                          position: currentActor.position,
+                        })
+                      : t('recorder.turn.promptPositionOnly', {
+                          position: currentActor.position,
+                        })
+                    : state.phase === 'chance'
+                      ? chancePrompt
+                      : state.phase === 'showdown'
+                        ? t('recorder.showdown.heading')
+                        : t('recorder.terminal.heading')
+                }
+                tier={tierConfig}
+              >
+                <div className={styles.fastShorthandDock}>
+                  <div className={styles.fastShorthandHeader}>
+                    <div className={styles.fastShorthandTitleGroup}>
+                      <span className={styles.fastShorthandLabel}>
+                        {loc('Fast Shorthand', 'Быстрый шортхенд', 'קיצור מהיר')}
+                      </span>
+                      <span className={styles.fastShorthandExample} dir="ltr">
+                        utg f · btn r2.5 · bb c / Qh7c2h
+                      </span>
+                    </div>
+                    <SegmentedControl
+                      ariaLabel={t('recorder.mode.label')}
+                      options={modeOptions}
+                      value={inputMode}
+                      onChange={(next) => store.setInputMode(next)}
+                    />
+                  </div>
+
+                  {inputMode === 'tap' && (
+                    <div className={styles.quickShorthandForm}>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        className={styles.quickShorthandInput}
+                        value={quickShorthand}
+                        onInput={(e) => setQuickShorthand(e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickShorthandSubmit();
+                          }
+                        }}
+                        placeholder={loc(
+                          'Type shorthand & press Enter (e.g. f f r2.5 c / Qh7c2h)…',
+                          'Введите шортхенд и Enter (напр. f f r2.5 c / Qh7c2h)…',
+                          'הקלד קיצור ולחץ Enter (למשל f f r2.5 c / Qh7c2h)…',
+                        )}
+                        aria-label={loc(
+                          'Fast shorthand quick entry',
+                          'Быстрый ввод шортхенда',
+                          'הזנה מהירה בקיצור',
+                        )}
+                      />
+                      <Button
+                        variant="secondary"
+                        disabled={!quickShorthand.trim()}
+                        onClick={handleQuickShorthandSubmit}
+                      >
+                        {loc('Apply', 'Применить', 'החל')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          store.setInputMode('shorthand');
+                          setPasteOpen(true);
+                          setPasteError(null);
+                          setBatchStatus(null);
+                        }}
+                      >
+                        {loc('Paste', 'Вставить', 'הדבק')}
+                      </Button>
+                    </div>
                   )}
-                </div>
-              )}
-            </div>
 
-            {inputMode === 'shorthand' ? (
-              <div className={styles.shorthandBox}>
-                <TokenInput
-                  tokens={[...shorthandTokens]}
-                  onTokensChange={(next) => store.setShorthandTokens(next)}
-                  draft={shorthandDraft}
-                  onDraftChange={(next) => store.setShorthandDraft(next)}
-                  onSubmitLine={() => store.applyShorthandLine()}
-                  validateToken={(tok) => {
-                    const res = validateActionShorthandToken(tok);
-                    return res.valid
-                      ? { valid: true }
-                      : {
-                          valid: false,
-                          reason: res.reasonKey ? t(res.reasonKey) : t('recorder.shorthand.errToken'),
-                        };
-                  }}
-                  placeholder={t('recorder.shorthand.placeholder')}
-                  ariaLabel={t('recorder.shorthand.label')}
-                />
+                  {inputMode === 'shorthand' && (
+                    <div className={styles.shorthandBox}>
+                      <TokenInput
+                        tokens={[...shorthandTokens]}
+                        onTokensChange={(next) => store.setShorthandTokens(next)}
+                        draft={shorthandDraft}
+                        onDraftChange={(next) => store.setShorthandDraft(next)}
+                        onSubmitLine={() => store.applyShorthandLine()}
+                        validateToken={(tok) => {
+                          const res = validateActionShorthandToken(tok);
+                          return res.valid
+                            ? { valid: true }
+                            : {
+                                valid: false,
+                                reason: res.reasonKey ? t(res.reasonKey) : t('recorder.shorthand.errToken'),
+                              };
+                        }}
+                        placeholder={t('recorder.shorthand.placeholder')}
+                        ariaLabel={t('recorder.shorthand.label')}
+                      />
 
-                {semanticShorthandError && (
-                  <p className={styles.errorText} role="alert">
-                    {semanticShorthandError}
-                  </p>
-                )}
+                      {semanticShorthandError && (
+                        <p className={styles.errorText} role="alert">
+                          {semanticShorthandError}
+                        </p>
+                      )}
 
-                <div className={styles.shorthandFooter}>
-                  <p className={styles.helperText}>
-                    <PokerNotation>{t('recorder.shorthand.helper')}</PokerNotation>
-                  </p>
-                  <div className={styles.toolbarActions}>
-                    <ChipButton
-                      selected={keypadOpen}
-                      onToggle={() => setKeypadOpen((open) => !open)}
+                      <div className={styles.shorthandFooter}>
+                        <p className={styles.helperText}>
+                          <PokerNotation>{t('recorder.shorthand.helper')}</PokerNotation>
+                        </p>
+                        <div className={styles.toolbarActions}>
+                          <ChipButton
+                            selected={keypadOpen}
+                            onToggle={() => setKeypadOpen((open) => !open)}
                     >
                       {t('recorder.keypad.toggle')}
                     </ChipButton>
@@ -1395,8 +1926,29 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                   </div>
                 )}
               </div>
-            ) : state.phase === 'betting' ? (
-              <>
+                  )}
+                </div>
+
+                {inputMode === 'tap' && (
+                  <>
+                    <div className={styles.modeBar}>
+                      <div className={styles.headerButtons}>
+                        <ChipButton
+                          selected={store.quickTapVillainsSignal.value}
+                          onToggle={(next) => store.setQuickTapVillains(next)}
+                        >
+                          {t('recorder.actions.quickTapVillains')}
+                        </ChipButton>
+                        {canFoldRemaining && (
+                          <Button variant="secondary" onClick={() => store.foldRemainingToHeroOrEnd()}>
+                            {t('recorder.actions.foldRemaining')}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {state.phase === 'betting' ? (
+                      <>
                 <OptionTickets
                   tickets={tickets}
                   selectedTicketId={selectedTicket}
@@ -1549,8 +2101,59 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                   );
                 })}
               </div>
-            )}
-          </Panel>
+                    )}
+                  </>
+                )}
+              </Panel>
+
+              <section
+                className={cx(
+                  styles.studioCtaBar,
+                  (state.terminal.isTerminal || actionCount > 0) && styles.studioCtaBarReady,
+                )}
+                aria-label={loc('GTO & Review actions', 'Действия GTO и разбора', 'פעולות GTO וניתוח')}
+              >
+                <div className={styles.studioCtaCopy}>
+                  <span className={styles.studioCtaEyebrow}>
+                    {state.terminal.isTerminal
+                      ? loc('Ready for GTO Review', 'Готово к разбору GTO', 'מוכן לניתוח GTO')
+                      : loc('Notebook Actions', 'Действия блокнота', 'פעולות מחברת')}
+                  </span>
+                  <p className={styles.studioCtaSub}>
+                    {canDirectSolve
+                      ? loc(
+                          'Run an instant solver check on this spot or save straight into Review.',
+                          'Запустите солвер на этом споте или сохраните раздачу прямо в Разбор.',
+                          'הרץ בדיקת סולבר מיידית על המצב או שמור ישירות לניתוח.',
+                        )
+                      : loc(
+                          'Save this hand to your notebook and jump straight into GTO Review.',
+                          'Сохраните раздачу в блокнот и сразу перейдите к разбору GTO.',
+                          'שמור את היד במחברת וקפוץ ישירות לניתוח GTO.',
+                        )}
+                  </p>
+                </div>
+                <div className={styles.studioCtaButtons}>
+                  <button
+                    type="button"
+                    className={styles.ctaGtoBtn}
+                    onClick={handleCheckGto}
+                  >
+                    <span>{loc('Check GTO', 'Проверить GTO', 'בדוק GTO')}</span>
+                    <span className={styles.ctaBadge}>
+                      {canDirectSolve
+                        ? loc('Solver', 'Солвер', 'סולבר')
+                        : 'GTO'}
+                    </span>
+                  </button>
+                  <Button
+                    variant="primary"
+                    onClick={() => void handleSaveAndReview()}
+                  >
+                    {loc('Save & Review', 'Сохранить и разобрать', 'שמור ונתח')}
+                  </Button>
+                </div>
+              </section>
             </>
           )}
         </div>
