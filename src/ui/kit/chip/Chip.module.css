@@ -20,6 +20,125 @@
   background: var(--well);
 }
 
+.tierWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+}
+
+.tierInteractive {
+  cursor: help;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.tierInteractive:hover,
+.tierInteractive:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line2));
+  background: color-mix(in srgb, var(--hover) 70%, var(--well));
+  color: var(--text);
+}
+
+.tierInteractive:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.tierTooltip {
+  position: absolute;
+  top: calc(100% + var(--sp-2));
+  inset-inline-end: 0;
+  z-index: var(--z-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-inline-size: 204px;
+  max-inline-size: min(288px, 76vw);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--overlay-bg) 96%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--overlay-line));
+  color: var(--overlay-ink);
+  box-shadow:
+    var(--elev-3),
+    inset 0 1px 0 var(--bevel-hi, color-mix(in srgb, var(--text) 12%, transparent));
+  backdrop-filter: blur(14px);
+  text-align: start;
+  white-space: normal;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  pointer-events: none;
+  transition:
+    opacity var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.tierWrap:hover .tierTooltip,
+.tierInteractive:focus-visible + .tierTooltip {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.tierTooltipHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.tierTooltipPip {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--text3);
+  flex: none;
+}
+
+.tierTooltip_exact .tierTooltipPip {
+  background: var(--ok);
+}
+
+.tierTooltip_verified .tierTooltipPip {
+  background: var(--accent);
+}
+
+.tierTooltip_estimated .tierTooltipPip {
+  background: var(--brass);
+}
+
+.tierTooltip_unavailable .tierTooltipPip {
+  background: var(--text3);
+}
+
+.tierTooltipTitle {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-tight);
+  color: var(--overlay-ink);
+  font-variant-numeric: var(--num);
+}
+
+.tierTooltipDesc {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-snug);
+  color: var(--overlay-ink2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tierInteractive,
+  .tierTooltip {
+    transition: none;
+  }
+}
+
+:global([data-motion='reduced']) .tierInteractive,
+:global([data-motion='reduced']) .tierTooltip {
+  transition: none;
+}
+
 .tier_exact {
   border-color: var(--line3);
   color: var(--text);

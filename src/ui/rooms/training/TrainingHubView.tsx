@@ -14,8 +14,18 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
   const week = store.thisWeekStatsSignal.value;
   const topLeak = store.leakLabTargetsSignal.value[0] ?? null;
 
+  const handleCardSpotlight = (e: PointerEvent) => {
+    const target = (e.target as HTMLElement | null)?.closest(
+      `.${styles.lobbyHeroCard}, .${styles.lobbyModeCard}, .${styles.lobbyModeCardBtn}`,
+    ) as HTMLElement | null;
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    target.style.setProperty('--px', `${Math.round(e.clientX - rect.left)}px`);
+    target.style.setProperty('--py', `${Math.round(e.clientY - rect.top)}px`);
+  };
+
   return (
-    <div className={styles.lobbyWrap}>
+    <div className={styles.lobbyWrap} onPointerMove={handleCardSpotlight}>
       {/* Slim Top Stats Strip */}
       <div className={styles.lobbyStatsBar}>
         <div className={styles.lobbyStatsLeft}>

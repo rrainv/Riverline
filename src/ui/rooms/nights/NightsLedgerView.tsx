@@ -121,7 +121,13 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
           tier={{ tier: 'exact', detail: t('nights.summary.tierDetail') }}
         >
           <PanelSection>
-            <div className={styles.gateBanner}>
+            <div
+              className={cx(
+                styles.gateBanner,
+                (isSettled || readiness?.ok) && styles.gateBannerOk,
+                gateIsDanger && styles.gateBannerDanger,
+              )}
+            >
               <span className={styles.sectionHeading}>{gateLabel}</span>
               <div className={styles.gateHeadline}>
                 <span className={cx(styles.gateBig, gateIsDanger && styles.gateBigDanger)}>

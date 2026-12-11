@@ -28,7 +28,7 @@ import type { ExternalSolverSpotInput } from '../../../domain/solver';
 import { navigateTo } from '../../../domain/shellState';
 import { getSharedStrategyStore } from '../../../domain/strategy';
 import { CATEGORY_BY_RANK, createStrategyContext, getSharedEngineClient, type HandCategory } from '../../../engine-api';
-import { formatNumber, formatPercent, t, tNodes } from '../../../i18n';
+import { formatNumber, formatPercent, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip, TierBadge, type Tier } from '../../kit/chip/Chip';
@@ -37,6 +37,7 @@ import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { TextField } from '../../kit/input/TextField';
 import { Panel } from '../../kit/panel/Panel';
+import { TeacherStrip, type TeacherBullet } from '../../kit/teacher-strip/TeacherStrip';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { PopoverMenu } from '../../kit/overlay/PopoverMenu';
@@ -554,7 +555,75 @@ export function EquityRoom({
       {activeTab === 'saved' ? (
         <SavedMatchupsView store={store} />
       ) : (
-        <div className={styles.mainGrid}>
+        <>
+          {(() => {
+            const heroEqPct =
+              equitySnap.status === 'ready' && heroComputed ? heroEquityPct : null;
+            const winOutsCount = outsAnalysis?.winningOuts?.count ?? 0;
+            const isAhead = heroEqPct !== null && heroEqPct >= 52;
+            const isBehind = heroEqPct !== null && heroEqPct <= 42;
+            const mood = isAhead ? 'approving' : isBehind ? 'curious' : 'speaking';
+            const accent = isAhead ? 'emerald' : isBehind ? 'coral' : 'brass';
+
+            const message =
+              heroEqPct === null
+                ? loc(
+                    'Add a hero hand and villain range to see exact equity, clean outs, and which turn/river cards flip the pot.',
+                    'Добавьте руку героя и диапазон оппонента, чтобы увидеть точное эквити, чистые ауты и опасные ранауты.',
+                    'הוסף יד להירו וטווח ליריב כדי לראות אקוויטי מדויק, אאוטים נקיים וקלפי ראנאאוט מכריעים.',
+                  )
+                : isAhead
+                  ? loc(
+                      `Hero is ahead at ${heroEqPct.toFixed(1)}% equity${winOutsCount > 0 ? ` with ${winOutsCount} clean outs` : ''} — check the Runouts matrix on the right to spot scare cards that flip equity.`,
+                      `Герой впереди (${heroEqPct.toFixed(1)}% эквити)${winOutsCount > 0 ? ` и имеет ${winOutsCount} чистых аутов` : ''} — проверьте матрицу ранаутов справа, чтобы видеть опасные карты.`,
+                      `הירו ביתרון עם ${heroEqPct.toFixed(1)}% אקוויטי${winOutsCount > 0 ? ` ו-${winOutsCount} אאוטים נקיים` : ''} — בדוק במטריצת הראנאאוטים אילו קלפים הופכים את המצב.`,
+                    )
+                  : isBehind
+                    ? loc(
+                        `Hero trails at ${heroEqPct.toFixed(1)}% equity${winOutsCount > 0 ? ` with ${winOutsCount} clean outs` : ''} — use Pot Price & EV to check whether implied odds or fold equity justify continuing.`,
+                        `Герой позади (${heroEqPct.toFixed(1)}% эквити)${winOutsCount > 0 ? `, есть ${winOutsCount} чистых аутов` : ''} — откройте «Цена банка и EV», чтобы проверить имплайды и фолд-эквити.`,
+                        `הירו בפיגור עם ${heroEqPct.toFixed(1)}% אקוויטי${winOutsCount > 0 ? ` ו-${winOutsCount} אאוטים נקיים` : ''} — בדוק ב-Pot Price & EV האם מחיר הקופה מצדיק המשך.`,
+                      )
+                    : loc(
+                        `Near coin-flip at ${heroEqPct.toFixed(1)}% equity — position, fold equity, and next-card volatility decide who captures the pot.`,
+                        `Почти коинфлип (${heroEqPct.toFixed(1)}% эквити) — позиция, фолд-эквити и волатильность следующей карты решают исход банка.`,
+                        `כמעט קוינפליפ ב-${heroEqPct.toFixed(1)}% אקוויטי — פוזיציה, פולד-אקוויטי ותנודתיות הקלף הבא יכריעו.`,
+                      );
+
+            const bullets: TeacherBullet[] = [
+              {
+                label: loc('Current edge', 'Текущий перевес', 'יתרון נוכחי'),
+                detail:
+                  heroEqPct !== null
+                    ? `${heroEqPct.toFixed(1)}% (${players.length} ${loc('players', 'игроков', 'שחקנים')})`
+                    : '—',
+              },
+              {
+                label: loc('Board & outs', 'Доска и ауты', 'בורד ואאוטים'),
+                detail: `${effBoard.length > 0 ? effBoard.map(formatCardGlyph).join(' ') : loc('Preflop', 'Префлоп', 'פרפלופ')}${boardTextureTags.length > 0 ? ` · ${boardTextureTags.slice(0, 2).join(', ')}` : ''}${winOutsCount > 0 ? ` · ${winOutsCount} ${loc('outs', 'аутов', 'אאוטים')}` : ''}`,
+              },
+              {
+                label: loc('Next step', 'Следующий шаг', 'הצעד הבא'),
+                detail: loc(
+                  'Step through green/red cards in Runouts or send this exact board straight to the DCFR Solver.',
+                  'Пройдитесь по зелёным/красным картам в ранаутах или отправьте эту доску прямо в DCFR солвер.',
+                  'עבור על קלפים ירוקים/אדומים בראנאאוטים או שלח את הלוח ישירות לסולבר ה-DCFR.',
+                ),
+              },
+            ];
+
+            return (
+              <TeacherStrip
+                mood={mood}
+                accent={accent}
+                eyebrow={loc('Equity Teacher', 'Наставник · Эквити', 'מורה · אקוויטי')}
+                message={message}
+                bullets={bullets}
+                compact
+              />
+            );
+          })()}
+          <div className={styles.mainGrid}>
           <div className={styles.column}>
             <Panel>
               <EquityList rowKeys={players.map((p) => p.id)}>
@@ -2003,6 +2072,7 @@ export function EquityRoom({
             )}
           </div>
         </div>
+        </>
       )}
 
       <CardPicker

@@ -18,11 +18,128 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-4);
-  border-radius: var(--radius-m);
-  background: var(--panel);
-  border: 1px solid var(--line);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  border: var(--panel-border);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 var(--bevel-hi, color-mix(in srgb, var(--text) 9%, transparent));
   min-inline-size: 0;
+}
+
+.bentoStrip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+  min-inline-size: 0;
+}
+
+@media (max-width: 720px) {
+  .bentoStrip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.bentoTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  border: var(--panel-border);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 var(--bevel-hi, color-mix(in srgb, var(--text) 9%, transparent));
+  min-inline-size: 0;
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.bentoTile:hover {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line2));
+  transform: translateY(-1px);
+}
+
+.bentoTileOk {
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--line2));
+}
+
+.bentoTileDanger {
+  border-color: color-mix(in srgb, var(--danger) 48%, var(--line2));
+}
+
+.bentoTileHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.bentoLabel {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+  color: var(--text3);
+}
+
+.bentoValueRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.bentoValue {
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--ls-display);
+  line-height: var(--lh-tight);
+  color: var(--text);
+}
+
+.bentoValueAccent {
+  color: var(--accent-text);
+}
+
+.bentoSub {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-snug);
+  color: var(--text2);
+}
+
+.bentoStatusPill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line2);
+  background: var(--well);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.bentoStatusOk {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--line2));
+  background: color-mix(in srgb, var(--ok) 14%, var(--well));
+  color: var(--ok-text);
+}
+
+.bentoStatusDanger {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--line2));
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .headingGroup {
@@ -94,10 +211,22 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  padding: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-s);
-  border: 1px solid var(--line);
+  border: var(--panel-border);
   background: var(--well);
+  box-shadow:
+    inset 0 1px 0 var(--bevel-hi, color-mix(in srgb, var(--text) 7%, transparent)),
+    var(--elev-1);
+}
+
+.gateBannerOk {
+  border-color: color-mix(in srgb, var(--ok) 42%, var(--line2));
+}
+
+.gateBannerDanger {
+  border-color: color-mix(in srgb, var(--danger) 52%, var(--line2));
+  background: color-mix(in srgb, var(--danger-bg) 70%, var(--well));
 }
 
 .gateHeadline {
@@ -139,12 +268,16 @@
   align-items: center;
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius-s);
-  border: 1px solid var(--line);
-  background: var(--tint);
+  border: var(--panel-border);
+  background: var(--panel-bg);
+  box-shadow:
+    var(--elev-1),
+    inset 0 1px 0 var(--bevel-hi, color-mix(in srgb, var(--text) 7%, transparent));
   animation: nightsRowIn var(--dur-3) var(--ease-out) both;
   transition:
     border-color var(--dur-1) var(--ease-out),
-    background-color var(--dur-1) var(--ease-out);
+    background-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
 }
 
 .playerRow:nth-child(2) {
@@ -396,9 +529,12 @@
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--sp-4);
-  border-radius: var(--radius-s);
-  background: var(--well);
-  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  border: var(--panel-border);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 var(--bevel-hi, color-mix(in srgb, var(--text) 9%, transparent));
   transition:
     transform var(--dur-1) var(--ease-out),
     border-color var(--dur-1) var(--ease-out),
@@ -526,8 +662,11 @@
   gap: var(--sp-3);
   padding: var(--sp-3);
   border-radius: var(--radius-s);
-  border: 1px solid var(--line);
-  background: var(--tint);
+  border: var(--panel-border);
+  background: var(--panel-bg);
+  box-shadow:
+    var(--elev-1),
+    inset 0 1px 0 var(--bevel-hi, color-mix(in srgb, var(--text) 7%, transparent));
   animation: nightsRowIn var(--dur-3) var(--ease-out) both;
 }
 
@@ -561,9 +700,105 @@
   align-items: center;
   padding: var(--sp-3);
   border-radius: var(--radius-s);
-  border: 1px solid var(--line);
-  background: var(--tint);
+  border: var(--panel-border);
+  background: var(--panel-bg);
+  box-shadow:
+    var(--elev-1),
+    inset 0 1px 0 var(--bevel-hi, color-mix(in srgb, var(--text) 7%, transparent));
   animation: nightsRowIn var(--dur-3) var(--ease-out) both;
+}
+
+.settleListHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.sparklineCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  border: var(--panel-border);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 var(--bevel-hi, color-mix(in srgb, var(--text) 9%, transparent));
+  min-inline-size: 0;
+}
+
+.sparklineHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.sparklineTitleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.sparklineTitle {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.sparklineTooltipBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line2);
+  background: var(--well);
+  font-size: var(--fs-caption);
+  color: var(--text2);
+}
+
+.sparklineTooltipStrong {
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num);
+  font-weight: var(--fw-semibold);
+  color: var(--accent-text);
+}
+
+.sparklineSvgWrap {
+  position: relative;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.sparklineSvg {
+  display: block;
+  inline-size: 100%;
+  block-size: 108px;
+  overflow: visible;
+}
+
+.sparklineDot {
+  cursor: pointer;
+  transition: r var(--dur-1) var(--ease-out);
+}
+
+.sparklineAxisRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--fs-micro);
+  color: var(--text3);
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num);
 }
 
 .transferLine {
@@ -677,7 +912,9 @@
 :global([data-motion='reduced']) .playerRow,
 :global([data-motion='reduced']) .handCardRow,
 :global([data-motion='reduced']) .transferRow,
-:global([data-motion='reduced']) .cardSlotButton {
+:global([data-motion='reduced']) .cardSlotButton,
+:global([data-motion='reduced']) .bentoTile,
+:global([data-motion='reduced']) .sparklineDot {
   animation: none;
   transition: none;
 }
@@ -686,7 +923,9 @@
   .playerRow,
   .handCardRow,
   .transferRow,
-  .cardSlotButton {
+  .cardSlotButton,
+  .bentoTile,
+  .sparklineDot {
     animation: none;
     transition: none;
   }

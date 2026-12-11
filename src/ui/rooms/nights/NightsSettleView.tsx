@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { minorToMajorNumber, type HomeGameTransfer } from '../../../engine-api';
-import { t, tNodes } from '../../../i18n';
+import { loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import type { NightsStore } from '../../../domain/nights';
 import { Button } from '../../kit/button/Button';
@@ -9,7 +9,7 @@ import { ChipButton } from '../../kit/choice/Choice';
 import { FactTile } from '../../kit/fact-tile/FactTile';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { cx } from '../../kit/state';
-import { majorDecimals, NightAmount } from './nightsFormatters';
+import { formatNightAmountText, majorDecimals, NightAmount } from './nightsFormatters';
 import { NightsEmptyState } from './NightsEmptyState';
 import styles from './NightsRoom.module.css';
 
@@ -175,6 +175,31 @@ export function NightsSettleView({
 
   const receiptText = receiptLines.join('\n');
 
+  const handleCopySettlementReceipt = () => {
+    const transferLines = activeTransfers.map((tr) => {
+      const res = store.engine.sync.formatHomeGameAmount(tr.amountMinor, currency);
+      const amt = res.ok
+        ? res.data
+        : formatNightAmountText(store.engine, tr.amountMinor, currency);
+      return loc(
+        `${tr.fromName} pays ${tr.toName}: ${amt}`,
+        `${tr.fromName} переводит ${tr.toName}: ${amt}`,
+        `${tr.fromName} משלם ל-${tr.toName}: ${amt}`,
+      );
+    });
+    const footer = loc(
+      'Balanced via Riverline',
+      'Сбалансировано в Riverline',
+      'מאוזן דרך Riverline',
+    );
+    const formatted = [`${night.session.title} · ${dateStamp}`, ...transferLines, footer].join('\n');
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(formatted).catch(() => {});
+    }
+    setTransfersCopied(true);
+    window.setTimeout(() => setTransfersCopied(false), 2200);
+  };
+
   const handleCopyReceipt = () => {
     void navigator.clipboard?.writeText?.(receiptText);
     setReceiptCopied(true);
@@ -202,19 +227,36 @@ export function NightsSettleView({
         >
           {settlement ? (
             <PanelSection>
-              <div className={styles.captureChipRow}>
-                <ChipButton
-                  selected={settleMode === 'fewest'}
-                  onToggle={() => setSettleMode('fewest')}
-                >
-                  {t('nights.settle.modeFewest')}
-                </ChipButton>
-                <ChipButton
-                  selected={settleMode === 'banker'}
-                  onToggle={() => setSettleMode('banker')}
-                >
-                  {t('nights.settle.modeBanker')}
-                </ChipButton>
+              <div className={styles.settleListHeader}>
+                <div className={styles.captureChipRow}>
+                  <ChipButton
+                    selected={settleMode === 'fewest'}
+                    onToggle={() => setSettleMode('fewest')}
+                  >
+                    {t('nights.settle.modeFewest')}
+                  </ChipButton>
+                  <ChipButton
+                    selected={settleMode === 'banker'}
+                    onToggle={() => setSettleMode('banker')}
+                  >
+                    {t('nights.settle.modeBanker')}
+                  </ChipButton>
+                </div>
+                {activeTransfers.length > 0 && (
+                  <Button
+                    variant="secondary"
+                    confirmed={transfersCopied}
+                    onClick={handleCopySettlementReceipt}
+                  >
+                    {transfersCopied
+                      ? loc('Copied!', 'Скопировано!', 'הועתק!')
+                      : loc(
+                          'Copy settlement receipt',
+                          'Скопировать расчёт',
+                          'העתק קבלת התחשבנות',
+                        )}
+                  </Button>
+                )}
               </div>
               {settleMode === 'banker' && effectiveBanker && (
                 <div className={styles.captureChipRow}>
@@ -233,51 +275,28 @@ export function NightsSettleView({
               {activeTransfers.length === 0 ? (
                 <p className={styles.mutedNote}>{t('nights.settle.evenLine')}</p>
               ) : (
-                <>
-                  <div className={styles.entryList}>
-                    {activeTransfers.map((tr) => (
-                      <div
-                        key={`${tr.fromPlayerId}-${tr.toPlayerId}`}
-                        className={styles.transferRow}
-                      >
-                        <span className={styles.transferLine}>
-                          {tNodes('nights.settle.paysLine', {
-                            from: <strong>{tr.fromName}</strong>,
-                            to: <strong>{tr.toName}</strong>,
-                          })}
-                        </span>
-                        <span className={styles.transferAmount}>
-                          <NightAmount
-                            engine={store.engine}
-                            amountMinor={tr.amountMinor}
-                            currency={currency}
-                          />
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className={styles.inlineActionRow}>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        const lines = activeTransfers.map((tr) => {
-                          const res = store.engine.sync.formatHomeGameAmount(tr.amountMinor, currency);
-                          const amt = res.ok ? res.data : String(tr.amountMinor);
-                          return `${tr.fromName} -> ${tr.toName}: ${amt}`;
-                        });
-                        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                          void navigator.clipboard.writeText(lines.join('\n')).catch(() => {});
-                        }
-                        setTransfersCopied(true);
-                        window.setTimeout(() => setTransfersCopied(false), 2000);
-                      }}
+                <div className={styles.entryList}>
+                  {activeTransfers.map((tr) => (
+                    <div
+                      key={`${tr.fromPlayerId}-${tr.toPlayerId}`}
+                      className={styles.transferRow}
                     >
-                      {transfersCopied
-                        ? t('nights.settle.copiedTransfers')
-                        : t('nights.settle.copyTransfers')}
-                    </Button>
-                  </div>
-                </>
+                      <span className={styles.transferLine}>
+                        {tNodes('nights.settle.paysLine', {
+                          from: <strong>{tr.fromName}</strong>,
+                          to: <strong>{tr.toName}</strong>,
+                        })}
+                      </span>
+                      <span className={styles.transferAmount}>
+                        <NightAmount
+                          engine={store.engine}
+                          amountMinor={tr.amountMinor}
+                          currency={currency}
+                        />
+                      </span>
+                    </div>
+                  ))}
+                </div>
               )}
             </PanelSection>
           ) : (

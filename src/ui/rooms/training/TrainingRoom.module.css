@@ -805,3 +805,32 @@
   color: var(--accent-text);
 }
 
+
+.lobbyHeroCard::before,
+.lobbyModeCard::before,
+.lobbyModeCardBtn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    380px circle at var(--px, 50%) var(--py, 0%),
+    color-mix(in srgb, var(--accent) 16%, transparent),
+    transparent 65%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.lobbyModeCard,
+.lobbyModeCardBtn {
+  position: relative;
+  overflow: hidden;
+}
+
+.lobbyHeroCard:hover::before,
+.lobbyModeCard:hover::before,
+.lobbyModeCardBtn:hover::before {
+  opacity: 1;
+}

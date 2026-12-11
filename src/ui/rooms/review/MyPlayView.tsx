@@ -7,6 +7,7 @@ import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
+import { cx } from '../../kit/state';
 import styles from './ReviewRoom.module.css';
 
 interface MyPlayViewProps {
@@ -91,7 +92,16 @@ export function MyPlayView({ store }: MyPlayViewProps) {
                     <span>
                       3B <PokerNotation>{formatPercent(row.threeBetPct / 100, 1)}</PokerNotation>
                     </span>
-                    <span>
+                    <span
+                      className={cx(
+                        styles.netResultChip,
+                        row.netBb > 0
+                          ? styles.netResultPositive
+                          : row.netBb < 0
+                            ? styles.netResultNegative
+                            : undefined,
+                      )}
+                    >
                       <PokerNotation>
                         {`${row.netBb >= 0 ? '+' : ''}${formatNumber(row.netBb)} bb`}
                       </PokerNotation>

@@ -1,0 +1,225 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  place-items: center;
+  padding: var(--sp-6);
+  background: var(--scrim);
+  backdrop-filter: blur(12px);
+  animation: sheetFade var(--dur-2) var(--ease-out) both;
+}
+
+.dialog {
+  inline-size: min(500px, 100%);
+  max-block-size: min(84dvh, 620px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-6);
+  border-radius: var(--radius);
+  border: var(--panel-border);
+  background: color-mix(in srgb, var(--overlay-bg) 92%, var(--panel-bg));
+  box-shadow:
+    var(--elev-4),
+    var(--shadow),
+    inset 0 1px 0 var(--bevel-hi, color-mix(in srgb, var(--text) 14%, transparent));
+  backdrop-filter: blur(18px);
+  color: var(--overlay-ink);
+  animation: sheetPop var(--dur-2) var(--ease-spring) both;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-block-end: var(--sp-4);
+  border-block-end: 1px solid var(--overlay-line);
+}
+
+.headerTitleGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  min-inline-size: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: var(--fs-title);
+  font-weight: var(--head-w);
+  line-height: var(--lh-tight);
+  color: var(--overlay-ink);
+}
+
+.roomPill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--sp-1) var(--sp-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--overlay-line));
+  background: color-mix(in srgb, var(--accent) 14%, var(--well));
+  color: var(--accent-text);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+}
+
+.closeBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: var(--h-input);
+  min-block-size: var(--h-input);
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  color: var(--overlay-ink2);
+  font-size: var(--fs-title);
+  line-height: 1;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+
+.closeBtn:hover {
+  background: var(--hover);
+  border-color: var(--overlay-line);
+  color: var(--overlay-ink);
+}
+
+.closeBtn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+  color: var(--text3);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  background: var(--tint);
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+
+.rowHighlight {
+  background: color-mix(in srgb, var(--accent) 12%, var(--well));
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--overlay-line));
+}
+
+.labelGroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.label {
+  font-size: var(--fs-small);
+  line-height: var(--lh-snug);
+  color: var(--overlay-ink);
+}
+
+.roomTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--sp-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--overlay-line);
+  background: var(--well);
+  color: var(--overlay-ink2);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+}
+
+.roomTagActive {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--overlay-line));
+  background: color-mix(in srgb, var(--accent) 18%, var(--overlay-bg));
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+
+.footer {
+  margin: 0;
+  padding-block-start: var(--sp-3);
+  border-block-start: 1px solid var(--overlay-line);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-snug);
+  color: var(--overlay-ink2);
+}
+
+@keyframes sheetFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sheetPop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .dialog,
+  .closeBtn,
+  .row {
+    animation: none;
+    transition: none;
+  }
+}
+
+:global([data-motion='reduced']) .backdrop,
+:global([data-motion='reduced']) .dialog,
+:global([data-motion='reduced']) .closeBtn,
+:global([data-motion='reduced']) .row {
+  animation: none;
+  transition: none;
+}

@@ -23,6 +23,7 @@ import {
 } from '../../../domain/shellState';
 import { CommandPalette, type CommandPaletteItem } from '../overlay/CommandPalette';
 import { useEscapeLayer } from '../overlay/Overlay';
+import { ShortcutSheet } from '../shortcut-sheet/ShortcutSheet';
 import { FloatingDock } from './FloatingDock';
 import { SideRail, type SideRailSectionItem } from './SideRail';
 import { TopBar } from './TopBar';
@@ -175,7 +176,10 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
 
       if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
-        setShortcutsOpen((prev) => !prev);
+        setShortcutsOpen((prev) => {
+          if (prev) return false;
+          return !document.querySelector('[role="dialog"]');
+        });
         return;
       }
 
@@ -481,52 +485,11 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
         extraItems={paletteItems}
       />
 
-      {shortcutsOpen && (
-        <div
-          className={styles.shortcutsBackdrop}
-          onClick={() => setShortcutsOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('shortcuts.overlay.title')}
-            className={styles.shortcutsDialog}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={styles.shortcutsHeader}>
-              <h2 className={styles.shortcutsTitle}>{t('shortcuts.overlay.title')}</h2>
-              <button
-                type="button"
-                className={styles.shortcutsCloseBtn}
-                onClick={() => setShortcutsOpen(false)}
-                aria-label={t('kit.overlay.close')}
-              >
-                ×
-              </button>
-            </div>
-            <p className={styles.shortcutsHint}>{t('shortcuts.overlay.hint')}</p>
-            <div className={styles.shortcutsGrid}>
-              {(
-                [
-                  ['shortcuts.overlay.palette', shortcutsSignal.value.palette],
-                  ['shortcuts.overlay.focus', shortcutsSignal.value.focus],
-                  ['shortcuts.overlay.inlineEquity', shortcutsSignal.value.inlineEquity],
-                  ['shortcuts.overlay.settings', shortcutsSignal.value.settings],
-                  ['shortcuts.overlay.fold', shortcutsSignal.value.fold],
-                  ['shortcuts.overlay.call', shortcutsSignal.value.call],
-                  ['shortcuts.overlay.raise', shortcutsSignal.value.raise],
-                  ['shortcuts.overlay.help', '?'],
-                ] as const
-              ).map(([labelKey, binding]) => (
-                <div key={labelKey} className={styles.shortcutsRow}>
-                  <span className={styles.shortcutsLabel}>{t(labelKey)}</span>
-                  <kbd className={styles.shortcutsKbd} dir="ltr">{binding}</kbd>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      <ShortcutSheet
+        open={shortcutsOpen}
+        activeRoute={activeRoute}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </div>
   );
 }

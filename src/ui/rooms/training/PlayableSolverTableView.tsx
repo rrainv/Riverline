@@ -16,7 +16,9 @@ import { Chip } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { FeltTable, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
+import { OptionTickets, type OptionTicketItem } from '../../kit/option-tickets/OptionTickets';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
+import { TeacherStrip } from '../../kit/teacher-strip/TeacherStrip';
 import styles from './TrainingRoom.module.css';
 
 function localizeAction(raw: string): string {
@@ -191,14 +193,6 @@ export function PlayableSolverTableView() {
               : [{ state: 'back' }, { state: 'back' }];
           const seats: TableSeat[] = [
             {
-              id: 'solver',
-              name: loc('Solver', 'Солвер', 'סולבר'),
-              stack: `${fh.stackBb} bb`,
-              styleLine: opponentLabel,
-              emblem: 'grid',
-              cards: villainCards,
-            },
-            {
               id: 'hero',
               name: t('training.duel.heroName'),
               stack: `${fh.stackBb} bb`,
@@ -208,10 +202,44 @@ export function PlayableSolverTableView() {
               isDealer: true,
               cards: [{ card: fh.heroCards[0] }, { card: fh.heroCards[1] }],
             },
+            {
+              id: 'solver',
+              name: loc('Solver', 'Солвер', 'סולבר'),
+              stack: `${fh.stackBb} bb`,
+              styleLine: opponentLabel,
+              emblem: 'grid',
+              cards: villainCards,
+            },
           ];
 
+          const fhTickets: OptionTicketItem[] = fh.options.map((opt, idx) => ({
+            id: opt.label,
+            shortcut: String(idx + 1),
+            label: localizeAction(opt.label),
+          }));
+
           return (
-            <div className={styles.mainGrid}>
+            <>
+              <TeacherStrip
+                mood={fh.street === 'showdown' ? 'celebrating' : 'curious'}
+                accent={fh.street === 'showdown' ? 'emerald' : 'brass'}
+                eyebrow={loc('Solver Coach', 'Тренер · Солвер', 'מאמן · סולבר')}
+                message={
+                  fh.street === 'showdown'
+                    ? loc(
+                        `Showdown reached (pot ${fh.potBb} bb). Review each street in the ledger on the right to see where EV was won or leaked.`,
+                        `Дошли до шоудауна (банк ${fh.potBb} bb). Проверьте каждую улицу в журнале справа, чтобы увидеть, где выиграно или потеряно EV.`,
+                        `הגענו לשואודאון (קופה ${fh.potBb} bb). סקור כל רחוב ביומן מימין כדי לראות איפה הושג או אבד EV.`,
+                      )
+                    : loc(
+                        `Full-hand mode (${fh.street.toUpperCase()}) · ${fh.potBb} bb pot with ${fh.stackBb} bb effective. Choose your line and watch the Solver adapt street by street.`,
+                        `Полная раздача (${fh.street.toUpperCase()}) · банк ${fh.potBb} bb, стек ${fh.stackBb} bb. Выберите линию — солвер адаптируется на каждой улице.`,
+                        `מצב יד מלאה (${fh.street.toUpperCase()}) · קופה ${fh.potBb} bb וערימה ${fh.stackBb} bb. בחר מהלך והסולבר יגיב מרחוב לרחוב.`,
+                      )
+                }
+                compact
+              />
+              <div className={styles.mainGrid}>
               <div className={styles.column}>
                 <FeltTable
                   pot={fh.potBb}
@@ -228,31 +256,32 @@ export function PlayableSolverTableView() {
                   }}
                 >
                   {fh.street !== 'showdown' ? (
-                    <div className={styles.chipRow}>
-                      {fh.options.map((opt) => (
-                        <Button
-                          key={`fh-opt-${opt.label}`}
-                          variant={opt.kind === 'bet' || opt.kind === 'raise' ? 'primary' : 'secondary'}
-                          onClick={() => {
-                            playTableSound(
-                              opt.kind === 'check' ? 'check' : opt.kind === 'fold' ? 'fold' : 'chip',
-                            );
-                            fullHand.submitStreetAction(opt.label);
-                          }}
-                        >
-                          {localizeAction(opt.label)}
-                        </Button>
-                      ))}
+                    <div className={styles.colStack}>
+                      <OptionTickets
+                        tickets={fhTickets}
+                        showConfirm={false}
+                        ariaLabel={t('strategy.solver.actionsHeading')}
+                        onSelectTicket={(ticketId) => {
+                          const opt = fh.options.find((o) => o.label === ticketId);
+                          if (!opt) return;
+                          playTableSound(
+                            opt.kind === 'check' ? 'check' : opt.kind === 'fold' ? 'fold' : 'chip',
+                          );
+                          fullHand.submitStreetAction(opt.label);
+                        }}
+                      />
                       {fh.history.length > 0 && (
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            playTableSound('confirm');
-                            fullHand.rewindLastStreet();
-                          }}
-                        >
-                          {t('training.solverTable.rewindBtn')}
-                        </Button>
+                        <div className={styles.chipRow}>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              playTableSound('confirm');
+                              fullHand.rewindLastStreet();
+                            }}
+                          >
+                            {t('training.solverTable.rewindBtn')}
+                          </Button>
+                        </div>
                       )}
                     </div>
                   ) : (
@@ -284,6 +313,7 @@ export function PlayableSolverTableView() {
 
               <div className={styles.column}>
                 <Panel
+                  fullHeight
                   title={t('training.solverTable.streetLedgerHeading')}
                   label={loc('DCFR Coach', 'DCFR-тренер', 'מאמן DCFR')}
                 >
@@ -331,6 +361,7 @@ export function PlayableSolverTableView() {
                 </Panel>
               </div>
             </div>
+            </>
           );
         })()
       ) : isComplete ? (
@@ -399,15 +430,6 @@ export function PlayableSolverTableView() {
           const heroIsIp = hand.actorLabel.toUpperCase().includes('IP');
           const seats: TableSeat[] = [
             {
-              id: 'solver',
-              name: loc('Solver', 'Солвер', 'סולבר'),
-              stack: `${hand.stackBb} bb`,
-              styleLine: `${heroIsIp ? 'OOP' : 'IP'} · ${opponentLabel}`,
-              emblem: 'grid',
-              isDealer: !heroIsIp,
-              cards: [{ state: 'back' }, { state: 'back' }],
-            },
-            {
               id: 'hero',
               name: t('training.duel.heroName'),
               stack: `${hand.stackBb} bb`,
@@ -417,7 +439,31 @@ export function PlayableSolverTableView() {
               isDealer: heroIsIp,
               cards: [{ card: hand.cards[0] }, { card: hand.cards[1] }],
             },
+            {
+              id: 'solver',
+              name: loc('Solver', 'Солвер', 'סולבר'),
+              stack: `${hand.stackBb} bb`,
+              styleLine: `${heroIsIp ? 'OOP' : 'IP'} · ${opponentLabel}`,
+              emblem: 'grid',
+              isDealer: !heroIsIp,
+              cards: [{ state: 'back' }, { state: 'back' }],
+            },
           ];
+
+          const rapidTickets: OptionTicketItem[] = hand.options.map((opt, idx) => ({
+            id: opt.label,
+            shortcut: String(idx + 1),
+            label: localizeAction(opt.label),
+            disabled: coachMode === 'live_coach' && ans !== null,
+            outcome:
+              coachMode === 'live_coach' && ans
+                ? opt.label === hand.bestActionLabel
+                  ? 'correct'
+                  : ans.chosenLabel === opt.label && !ans.isAligned
+                    ? 'wrong'
+                    : undefined
+                : undefined,
+          }));
 
           const domFreq = Math.round(
             (hand.options.find((o) => o.label === hand.bestActionLabel)?.frequency ?? 0.5) * 100,
@@ -434,7 +480,39 @@ export function PlayableSolverTableView() {
             : null;
 
           return (
-            <div className={styles.mainGrid}>
+            <>
+              <TeacherStrip
+                mood={
+                  ans
+                    ? ans.isAligned
+                      ? 'approving'
+                      : 'stern'
+                    : 'curious'
+                }
+                accent={ans ? (ans.isAligned ? 'emerald' : 'coral') : 'brass'}
+                eyebrow={loc('Solver Coach', 'Тренер · Солвер', 'מאמן · סולבר')}
+                message={
+                  ans
+                    ? ans.isAligned
+                      ? loc(
+                          `Clean GTO play with ${hand.handClass} — ${localizeAction(ans.chosenLabel)} matches the solver mix (EV loss ${ans.evLossBb.toFixed(2)} bb).`,
+                          `Чистая GTO-игра с ${hand.handClass} — ${localizeAction(ans.chosenLabel)} попадает в микс солвера (потеря EV ${ans.evLossBb.toFixed(2)} bb).`,
+                          `מהלך GTO נקי עם ${hand.handClass} — ${localizeAction(ans.chosenLabel)} תואם למיקס הסולבר (הפסד EV ${ans.evLossBb.toFixed(2)} bb).`,
+                        )
+                      : loc(
+                          `${localizeAction(ans.chosenLabel)} leaks ${ans.evLossBb.toFixed(2)} bb with ${hand.handClass} here — solver prefers ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
+                          `${localizeAction(ans.chosenLabel)} теряет ${ans.evLossBb.toFixed(2)} bb с ${hand.handClass} — солвер предпочитает ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
+                          `${localizeAction(ans.chosenLabel)} מאבד ${ans.evLossBb.toFixed(2)} bb עם ${hand.handClass} — הסולבר מעדיף ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
+                        )
+                    : loc(
+                        `You hold ${hand.handClass} (${hand.actorLabel}) with ${hand.stackBb} bb behind into a ${hand.potBb} bb pot. Pick your line below to see exact DCFR frequencies.`,
+                        `У вас ${hand.handClass} (${hand.actorLabel}), стек ${hand.stackBb} bb в банк ${hand.potBb} bb. Выберите линию ниже, чтобы увидеть частоты DCFR.`,
+                        `יש לך ${hand.handClass} (${hand.actorLabel}), ערימה ${hand.stackBb} bb מול קופה ${hand.potBb} bb. בחר מהלך למטה כדי לראות תדירויות DCFR.`,
+                      )
+                }
+                compact
+              />
+              <div className={styles.mainGrid}>
               <div className={styles.column}>
                 <FeltTable
                   pot={hand.potBb}
@@ -452,28 +530,26 @@ export function PlayableSolverTableView() {
                       : `${hand.potBb} bb / ${hand.stackBb} bb`,
                   }}
                 >
-                  <div className={styles.chipRow}>
-                    {hand.options.map((opt) => (
-                      <Button
-                        key={`tbl-opt-${opt.label}`}
-                        variant={ans?.chosenLabel === opt.label ? 'primary' : 'secondary'}
-                        disabled={coachMode === 'live_coach' && ans !== null}
-                        onClick={() => {
-                          playTableSound(
-                            opt.kind === 'check' ? 'check' : opt.kind === 'fold' ? 'fold' : 'chip',
-                          );
-                          store.submitAction(opt.label);
-                        }}
-                      >
-                        {localizeAction(opt.label)}
-                      </Button>
-                    ))}
-                  </div>
+                  <OptionTickets
+                    tickets={rapidTickets}
+                    selectedTicketId={ans?.chosenLabel}
+                    showConfirm={false}
+                    ariaLabel={t('strategy.solver.actionsHeading')}
+                    onSelectTicket={(ticketId) => {
+                      const opt = hand.options.find((o) => o.label === ticketId);
+                      if (!opt) return;
+                      playTableSound(
+                        opt.kind === 'check' ? 'check' : opt.kind === 'fold' ? 'fold' : 'chip',
+                      );
+                      store.submitAction(opt.label);
+                    }}
+                  />
                 </Panel>
               </div>
 
               <div className={styles.column}>
                 <Panel
+                  fullHeight
                   title={
                     coachMode === 'live_coach' && ans
                       ? ans.isAligned
@@ -562,6 +638,7 @@ export function PlayableSolverTableView() {
                 </Panel>
               </div>
             </div>
+            </>
           );
         })()
       ) : null}

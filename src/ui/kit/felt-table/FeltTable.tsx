@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import {
   PlayingCard,
@@ -451,7 +451,20 @@ function FeltHandTable({
               </span>
 
               <span className={styles.tag}>
-                <b className={styles.seatName}>{seat.name}</b>
+                <span className={styles.seatNameRow}>
+                  <b className={styles.seatName}>{seat.name}</b>
+                  {seat.isHero && (
+                    <span className={styles.heroBadge} data-hero-badge="true">
+                      {loc('HERO', 'ГЕРОЙ', 'גיבור')}
+                    </span>
+                  )}
+                  {isActive && (
+                    <span className={styles.actionBadge} data-action-badge="true">
+                      <span className={styles.actionDot} aria-hidden="true" />
+                      {loc('ACTION', 'ХОД', 'תור')}
+                    </span>
+                  )}
+                </span>
                 <span className={styles.seatSub}>
                   <PokerNotation>{seat.stack}</PokerNotation>
                   {seat.styleLine && <span>· {seat.styleLine}</span>}
@@ -465,19 +478,27 @@ function FeltHandTable({
                     slot.cardsSide === 'left' ? styles.cardsLeft : styles.cardsRight,
                   )}
                 >
-                  {seat.cards.map((c, cIdx) => (
-                    <PlayingCard
-                      key={cIdx}
-                      card={c.card}
-                      state={c.state}
-                      size={seat.isHero ? 'standard' : seatCardSize}
-                      winning={c.winning}
-                      dimmed={c.dimmed}
-                      motion={c.motion}
-                      motionIndex={cIdx}
-                      foldLane={cIdx === 0 ? -1 : 1}
-                    />
-                  ))}
+                  {seat.cards.map((c, cIdx) => {
+                    const isVisibleFace =
+                      (c.state ?? 'face') === 'face' && Boolean(c.card) && !seat.folded && !c.dimmed;
+                    return (
+                      <span
+                        key={cIdx}
+                        className={cx(styles.holeCardWrap, isVisibleFace && styles.holeCardLift)}
+                      >
+                        <PlayingCard
+                          card={c.card}
+                          state={c.state}
+                          size={seat.isHero ? 'standard' : seatCardSize}
+                          winning={c.winning}
+                          dimmed={c.dimmed}
+                          motion={c.motion}
+                          motionIndex={cIdx}
+                          foldLane={cIdx === 0 ? -1 : 1}
+                        />
+                      </span>
+                    );
+                  })}
                 </div>
               )}
             </div>

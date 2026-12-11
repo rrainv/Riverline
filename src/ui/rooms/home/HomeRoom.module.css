@@ -9,24 +9,24 @@
 .cardRoomStage {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-6);
+  gap: var(--sp-5);
   align-items: center;
-  min-block-size: calc(100dvh - 200px);
-  padding-block: var(--sp-4);
+  min-block-size: calc(100dvh - 180px);
+  padding-block: var(--sp-2);
   min-inline-size: 0;
 }
 
 @media (min-width: 1120px) {
   .cardRoomStage {
-    grid-template-columns: minmax(270px, 310px) minmax(0, 1fr) minmax(270px, 310px);
-    gap: var(--sp-7);
+    grid-template-columns: minmax(265px, 305px) minmax(0, 1fr) minmax(280px, 325px);
+    gap: var(--sp-5);
   }
 }
 
 .wingCol {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
   min-inline-size: 0;
 }
 
@@ -1082,4 +1082,157 @@
 :global([data-motion='reduced']) .flipCardB,
 :global([data-motion='reduced']) .feltEasterEgg {
   animation: none;
+}
+
+/* Apple Bento Home Compact Tiles */
+.weekHeadLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.levelPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--sp-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line2));
+  background: var(--sel-bg);
+  color: var(--accent-text);
+  font-family: var(--font-num);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+}
+
+.bentoNextBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  inline-size: 100%;
+  max-inline-size: 520px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--panel-border));
+  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
+  text-align: start;
+}
+
+.bentoNextText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.bentoNextTitle {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bentoNextSub {
+  font-size: var(--fs-caption);
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bentoNightTile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.bentoNightHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.bentoNightTitleRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.bentoNightTitle {
+  font-family: var(--font-head);
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bentoNightTotal {
+  font-family: var(--font-num);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: var(--accent-text);
+  flex: none;
+}
+
+.bentoNightActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.bentoOffersRail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.bentoOfferPill {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  inline-size: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
+  color: var(--text);
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.bentoOfferPill:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--panel-border));
+  background: var(--hover);
+  transform: translateY(-1px);
+}
+
+.bentoOfferMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.bentoOfferTitle {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

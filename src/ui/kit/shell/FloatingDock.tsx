@@ -20,10 +20,19 @@ interface FloatingDockProps {
 export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
   const activeDockRoom = getDockRoomId(activeRoute);
   const itemRefs = useRef<Partial<Record<RoomId, HTMLButtonElement | null>>>({});
+  const [focusRevealed, setFocusRevealed] = useState(false);
   const [indicator, setIndicator] = useState<{ x: number; visible: boolean }>({
     x: 0,
     visible: false,
   });
+
+  useEffect(() => {
+    if (!focusMode) {
+      setFocusRevealed(false);
+    }
+  }, [focusMode]);
+
+  const dockVisible = !focusMode || focusRevealed;
 
   const measureIndicator = () => {
     if (!activeDockRoom) {
@@ -37,62 +46,95 @@ export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
   };
 
   const lang = langSignal.value;
-  useLayoutEffect(measureIndicator, [activeDockRoom, lang]);
+  useLayoutEffect(measureIndicator, [activeDockRoom, lang, focusMode, focusRevealed]);
   useEffect(() => {
     window.addEventListener('resize', measureIndicator);
     return () => window.removeEventListener('resize', measureIndicator);
-  }, [activeDockRoom, lang]);
+  }, [activeDockRoom, lang, focusMode, focusRevealed]);
 
   return (
     <>
-      <nav
-        className={focusMode ? `${styles.dock} ${styles.dockHidden}` : styles.dock}
-        aria-label={t('dock.ariaLabel')}
-        aria-hidden={focusMode || undefined}
-      >
-        <span
-          className={
-            indicator.visible
-              ? `${styles.dockIndicator} ${styles.dockIndicatorVisible}`
-              : styles.dockIndicator
-          }
-          style={{ transform: `translateX(${indicator.x}px) translateX(-50%)` }}
+      {focusMode && !focusRevealed && (
+        <div
+          className={styles.revealZone}
+          onPointerEnter={() => setFocusRevealed(true)}
           aria-hidden="true"
-        />
-        {DOCK_ROOM_IDS.map((roomId) => {
-          const isActive = activeDockRoom === roomId;
-          return (
-            <button
-              key={roomId}
-              ref={(el) => {
-                itemRefs.current[roomId] = el;
-              }}
-              type="button"
-              className={isActive ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem}
-              onClick={() => navigateTo(roomId)}
-              aria-current={isActive ? 'page' : undefined}
-              tabIndex={focusMode ? -1 : undefined}
-            >
-              <RouteIcon route={roomId} size={22} />
-              <span>{t(`rooms.${roomId}.nav`)}</span>
-            </button>
-          );
-        })}
-      </nav>
+        >
+          <span className={styles.revealHandle} />
+        </div>
+      )}
 
-      <button
-        type="button"
+      <div
         className={
-          focusMode
-            ? styles.restorePill
-            : `${styles.restorePill} ${styles.restorePillHidden}`
+          focusMode && focusRevealed
+            ? `${styles.dockHost} ${styles.dockHostRevealed}`
+            : styles.dockHost
         }
-        onClick={toggleFocusMode}
-        aria-hidden={!focusMode || undefined}
-        tabIndex={focusMode ? undefined : -1}
+        onPointerEnter={focusMode ? () => setFocusRevealed(true) : undefined}
+        onPointerLeave={focusMode ? () => setFocusRevealed(false) : undefined}
+        onFocus={focusMode ? () => setFocusRevealed(true) : undefined}
+        onBlur={
+          focusMode
+            ? (e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setFocusRevealed(false);
+                }
+              }
+            : undefined
+        }
       >
-        {t('topbar.focusExit')}
-      </button>
+        <button
+          type="button"
+          className={
+            focusMode && focusRevealed
+              ? styles.restorePill
+              : `${styles.restorePill} ${styles.restorePillHidden}`
+          }
+          onClick={() => {
+            setFocusRevealed(false);
+            toggleFocusMode();
+          }}
+          aria-hidden={!(focusMode && focusRevealed) || undefined}
+          tabIndex={focusMode && focusRevealed ? undefined : -1}
+        >
+          {t('topbar.focusExit')}
+        </button>
+
+        <nav
+          className={dockVisible ? styles.dock : `${styles.dock} ${styles.dockHidden}`}
+          aria-label={t('dock.ariaLabel')}
+          aria-hidden={!dockVisible || undefined}
+        >
+          <span
+            className={
+              indicator.visible
+                ? `${styles.dockIndicator} ${styles.dockIndicatorVisible}`
+                : styles.dockIndicator
+            }
+            style={{ transform: `translateX(${indicator.x}px) translateX(-50%)` }}
+            aria-hidden="true"
+          />
+          {DOCK_ROOM_IDS.map((roomId) => {
+            const isActive = activeDockRoom === roomId;
+            return (
+              <button
+                key={roomId}
+                ref={(el) => {
+                  itemRefs.current[roomId] = el;
+                }}
+                type="button"
+                className={isActive ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem}
+                onClick={() => navigateTo(roomId)}
+                aria-current={isActive ? 'page' : undefined}
+                tabIndex={dockVisible ? undefined : -1}
+              >
+                <RouteIcon route={roomId} size={22} />
+                <span>{t(`rooms.${roomId}.nav`)}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
     </>
   );
 }

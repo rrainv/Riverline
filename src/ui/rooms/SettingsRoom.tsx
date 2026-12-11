@@ -9,7 +9,6 @@ import {
   type NativeCapabilities,
 } from '../../domain/desktop/desktopBridge';
 import {
-  SETTINGS_SECTION_IDS,
   settingsSectionSignal,
   type SettingsSectionId,
 } from '../../domain/shellState';
@@ -48,6 +47,152 @@ const SYSTEM_SECTIONS: readonly SettingsSectionId[] = [
   'data',
   'about',
 ];
+
+const SECTION_KEYWORDS: Readonly<Record<SettingsSectionId, readonly string[]>> = {
+  appearance: [
+    'theme',
+    'accent',
+    'color',
+    'colour',
+    'custom',
+    'card',
+    'deck',
+    'felt',
+    'font',
+    'typography',
+    'corner',
+    'radius',
+    'weight',
+    'тема',
+    'акцент',
+    'цвет',
+    'карты',
+    'колода',
+    'шрифт',
+    'ערכת נושא',
+    'צבע',
+    'קלפים',
+    'גופן',
+  ],
+  game: [
+    'rules',
+    'table',
+    'stack',
+    'rake',
+    'ante',
+    'pool',
+    'preset',
+    'profile',
+    'range',
+    'currency',
+    'bb',
+    'правила',
+    'стек',
+    'рейк',
+    'анте',
+    'диапазон',
+    'חוקים',
+    'רייק',
+    'אנטה',
+    'טווח',
+  ],
+  motion: [
+    'pace',
+    'reduced',
+    'animation',
+    'minimal',
+    'sound',
+    'audio',
+    'typing',
+    'speed',
+    'темп',
+    'анимация',
+    'звук',
+    'скорость',
+    'תנועה',
+    'צליל',
+    'מהירות',
+  ],
+  teacher: [
+    'lamp',
+    'voice',
+    'blunt',
+    'gentle',
+    'depth',
+    'verdict',
+    'profile',
+    'name',
+    'goal',
+    'coach',
+    'учитель',
+    'лампа',
+    'голос',
+    'профиль',
+    'מורה',
+    'מנורה',
+    'קול',
+    'פרופיל',
+  ],
+  language: [
+    'locale',
+    'english',
+    'russian',
+    'hebrew',
+    'rtl',
+    'translation',
+    'язык',
+    'русский',
+    'שפה',
+    'עברית',
+  ],
+  shortcuts: [
+    'keyboard',
+    'hotkey',
+    'keybind',
+    'rebind',
+    'fold',
+    'call',
+    'raise',
+    'all-in',
+    'palette',
+    'клавиши',
+    'горячие',
+    'קיצורי מקלדת',
+  ],
+  data: [
+    'backup',
+    'export',
+    'import',
+    'json',
+    'storage',
+    'persist',
+    'wipe',
+    'delete',
+    'erase',
+    'sync',
+    'onnx',
+    'данные',
+    'бэкап',
+    'экспорт',
+    'импорт',
+    'נתונים',
+    'גיבוי',
+    'ייצוא',
+  ],
+  about: [
+    'legal',
+    'licence',
+    'license',
+    'rta',
+    'policy',
+    'notice',
+    'version',
+    'о программе',
+    'лицензии',
+    'אודות',
+    'רישיונות',
+  ],
+};
 
 function SectionIcon({ id }: { readonly id: SettingsSectionId }) {
   switch (id) {
@@ -119,6 +264,7 @@ export function SettingsRoom({
   const currentSection = activeSection ?? settingsSectionSignal.value;
   const tabRefs = useRef(new Map<SettingsSectionId, HTMLButtonElement>());
   const isDesktop = isTauriDesktop();
+  const [filterQuery, setFilterQuery] = useState('');
   const [caps, setCaps] = useState<NativeCapabilities | null>(null);
   const [updateInfo, setUpdateInfo] = useState<DesktopUpdateInfo | null>(null);
   const [updateStatus, setUpdateStatus] = useState<'idle' | 'checking' | 'installing' | 'uptodate' | 'error'>('idle');
@@ -163,28 +309,43 @@ export function SettingsRoom({
     onSectionChange?.(sectionId);
   };
 
+  const normalizedQuery = filterQuery.trim().toLowerCase();
+  const matchesFilter = (sectionId: SettingsSectionId): boolean => {
+    if (!normalizedQuery) return true;
+    const title = t(`settings.tab.${sectionId}`).toLowerCase();
+    if (title.includes(normalizedQuery) || sectionId.includes(normalizedQuery)) {
+      return true;
+    }
+    return SECTION_KEYWORDS[sectionId].some((kw) => kw.includes(normalizedQuery));
+  };
+
+  const visibleWorkspace = WORKSPACE_SECTIONS.filter(matchesFilter);
+  const visibleSystem = SYSTEM_SECTIONS.filter(matchesFilter);
+  const visibleSections: readonly SettingsSectionId[] = [...visibleWorkspace, ...visibleSystem];
+
   const handleTabKeyDown = (event: KeyboardEvent, index: number) => {
+    if (visibleSections.length === 0) return;
     const isRtl =
       typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
     let nextIndex: number | null = null;
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-      nextIndex = (index + (isRtl && event.key === 'ArrowRight' ? -1 : 1) + SETTINGS_SECTION_IDS.length) % SETTINGS_SECTION_IDS.length;
+      nextIndex = (index + (isRtl && event.key === 'ArrowRight' ? -1 : 1) + visibleSections.length) % visibleSections.length;
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-      nextIndex = (index + (isRtl && event.key === 'ArrowLeft' ? 1 : -1) + SETTINGS_SECTION_IDS.length) % SETTINGS_SECTION_IDS.length;
+      nextIndex = (index + (isRtl && event.key === 'ArrowLeft' ? 1 : -1) + visibleSections.length) % visibleSections.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
     } else if (event.key === 'End') {
-      nextIndex = SETTINGS_SECTION_IDS.length - 1;
+      nextIndex = visibleSections.length - 1;
     }
     if (nextIndex === null) return;
     event.preventDefault();
-    const target = SETTINGS_SECTION_IDS[nextIndex]!;
+    const target = visibleSections[nextIndex]!;
     selectSection(target);
     tabRefs.current.get(target)?.focus();
   };
 
   const renderSidebarButton = (sectionId: SettingsSectionId) => {
-    const index = SETTINGS_SECTION_IDS.indexOf(sectionId);
+    const index = visibleSections.indexOf(sectionId);
     const selected = currentSection === sectionId;
     return (
       <button
@@ -208,6 +369,8 @@ export function SettingsRoom({
     );
   };
 
+  const filterPlaceholder = loc('Filter settings...', 'Фильтр настроек...', 'סינון הגדרות...');
+
   return (
     <section className={styles.room} aria-labelledby="settings-heading">
       <div className={styles.studioLayout}>
@@ -219,17 +382,61 @@ export function SettingsRoom({
             </h1>
           </div>
 
+          <div className={styles.sidebarSearchWrap}>
+            <svg viewBox="0 0 16 16" className={styles.sidebarSearchIcon} aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <path d="M10.4 10.4L13.5 13.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+            <input
+              type="search"
+              value={filterQuery}
+              placeholder={filterPlaceholder}
+              aria-label={filterPlaceholder}
+              className={styles.sidebarSearchInput}
+              onInput={(e) => setFilterQuery(e.currentTarget.value)}
+            />
+            {filterQuery.length > 0 && (
+              <button
+                type="button"
+                className={styles.sidebarSearchClear}
+                aria-label={loc('Clear filter', 'Очистить фильтр', 'נקה סינון')}
+                onClick={() => setFilterQuery('')}
+              >
+                ×
+              </button>
+            )}
+          </div>
+
           <div
             className={styles.sidebarNav}
             role="tablist"
             aria-orientation="vertical"
             aria-label={t('rooms.settings.title')}
           >
-            <div className={styles.navGroupLabel}>{loc('Workspace', 'Пространство', 'סביבת עבודה')}</div>
-            {WORKSPACE_SECTIONS.map(renderSidebarButton)}
+            {visibleWorkspace.length > 0 && (
+              <>
+                <div className={styles.navGroupLabel}>{loc('Workspace', 'Пространство', 'סביבת עבודה')}</div>
+                {visibleWorkspace.map(renderSidebarButton)}
+              </>
+            )}
 
-            <div className={styles.navGroupLabel}>{loc('System', 'Система', 'מערכת')}</div>
-            {SYSTEM_SECTIONS.map(renderSidebarButton)}
+            {visibleSystem.length > 0 && (
+              <>
+                <div className={styles.navGroupLabel}>{loc('System', 'Система', 'מערכת')}</div>
+                {visibleSystem.map(renderSidebarButton)}
+              </>
+            )}
+
+            {visibleSections.length === 0 && (
+              <div className={styles.sidebarEmpty}>
+                <p className={styles.hint}>
+                  {loc('No matching settings', 'Нет подходящих разделов', 'לא נמצאו הגדרות מתאימות')}
+                </p>
+                <Button variant="secondary" onClick={() => setFilterQuery('')}>
+                  {loc('Clear filter', 'Сбросить фильтр', 'נקה סינון')}
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className={styles.desktopCard}>

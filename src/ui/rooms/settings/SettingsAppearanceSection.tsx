@@ -16,7 +16,7 @@ import {
   updateAppearance,
   type CustomThemeConfig,
 } from '../../../domain/appearance';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { ChipButton } from '../../kit/choice/Choice';
@@ -31,6 +31,7 @@ const CUSTOM_COLOR_KEYS: readonly CustomColorKey[] = ['bg', 'panel', 'text', 'ac
 
 export function SettingsAppearanceSection() {
   const prefs = appearanceSignal.value;
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [draft, setDraft] = useState<Record<CustomColorKey, string>>({
     bg: prefs.customTheme.bg,
     panel: prefs.customTheme.panel,
@@ -102,16 +103,68 @@ export function SettingsAppearanceSection() {
   const fmtRatio = (ratio: number) =>
     formatNumber(ratio, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
+  const activeThemeLabel = prefs.customTheme.enabled
+    ? t('settings.custom.label')
+    : t(`settings.themes.${prefs.theme}`);
+  const activeAccentLabel = t(`settings.accent.${prefs.accentPreset}`);
+  const activeDeckLabel = prefs.fourColorDeck
+    ? t('settings.deckColors.four')
+    : t('settings.deckColors.two');
+
   return (
-    <div className={styles.grid}>
-      <Panel as="div">
-        <div className={styles.sectionFirst}>
-          <div className={styles.sectionHeaderRow}>
-            <div className={styles.sectionLabel}>{t('settings.themes.label')}</div>
+    <div className={styles.stack}>
+      <div className={styles.appearanceHero} aria-label={t('settings.cardsPreview.label')}>
+        <div className={styles.appearanceHeroHeader}>
+          <div className={styles.appearanceHeroTitleGroup}>
+            <div className={styles.eyebrow}>
+              {loc('Live preview', 'Предпросмотр', 'תצוגה חיה')}
+            </div>
+            <h2 className={styles.appearanceHeroHeading}>{activeThemeLabel}</h2>
+          </div>
+
+          <div className={styles.previewMetaRow}>
+            <span className={cx(styles.previewPill, styles.previewPillAccent)}>
+              <span className={styles.previewAccentDot} aria-hidden="true" />
+              <span>{activeAccentLabel}</span>
+            </span>
+            <span className={styles.previewPill}>{activeDeckLabel}</span>
             <Button variant="secondary" onClick={() => resetAppearanceVisualDefaults()}>
               {t('settings.appearance.resetAll')}
             </Button>
           </div>
+        </div>
+
+        <div
+          className={styles.miniFeltStage}
+          data-card-face={prefs.cardFace}
+          data-card-back={prefs.cardBack}
+          data-deck-colors={prefs.fourColorDeck ? 'four' : undefined}
+        >
+          <div className={styles.miniFeltRail}>
+            <span className={styles.miniFeltLabel}>
+              {loc('Table felt & 4-card deck', 'Сукно и 4-карточная колода', 'שולחן ו-4 קלפים')}
+            </span>
+            <span className={styles.miniFeltChip}>
+              <span>{t(`settings.cardFace.${prefs.cardFace}`)}</span>
+              <span aria-hidden="true">·</span>
+              <span>{t(`settings.cardBack.${prefs.cardBack}`)}</span>
+            </span>
+          </div>
+
+          <div className={styles.miniFeltCards}>
+            <PlayingCard card="As" state="face" size="large" hoverLift />
+            <PlayingCard card="Ah" state="face" size="large" hoverLift />
+            <PlayingCard card="Kd" state="face" size="large" hoverLift />
+            <PlayingCard card="Qc" state="face" size="large" hoverLift />
+            <span className={styles.miniFeltDivider} aria-hidden="true" />
+            <PlayingCard state="back" size="large" hoverLift />
+          </div>
+        </div>
+      </div>
+
+      <Panel as="div">
+        <div className={styles.sectionFirst}>
+          <div className={styles.sectionLabel}>{t('settings.themes.label')}</div>
           <div className={styles.themeGrid} role="group" aria-label={t('settings.themes.label')}>
             {THEME_IDS.map((themeId) => {
               const active = prefs.theme === themeId;
@@ -177,9 +230,11 @@ export function SettingsAppearanceSection() {
         <div className={styles.section}>
           <div className={styles.sectionHeaderRow}>
             <div className={styles.sectionLabel}>{t('settings.custom.label')}</div>
-            <Button variant="secondary" onClick={handleResetPalette}>
-              {t('settings.custom.reset')}
-            </Button>
+            {prefs.customTheme.enabled && (
+              <Button variant="secondary" onClick={handleResetPalette}>
+                {t('settings.custom.reset')}
+              </Button>
+            )}
           </div>
 
           <div className={styles.toggleRow}>
@@ -212,94 +267,53 @@ export function SettingsAppearanceSection() {
             </button>
           </div>
 
-          <div className={styles.customGrid}>
-            {CUSTOM_COLOR_KEYS.map((key) => {
-              const label = t(`settings.custom.${key}`);
-              return (
-                <div key={key} className={styles.customField}>
-                  <span className={styles.fieldLabel}>{label}</span>
-                  <TextField
-                    value={draft[key]}
-                    ariaLabel={label}
-                    placeholder={DEFAULT_CUSTOM_THEME[key]}
-                    ltrInput
-                    onValueChange={(next) => handleColorInput(key, next)}
-                  />
-                </div>
-              );
-            })}
-          </div>
+          {prefs.customTheme.enabled && (
+            <div className={styles.customReveal}>
+              <div className={styles.customGrid}>
+                {CUSTOM_COLOR_KEYS.map((key) => {
+                  const label = t(`settings.custom.${key}`);
+                  return (
+                    <div key={key} className={styles.customField}>
+                      <span className={styles.fieldLabel}>{label}</span>
+                      <TextField
+                        value={draft[key]}
+                        ariaLabel={label}
+                        placeholder={DEFAULT_CUSTOM_THEME[key]}
+                        ltrInput
+                        onValueChange={(next) => handleColorInput(key, next)}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
 
-          <div
-            className={cx(
-              styles.contrastBox,
-              contrastReport.passes ? styles.contrastBoxOk : styles.contrastBoxWarn,
-            )}
-            role={contrastReport.passes ? 'status' : 'alert'}
-          >
-            <p className={styles.contrastStatus}>
-              {contrastReport.passes
-                ? t('settings.custom.contrastOk')
-                : t('settings.custom.contrastWarn')}
-            </p>
-            <p className={styles.contrastMetrics}>
-              {t('settings.custom.contrastMetrics', {
-                bg: fmtRatio(contrastReport.textOnBg),
-                panel: fmtRatio(contrastReport.textOnPanel),
-                accent: fmtRatio(contrastReport.accentOnBg),
-              })}
-            </p>
-          </div>
+              <div
+                className={cx(
+                  styles.contrastBox,
+                  contrastReport.passes ? styles.contrastBoxOk : styles.contrastBoxWarn,
+                )}
+                role={contrastReport.passes ? 'status' : 'alert'}
+              >
+                <p className={styles.contrastStatus}>
+                  {contrastReport.passes
+                    ? t('settings.custom.contrastOk')
+                    : t('settings.custom.contrastWarn')}
+                </p>
+                <p className={styles.contrastMetrics}>
+                  {t('settings.custom.contrastMetrics', {
+                    bg: fmtRatio(contrastReport.textOnBg),
+                    panel: fmtRatio(contrastReport.textOnPanel),
+                    accent: fmtRatio(contrastReport.accentOnBg),
+                  })}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </Panel>
 
       <Panel as="div">
         <div className={styles.sectionFirst}>
-          <div className={styles.sectionLabel}>{t('settings.corners.label')}</div>
-          <div className={styles.chipRow} role="group" aria-label={t('settings.corners.label')}>
-            {CORNER_STYLES.map((cornerStyle) => (
-              <ChipButton
-                key={cornerStyle}
-                selected={prefs.cornerStyle === cornerStyle}
-                onToggle={() => updateAppearance({ cornerStyle })}
-              >
-                {t(`settings.corners.${cornerStyle}`)}
-              </ChipButton>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.section}>
-          <div className={styles.sectionLabel}>{t('settings.headFont.label')}</div>
-          <div className={styles.chipRow} role="group" aria-label={t('settings.headFont.label')}>
-            {HEAD_FONT_IDS.map((headFont) => (
-              <ChipButton
-                key={headFont}
-                selected={prefs.headFont === headFont}
-                onToggle={() => updateAppearance({ headFont })}
-              >
-                {t(`settings.headFont.${headFont}`)}
-              </ChipButton>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.section}>
-          <div className={styles.sectionLabel}>{t('settings.headWeight.label')}</div>
-          <div className={styles.chipRow} role="group" aria-label={t('settings.headWeight.label')}>
-            {HEADING_WEIGHTS.map((headingWeight) => (
-              <ChipButton
-                key={headingWeight}
-                selected={prefs.headingWeight === headingWeight}
-                onToggle={() => updateAppearance({ headingWeight })}
-              >
-                <PokerNotation>{headingWeight}</PokerNotation>
-              </ChipButton>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.section}>
           <div className={styles.sectionLabel}>{t('settings.cardFace.label')}</div>
           <div className={styles.chipRow} role="group" aria-label={t('settings.cardFace.label')}>
             {CARD_FACE_IDS.map((cardFace) => (
@@ -348,18 +362,89 @@ export function SettingsAppearanceSection() {
         </div>
 
         <div className={styles.section}>
-          <div className={styles.sectionLabel}>{t('settings.cardsPreview.label')}</div>
-          <div
-            className={styles.cardPreviewWell}
-            data-card-face={prefs.cardFace}
-            data-card-back={prefs.cardBack}
-            data-deck-colors={prefs.fourColorDeck ? 'four' : undefined}
+          <button
+            type="button"
+            aria-expanded={advancedOpen}
+            aria-controls="settings-appearance-advanced"
+            className={cx(styles.disclosureBtn, advancedOpen && styles.disclosureBtnOpen)}
+            onClick={() => setAdvancedOpen((prev) => !prev)}
           >
-            <PlayingCard card="As" state="face" size="large" />
-            <PlayingCard card="Ah" state="face" size="large" />
-            <PlayingCard card="Kd" state="face" size="large" />
-            <PlayingCard card="Qc" state="face" size="large" />
-            <PlayingCard state="back" size="large" />
+            <span>
+              {loc(
+                'Typography & shape (Advanced)',
+                'Типографика и скругление (доп.)',
+                'טיפוגרפיה וצורה (מתקדם)',
+              )}
+            </span>
+            <svg
+              viewBox="0 0 16 16"
+              className={cx(styles.disclosureChevron, advancedOpen && styles.disclosureChevronOpen)}
+              aria-hidden="true"
+            >
+              <path
+                d="M4 6.2L8 10.2L12 6.2"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+
+          <div
+            id="settings-appearance-advanced"
+            hidden={!advancedOpen}
+            className={cx(styles.disclosureBody, advancedOpen && styles.disclosureBodyOpen)}
+          >
+            <div className={styles.disclosureSubgroup}>
+              <div className={styles.sectionLabel}>{t('settings.corners.label')}</div>
+              <div className={styles.chipRow} role="group" aria-label={t('settings.corners.label')}>
+                {CORNER_STYLES.map((cornerStyle) => (
+                  <ChipButton
+                    key={cornerStyle}
+                    selected={prefs.cornerStyle === cornerStyle}
+                    onToggle={() => updateAppearance({ cornerStyle })}
+                  >
+                    {t(`settings.corners.${cornerStyle}`)}
+                  </ChipButton>
+                ))}
+              </div>
+            </div>
+
+            <div className={styles.disclosureSubgroup}>
+              <div className={styles.sectionLabel}>{t('settings.headFont.label')}</div>
+              <div className={styles.chipRow} role="group" aria-label={t('settings.headFont.label')}>
+                {HEAD_FONT_IDS.map((headFont) => (
+                  <ChipButton
+                    key={headFont}
+                    selected={prefs.headFont === headFont}
+                    onToggle={() => updateAppearance({ headFont })}
+                  >
+                    {t(`settings.headFont.${headFont}`)}
+                  </ChipButton>
+                ))}
+              </div>
+            </div>
+
+            <div className={styles.disclosureSubgroup}>
+              <div className={styles.sectionLabel}>{t('settings.headWeight.label')}</div>
+              <div
+                className={styles.chipRow}
+                role="group"
+                aria-label={t('settings.headWeight.label')}
+              >
+                {HEADING_WEIGHTS.map((headingWeight) => (
+                  <ChipButton
+                    key={headingWeight}
+                    selected={prefs.headingWeight === headingWeight}
+                    onToggle={() => updateAppearance({ headingWeight })}
+                  >
+                    <PokerNotation>{headingWeight}</PokerNotation>
+                  </ChipButton>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </Panel>

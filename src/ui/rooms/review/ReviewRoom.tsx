@@ -40,7 +40,7 @@ import { TextField } from '../../kit/input/TextField';
 import { TeacherCallout, type LampMood } from '../../kit/lamp/Lamp';
 import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
-import { PlayingCard } from '../../kit/playing-card/PlayingCard';
+import { PlayingCard, parseCardCode } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
 import { formatCardGlyph, formatCategoryLabel } from '../equity/equityFormatters';
 import { InlineEquityDrawer } from '../equity/InlineEquityDrawer';
@@ -107,6 +107,38 @@ const THINKING_REASONS: readonly ThinkingReasonId[] = [
 ];
 const HAND_TAGS: readonly SavedObjectTagId[] = ['review_later', 'unsure', 'study'];
 const STREET_ORDER: readonly EquityStreet[] = ['preflop', 'flop', 'turn', 'river'];
+const MINI_SUIT_GLYPH: Record<'s' | 'h' | 'd' | 'c', string> = {
+  s: '\u2660\uFE0E',
+  h: '\u2665\uFE0E',
+  d: '\u2666\uFE0E',
+  c: '\u2663\uFE0E',
+};
+
+function renderMiniCard(code: string) {
+  const parsed = parseCardCode(code);
+  if (!parsed) {
+    return (
+      <span key={code} className={styles.miniCard}>
+        {code}
+      </span>
+    );
+  }
+  const rank = parsed.rank === '10' ? 'T' : parsed.rank;
+  const isRed = parsed.suit === 'h' || parsed.suit === 'd';
+  return (
+    <span
+      key={code}
+      className={cx(
+        styles.miniCard,
+        isRed && styles.miniCardRed,
+        parsed.suit === 'd' && styles.miniCardDiamond,
+        parsed.suit === 'c' && styles.miniCardClub,
+      )}
+    >
+      {`${rank}${MINI_SUIT_GLYPH[parsed.suit]}`}
+    </span>
+  );
+}
 
 function formatAmount(valueBb: number, unit: 'bb' | '₪'): string {
   const num = formatNumber(valueBb, { maximumFractionDigits: 1 });
@@ -804,6 +836,108 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
     ((record.payload.handNote ?? '').trim() ? 1 : 0) +
     record.tags.length;
 
+  const streetTimelineNodes = STREET_ORDER.map((street) => {
+    const summary = snap.streetSummaries.find((s) => s.street === street);
+    const available = Boolean(summary?.available);
+    const streetFrames = snap.frames.filter((f) => f.street === street);
+    const startPotMilliBb = summary?.potMilliBb ?? 0;
+    const endPotMilliBb =
+      streetFrames.length > 0
+        ? Math.max(startPotMilliBb, ...streetFrames.map((f) => f.potMilliBb))
+        : startPotMilliBb;
+    const potDeltaMilliBb = Math.max(0, endPotMilliBb - startPotMilliBb);
+    const boardCards = summary?.boardCards ?? [];
+    const dealtCards =
+      street === 'flop'
+        ? boardCards.slice(0, 3)
+        : street === 'turn'
+          ? boardCards.slice(3, 4)
+          : street === 'river'
+            ? boardCards.slice(4, 5)
+            : [];
+    return {
+      street,
+      available,
+      startPotMilliBb,
+      endPotMilliBb,
+      potDeltaMilliBb,
+      dealtCards,
+    };
+  });
+
+  const maxTimelinePotMilliBb = Math.max(
+    1,
+    ...streetTimelineNodes.map((n) => (n.available ? n.endPotMilliBb : 0)),
+  );
+  const availableTimelineNodes = streetTimelineNodes.filter((n) => n.available);
+  const inflectionNode =
+    availableTimelineNodes.reduce<(typeof streetTimelineNodes)[number] | null>((best, node) => {
+      if (node.potDeltaMilliBb <= 0 && node.endPotMilliBb <= 0) return best;
+      if (!best) return node;
+      if (node.potDeltaMilliBb !== best.potDeltaMilliBb) {
+        return node.potDeltaMilliBb > best.potDeltaMilliBb ? node : best;
+      }
+      return node.endPotMilliBb >= best.endPotMilliBb ? node : best;
+    }, null);
+  const inflectionStreet =
+    inflectionNode && (inflectionNode.potDeltaMilliBb > 0 || inflectionNode.endPotMilliBb > 0)
+      ? inflectionNode.street
+      : null;
+
+  const replayBoard = pokerState.board;
+  const canSolveCurrentStreet = Boolean(
+    onSolveSpot && replayBoard.length >= 3 && replayBoard.length <= 5,
+  );
+
+  const handleSolveCurrentStreet = () => {
+    if (!onSolveSpot || replayBoard.length < 3 || replayBoard.length > 5) return;
+    const isAtCurrentDecision =
+      Boolean(currentDecision) &&
+      currentDecision!.street === frameMeta.street &&
+      frameIndex === currentDecision!.actionFrameIndex;
+    const rawPotBb =
+      isAtCurrentDecision && currentDecision!.potBeforeDecisionMilliBb > 0
+        ? currentDecision!.potBeforeDecisionMilliBb / 1000
+        : frameMeta.potMilliBb / 1000;
+    const potBb = Math.max(1, Math.round(rawPotBb * 10) / 10);
+    const liveStacks = pokerState.players
+      .filter((p) => !p.folded && p.dealtIn && p.currentStackMilliBb > 0)
+      .map((p) => p.currentStackMilliBb / 1000);
+    const heroAtState = pokerState.players.find(
+      (p) => p.playerId === record.payload.heroPlayerId,
+    );
+    const rawStackBb =
+      liveStacks.length >= 2
+        ? Math.min(...liveStacks)
+        : heroAtState && heroAtState.currentStackMilliBb > 0
+          ? heroAtState.currentStackMilliBb / 1000
+          : record.payload.startingStackBb;
+    const stackBb = Math.max(1, Math.round(rawStackBb * 10) / 10);
+    const heroExact =
+      record.payload.heroCards.length === 2 ? record.payload.heroCards.join('') : '';
+    const chosenPreset = selectedPresetProfileId
+      ? allVillainProfilesSignal.value.find((p) => p.id === selectedPresetProfileId)
+      : null;
+    const oopBase = 'QQ+, JJ, TT, AKs, AQs, AJs, KQs, KJs, QJs, JTs, T9s, 98s, AQo, KQo';
+    const oopText = heroExact ? `${heroExact}, ${oopBase}` : oopBase;
+    const ipText =
+      chosenPreset?.rangeText ||
+      evalData.villainRangeSpec?.canonical ||
+      (evalData.villainRevealedCards
+        ? `${evalData.villainRevealedCards.join('')}, KK+, QQ, JJ, TT, 99, AKs, AQs, KQs, QJs, JTs, 87s, AQo`
+        : 'KK+, QQ, JJ, TT, AKs, AQs, KQs, QJs, JTs, 98s');
+    const boardSlice = replayBoard.slice(0, 5);
+    onSolveSpot({
+      sourceRoomLabel: t('rooms.review.nav'),
+      board: [...boardSlice],
+      oopRangeText: oopText,
+      ipRangeText: ipText,
+      potBb,
+      effectiveStackBb: stackBb,
+      summaryLine: `${formatStreetName(frameMeta.street)} ${boardSlice.join(' ')} · ${formatAmount(potBb, unit)} · ${formatAmount(stackBb, unit)}${heroExact ? ` · ${heroExact}` : ''}`,
+    });
+  };
+
   return (
     <section className={styles.room} aria-label={t('review.title')}>
       <header className={styles.summaryBar}>
@@ -918,23 +1052,51 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
 
           <Panel>
             <div className={styles.stageMetaBar}>
-              <span>
-                {t('review.replay.frameCounter', {
-                  current: formatNumber(frameIndex + 1),
-                  total: formatNumber(snap.frames.length),
-                })}
-              </span>
-              <PokerNotation>
-                {currentStreetSummary && currentStreetSummary.spr !== null
-                  ? t('review.replay.potSpr', {
-                      pot: currentPotText,
-                      spr: formatNumber(currentStreetSummary.spr, {
-                        minimumFractionDigits: 1,
-                        maximumFractionDigits: 1,
-                      }),
-                    })
-                  : t('review.replay.potOnly', { pot: currentPotText })}
-              </PokerNotation>
+              <div className={styles.stageMetaStats}>
+                <span>
+                  {t('review.replay.frameCounter', {
+                    current: formatNumber(frameIndex + 1),
+                    total: formatNumber(snap.frames.length),
+                  })}
+                </span>
+                <span className={styles.stageMetaDivider} aria-hidden="true" />
+                <PokerNotation>
+                  {currentStreetSummary && currentStreetSummary.spr !== null
+                    ? t('review.replay.potSpr', {
+                        pot: currentPotText,
+                        spr: formatNumber(currentStreetSummary.spr, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        }),
+                      })
+                    : t('review.replay.potOnly', { pot: currentPotText })}
+                </PokerNotation>
+              </div>
+
+              {canSolveCurrentStreet && (
+                <div className={styles.solveBridgeSlot}>
+                  <Button variant="primary" onClick={handleSolveCurrentStreet}>
+                    <svg
+                      className={styles.solveBridgeIcon}
+                      viewBox="0 0 16 16"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M2.5 2.5h4.5v4.5H2.5zm6.5 0h4.5v4.5H9zm-6.5 6.5h4.5v4.5H2.5zm6.5 0h4.5v4.5H9z"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    {loc(
+                      'Solve this street in DCFR',
+                      'Решить эту улицу в DCFR',
+                      'פתור רחוב זה ב-DCFR',
+                    )}
+                  </Button>
+                </div>
+              )}
             </div>
 
             {feltExpanded && (
@@ -958,6 +1120,87 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
               </div>
             )}
 
+            <nav
+              className={styles.streetTimeline}
+              aria-label={loc('Street timeline', 'Таймлайн улиц', 'ציר זמן לפי רחוב')}
+              data-street-timeline="true"
+            >
+              {streetTimelineNodes.map((node) => {
+                const isActive = frameMeta.street === node.street;
+                const isInflection = node.available && inflectionStreet === node.street;
+                const potRatio = node.available
+                  ? Math.max(0.08, Math.min(1, node.endPotMilliBb / maxTimelinePotMilliBb))
+                  : 0;
+                return (
+                  <button
+                    key={node.street}
+                    type="button"
+                    disabled={!node.available}
+                    aria-current={isActive ? 'step' : undefined}
+                    className={cx(
+                      styles.streetNode,
+                      isActive && styles.streetNodeActive,
+                      isInflection && styles.streetNodeInflection,
+                    )}
+                    onClick={() => store.selectStreet(node.street)}
+                  >
+                    <span className={styles.streetNodeTop}>
+                      <span className={styles.streetNodeName}>
+                        {formatStreetName(node.street)}
+                      </span>
+                      {isInflection && (
+                        <span className={styles.streetInflectionPill}>
+                          {loc('Key pot', 'Пик банка', 'קופה מכריעה')}
+                        </span>
+                      )}
+                    </span>
+
+                    <span className={styles.streetNodeCards} dir="ltr">
+                      {!node.available ? (
+                        <span className={styles.streetCardPlaceholder}>
+                          {loc('Not reached', 'Не дошли', 'לא הגיע')}
+                        </span>
+                      ) : node.dealtCards.length > 0 ? (
+                        node.dealtCards.map((c) => renderMiniCard(c))
+                      ) : (
+                        <span className={styles.streetCardPlaceholder}>
+                          {loc('Hole cards', 'Карманные', 'קלפי יד')}
+                        </span>
+                      )}
+                    </span>
+
+                    <span className={styles.streetNodeFooter}>
+                      <span className={styles.streetPotValue}>
+                        {node.available ? (
+                          <PokerNotation>
+                            {formatAmount(node.endPotMilliBb / 1000, unit)}
+                          </PokerNotation>
+                        ) : (
+                          '—'
+                        )}
+                      </span>
+                      {node.available &&
+                        node.street !== 'preflop' &&
+                        node.potDeltaMilliBb > 0 && (
+                          <span className={styles.streetPotDelta}>
+                            <PokerNotation>
+                              {`+${formatAmount(node.potDeltaMilliBb / 1000, unit)}`}
+                            </PokerNotation>
+                          </span>
+                        )}
+                    </span>
+
+                    <span className={styles.streetPotMeter} aria-hidden="true">
+                      <span
+                        className={styles.streetPotMeterFill}
+                        style={{ transform: `scaleX(${potRatio})` }}
+                      />
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+
             <div className={styles.playbackBar}>
               <div className={styles.playbackGroup}>
                 <ChipButton
@@ -967,17 +1210,6 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                 >
                   {t('review.replay.stepBack')}
                 </ChipButton>
-                {snap.streetSummaries
-                  .filter((st) => st.available)
-                  .map((st) => (
-                    <ChipButton
-                      key={st.street}
-                      selected={frameMeta.street === st.street}
-                      onToggle={() => store.selectStreet(st.street)}
-                    >
-                      {formatStreetName(st.street)}
-                    </ChipButton>
-                  ))}
                 <ChipButton
                   selected={false}
                   disabled={frameIndex >= snap.frames.length - 1}
@@ -1138,44 +1370,6 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       {t('review.actions.openInEquity')}
                     </Button>
                   )}
-                  {onSolveSpot && (decisionBoard.length === 4 || decisionBoard.length === 5) && heroCardsPair && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        const potBb = currentDecision
-                          ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
-                          : 12;
-                        const heroAtState = pokerState.players.find(
-                          (p) => p.playerId === record.payload.heroPlayerId,
-                        );
-                        const stackBb = heroAtState
-                          ? Math.max(1, heroAtState.currentStackMilliBb / 1000)
-                          : 40;
-                        const heroExact = heroCardsPair.join('');
-                        const chosenPreset = selectedPresetProfileId
-                          ? allVillainProfilesSignal.value.find((p) => p.id === selectedPresetProfileId)
-                          : null;
-                        const oopText = `${heroExact}, QQ+, JJ, TT, AKs, AQs, AJs, KQs, KJs, QJs, JTs, T9s, 98s, AQo, KQo`;
-                        const ipText =
-                          chosenPreset?.rangeText ||
-                          evalData.villainRangeSpec?.canonical ||
-                          (evalData.villainRevealedCards
-                            ? `${evalData.villainRevealedCards.join('')}, KK+, QQ, JJ, TT, 99, AKs, AQs, KQs, QJs, JTs, 87s, AQo`
-                            : 'KK+, QQ, JJ, TT, AKs, AQs, KQs, QJs, JTs, 98s');
-                        onSolveSpot({
-                          sourceRoomLabel: t('rooms.review.nav'),
-                          board: [...decisionBoard],
-                          oopRangeText: oopText,
-                          ipRangeText: ipText,
-                          potBb,
-                          effectiveStackBb: stackBb,
-                          summaryLine: `Board ${decisionBoard.join(' ')} · Pot ${potBb} bb · Stack ${stackBb} bb · Hero ${heroExact}`,
-                        });
-                      }}
-                    >
-                      {t('strategy.solver.solveSpotBtn')}
-                    </Button>
-                  )}
                   {heroCardsPair && (
                     <Button
                       variant="secondary"
@@ -1231,11 +1425,17 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
           >
             <div className={styles.inspectorHeader}>
               <SegmentedControl<'verdict' | 'whatif' | 'notes'>
-                ariaLabel="Review inspector"
+                ariaLabel={loc('Review inspector', 'Инспектор разбора', 'מפקח סקירה')}
                 options={[
                   { value: 'verdict', label: loc('Verdict & EV', 'Вердикт и EV', 'פסק דין ו-EV') },
                   { value: 'whatif', label: loc('What if & Share', 'Что если и код', 'מה אם ושיתוף') },
-                  { value: 'notes', label: notesCount > 0 ? `Notes (${notesCount})` : 'Notes' },
+                  {
+                    value: 'notes',
+                    label:
+                      notesCount > 0
+                        ? `${loc('Notes', 'Заметки', 'הערות')} (${notesCount})`
+                        : loc('Notes', 'Заметки', 'הערות'),
+                  },
                 ]}
                 value={inspectorTab}
                 onChange={(v) => setInspectorTab(v)}
@@ -1437,7 +1637,9 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
 
                 {pokerState.board.length >= 4 && record.payload.heroCards && decisionKey && (
                   <div className={styles.counterfactualBar}>
-                    <span className={styles.microLabel}>Inline GTO Check</span>
+                    <span className={styles.microLabel}>
+                      {loc('Inline GTO check', 'Быстрая GTO-проверка', 'בדיקת GTO מהירה')}
+                    </span>
                     <Button
                       variant="secondary"
                       disabled={inlineGto?.decisionKey === decisionKey && inlineGto.status === 'solving'}
@@ -1574,8 +1776,8 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       }}
                     >
                       {inlineGto?.decisionKey === decisionKey && inlineGto.status === 'solving'
-                        ? 'Solving...'
-                        : 'Check GTO'}
+                        ? loc('Solving…', 'Расчёт…', 'מחשב…')
+                        : loc('Check GTO', 'Проверить GTO', 'בדוק GTO')}
                     </Button>
                   </div>
                 )}
@@ -1962,14 +2164,23 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                                 };
                                 const code = `RLH1:${btoa(unescape(encodeURIComponent(JSON.stringify(compact))))}`;
                                 void navigator.clipboard?.writeText?.(code);
-                                setHandCodeMsg('Hand code copied');
+                                setHandCodeMsg(
+                                  loc('Hand code copied', 'Код раздачи скопирован', 'קוד היד הועתק'),
+                                );
                                 window.setTimeout(() => setHandCodeMsg(null), 2600);
                               } catch {
-                                setHandCodeMsg('Could not copy code');
+                                setHandCodeMsg(
+                                  loc(
+                                    'Could not copy code',
+                                    'Не удалось скопировать код',
+                                    'לא ניתן להעתיק קוד',
+                                  ),
+                                );
                               }
                             }}
                           >
-                            {handCodeMsg ?? 'Copy hand code'}
+                            {handCodeMsg ??
+                              loc('Copy hand code', 'Копировать код', 'העתק קוד יד')}
                           </Button>
                           <Button
                             variant="secondary"
@@ -1978,7 +2189,9 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                               setImportHandDraft('');
                             }}
                           >
-                            {importHandOpen ? 'Cancel' : 'Import code'}
+                            {importHandOpen
+                              ? loc('Cancel', 'Отмена', 'ביטול')
+                              : loc('Import code', 'Импорт кода', 'ייבא קוד')}
                           </Button>
                           <Button
                             variant="secondary"
@@ -2002,9 +2215,17 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                         {importHandOpen && (
                           <div className={styles.decisionActions}>
                             <TextField
-                              ariaLabel="Paste RLH1 hand code"
+                              ariaLabel={loc(
+                                'Paste RLH1 hand code',
+                                'Вставьте код раздачи RLH1',
+                                'הדבק קוד יד RLH1',
+                              )}
                               value={importHandDraft}
-                              placeholder="Paste RLH1:... hand code from a friend"
+                              placeholder={loc(
+                                'Paste RLH1:... hand code from a friend',
+                                'Вставьте код RLH1:... от друга',
+                                'הדבק קוד RLH1:... מחבר',
+                              )}
                               ltrInput
                               onValueChange={setImportHandDraft}
                             />
@@ -2013,7 +2234,9 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                               onClick={() => {
                                 const raw = importHandDraft.trim();
                                 if (!raw.startsWith('RLH1:')) {
-                                  setHandCodeMsg('Invalid hand code');
+                                  setHandCodeMsg(
+                                    loc('Invalid hand code', 'Неверный код раздачи', 'קוד יד לא תקין'),
+                                  );
                                   return;
                                 }
                                 try {
@@ -2045,15 +2268,19 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                                     });
                                     setImportHandOpen(false);
                                     setImportHandDraft('');
-                                    setHandCodeMsg('Hand imported');
+                                    setHandCodeMsg(
+                                      loc('Hand imported', 'Раздача импортирована', 'היד יובאה'),
+                                    );
                                     window.setTimeout(() => setHandCodeMsg(null), 2600);
                                   }
                                 } catch {
-                                  setHandCodeMsg('Invalid hand code');
+                                  setHandCodeMsg(
+                                    loc('Invalid hand code', 'Неверный код раздачи', 'קוד יד לא תקין'),
+                                  );
                                 }
                               }}
                             >
-                              Import
+                              {loc('Import', 'Импорт', 'ייבוא')}
                             </Button>
                           </div>
                         )}
@@ -2109,7 +2336,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                   />
                 </PanelSection>
 
-                <PanelSection label="Hand tags">
+                <PanelSection label={loc('Hand tags', 'Теги раздачи', 'תגיות יד')}>
                   <div className={styles.chipGroup}>
                     {HAND_TAGS.map((tagId) => (
                       <ChipButton
