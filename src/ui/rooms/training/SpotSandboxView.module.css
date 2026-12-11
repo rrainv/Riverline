@@ -44,7 +44,7 @@
 
 .wellTitle {
   margin: 0;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-caption);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -94,7 +94,7 @@
 }
 
 .simTable th {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-caption);
   color: var(--text3);
   text-transform: uppercase;
 }
@@ -119,7 +119,7 @@
 }
 
 .cardEditLabel {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-caption);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;

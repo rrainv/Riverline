@@ -139,6 +139,56 @@
   min-inline-size: 0;
 }
 
+.duelSetupWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  inline-size: 100%;
+  max-inline-size: 680px;
+  margin-inline: auto;
+  min-inline-size: 0;
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.colStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-inline-size: 0;
+}
+
+.verdictActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-block-start: var(--sp-2);
+}
+
+.verdictSecondaryActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.verdictSecondaryActions > * {
+  flex: 1 1 auto;
+}
+
+.verdictPrimaryAction {
+  display: flex;
+}
+
+.verdictPrimaryAction > * {
+  inline-size: 100%;
+}
+
 .filterRow {
   display: flex;
   flex-wrap: wrap;
@@ -632,7 +682,7 @@
   inline-size: 168px;
   block-size: 76px;
   color: var(--accent);
-  opacity: 0.14;
+  opacity: 0.28;
   pointer-events: none;
 }
 
@@ -647,7 +697,7 @@
 .lobbyHeroTitle {
   margin: 0;
   font-family: var(--font-head);
-  font-size: var(--fs-h2);
+  font-size: var(--fs-title);
   font-weight: var(--head-w);
   line-height: var(--lh-tight);
   color: var(--text);
@@ -785,7 +835,8 @@
 .lobbyPackChips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-1);
+  row-gap: var(--sp-4);
+  column-gap: var(--sp-2);
 }
 
 .lobbyPackChip {

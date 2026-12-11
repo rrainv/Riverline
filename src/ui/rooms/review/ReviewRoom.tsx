@@ -263,7 +263,6 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const currentDecision = store.currentDecisionSignal.value;
   const selectedDecisionIdx = store.selectedDecisionIndexSignal.value;
   const counterfactualMode = store.counterfactualRangeSignal.value;
-  const feltExpanded = store.feltExpandedSignal.value;
   const evalData = store.decisionEvaluationSignal.value;
   const luck = store.decisionsVsLuckSignal.value;
   const [inspectorTab, setInspectorTab] = useState<'verdict' | 'whatif' | 'notes'>('verdict');
@@ -465,7 +464,6 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   };
 
   const curMotionSig = [
-    feltExpanded ? 1 : 0,
     curMotionSnapshot.recordId,
     curMotionSnapshot.frameIndex,
     curMotionSnapshot.board.join(','),
@@ -477,13 +475,13 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
     curContributingSeats.join(','),
   ].join('|');
 
-  if (!feltExpanded || !allowCardMotion) {
+  if (!allowCardMotion) {
     motionRef.current.dealHero = false;
     motionRef.current.dealBoardFrom = curMotionSnapshot.board.length;
     motionRef.current.foldedSeatIds = new Set<string>();
     motionRef.current.revealedSeatIds = new Set<string>();
     motionRef.current.lastSig = curMotionSig;
-    motionRef.current.prev = feltExpanded ? curMotionSnapshot : null;
+    motionRef.current.prev = curMotionSnapshot;
   } else if (motionRef.current.lastSig !== curMotionSig) {
     const prev = motionRef.current.prev;
     if (!prev || prev.recordId !== curMotionSnapshot.recordId) {
@@ -721,7 +719,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
           needed: neededPctText,
           had: heroHadPctText,
           cards: evalData.villainRevealedCards.map(formatCardGlyph).join(' '),
-        });
+        }).replace('record your thinking below', 'record your thinking in the Notes tab');
     coachMood = isGentleVoice ? 'curious' : 'stern';
   } else if (evalData.tier === 'estimated' && evalData.detailKey === 'showdown_sampled') {
     coachText = t('review.decision.sampledKnownBody', {
@@ -1099,26 +1097,24 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
               )}
             </div>
 
-            {feltExpanded && (
-              <div className={styles.tableBox}>
-                <FeltTable
-                  mode="hand"
-                  seats={feltSeats}
-                  activeSeatId={
-                    pokerState.phase === 'betting'
-                      ? (pokerState.actingPlayerId ?? undefined)
-                      : undefined
-                  }
-                  pot={frameMeta.potMilliBb / 1000}
-                  potUnit={unit}
-                  board={feltBoard}
-                  showdownResult={showdownResultText}
-                  chipsToPotTrigger={allowCardMotion ? activeMotion.chipTrigger : 0}
-                  chipsToPotSeats={[...activeMotion.chipSeats]}
-                  ariaLabel={t('recorder.table.aria')}
-                />
-              </div>
-            )}
+            <div className={styles.tableBox}>
+              <FeltTable
+                mode="hand"
+                seats={feltSeats}
+                activeSeatId={
+                  pokerState.phase === 'betting'
+                    ? (pokerState.actingPlayerId ?? undefined)
+                    : undefined
+                }
+                pot={frameMeta.potMilliBb / 1000}
+                potUnit={unit}
+                board={feltBoard}
+                showdownResult={showdownResultText}
+                chipsToPotTrigger={allowCardMotion ? activeMotion.chipTrigger : 0}
+                chipsToPotSeats={[...activeMotion.chipSeats]}
+                ariaLabel={t('recorder.table.aria')}
+              />
+            </div>
 
             <nav
               className={styles.streetTimeline}
@@ -1142,7 +1138,14 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       isActive && styles.streetNodeActive,
                       isInflection && styles.streetNodeInflection,
                     )}
-                    onClick={() => store.selectStreet(node.street)}
+                    onClick={() => {
+                      const streetDecision = snap.decisions.find((d) => d.street === node.street);
+                      if (streetDecision) {
+                        store.selectDecision(streetDecision.decisionIndex);
+                      } else {
+                        store.selectStreet(node.street);
+                      }
+                    }}
                   >
                     <span className={styles.streetNodeTop}>
                       <span className={styles.streetNodeName}>
@@ -1493,7 +1496,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     }}
                   />
                 </div>
-                {allVillainProfilesSignal.value.length > 0 && (
+                {counterfactualMode !== 'showed' && allVillainProfilesSignal.value.length > 0 && (
                   <div className={styles.chipGroup}>
                     {allVillainProfilesSignal.value.slice(0, 6).map((prof) => (
                       <ChipButton
@@ -1843,13 +1846,6 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                           note={t('review.luck.callVsFoldEvNote', {
                             invested: formatAmount(priorInvestedBb, luck.unitLabel),
                           })}
-                        />
-                        <FactTile
-                          label={t('review.luck.handEv')}
-                          value={luck.handEvBb}
-                          decimals={1}
-                          unit={luck.unitLabel}
-                          note={t('review.luck.handEvNote')}
                         />
                       </FactTileRow>
 

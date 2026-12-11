@@ -157,14 +157,14 @@
 
 :global([data-confidence-lens='on']) .tier_exact,
 :global([data-confidence-lens='on']) .tier_verified {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line2));
+  background: var(--sel-bg);
   color: var(--text);
 }
 
 :global([data-confidence-lens='on']) .tier_estimated {
-  border-color: var(--warn-border);
-  background: var(--warn-soft);
+  border-color: color-mix(in srgb, var(--over) 45%, var(--line2));
+  background: color-mix(in srgb, var(--over) 14%, transparent);
   color: var(--text);
 }
 

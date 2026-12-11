@@ -72,17 +72,17 @@ interface SeatSlot {
 }
 
 const SLOTS_HEADSUP: SeatSlot[] = [
-  { x: 50, y: 81, betX: 35, betY: 67, tagAbove: false, cardsSide: 'right' },
-  { x: 50, y: 22, betX: 38, betY: 35, tagAbove: true, cardsSide: 'right' },
+  { x: 50, y: 81, betX: 35, betY: 66, tagAbove: false, cardsSide: 'right' },
+  { x: 50, y: 17, betX: 38, betY: 32, tagAbove: true, cardsSide: 'right' },
 ];
 
 const SLOTS_SIX: SeatSlot[] = [
-  { x: 50, y: 80, betX: 32, betY: 67, tagAbove: false, cardsSide: 'right' },
-  { x: 14, y: 64, betX: 26, betY: 53, tagAbove: false, cardsSide: 'right' },
-  { x: 16, y: 28, betX: 30, betY: 42, tagAbove: true, cardsSide: 'right' },
-  { x: 50, y: 21, betX: 41, betY: 34, tagAbove: true, cardsSide: 'right' },
-  { x: 84, y: 28, betX: 70, betY: 42, tagAbove: true, cardsSide: 'left' },
-  { x: 86, y: 64, betX: 74, betY: 53, tagAbove: false, cardsSide: 'left' },
+  { x: 50, y: 81, betX: 34, betY: 66, tagAbove: false, cardsSide: 'right' },
+  { x: 11, y: 67, betX: 28, betY: 57, tagAbove: false, cardsSide: 'right' },
+  { x: 11, y: 26, betX: 28, betY: 38, tagAbove: true, cardsSide: 'right' },
+  { x: 50, y: 17, betX: 41, betY: 32, tagAbove: true, cardsSide: 'right' },
+  { x: 89, y: 26, betX: 72, betY: 38, tagAbove: true, cardsSide: 'left' },
+  { x: 89, y: 67, betX: 72, betY: 57, tagAbove: false, cardsSide: 'left' },
 ];
 
 const SLOTS_EIGHT: SeatSlot[] = [
@@ -453,7 +453,7 @@ function FeltHandTable({
               <span className={styles.tag}>
                 <span className={styles.seatNameRow}>
                   <b className={styles.seatName}>{seat.name}</b>
-                  {seat.isHero && (
+                  {seat.isHero && !/hero|герой|גיבור/i.test(seat.name) && (
                     <span className={styles.heroBadge} data-hero-badge="true">
                       {loc('HERO', 'ГЕРОЙ', 'גיבור')}
                     </span>

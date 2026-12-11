@@ -12,8 +12,8 @@
   justify-content: space-between;
   gap: var(--sp-2) var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-m);
-  background: var(--panel);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
   border: 1px solid var(--line);
 }
 
@@ -36,8 +36,8 @@
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-3);
-  border-radius: var(--radius-m);
-  background: var(--panel);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
   border: 1px solid var(--line);
 }
 
@@ -56,7 +56,7 @@
 }
 
 .fieldLabel {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-caption);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -76,7 +76,7 @@
 
 .bbBig {
   font-family: var(--font-head);
-  font-size: var(--fs-h2);
+  font-size: var(--fs-title);
   font-weight: var(--head-w);
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -128,7 +128,7 @@
 
 .wellTitle {
   margin: 0;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-caption);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -176,7 +176,7 @@
 }
 
 .icmTable th {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-caption);
   color: var(--text3);
   text-transform: uppercase;
   letter-spacing: 0.04em;

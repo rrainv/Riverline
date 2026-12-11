@@ -81,6 +81,12 @@ export function ShortcutSheet({ open, activeRoute, onClose }: ShortcutSheetProps
       highlight: activeRoute === 'equity',
     },
     {
+      id: 'settings',
+      keys: shortcuts.settings,
+      label: loc('Open Settings', 'Открыть параметры', 'פתח הגדרות'),
+      highlight: activeRoute === 'settings',
+    },
+    {
       id: 'help',
       keys: '?',
       label: loc('Toggle this shortcut sheet', 'Показать / скрыть эту справку', 'הצג / הסתר חלון קיצורים זה'),
@@ -132,12 +138,6 @@ export function ShortcutSheet({ open, activeRoute, onClose }: ShortcutSheetProps
       ),
       highlight: isReviewRoute,
       roomTag: loc('Review', 'Разбор', 'סקירה'),
-    },
-    {
-      id: 'settings',
-      keys: shortcuts.settings,
-      label: loc('Open Settings', 'Открыть параметры', 'פתח הגדרות'),
-      highlight: activeRoute === 'settings',
     },
   ];
 

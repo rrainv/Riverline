@@ -64,7 +64,7 @@
   border-color: var(--line2);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--text) 4%, var(--panel)) 0%,
+    color-mix(in srgb, var(--text) 4%, var(--panel-bg)) 0%,
     var(--well) 100%
   );
   color: var(--text);

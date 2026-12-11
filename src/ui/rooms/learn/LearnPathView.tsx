@@ -261,7 +261,7 @@ export function LearnPathView({
   const [gtoUnderstood, setGtoUnderstood] = useState<Partial<Record<GtoConceptId, boolean>>>(() =>
     readGtoUnderstoodMap(),
   );
-  const [betPctSlider, setBetPctSlider] = useState<number>(66);
+  const [betPctSlider, setBetPctSlider] = useState<number>(65);
   const [sprStackSlider, setSprStackSlider] = useState<number>(60);
   const [bubbleFactorSlider, setBubbleFactorSlider] = useState<number>(16); // tenths -> 1.6x
 
@@ -774,8 +774,22 @@ export function LearnPathView({
           eyebrow={loc('Study Teacher', 'Наставник · Обучение', 'מורה · למידה')}
           message={
             activeGto
-              ? activeGto.lead
-              : t(CONCEPT_KEYS[selectedId].one)
+              ? activeGto.interactiveKind
+                ? loc(
+                    `Key takeaway: ${activeGto.insightLabel} — drag the live bar below or load the exact board in Solver to see it in action.`,
+                    `Главное правило: ${activeGto.insightLabel} — подвигайте ползунок ниже или откройте эту доску в солвере.`,
+                    `כלל מפתח: ${activeGto.insightLabel} — גרור את הסרגל למטה או טען את הלוח בסולבר.`,
+                  )
+                : loc(
+                    `Key takeaway: ${activeGto.insightLabel} — explore the range shape below or load the exact board in Solver to see it in action.`,
+                    `Главное правило: ${activeGto.insightLabel} — изучите форму диапазона ниже или откройте эту доску в солвере.`,
+                    `כלל מפתח: ${activeGto.insightLabel} — בחן את צורת הטווח למטה או טען את הלוח בסולבר.`,
+                  )
+              : loc(
+                  `Rule of thumb: memorize the quick anchor numbers below, then test yourself in 1 spot so it becomes automatic at the table.`,
+                  `Правило: запомните базовые ориентиры ниже и проверьте себя на 1 споте, чтобы считать за столом на автомате.`,
+                  `כלל אצבע: זכור את מספרי העוגן למטה ובחן את עצמך בספוט אחד כדי שזה יהפוך לאוטומטי בשולחן.`,
+                )
           }
           bullets={[
             {
@@ -962,11 +976,9 @@ export function LearnPathView({
               </div>
 
               {showTrainer ? (
-                <PanelSection label={t('learn.trainer.heading')}>
+                <PanelSection>
                   <div className={styles.trainerToggleRow}>
-                    <span className={styles.microLabel}>
-                      {loc('Quick practice check', 'Быстрая проверка', 'תרגול מהיר')}
-                    </span>
+                    <span className={styles.microLabel}>{t('learn.trainer.heading')}</span>
                     <Button
                       variant="secondary"
                       onClick={() => setTrainerOpen((v) => !v)}

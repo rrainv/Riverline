@@ -107,9 +107,9 @@
   align-items: flex-start;
   gap: var(--sp-1);
   padding: var(--sp-3);
-  border-radius: var(--radius-m);
+  border-radius: var(--radius);
   border: 1px solid var(--line);
-  background: var(--panel);
+  background: var(--panel-bg);
   color: var(--text);
   font-family: var(--font);
   text-align: start;
@@ -167,8 +167,8 @@
   justify-content: space-between;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-m);
-  background: var(--panel);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
   border: 1px solid var(--line);
 }
 
@@ -272,7 +272,7 @@
   flex-direction: column;
   gap: var(--sp-1);
   padding: var(--sp-2);
-  border-radius: var(--radius-m);
+  border-radius: var(--radius);
   background: var(--overlay-bg);
   border: 1px solid var(--overlay-line);
   box-shadow: var(--overlay-shadow);
@@ -290,7 +290,7 @@
   border-radius: var(--radius-s);
   background: transparent;
   color: var(--overlay-ink);
-  font-family: var(--font-sans);
+  font-family: var(--font);
   font-size: var(--fs-small);
   font-weight: var(--fw-medium);
   text-align: start;
@@ -798,7 +798,7 @@
   border: 1px solid var(--line2);
   background: var(--well);
   color: var(--text);
-  font-family: var(--font-sans);
+  font-family: var(--font);
   font-size: var(--fs-small);
 }
 
@@ -875,7 +875,7 @@
   border: 1px solid var(--line);
   background: var(--well);
   color: var(--text2);
-  font-family: var(--font-sans);
+  font-family: var(--font);
   font-size: var(--fs-caption);
   text-align: start;
   cursor: pointer;
@@ -992,7 +992,7 @@
 }
 
 .favorabilityTickWarn {
-  background: color-mix(in srgb, var(--warn) 55%, var(--well));
+  background: color-mix(in srgb, var(--over) 55%, var(--well));
 }
 
 .profileChipWrap {

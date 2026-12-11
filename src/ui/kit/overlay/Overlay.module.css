@@ -341,7 +341,7 @@
   flex-direction: column;
   gap: var(--sp-1);
   padding: var(--sp-2);
-  border-radius: var(--radius-m);
+  border-radius: var(--radius);
   background: var(--overlay-bg);
   border: 1px solid var(--overlay-line);
   box-shadow: var(--overlay-shadow);

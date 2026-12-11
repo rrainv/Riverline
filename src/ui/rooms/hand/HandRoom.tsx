@@ -884,7 +884,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
         mood: 'celebrating',
         accent: 'emerald',
         message: loc(
-          `Clean capture · ${streetLabel}, final pot ${potText} (${actionCount} actions). Ready to save & check GTO in Review.`,
+          `Clean capture · ${streetLabel}, final pot ${potText} (${actionCount} ${actionCount === 1 ? 'action' : 'actions'}). Ready to save & check GTO in Review.`,
           `Отличная запись · ${streetLabel}, итоговый банк ${potText} (${actionCount} действ.). Готово к сохранению и проверке GTO.`,
           `תיעוד נקי · ${streetLabel}, קופה סופית ${potText} (${actionCount} פעולות). מוכן לשמירה ובדיקת GTO.`,
         ),
@@ -1068,10 +1068,20 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
             {heroCards[0] && heroCards[1] && (
               <span className={styles.studioHeroPill} dir="ltr">
                 <span>{heroPositionLabel}</span>
-                <span className={isRedSuit(heroCards[0]) ? styles.suitRed : styles.suitInk}>
+                <span
+                  className={cx(
+                    styles.studioHeroCard,
+                    isRedSuit(heroCards[0]) && styles.studioHeroCardRed,
+                  )}
+                >
                   {formatCardGlyph(heroCards[0])}
                 </span>
-                <span className={isRedSuit(heroCards[1]) ? styles.suitRed : styles.suitInk}>
+                <span
+                  className={cx(
+                    styles.studioHeroCard,
+                    isRedSuit(heroCards[1]) && styles.studioHeroCardRed,
+                  )}
+                >
                   {formatCardGlyph(heroCards[1])}
                 </span>
               </span>
@@ -1481,7 +1491,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
             />
             <div className={styles.deckRightControls}>
               <span className={styles.stepCounterPill} dir="ltr">
-                {actionCount} {loc('acts', 'действ.', 'פעולות')}
+                {actionCount} {loc(actionCount === 1 ? 'action' : 'actions', 'действ.', 'פעולות')}
               </span>
               <Button
                 variant="secondary"
@@ -2140,11 +2150,6 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                     onClick={handleCheckGto}
                   >
                     <span>{loc('Check GTO', 'Проверить GTO', 'בדוק GTO')}</span>
-                    <span className={styles.ctaBadge}>
-                      {canDirectSolve
-                        ? loc('Solver', 'Солвер', 'סולבר')
-                        : 'GTO'}
-                    </span>
                   </button>
                   <Button
                     variant="primary"

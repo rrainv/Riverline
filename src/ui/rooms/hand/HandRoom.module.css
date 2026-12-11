@@ -1,7 +1,7 @@
 .room {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
   min-inline-size: 0;
 }
 
@@ -12,8 +12,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3) var(--sp-5);
-  padding: var(--sp-4) var(--sp-5);
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
   border-radius: var(--radius);
   background: var(--panel-bg);
   border: var(--panel-border);
@@ -33,9 +33,9 @@
 
 .headingGroup {
   display: flex;
-  flex: 1 1 280px;
+  flex: 1 1 260px;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
   min-inline-size: 0;
 }
 
@@ -127,8 +127,8 @@
 .studioHeroPill {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3);
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2);
   border-radius: var(--radius-pill);
   background: var(--sel-bg);
   border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
@@ -138,6 +138,25 @@
   font-weight: var(--fw-bold);
   color: var(--accent-text);
   white-space: nowrap;
+}
+
+.studioHeroCard {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px var(--sp-2);
+  border-radius: var(--radius-card);
+  background: var(--cardface);
+  color: var(--card-ink);
+  font-family: var(--font-num);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
+  box-shadow: var(--pcshadow);
+}
+
+.studioHeroCardRed {
+  color: var(--card-red);
 }
 
 .titleRow {
@@ -189,7 +208,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2) var(--sp-3);
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius);
   background: var(--panel-bg);
   border: var(--panel-border);
@@ -299,7 +318,7 @@
 .mainGrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-5);
+  gap: var(--sp-4);
   align-items: start;
   min-inline-size: 0;
 }
@@ -313,7 +332,7 @@
 .column {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
   min-inline-size: 0;
 }
 
@@ -322,8 +341,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-4) var(--sp-5);
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius);
   background: var(--panel-bg);
   border: var(--panel-border);
@@ -644,7 +663,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
-  padding: var(--sp-4) var(--sp-5);
+  padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius);
   background: var(--panel-bg);
   border: var(--panel-border);
@@ -751,8 +770,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-4);
-  padding-block-end: var(--sp-3);
+  gap: var(--sp-3);
+  padding-block-end: var(--sp-2);
   border-block-end: 1px solid var(--line);
 }
 

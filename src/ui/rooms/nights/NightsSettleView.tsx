@@ -484,9 +484,11 @@ export function NightsSettleView({
             {night.linkedHands.length === 0 ? (
               <div className={styles.controlStack}>
                 <p className={styles.mutedNote}>{t('nights.summary.handsEmpty')}</p>
-                <Button variant="secondary" onClick={onGoHands}>
-                  {t('nights.rail.hands')}
-                </Button>
+                <div className={styles.inlineActionRow}>
+                  <Button variant="secondary" onClick={onGoHands}>
+                    {t('nights.rail.hands')}
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className={styles.entryList}>
@@ -674,7 +676,7 @@ export function NightsSettleView({
                     }, 'image/png');
                   }}
                 >
-                  {receiptPngStatus ?? 'Copy Receipt PNG'}
+                  {receiptPngStatus ?? loc('Copy PNG', 'Скопировать PNG', 'העתק PNG')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -690,7 +692,7 @@ export function NightsSettleView({
                     URL.revokeObjectURL(url);
                   }}
                 >
-                  {t('nights.pack.exportBtn')}
+                  {loc('Export JSON', 'Экспорт JSON', 'ייצא JSON')}
                 </Button>
               </div>
             </div>

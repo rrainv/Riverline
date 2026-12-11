@@ -120,8 +120,9 @@ describe('TrainingRoom UI integration', () => {
     await store.applyPreset('drill_question');
     await new Promise((r) => setTimeout(r, 30));
 
-    // Quick drill deals Hero's 2 cards with motion_deal under normal motion
-    expect(host.querySelectorAll('[class*="motion_deal"]').length).toBe(2);
+    // Quick drill always renders Hero's 2 hole cards immediately face-up (never face-down behind deal-flip backLayer)
+    expect(host.querySelectorAll('[data-seat-id="hero"] [data-card-state="face"]').length).toBe(2);
+    expect(host.querySelectorAll('[data-seat-id="hero"] [class*="backLayer"]').length).toBe(0);
 
     // Folding in Quick drill applies motion_fold to Hero's cards
     store.selectDrillTicket('fold');
@@ -155,12 +156,13 @@ describe('TrainingRoom UI integration', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(host.querySelectorAll('[class*="motion_fold"]').length).toBe(0);
 
-    // Re-enable normal motion and start fresh duel hand -> deals Hero's 2 cards with motion_deal,
+    // Re-enable normal motion and start fresh duel hand -> renders Hero's 2 hole cards immediately face-up,
     // then advancing to flop animates the 3 flop cards and triggers chipFlight
     updateAppearance({ motion: 'system', minimalCards: false }, { persist: false });
     await store.startHeadsUpDuel(999);
     await new Promise((r) => setTimeout(r, 30));
-    expect(host.querySelectorAll('[class*="motion_deal"]').length).toBe(2);
+    expect(host.querySelectorAll('[data-seat-id="hero"] [data-card-state="face"]').length).toBe(2);
+    expect(host.querySelectorAll('[data-seat-id="hero"] [class*="backLayer"]').length).toBe(0);
 
     await store.applyPreset('duel_preflop');
     await new Promise((r) => setTimeout(r, 30));

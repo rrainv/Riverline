@@ -361,7 +361,7 @@ export function App() {
             group: 'rooms',
             label: loc('Solve A-7-2r (BTN vs BB)', 'Рассчитать A-7-2r (BTN vs BB)', 'פתור A-7-2r (BTN מול BB)'),
             hint: t('rooms.strategy.nav'),
-            searchIndex: 'solve a72r a-7-2 flop cbet solver gto dcfr солвер סולבר',
+            searchIndex: 'solve a72r a-7-2r a-7-2 btn vs bb flop cbet solver gto dcfr солвер סולבר',
             iconRoute: 'strategy',
             onSelect: () => {
               navigateTo('strategy');

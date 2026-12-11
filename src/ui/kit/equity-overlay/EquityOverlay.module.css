@@ -142,7 +142,7 @@
   border: 1px solid var(--overlay-line);
   background: var(--well);
   color: var(--overlay-ink);
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: var(--fs-small);
 }
 
@@ -158,7 +158,7 @@
 }
 
 .customRangeStatusInvalid {
-  color: var(--bad);
+  color: var(--danger);
 }
 
 .priceBox {

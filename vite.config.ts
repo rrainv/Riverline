@@ -40,7 +40,11 @@ export default defineConfig({
           if (norm.includes('/src/i18n/locales/')) {
             return 'i18n-locales';
           }
-          if (norm.includes('/engine/') || norm.includes('/src/engine-api/')) {
+          if (
+            norm.includes('/engine/') ||
+            norm.includes('/src/engine-api/') ||
+            norm.includes('/src/domain/desktop/desktopBridge.ts')
+          ) {
             return 'engine-core';
           }
           if (norm.includes('/src/ui/kit/sheet/') || norm.endsWith('.sheet.tsx')) {
@@ -50,9 +54,9 @@ export default defineConfig({
             norm.includes('/src/ui/kit/') ||
             norm.includes('/src/domain/appearance.ts') ||
             norm.includes('/src/domain/audio/tableAudio.ts') ||
-            norm.includes('/src/domain/desktop/desktopBridge.ts') ||
             norm.includes('/src/domain/gameSettings/') ||
             norm.includes('/src/domain/shellState.ts') ||
+            norm.includes('/src/domain/storage/') ||
             norm.includes('/src/i18n/')
           ) {
             return 'ui-kit';

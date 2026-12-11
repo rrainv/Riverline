@@ -2,7 +2,6 @@ import type { StrategyStore, StrategyViewId } from '../../../domain/strategy';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import { loc } from '../../../i18n';
 import { Button } from '../../kit/button/Button';
-import { Chip } from '../../kit/chip/Chip';
 import { Panel } from '../../kit/panel/Panel';
 import styles from './StrategyRoom.module.css';
 
@@ -93,9 +92,8 @@ export function SolverToolsHub({ store }: { readonly store: StrategyStore }) {
         const cta = loc(tool.cta[0], tool.cta[1], tool.cta[2]);
         return (
           <Panel key={tool.view} title={title} label={badge}>
-            <p className={styles.eyebrow}>{desc}</p>
+            <p className={styles.panelDesc}>{desc}</p>
             <div className={styles.rulesControls}>
-              <Chip>{badge}</Chip>
               <Button
                 variant="secondary"
                 onClick={() => {

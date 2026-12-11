@@ -1,18 +1,18 @@
 .topBar {
   position: relative;
-  z-index: var(--z-panel);
+  z-index: var(--z-overlay);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--sp-4);
+  gap: var(--sp-5);
   height: 60px;
-  padding-inline: 24px;
+  padding-inline: var(--sp-8);
 }
 
 .leftZone {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
   min-width: 0;
   justify-self: start;
 }
@@ -27,7 +27,7 @@
 .rightZone {
   display: flex;
   align-items: center;
-  gap: var(--sp-2-5);
+  gap: var(--sp-4);
   min-width: 0;
   justify-self: end;
 }
@@ -35,10 +35,10 @@
 .brandBtn {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2-5);
+  gap: var(--sp-4);
   flex: none;
   border-radius: var(--radius-pill);
-  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1);
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2);
   transition: transform var(--dur-1) var(--ease-out);
 }
 
@@ -61,7 +61,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
+  box-shadow: var(--shadow);
   transition:
     box-shadow var(--dur-2) var(--ease-out),
     transform var(--dur-1) var(--ease-out);
@@ -85,7 +85,7 @@
   display: inline-flex;
   align-items: center;
   height: var(--h-chip);
-  padding-inline: var(--sp-4);
+  padding-inline: var(--sp-5);
   border-radius: var(--radius-pill);
   border: 1px solid var(--line2);
   background: var(--pill-bg);
@@ -101,15 +101,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-4);
+  gap: var(--sp-5);
   min-inline-size: 320px;
   max-inline-size: 420px;
   height: var(--h-input);
-  padding-inline: var(--sp-5);
+  padding-inline: var(--sp-6);
   border-radius: var(--radius-pill);
   background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
+  border: var(--panel-border);
+  box-shadow: var(--shadow);
   color: var(--text2);
   font-size: var(--fs-small);
   white-space: nowrap;
@@ -123,7 +123,7 @@
 
 .searchPill:hover {
   background: var(--hover);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--panel-border));
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line2));
   color: var(--text);
   box-shadow: var(--shadow), 0 0 16px color-mix(in srgb, var(--accent) 14%, transparent);
 }
@@ -131,7 +131,7 @@
 .searchLeft {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2-5);
+  gap: var(--sp-4);
   min-width: 0;
 }
 
@@ -152,9 +152,9 @@
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2-5);
+  gap: var(--sp-4);
   height: var(--h-input);
-  padding-inline: var(--sp-5);
+  padding-inline: var(--sp-6);
   border-radius: var(--radius-pill);
   background: var(--pill-bg);
   border: 1px solid var(--line2);
@@ -187,7 +187,7 @@
 
 .pillUpdate {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--sel-bg);
   color: var(--accent-text);
   font-weight: var(--fw-semibold);
 }
@@ -210,11 +210,11 @@
     color-mix(in srgb, var(--accent) 18%, var(--panel-bg)),
     var(--well)
   );
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line2));
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line2));
   color: var(--text);
   cursor: pointer;
   flex: none;
-  box-shadow: var(--shadow), inset 0 1px 0 var(--bevel-hi);
+  box-shadow: var(--shadow);
   transition:
     border-color var(--dur-1) var(--ease-out),
     background-color var(--dur-1) var(--ease-out),
@@ -230,9 +230,18 @@
 
 .avatarBtn:focus-visible,
 .searchPill:focus-visible,
-.pill:focus-visible {
+.pill:focus-visible,
+.miniChip:focus-visible,
+.accountActionRow:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
+}
+
+.avatarInitial {
+  font-family: var(--font-head);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-bold);
+  color: var(--accent-text);
 }
 
 .avatarSvg {
@@ -241,52 +250,100 @@
   display: block;
 }
 
-.presetWrap {
+.accountWrap {
   position: relative;
   flex: none;
 }
 
-.presetMenu {
+.accountMenu {
   position: absolute;
-  inset-block-start: calc(100% + var(--sp-2));
+  inset-block-start: calc(100% + var(--sp-4));
   inset-inline-end: 0;
-  z-index: var(--z-overlay);
-  min-inline-size: 280px;
+  z-index: var(--z-dialog);
+  min-inline-size: 300px;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-3);
+  gap: var(--sp-3);
+  padding: var(--sp-5);
   border-radius: var(--radius);
   background: var(--overlay-bg);
   border: 1px solid var(--overlay-line);
   box-shadow: var(--elev-4);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(16px);
 }
 
-.profileHead {
+.accountHead {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-2) var(--sp-2);
+  gap: var(--sp-4);
+  padding-block-end: var(--sp-4);
   border-block-end: 1px solid var(--line);
-  margin-block-end: var(--sp-1);
 }
 
-.profileTitle {
+.accountBadge {
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: var(--radius-pill);
+  background: var(--sel-bg);
+  border: 1px solid var(--accent);
+  color: var(--accent-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-head);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-body);
+  flex: none;
+}
+
+.accountIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.accountName {
   font-size: var(--fs-small);
   font-weight: var(--fw-bold);
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.profileMeta {
-  font-family: var(--font-num);
+.accountStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
   font-size: var(--fs-caption);
-  color: var(--accent-text);
+  color: var(--text2);
 }
 
-.presetHeader {
-  padding: var(--sp-1) var(--sp-2);
+.statusDotOk,
+.statusDotWarn {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: var(--radius-pill);
+  flex: none;
+}
+
+.statusDotOk {
+  background: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
+}
+
+.statusDotWarn {
+  background: var(--danger);
+}
+
+.accountField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.accountFieldLabel {
   font-size: var(--fs-micro);
   font-weight: var(--fw-semibold);
   letter-spacing: var(--ls-label);
@@ -294,70 +351,28 @@
   color: var(--text3);
 }
 
-.presetItem {
-  appearance: none;
+.accountNameRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--sp-3);
-  inline-size: 100%;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-s);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text);
-  font-family: inherit;
-  font-size: var(--fs-small);
-  cursor: pointer;
-  text-align: start;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out);
 }
 
-.presetItem:hover {
-  background: var(--hover);
-}
-
-.presetItemActive {
-  background: var(--sel-bg);
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-
-.presetName {
-  font-weight: var(--fw-medium);
-}
-
-.presetMeta {
-  font-family: var(--font-num);
-  font-size: var(--fs-micro);
-  color: var(--text3);
-}
-
-.presetFooter {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-block-start: var(--sp-1);
-  padding-block-start: var(--sp-2);
-  border-block-start: 1px solid var(--line);
-}
-
-.presetInput {
+.accountInput {
   flex: 1 1 auto;
   min-inline-size: 0;
-  padding: var(--sp-1) var(--sp-2);
+  height: var(--h-control);
+  padding-inline: var(--sp-4);
   border-radius: var(--radius-s);
   border: 1px solid var(--line2);
   background: var(--well);
   color: var(--text);
-  font-size: var(--fs-caption);
+  font-size: var(--fs-small);
 }
 
-.presetManageBtn {
+.accountSaveBtn {
   appearance: none;
-  padding: var(--sp-1) var(--sp-3);
+  height: var(--h-control);
+  padding-inline: var(--sp-5);
   border-radius: var(--radius-s);
   border: 1px solid var(--line2);
   background: var(--well);
@@ -367,44 +382,49 @@
   cursor: pointer;
 }
 
-.presetManageBtn:hover {
+.accountSaveBtn:hover {
   border-color: var(--accent);
+  background: var(--hover);
 }
 
-.profileDivider {
+.accountDivider {
   block-size: 1px;
   background: var(--line);
-  margin-block: var(--sp-2);
+  margin-block: var(--sp-1);
 }
 
 .quickRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-2);
+  gap: var(--sp-4);
+  padding-block: var(--sp-1);
 }
 
 .quickLabel {
-  font-size: var(--fs-caption);
+  font-size: var(--fs-small);
   color: var(--text2);
 }
 
 .langPills {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-3);
 }
 
 .miniChip {
   appearance: none;
-  padding: var(--sp-0-5) var(--sp-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--h-chip);
+  padding-inline: var(--sp-4);
   border-radius: var(--radius-pill);
   border: 1px solid var(--line2);
   background: var(--well);
   color: var(--text2);
   font-family: var(--font);
-  font-size: var(--fs-micro);
+  font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
   cursor: pointer;
   transition:
@@ -424,10 +444,39 @@
   color: var(--accent-text);
 }
 
+.accountActionRow {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  inline-size: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-small);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+
+.accountActionRow:hover {
+  background: var(--hover);
+  border-color: var(--line2);
+}
+
+.accountArrow {
+  color: var(--text3);
+  font-size: var(--fs-body);
+}
+
 .kbd {
   font-family: var(--font-num);
   font-size: var(--fs-micro);
-  padding: 1px var(--sp-3);
+  padding: var(--sp-1) var(--sp-4);
   border-radius: 5px;
   border: 1px solid var(--line2);
   color: var(--text2);
@@ -436,8 +485,8 @@
 .windowControls {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
-  padding-inline-start: var(--sp-2-5);
+  gap: var(--sp-2);
+  padding-inline-start: var(--sp-4);
   margin-inline-start: var(--sp-1);
   border-inline-start: 1px solid var(--line);
 }

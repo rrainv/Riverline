@@ -29,7 +29,7 @@
   margin-inline: auto;
   padding-block-start: var(--sp-2);
   padding-inline: 32px;
-  padding-block-end: 86px;
+  padding-block-end: 112px;
   min-height: 0;
   transition:
     grid-template-columns var(--dur-3) var(--ease-out),
@@ -56,7 +56,7 @@
   overflow-y: auto;
   padding-inline: var(--sp-9);
   margin-inline: calc(var(--sp-9) * -1);
-  padding-block-end: var(--sp-6);
+  padding-block-end: var(--sp-8);
   animation: viewIn var(--dur-3) var(--ease-out) both;
 }
 
@@ -94,7 +94,7 @@
   max-inline-size: 100%;
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  background: color-mix(in srgb, var(--panel-bg) 86%, transparent);
   border: 1px solid color-mix(in srgb, var(--line2) 80%, transparent);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent),
@@ -333,7 +333,7 @@
 .cornerTimerRunning {
   border-color: var(--accent);
   color: var(--text);
-  background: var(--accent-soft);
+  background: var(--sel-bg);
 }
 
 .cornerResetBtn {
@@ -435,7 +435,7 @@
   border: 1px solid var(--line2);
   background: var(--well);
   color: var(--text);
-  font-family: var(--font-sans);
+  font-family: var(--font);
   font-size: var(--fs-caption);
   line-height: var(--lh-snug);
   resize: none;
@@ -525,8 +525,8 @@
   align-items: center;
   padding: 2px var(--sp-3);
   border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
+  background: var(--sel-bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line2));
   color: var(--accent-text);
   font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
@@ -551,8 +551,8 @@
   min-block-size: var(--h-input);
   padding: 0 var(--sp-4);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line2));
+  background: var(--sel-bg);
   color: var(--text);
   font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);

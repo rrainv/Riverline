@@ -329,6 +329,7 @@ export function HomeRoom({
       }),
     }));
 
+  void leakRows;
   const lampMood: LampMood = loading
     ? 'thinking'
     : visitState === 'first_visit'
@@ -549,6 +550,20 @@ export function HomeRoom({
             loading={loading}
           >
             <div className={styles.coachCard}>
+              <div className={styles.leakWatermark} aria-hidden="true">
+                {Array.from({ length: 18 }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={
+                      i === 4 || i === 11
+                        ? `${styles.leakGhostCell} ${styles.leakGhostCellAccent}`
+                        : i === 7 || i === 14
+                          ? `${styles.leakGhostCell} ${styles.leakGhostCellOk}`
+                          : styles.leakGhostCell
+                    }
+                  />
+                ))}
+              </div>
               <div className={styles.leakHeader}>
                 <div className={styles.leakTitleGroup}>
                   <span className={styles.eyebrow}>{t('home.leak.heading')}</span>
@@ -575,45 +590,11 @@ export function HomeRoom({
                 </Button>
               </div>
 
-              {topLeak !== null || visitState !== 'first_visit' ? (
-                <div
-                  className={`${styles.leakGhostGrid} ${styles.leakGhostLive}`}
-                  style={{ '--leak-cols': leakMap.positions.length } as Record<string, number>}
-                  role="img"
-                  aria-label={t('home.leak.aria')}
-                  dir="ltr"
-                >
-                  {leakRows.flatMap((row) =>
-                    row.cells.map((cell) => (
-                      <span
-                        key={cell.id}
-                        className={
-                          cell.tone === 'overHigh' || cell.tone === 'underHigh'
-                            ? `${styles.leakGhostCell} ${styles.leakGhostCellAccent}`
-                            : cell.tone === 'okLow' || cell.tone === 'overLow' || cell.tone === 'underLow'
-                              ? `${styles.leakGhostCell} ${styles.leakGhostCellOk}`
-                              : styles.leakGhostCell
-                        }
-                      />
-                    )),
-                  )}
-                </div>
-              ) : (
-                <div className={styles.leakGhostGrid} aria-hidden="true">
-                  {Array.from({ length: 18 }).map((_, i) => (
-                    <span
-                      key={i}
-                      className={
-                        i === 4 || i === 11
-                          ? `${styles.leakGhostCell} ${styles.leakGhostCellAccent}`
-                          : i === 7 || i === 14
-                            ? `${styles.leakGhostCell} ${styles.leakGhostCellOk}`
-                            : styles.leakGhostCell
-                      }
-                    />
-                  ))}
-                </div>
-              )}
+              <div
+                className={styles.leakVisSpacer}
+                role="img"
+                aria-label={t('home.leak.aria')}
+              />
 
               <p className={styles.leakCaption}>
                 {topLeak
@@ -821,16 +802,6 @@ export function HomeRoom({
             <div className={styles.heroCtaStack}>
               <p className={styles.heroSubtitle}>{t('home.firstVisit.title')}</p>
             </div>
-          ) : primaryStep && primaryStepContent ? (
-            <div className={styles.bentoNextBar}>
-              <div className={styles.bentoNextText}>
-                <span className={styles.bentoNextTitle}>{primaryStepContent.title}</span>
-                <span className={styles.bentoNextSub}>{primaryStepContent.reason}</span>
-              </div>
-              <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
-                {primaryStepContent.cta}
-              </Button>
-            </div>
           ) : null}
         </section>
 
@@ -1015,9 +986,22 @@ export function HomeRoom({
             </Panel>
           )}
 
-          {visitState !== 'first_visit' && offers.length > 0 && (
+          {visitState !== 'first_visit' && (primaryStepContent || offers.length > 0) && (
             <section aria-label={t('home.offers.eyebrow')} className={styles.bentoOffersRail}>
-              {offers.slice(0, 2).map((offer) => {
+              {primaryStep && primaryStepContent && (
+                <button
+                  type="button"
+                  className={`${styles.bentoOfferPill} ${styles.bentoOfferPrimary}`}
+                  onClick={() => runAction(primaryStep.action)}
+                >
+                  <span className={styles.bentoOfferMeta}>
+                    <span className={styles.eyebrow}>{primaryStepContent.cta}</span>
+                    <span className={styles.bentoOfferTitle}>{primaryStepContent.title}</span>
+                  </span>
+                  <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
+                </button>
+              )}
+              {offers.slice(0, primaryStepContent ? 1 : 2).map((offer) => {
                 const info = renderOfferContent(offer);
                 return (
                   <button

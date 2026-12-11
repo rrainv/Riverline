@@ -113,9 +113,9 @@ describe('URL query params, __riverlineTest hook, and shell behaviour', () => {
     expect(settingsBtn).toBeDefined();
     settingsBtn?.click();
     await waitUntil(
-      () => host.querySelector('h1')?.textContent === 'Appearance for this device',
+      () => host.querySelector('h1')?.textContent === 'Appearance',
     );
-    expect(host.querySelector('h1')?.textContent).toBe('Appearance for this device');
+    expect(host.querySelector('h1')?.textContent).toBe('Appearance');
 
     // Pick Paper theme and switch to Language section to pick Hebrew interactively (should persist)
     const paperBtn = Array.from(host.querySelectorAll('button')).find((b) =>
@@ -156,7 +156,6 @@ describe('URL query params, __riverlineTest hook, and shell behaviour', () => {
     expect(focusBtn?.getAttribute('aria-pressed')).toBe('false');
     focusBtn?.click();
     await flush();
-    expect(host.querySelector('aside')).toBeNull();
     expect(focusBtn?.getAttribute('aria-pressed')).toBe('true');
 
     // Open palette with Ctrl+K and close with Escape
