@@ -25,7 +25,7 @@ fn main(){
         let map:Vec<usize>=nums(it.next().unwrap());
         let _nbk:usize=it.next().unwrap().trim().parse().unwrap();
         let bs:Vec<usize>=nums(it.next().unwrap()); let be:Vec<usize>=nums(it.next().unwrap());
-        branches.push(RiverBranchSpec{weight:wh[0],card0:bc0,card1:bc1,river_to_turn_idx:map,bucket_starts:bs,bucket_ends:be});
+        branches.push(RiverBranchSpec{weight:wh[0],card0:bc0,card1:bc1,river_to_turn_idx:map,bucket_starts:bs,bucket_ends:be,iso_perms:Vec::new()});
     }
     let nl:usize=it.next().unwrap().trim().parse().unwrap();
     let mut tmpl:Vec<Option<(f64,f64,Vec<RiverNodeFlat>)>>=vec![None;nt];

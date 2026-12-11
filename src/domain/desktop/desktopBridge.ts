@@ -153,3 +153,21 @@ export async function installDesktopUpdate(): Promise<boolean> {
   if (!isTauriDesktop()) return false;
   return tauriInvoke<boolean>('install_update');
 }
+
+export interface OnnxSlotStatus {
+  readonly featureEnabled: boolean;
+  readonly loadedModelPath: string | null;
+  readonly inputDim: number;
+  readonly outputDim: number;
+}
+
+export async function loadDesktopTurnModel(
+  path: string,
+  hexKey?: string,
+): Promise<OnnxSlotStatus | null> {
+  if (!isTauriDesktop()) return null;
+  return tauriInvoke<OnnxSlotStatus>('load_turn_model_native', {
+    path,
+    hexKey: hexKey ?? null,
+  });
+}

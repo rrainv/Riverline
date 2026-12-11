@@ -11,6 +11,29 @@ pub struct RiverBranchSpec {
     pub river_to_turn_idx: Vec<usize>,
     pub bucket_starts: Vec<usize>,
     pub bucket_ends: Vec<usize>,
+    /// Optional exact suit-isomorphic twin permutations: each entry `perm` maps
+    /// a canonical river combo's turn index `t0` to the twin river's corresponding
+    /// turn index `perm[t0]`. Total branch weight is `weight * (1 + iso_perms.len())`.
+    pub iso_perms: Vec<Vec<usize>>,
+}
+
+impl RiverBranchSpec {
+    #[inline]
+    pub fn effective_weight(&self) -> f64 {
+        self.weight * ((1 + self.iso_perms.len()) as f64)
+    }
+}
+
+#[inline]
+fn scatter_branch_cfv(b: &RiverBranchSpec, cfv_r: &[f32], unit_ws: f64, out_cfv: &mut [f64]) {
+    for (i, &val) in cfv_r.iter().enumerate() {
+        let v = (val as f64) * unit_ws;
+        let t0 = b.river_to_turn_idx[i];
+        out_cfv[t0] += v;
+        for perm in &b.iso_perms {
+            out_cfv[perm[t0]] += v;
+        }
+    }
 }
 
 struct RiverSubtreeState {
@@ -418,7 +441,7 @@ impl TurnSolverCore {
         assert!(!branches.is_empty(), "TurnSolverCore requires at least one river branch");
         let r_turn = turn_card0.len();
         let n_turn = turn_nodes.len();
-        let total_river_weight: f64 = branches.iter().map(|b| b.weight).sum::<f64>().max(1.0);
+        let total_river_weight: f64 = branches.iter().map(|b| b.effective_weight()).sum::<f64>().max(1.0);
 
         let mut turn_regrets = Vec::with_capacity(n_turn);
         let mut turn_cum_strat = Vec::with_capacity(n_turn);
@@ -811,10 +834,7 @@ impl TurnSolverCore {
                         &opp_r[..rb],
                         &mut cfv_r[..rb],
                     );
-                    for i in 0..rb {
-                        let t_idx = self.branches[b_idx].river_to_turn_idx[i];
-                        out_cfv[t_idx] += (cfv_r[i] as f64) * weight_scale;
-                    }
+                    scatter_branch_cfv(&self.branches[b_idx], &cfv_r[..rb], weight_scale, out_cfv);
                 }
                 self.branch_opp_r = opp_r;
                 self.branch_cfv_r = cfv_r;
@@ -887,9 +907,7 @@ impl TurnSolverCore {
                 for (b_idx, cfv_r) in branch_cfvs.iter().enumerate() {
                     let b = &self.branches[b_idx];
                     let weight_scale = b.weight * inv_w;
-                    for (i, &val) in cfv_r.iter().enumerate() {
-                        out_cfv[b.river_to_turn_idx[i]] += (val as f64) * weight_scale;
-                    }
+                    scatter_branch_cfv(b, cfv_r, weight_scale, out_cfv);
                 }
                 return;
             }
@@ -929,10 +947,7 @@ impl TurnSolverCore {
                         &mut cfv_r[..rb],
                     );
                 }
-                for i in 0..rb {
-                    let t_idx = self.branches[b_idx].river_to_turn_idx[i];
-                    out_cfv[t_idx] += (cfv_r[i] as f64) * weight_scale;
-                }
+                scatter_branch_cfv(&self.branches[b_idx], &cfv_r[..rb], weight_scale, out_cfv);
             }
             self.branch_own_r = own_r;
             self.branch_opp_r = opp_r;
@@ -1200,10 +1215,7 @@ impl TurnSolverCore {
                     );
                     v
                 };
-                for i in 0..rb {
-                    let t_idx = self.branches[b_idx].river_to_turn_idx[i];
-                    out[t_idx] += (cfv_r[i] as f64) * ws;
-                }
+                scatter_branch_cfv(&self.branches[b_idx], &cfv_r, ws, &mut out);
             }
             return out;
         }
@@ -1274,7 +1286,7 @@ impl TurnSolverCore {
         let mut z_weighted = 0.0f64;
         for b in &self.branches {
             let rb = b.card0.len();
-            let ws = b.weight * inv_w;
+            let ws = b.effective_weight() * inv_w;
             let mut ip_card = [0.0f64; 52];
             let mut ip_tot = 0.0f64;
             for j in 0..rb {
@@ -1314,7 +1326,8 @@ impl TurnSolverCore {
 
         for b in &self.branches {
             let rb = b.card0.len();
-            let ws = b.weight * inv_w;
+            let unit_ws = b.weight * inv_w;
+            let eff_ws = b.effective_weight() * inv_w;
             let mut ip_card = [0.0f64; 52];
             let mut oop_card = [0.0f64; 52];
             let mut ip_tot = 0.0f64;
@@ -1343,13 +1356,17 @@ impl TurnSolverCore {
                 let c1 = b.card1[i] as usize;
                 let vo_ip = ip_tot - ip_card[c0] - ip_card[c1] + ip_p[t];
                 let vo_oop = oop_tot - oop_card[c0] - oop_card[c1] + oop_p[t];
-                oop_valid_opp[t] += vo_ip * ws;
-                ip_valid_opp[t] += vo_oop * ws;
+                oop_valid_opp[t] += vo_ip * unit_ws;
+                ip_valid_opp[t] += vo_oop * unit_ws;
+                for perm in &b.iso_perms {
+                    oop_valid_opp[perm[t]] += vo_ip * unit_ws;
+                    ip_valid_opp[perm[t]] += vo_oop * unit_ws;
+                }
                 if oop_p[t] > 0.0 {
                     branch_z += oop_p[t] * vo_ip;
                 }
             }
-            z_weighted += branch_z * ws;
+            z_weighted += branch_z * eff_ws;
         }
 
         let mut oop_ev = vec![0.0f64; self.r_turn];
@@ -1482,10 +1499,7 @@ impl TurnSolverCore {
                     );
                     v
                 };
-                for i in 0..rb {
-                    let t_idx = self.branches[b_idx].river_to_turn_idx[i];
-                    out[t_idx] += (cfv_r[i] as f64) * ws;
-                }
+                scatter_branch_cfv(&self.branches[b_idx], &cfv_r, ws, &mut out);
             }
             return out;
         }
@@ -1561,6 +1575,10 @@ impl TurnSolverCore {
                 let vo_oop = oop_tot - oop_card[c0] - oop_card[c1] + oop_p[t];
                 oop_valid_opp[t] += vo_ip * ws;
                 ip_valid_opp[t] += vo_oop * ws;
+                for perm in &b.iso_perms {
+                    oop_valid_opp[perm[t]] += vo_ip * ws;
+                    ip_valid_opp[perm[t]] += vo_oop * ws;
+                }
             }
         }
 
@@ -1728,4 +1746,274 @@ pub fn build_street_tree(
         0, 0.0, 0.0, 0, false, false,
     );
     nodes
+}
+
+const S4_PERMS: [[u8; 4]; 24] = [
+    [0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 1, 3], [0, 2, 3, 1], [0, 3, 1, 2], [0, 3, 2, 1],
+    [1, 0, 2, 3], [1, 0, 3, 2], [1, 2, 0, 3], [1, 2, 3, 0], [1, 3, 0, 2], [1, 3, 2, 0],
+    [2, 0, 1, 3], [2, 0, 3, 1], [2, 1, 0, 3], [2, 1, 3, 0], [2, 3, 0, 1], [2, 3, 1, 0],
+    [3, 0, 1, 2], [3, 0, 2, 1], [3, 1, 0, 2], [3, 1, 2, 0], [3, 2, 0, 1], [3, 2, 1, 0],
+];
+
+#[inline]
+fn permute_card_suit(card: u8, suit_perm: &[u8; 4]) -> u8 {
+    (card / 4) * 4 + suit_perm[(card % 4) as usize]
+}
+
+/// Builds exact suit-isomorphic canonical river branches for a 4-card turn board.
+/// Computes the exact joint stabilizer group G <= S_4 of `(board, oop_prior, ip_prior)`
+/// and collapses each G-orbit of river cards into a single canonical subtree with exact
+/// `iso_perms` scatter maps (zero approximation, bit-accurate EVs & exploitability).
+pub fn build_canonical_river_branches(
+    board: [u8; 4],
+    turn_card0: &[u8],
+    turn_card1: &[u8],
+    oop_prior: &[f64],
+    ip_prior: &[f64],
+) -> Vec<RiverBranchSpec> {
+    let r_turn = turn_card0.len();
+    let mut blocked = [false; 52];
+    for &b in &board {
+        blocked[b as usize] = true;
+    }
+
+    // Lookup table: (min_card, max_card) -> turn combo index
+    let mut pair_to_turn = vec![usize::MAX; 52 * 52];
+    for t_idx in 0..r_turn {
+        let a = turn_card0[t_idx].min(turn_card1[t_idx]) as usize;
+        let b = turn_card0[t_idx].max(turn_card1[t_idx]) as usize;
+        pair_to_turn[a * 52 + b] = t_idx;
+    }
+
+    // 1. Find exact joint stabilizer group G of (board, oop_prior, ip_prior)
+    let mut board_sorted = board;
+    board_sorted.sort_unstable();
+    let mut stabilizer: Vec<([u8; 4], Vec<usize>)> = Vec::new();
+    for perm in S4_PERMS {
+        let mut pb = [
+            permute_card_suit(board[0], &perm),
+            permute_card_suit(board[1], &perm),
+            permute_card_suit(board[2], &perm),
+            permute_card_suit(board[3], &perm),
+        ];
+        pb.sort_unstable();
+        if pb != board_sorted {
+            continue;
+        }
+        let mut turn_perm = vec![0usize; r_turn];
+        let mut valid = true;
+        for t_idx in 0..r_turn {
+            let pc0 = permute_card_suit(turn_card0[t_idx], &perm);
+            let pc1 = permute_card_suit(turn_card1[t_idx], &perm);
+            let a = pc0.min(pc1) as usize;
+            let b = pc0.max(pc1) as usize;
+            let mapped = pair_to_turn[a * 52 + b];
+            if mapped == usize::MAX
+                || (oop_prior[mapped] - oop_prior[t_idx]).abs() > 1e-9
+                || (ip_prior[mapped] - ip_prior[t_idx]).abs() > 1e-9
+            {
+                valid = false;
+                break;
+            }
+            turn_perm[t_idx] = mapped;
+        }
+        if valid {
+            stabilizer.push((perm, turn_perm));
+        }
+    }
+
+    // 2. Partition the 48 unblocked river cards into exact G-orbits
+    let mut visited = [false; 52];
+    let mut branches = Vec::with_capacity(48);
+    for river_card in 0..52u8 {
+        if blocked[river_card as usize] || visited[river_card as usize] {
+            continue;
+        }
+        visited[river_card as usize] = true;
+
+        let mut iso_perms = Vec::new();
+        for (perm, turn_perm) in &stabilizer {
+            let twin = permute_card_suit(river_card, perm);
+            if !visited[twin as usize] {
+                visited[twin as usize] = true;
+                iso_perms.push(turn_perm.clone());
+            }
+        }
+
+        let mut entries: Vec<(u64, usize, u8, u8)> = Vec::with_capacity(r_turn);
+        for t_idx in 0..r_turn {
+            let c0 = turn_card0[t_idx];
+            let c1 = turn_card1[t_idx];
+            if c0 == river_card || c1 == river_card {
+                continue;
+            }
+            let sc = crate::eval::evaluate_seven_codes([
+                c0, c1, board[0], board[1], board[2], board[3], river_card,
+            ]);
+            entries.push((sc, t_idx, c0, c1));
+        }
+        entries.sort_unstable_by_key(|e| e.0);
+        let rb = entries.len();
+        let mut b_c0 = Vec::with_capacity(rb);
+        let mut b_c1 = Vec::with_capacity(rb);
+        let mut b_map = Vec::with_capacity(rb);
+        let mut starts = Vec::new();
+        let mut ends = Vec::new();
+        for &(_, t_idx, c0, c1) in &entries {
+            b_c0.push(c0);
+            b_c1.push(c1);
+            b_map.push(t_idx);
+        }
+        let mut cur = 0;
+        while cur < rb {
+            let mut end = cur + 1;
+            while end < rb && entries[end].0 == entries[cur].0 {
+                end += 1;
+            }
+            starts.push(cur);
+            ends.push(end);
+            cur = end;
+        }
+        branches.push(RiverBranchSpec {
+            weight: 1.0,
+            card0: b_c0,
+            card1: b_c1,
+            river_to_turn_idx: b_map,
+            bucket_starts: starts,
+            bucket_ends: ends,
+            iso_perms,
+        });
+    }
+    branches
+}
+
+#[cfg(test)]
+mod iso_tests {
+    use super::*;
+
+    fn build_unmerged_48_branches(
+        board: [u8; 4],
+        turn_card0: &[u8],
+        turn_card1: &[u8],
+    ) -> Vec<RiverBranchSpec> {
+        let mut blocked = [false; 52];
+        for &b in &board {
+            blocked[b as usize] = true;
+        }
+        let r_turn = turn_card0.len();
+        let mut branches = Vec::with_capacity(48);
+        for river_card in 0..52u8 {
+            if blocked[river_card as usize] {
+                continue;
+            }
+            let mut entries: Vec<(u64, usize, u8, u8)> = Vec::with_capacity(r_turn);
+            for t_idx in 0..r_turn {
+                let c0 = turn_card0[t_idx];
+                let c1 = turn_card1[t_idx];
+                if c0 == river_card || c1 == river_card {
+                    continue;
+                }
+                let sc = crate::eval::evaluate_seven_codes([
+                    c0, c1, board[0], board[1], board[2], board[3], river_card,
+                ]);
+                entries.push((sc, t_idx, c0, c1));
+            }
+            entries.sort_unstable_by_key(|e| e.0);
+            let rb = entries.len();
+            let mut b_c0 = Vec::with_capacity(rb);
+            let mut b_c1 = Vec::with_capacity(rb);
+            let mut b_map = Vec::with_capacity(rb);
+            let mut starts = Vec::new();
+            let mut ends = Vec::new();
+            for &(_, t_idx, c0, c1) in &entries {
+                b_c0.push(c0);
+                b_c1.push(c1);
+                b_map.push(t_idx);
+            }
+            let mut cur = 0;
+            while cur < rb {
+                let mut end = cur + 1;
+                while end < rb && entries[end].0 == entries[cur].0 {
+                    end += 1;
+                }
+                starts.push(cur);
+                ends.push(end);
+                cur = end;
+            }
+            branches.push(RiverBranchSpec {
+                weight: 1.0,
+                card0: b_c0,
+                card1: b_c1,
+                river_to_turn_idx: b_map,
+                bucket_starts: starts,
+                bucket_ends: ends,
+                iso_perms: Vec::new(),
+            });
+        }
+        branches
+    }
+
+    #[test]
+    fn canonical_river_merging_matches_exact_48_rivers() {
+        // Monotone turn board (As Ks 9s 4s -> 3 unused suits, |G|=6 -> 22 branches instead of 48!)
+        let board = [48u8, 44u8, 28u8, 8u8];
+        let mut blocked = [false; 52];
+        for &b in &board {
+            blocked[b as usize] = true;
+        }
+        // Small suit-symmetric range subset (all combos of ranks A, K, Q, J, T)
+        let mut tc0 = Vec::new();
+        let mut tc1 = Vec::new();
+        for c0 in 32..52u8 {
+            if blocked[c0 as usize] { continue; }
+            for c1 in (c0 + 1)..52u8 {
+                if blocked[c1 as usize] { continue; }
+                tc0.push(c0);
+                tc1.push(c1);
+            }
+        }
+        let n = tc0.len();
+        let oop_prior = vec![1.0 / (n as f64); n];
+        let ip_prior = vec![1.0 / (n as f64); n];
+
+        let unmerged = build_unmerged_48_branches(board, &tc0, &tc1);
+        let merged = build_canonical_river_branches(board, &tc0, &tc1, &oop_prior, &ip_prior);
+        assert_eq!(unmerged.len(), 48);
+        assert_eq!(merged.len(), 22, "Monotone turn must collapse 48 rivers to 22 exact orbits");
+
+        let turn_nodes = build_street_tree(10.0, 20.0, &[0.66], &[1.0], 1, true);
+        let mut tmpl: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = vec![None; turn_nodes.len()];
+        for (id, node) in turn_nodes.iter().enumerate() {
+            if node.is_terminal && node.terminal_reason == 1 {
+                let commit = node.invest0;
+                let rem = (20.0 - commit).max(0.0);
+                if rem > 0.05 {
+                    let pot_r = 10.0 + commit * 2.0;
+                    tmpl[id] = Some((pot_r, commit, build_street_tree(pot_r, rem, &[0.66], &[1.0], 1, true)));
+                }
+            }
+        }
+
+        let mut core_full = TurnSolverCore::new(
+            10.0, 0.0, 0.0, 1.5, 0.0, 2.0,
+            tc0.clone(), tc1.clone(), oop_prior.clone(), ip_prior.clone(),
+            turn_nodes.clone(), unmerged, tmpl.clone(),
+        );
+        let mut core_iso = TurnSolverCore::new(
+            10.0, 0.0, 0.0, 1.5, 0.0, 2.0,
+            tc0, tc1, oop_prior, ip_prior,
+            turn_nodes, merged, tmpl,
+        );
+        core_full.step_iterations(30);
+        core_iso.step_iterations(30);
+
+        let (oop_full, ip_full, expl_full) = core_full.compute_root_evs_and_exploitability();
+        let (oop_iso, ip_iso, expl_iso) = core_iso.compute_root_evs_and_exploitability();
+
+        assert!((expl_full - expl_iso).abs() < 1e-4, "expl mismatch: {expl_full} vs {expl_iso}");
+        for i in 0..n {
+            assert!((oop_full[i] - oop_iso[i]).abs() < 1e-4, "oop EV[{i}] mismatch: {} vs {}", oop_full[i], oop_iso[i]);
+            assert!((ip_full[i] - ip_iso[i]).abs() < 1e-4, "ip EV[{i}] mismatch: {} vs {}", ip_full[i], ip_iso[i]);
+        }
+    }
 }

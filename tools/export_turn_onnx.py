@@ -58,9 +58,13 @@ def main() -> int:
         width = int(meta.get("width", width))
         blocks = int(meta.get("blocks", blocks))
 
-    state = torch.load(ckpt_path, map_location="cpu", weights_only=True)
-    if isinstance(state, dict) and "model_state_dict" in state:
-        state = state["model_state_dict"]
+    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+    if isinstance(ckpt, dict) and ("state_dict" in ckpt or "model_state_dict" in ckpt):
+        width = int(ckpt.get("width", width))
+        blocks = int(ckpt.get("blocks", blocks))
+        state = ckpt.get("state_dict") or ckpt.get("model_state_dict")
+    else:
+        state = ckpt
 
     core = TurnCfvMlp(in_dim=2711, width=width, blocks=blocks)
     core.load_state_dict(state)

@@ -3,7 +3,8 @@
 //! executes solves off the UI thread with `AtomicBool` cancellation, and caches the
 //! active solved session for microsecond node inspection.
 
-use crate::onnx_slot::default_onnx_status;
+use crate::onnx_slot::{default_onnx_status, OnnxSlotStatus, TractTurnOracle};
+use riverline_solver::flop::FlopNeuralSolverCore;
 use riverline_solver::river::{RiverNodeFlat, RiverSolverCore};
 use riverline_solver::runouts::compute_next_card_runouts;
 use riverline_solver::turn::{RiverBranchSpec, TurnSolverCore};
@@ -33,6 +34,8 @@ struct CachedTurnEntry {
 pub struct NativeSolverState {
     pub active_river: Mutex<Option<Arc<RiverSolverCore>>>,
     pub active_turn: Mutex<Option<Arc<TurnSolverCore>>>,
+    pub active_flop: Mutex<Option<Arc<FlopNeuralSolverCore>>>,
+    pub active_oracle: Mutex<Option<Arc<TractTurnOracle>>>,
     river_lru: Mutex<VecDeque<CachedRiverEntry>>,
     turn_lru: Mutex<VecDeque<CachedTurnEntry>>,
     pub cancel_flag: Arc<AtomicBool>,
@@ -43,6 +46,8 @@ impl Default for NativeSolverState {
         Self {
             active_river: Mutex::new(None),
             active_turn: Mutex::new(None),
+            active_flop: Mutex::new(None),
+            active_oracle: Mutex::new(None),
             river_lru: Mutex::new(VecDeque::with_capacity(SOLVER_LRU_CAPACITY)),
             turn_lru: Mutex::new(VecDeque::with_capacity(SOLVER_LRU_CAPACITY)),
             cancel_flag: Arc::new(AtomicBool::new(false)),
@@ -179,15 +184,20 @@ pub struct NativeRiverSolveResponse {
 }
 
 #[tauri::command]
-pub fn get_native_capabilities() -> NativeCapabilities {
+pub fn get_native_capabilities(state: State<'_, NativeSolverState>) -> NativeCapabilities {
     let cpu_threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1);
-    let onnx = default_onnx_status();
+    let loaded = state
+        .active_oracle
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|o| o.model_name().to_string()))
+        .or_else(|| default_onnx_status().loaded_model_path);
     NativeCapabilities {
         native_solver: true,
         cpu_threads,
-        loaded_onnx_model: onnx.loaded_model_path,
+        loaded_onnx_model: loaded,
         app_version: env!("CARGO_PKG_VERSION").to_string(),
     }
 }
@@ -462,6 +472,7 @@ pub async fn solve_turn_native(
                 river_to_turn_idx: b.river_to_turn_idx,
                 bucket_starts: b.bucket_starts,
                 bucket_ends: b.bucket_ends,
+                iso_perms: Vec::new(),
             })
             .collect();
         let templates: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = request
@@ -641,4 +652,120 @@ pub async fn compute_runouts_native(
     })
     .await
     .map_err(|e| format!("Native runout thread failed: {e}"))
+}
+
+#[tauri::command]
+pub async fn load_turn_model_native(
+    path: String,
+    hex_key: Option<String>,
+    state: State<'_, NativeSolverState>,
+) -> Result<OnnxSlotStatus, String> {
+    let path_clone = path.clone();
+    let oracle = tauri::async_runtime::spawn_blocking(move || {
+        TractTurnOracle::from_path(std::path::Path::new(&path_clone), hex_key.as_deref())
+    })
+    .await
+    .map_err(|e| format!("Model loader thread failed: {e}"))??;
+
+    let model_name = oracle.model_name().to_string();
+    if let Ok(mut guard) = state.active_oracle.lock() {
+        *guard = Some(Arc::new(oracle));
+    }
+    let mut status = default_onnx_status();
+    status.loaded_model_path = Some(model_name);
+    Ok(status)
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeFlopNeuralSolveRequest {
+    pub board: [u8; 3],
+    pub pot_bb: f64,
+    pub eff_stack_bb: f64,
+    pub rake_pct: f64,
+    pub rake_cap_bb: f64,
+    pub card0: Vec<u8>,
+    pub card1: Vec<u8>,
+    pub oop_prior: Vec<f64>,
+    pub ip_prior: Vec<f64>,
+    pub nodes: Vec<NativeRiverNodeInput>,
+    pub iterations: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeFlopNeuralSolveResponse {
+    pub iterations: u32,
+    pub elapsed_ms: f64,
+    pub model_name: String,
+    pub root_avg_strategy: Vec<f64>,
+}
+
+#[tauri::command]
+pub async fn solve_flop_neural_native(
+    request: NativeFlopNeuralSolveRequest,
+    state: State<'_, NativeSolverState>,
+) -> Result<NativeFlopNeuralSolveResponse, String> {
+    let oracle = state
+        .active_oracle
+        .lock()
+        .map_err(|_| "Oracle state lock poisoned".to_string())?
+        .clone()
+        .ok_or_else(|| "No Turn CFV neural model loaded. Load a .rlm or .onnx model first.".to_string())?;
+
+    let (core, resp) = tauri::async_runtime::spawn_blocking(move || -> Result<(FlopNeuralSolverCore, NativeFlopNeuralSolveResponse), String> {
+        let t0 = Instant::now();
+        let nodes: Vec<RiverNodeFlat> = request
+            .nodes
+            .into_iter()
+            .map(|n| RiverNodeFlat {
+                is_terminal: n.is_terminal,
+                player: n.player,
+                terminal_reason: n.terminal_reason,
+                invest0: n.invest0,
+                invest1: n.invest1,
+                action_next: n.action_next,
+            })
+            .collect();
+        let mut solver = FlopNeuralSolverCore::new(
+            request.board,
+            request.pot_bb,
+            request.eff_stack_bb,
+            request.rake_pct,
+            request.rake_cap_bb,
+            request.card0,
+            request.card1,
+            request.oop_prior,
+            request.ip_prior,
+            nodes,
+        );
+        solver.step_iterations(request.iterations.max(1), oracle.as_ref())?;
+        let root_avg_strategy = solver.avg_strategy_for_node(0);
+        let resp = NativeFlopNeuralSolveResponse {
+            iterations: solver.iteration(),
+            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+            model_name: oracle.model_name().to_string(),
+            root_avg_strategy,
+        };
+        Ok((solver, resp))
+    })
+    .await
+    .map_err(|e| format!("Neural flop solver thread failed: {e}"))??;
+
+    if let Ok(mut guard) = state.active_flop.lock() {
+        *guard = Some(Arc::new(core));
+    }
+    Ok(resp)
+}
+
+#[tauri::command]
+pub fn inspect_native_flop_node(
+    node_id: usize,
+    state: State<'_, NativeSolverState>,
+) -> Result<Option<Vec<f64>>, String> {
+    let guard = state
+        .active_flop
+        .lock()
+        .map_err(|_| "Native flop solver lock poisoned".to_string())?;
+    Ok(guard.as_ref().map(|core| core.avg_strategy_for_node(node_id)))
 }
