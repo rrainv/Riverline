@@ -232,6 +232,7 @@ impl ExactFlopSolver {
                                         r_branches.push(RiverBranchSpec {
                                             weight: 1.0, card0: b_c0, card1: b_c1,
                                             river_to_turn_idx: b_map, bucket_starts: starts, bucket_ends: ends,
+                                            iso_perms: Vec::new(),
                                         });
                                     }
                                     let mut tmpl: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = vec![None; turn_nodes.len()];

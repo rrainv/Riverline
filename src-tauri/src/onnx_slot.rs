@@ -1,22 +1,21 @@
-//! Phase 4 ONNX neural leaf evaluator slot + AES-256-GCM in-memory `.rlm` model decryptor.
+//! Phase 4 pure-Rust ONNX neural leaf evaluator (`tract-onnx`) + AES-256-GCM in-memory `.rlm` decryptor.
 //! Matches `tools/train_turn_mlp.py` (`RTSD` v1 / `golden_v1`):
-//!   input tensor:  `[1, 2711]` f32 (board one-hot + normalized SPR + OOP/IP 1326 reaches)
-//!   output tensor: `[1, 2652]` f32 (pot-normalized OOP & IP 1326-combo CFVs, zero-sum conserved)
+//!   input tensor:  `[batch, 2711]` f32 (OOP/IP 1326 reaches + board one-hot + 7 scalars)
+//!   output tensor: `[batch, 2652]` f32 (pot-normalized OOP & IP 1326-combo CFVs, zero-sum conserved)
 //!
 //! Security model:
 //!   Trained `.onnx` weights are packed with `tools/pack_model.py` into `.rlm` files
 //!   (`RLM1` magic + 12-byte nonce + AES-256-GCM ciphertext + 16-byte auth tag).
 //!   At runtime, `decrypt_rlm_to_memory` decrypts weights strictly into a RAM `Vec<u8>`
-//!   (to pass into `ort::Session::builder()?.commit_from_memory(&bytes)`), so plaintext
-//!   `.onnx` weights never touch disk.
+//!   and feeds them directly to `tract_onnx` via `std::io::Cursor` so plaintext `.onnx`
+//!   weights never touch disk.
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
+use riverline_solver::flop::{TurnCfvLeafOracle, TURN_CFV_INPUT_DIM, TURN_CFV_OUTPUT_DIM};
 use serde::Serialize;
 use std::path::Path;
 
-pub const TURN_CFV_INPUT_DIM: usize = 2711;
-pub const TURN_CFV_OUTPUT_DIM: usize = 2652;
 pub const RLM_MAGIC: &[u8; 4] = b"RLM1";
 pub const RLM_NONCE_LEN: usize = 12;
 
@@ -29,11 +28,6 @@ pub struct OnnxSlotStatus {
     pub output_dim: usize,
 }
 
-pub trait TurnLeafEvaluator: Send + Sync {
-    fn model_name(&self) -> &str;
-    fn evaluate_turn_cfvs(&self, input_2711: &[f32]) -> Result<Vec<f32>, String>;
-}
-
 pub fn default_onnx_status() -> OnnxSlotStatus {
     OnnxSlotStatus {
         feature_enabled: cfg!(feature = "onnx"),
@@ -41,6 +35,23 @@ pub fn default_onnx_status() -> OnnxSlotStatus {
         input_dim: TURN_CFV_INPUT_DIM,
         output_dim: TURN_CFV_OUTPUT_DIM,
     }
+}
+
+/// Parses a 64-character hex string into a 32-byte AES-256 key.
+pub fn parse_hex_key_32(hex: &str) -> Result<[u8; 32], String> {
+    let clean = hex.trim();
+    if clean.len() != 64 {
+        return Err(format!(
+            "Invalid AES-256 key hex length: expected 64 hex chars, got {}",
+            clean.len()
+        ));
+    }
+    let mut out = [0u8; 32];
+    for i in 0..32 {
+        out[i] = u8::from_str_radix(&clean[i * 2..i * 2 + 2], 16)
+            .map_err(|_| format!("Invalid hex byte at offset {}", i * 2))?;
+    }
+    Ok(out)
 }
 
 /// Decrypts an authenticated `.rlm` (AES-256-GCM) model blob strictly into RAM.
@@ -69,6 +80,110 @@ pub fn load_encrypted_rlm_file(path: &Path, key: &[u8; 32]) -> Result<Vec<u8>, S
     decrypt_rlm_to_memory(&raw, key)
 }
 
+#[cfg(feature = "onnx")]
+pub struct TractTurnOracle {
+    model_name: String,
+    plan: tract_onnx::prelude::TypedRunnableModel<tract_onnx::prelude::TypedModel>,
+}
+
+#[cfg(feature = "onnx")]
+impl TractTurnOracle {
+    /// Compiles an ONNX model directly from an in-memory byte slice (plaintext never hits disk).
+    pub fn from_onnx_bytes(onnx_bytes: &[u8], model_name: String) -> Result<Self, String> {
+        use tract_onnx::prelude::*;
+        let mut cursor = std::io::Cursor::new(onnx_bytes);
+        let model = tract_onnx::onnx()
+            .model_for_read(&mut cursor)
+            .map_err(|e| format!("Failed to parse ONNX graph: {e}"))?;
+        let plan = model
+            .into_optimized()
+            .map_err(|e| format!("Failed to optimize ONNX graph: {e}"))?
+            .into_runnable()
+            .map_err(|e| format!("Failed to build ONNX runnable plan: {e}"))?;
+        Ok(Self { model_name, plan })
+    }
+
+    pub fn from_path(path: &Path, hex_key: Option<&str>) -> Result<Self, String> {
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("turn_cfv.rlm")
+            .to_string();
+        let is_encrypted = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|ext| ext.eq_ignore_ascii_case("rlm"))
+            .unwrap_or(false);
+
+        let bytes = if is_encrypted {
+            let env_key = std::env::var("RIVERLINE_MODEL_KEY").ok();
+            let raw_hex = hex_key
+                .or(env_key.as_deref())
+                .ok_or_else(|| "Missing decryption key for encrypted .rlm model.".to_string())?;
+            let key = parse_hex_key_32(raw_hex)?;
+            load_encrypted_rlm_file(path, &key)?
+        } else {
+            std::fs::read(path)
+                .map_err(|e| format!("Failed to read ONNX model {}: {e}", path.display()))?
+        };
+        Self::from_onnx_bytes(&bytes, name)
+    }
+
+    pub fn model_name(&self) -> &str {
+        &self.model_name
+    }
+}
+
+#[cfg(feature = "onnx")]
+impl TurnCfvLeafOracle for TractTurnOracle {
+    fn eval_turn_batch(&self, features_flat: &[f32], batch_size: usize) -> Result<Vec<f32>, String> {
+        use tract_onnx::prelude::*;
+        if features_flat.len() != batch_size * TURN_CFV_INPUT_DIM {
+            return Err(format!(
+                "Invalid feature buffer length: expected {}, got {}",
+                batch_size * TURN_CFV_INPUT_DIM,
+                features_flat.len()
+            ));
+        }
+        let input = tract_onnx::prelude::tract_ndarray::Array2::from_shape_vec(
+            (batch_size, TURN_CFV_INPUT_DIM),
+            features_flat.to_vec(),
+        )
+        .map_err(|e| format!("Failed to shape ONNX input tensor: {e}"))?;
+        let outputs = self
+            .plan
+            .run(tvec!(input.into_tensor().into()))
+            .map_err(|e| format!("ONNX inference error: {e}"))?;
+        let arr = outputs[0]
+            .to_array_view::<f32>()
+            .map_err(|e| format!("Unexpected ONNX output dtype: {e}"))?;
+        Ok(arr.iter().copied().collect())
+    }
+}
+
+#[cfg(not(feature = "onnx"))]
+pub struct TractTurnOracle {
+    model_name: String,
+}
+
+#[cfg(not(feature = "onnx"))]
+impl TractTurnOracle {
+    pub fn from_path(_path: &Path, _hex_key: Option<&str>) -> Result<Self, String> {
+        Err("ONNX runtime feature is disabled in this build.".to_string())
+    }
+
+    pub fn model_name(&self) -> &str {
+        &self.model_name
+    }
+}
+
+#[cfg(not(feature = "onnx"))]
+impl TurnCfvLeafOracle for TractTurnOracle {
+    fn eval_turn_batch(&self, _features_flat: &[f32], _batch_size: usize) -> Result<Vec<f32>, String> {
+        Err("ONNX runtime feature is disabled in this build.".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,7 +205,6 @@ mod tests {
         let dec = decrypt_rlm_to_memory(&blob, &key).unwrap();
         assert_eq!(dec, plaintext);
 
-        // Tamper 1 byte -> must reject
         let mut bad = blob.clone();
         let last = bad.len() - 1;
         bad[last] ^= 0x01;

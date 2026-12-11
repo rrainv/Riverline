@@ -2,6 +2,7 @@
 //! Zero-dependency C-ABI WebAssembly exports for both Browser Web Workers and Node.js.
 
 pub mod eval;
+pub mod flop;
 pub mod river;
 pub mod runouts;
 pub mod turn;

@@ -8,9 +8,8 @@
 //!   cargo run --release --manifest-path crates/riverline-solver/Cargo.toml --example datagen -- \
 //!     --out data/turn_val_400it.rtsd --spots 2000 --iters 400 --threads 14 --seed-offset 9000000 --abstraction golden_v1
 
-use riverline_solver::eval::evaluate_seven_codes;
 use riverline_solver::river::RiverNodeFlat;
-use riverline_solver::turn::{build_street_tree, RiverBranchSpec, TurnSolverCore};
+use riverline_solver::turn::{build_canonical_river_branches, build_street_tree, TurnSolverCore};
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -267,49 +266,14 @@ fn solve_single_turn_spot(
 
     let turn_nodes = build_street_tree(pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, true);
 
-    // Build all 48 exact river branches (`all_rivers`, C2-safe!)
-    let mut branches = Vec::with_capacity(48);
-    for river_card in 0..52u8 {
-        if blocked[river_card as usize] { continue; }
-        let mut entries: Vec<(u64, usize, u8, u8)> = Vec::with_capacity(1035);
-        for t_idx in 0..r_turn {
-            let c0 = turn_card0[t_idx];
-            let c1 = turn_card1[t_idx];
-            if c0 == river_card || c1 == river_card { continue; }
-            let sc = evaluate_seven_codes([c0, c1, board[0], board[1], board[2], board[3], river_card]);
-            entries.push((sc, t_idx, c0, c1));
-        }
-        entries.sort_unstable_by_key(|e| e.0);
-        let rb = entries.len();
-        let mut b_c0 = Vec::with_capacity(rb);
-        let mut b_c1 = Vec::with_capacity(rb);
-        let mut b_map = Vec::with_capacity(rb);
-        let mut starts = Vec::new();
-        let mut ends = Vec::new();
-        for &(_, t_idx, c0, c1) in &entries {
-            b_c0.push(c0);
-            b_c1.push(c1);
-            b_map.push(t_idx);
-        }
-        let mut cur = 0;
-        while cur < rb {
-            let mut end = cur + 1;
-            while end < rb && entries[end].0 == entries[cur].0 {
-                end += 1;
-            }
-            starts.push(cur);
-            ends.push(end);
-            cur = end;
-        }
-        branches.push(RiverBranchSpec {
-            weight: 1.0,
-            card0: b_c0,
-            card1: b_c1,
-            river_to_turn_idx: b_map,
-            bucket_starts: starts,
-            bucket_ends: ends,
-        });
-    }
+    // Build exact suit-isomorphic canonical river branches (collapses G-orbits with zero approximation)
+    let branches = build_canonical_river_branches(
+        board,
+        &turn_card0,
+        &turn_card1,
+        &oop_prior,
+        &ip_prior,
+    );
 
     // Build river subtree templates for every non-all-in turn showdown leaf
     let mut tmpl: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = vec![None; turn_nodes.len()];
