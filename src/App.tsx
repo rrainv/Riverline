@@ -120,13 +120,18 @@ export function App() {
       StrategyRoom.preload();
       TrainingRoom.preload();
       ReviewRoom.preload();
+      EquityRoom.preload();
+      void loadStrategyStore();
+      void loadEquityStore();
       wave2Id = scheduleIdle(() => {
         if (cancelled) return;
-        EquityRoom.preload();
         HandRoom.preload();
         NightsRoom.preload();
         LearnRoom.preload();
         SettingsRoom.preload();
+        void loadTrainingStore();
+        void loadReviewStore();
+        void loadHandStore();
       }, 1600);
     }, 800);
 
@@ -410,7 +415,7 @@ export function App() {
     {
       id: 'equity_matchup',
       label: t('rooms.equity.nav'),
-      active: onEquity && equityStore?.activeSideTabSignal.value === 'matchup',
+      active: onEquity,
       onSelect: () => {
         if (!onEquity) navigateTo('equity');
         void loadEquityStore().then((eq) => {
@@ -418,20 +423,6 @@ export function App() {
         });
       },
     },
-    ...(onEquity && equityStore
-      ? [
-          {
-            id: 'equity_saved',
-            label: t('equity.rail.saved'),
-            badge: equityStore.savedMatchupsSignal.value.length || undefined,
-            active: equityStore.activeSideTabSignal.value === 'saved',
-            onSelect: () => {
-              equityStore.activeSideTabSignal.value = 'saved';
-              void equityStore.refreshSavedMatchups();
-            },
-          },
-        ]
-      : []),
     {
       id: 'spotMap',
       label: t('strategy.side.spotMap'),
@@ -520,18 +511,17 @@ export function App() {
             ? [
                 {
                   id: 'hub',
-                  label: t('training.rail.modes'),
-                  active: trainingStore.activeViewSignal.value === 'hub',
+                  label: 'Play hub',
+                  active:
+                    trainingStore.activeViewSignal.value === 'hub' ||
+                    trainingStore.activeViewSignal.value === 'sandbox' ||
+                    trainingStore.activeViewSignal.value === 'gauntlet' ||
+                    trainingStore.activeViewSignal.value === 'orbit' ||
+                    trainingStore.activeViewSignal.value === 'leak_lab' ||
+                    trainingStore.activeViewSignal.value === 'limp_lab' ||
+                    trainingStore.activeViewSignal.value === 'hand_reading',
                   onSelect: () => {
                     trainingStore.setActiveView('hub');
-                  },
-                },
-                {
-                  id: 'sandbox',
-                  label: t('training.rail.sandbox'),
-                  active: trainingStore.activeViewSignal.value === 'sandbox',
-                  onSelect: () => {
-                    trainingStore.setActiveView('sandbox');
                   },
                 },
                 {
@@ -543,11 +533,11 @@ export function App() {
                   },
                 },
                 {
-                  id: 'gauntlet',
-                  label: t('training.rail.gauntlet'),
-                  active: trainingStore.activeViewSignal.value === 'gauntlet',
+                  id: 'duel',
+                  label: t('training.rail.duel'),
+                  active: trainingStore.activeViewSignal.value === 'duel',
                   onSelect: () => {
-                    trainingStore.setActiveView('gauntlet');
+                    trainingStore.setActiveView('duel');
                   },
                 },
                 {
@@ -560,38 +550,6 @@ export function App() {
                     } else {
                       void trainingStore.openQuickDrill();
                     }
-                  },
-                },
-                {
-                  id: 'duel',
-                  label: t('training.rail.duel'),
-                  active: trainingStore.activeViewSignal.value === 'duel',
-                  onSelect: () => {
-                    trainingStore.setActiveView('duel');
-                  },
-                },
-                {
-                  id: 'orbit',
-                  label: t('training.rail.orbit'),
-                  active: trainingStore.activeViewSignal.value === 'orbit',
-                  onSelect: () => {
-                    trainingStore.setActiveView('orbit');
-                  },
-                },
-                {
-                  id: 'leak_lab',
-                  label: t('training.rail.leakLab'),
-                  active: trainingStore.activeViewSignal.value === 'leak_lab',
-                  onSelect: () => {
-                    void trainingStore.openLeakLab();
-                  },
-                },
-                {
-                  id: 'hand_reading',
-                  label: t('training.handReading.nav'),
-                  active: trainingStore.activeViewSignal.value === 'hand_reading',
-                  onSelect: () => {
-                    trainingStore.setActiveView('hand_reading');
                   },
                 },
               ]
