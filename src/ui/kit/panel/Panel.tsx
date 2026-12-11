@@ -68,6 +68,13 @@ export function Panel({
         aria-labelledby={title !== undefined && titleId ? titleId : undefined}
         aria-label={ariaLabel}
         aria-busy={loading ? 'true' : undefined}
+        onPointerMove={(e: PointerEvent) => {
+          const el = e.currentTarget as HTMLElement | null;
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          el.style.setProperty('--px', `${Math.round(e.clientX - rect.left)}px`);
+          el.style.setProperty('--py', `${Math.round(e.clientY - rect.top)}px`);
+        }}
       >
         {hasHeader && (
           <header className={styles.header}>

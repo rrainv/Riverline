@@ -184,7 +184,10 @@ pub struct NativeRiverSolveResponse {
 }
 
 #[tauri::command]
-pub fn get_native_capabilities(state: State<'_, NativeSolverState>) -> NativeCapabilities {
+pub fn get_native_capabilities(
+    app: tauri::AppHandle,
+    state: State<'_, NativeSolverState>,
+) -> NativeCapabilities {
     let cpu_threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1);
@@ -198,7 +201,7 @@ pub fn get_native_capabilities(state: State<'_, NativeSolverState>) -> NativeCap
         native_solver: true,
         cpu_threads,
         loaded_onnx_model: loaded,
-        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        app_version: app.package_info().version.to_string(),
     }
 }
 
