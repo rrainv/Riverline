@@ -94,19 +94,47 @@ export function App() {
       syncRouteFromBrowserLocation();
     };
     window.addEventListener('popstate', onPopState);
-    const preloadTimer = window.setTimeout(() => {
-      EquityRoom.preload();
-      HandRoom.preload();
-      ReviewRoom.preload();
+    const ric = (
+      window as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }
+    );
+    let wave1Id: number | null = null;
+    let wave2Id: number | null = null;
+    let cancelled = false;
+
+    const scheduleIdle = (cb: () => void, timeout: number): number =>
+      ric.requestIdleCallback
+        ? ric.requestIdleCallback(cb, { timeout })
+        : window.setTimeout(cb, timeout);
+
+    const cancelIdle = (id: number | null) => {
+      if (id === null) return;
+      if (ric.cancelIdleCallback) ric.cancelIdleCallback(id);
+      else window.clearTimeout(id);
+    };
+
+    wave1Id = scheduleIdle(() => {
+      if (cancelled) return;
       StrategyRoom.preload();
       TrainingRoom.preload();
-      NightsRoom.preload();
-      LearnRoom.preload();
-      SettingsRoom.preload();
-    }, 150);
+      ReviewRoom.preload();
+      wave2Id = scheduleIdle(() => {
+        if (cancelled) return;
+        EquityRoom.preload();
+        HandRoom.preload();
+        NightsRoom.preload();
+        LearnRoom.preload();
+        SettingsRoom.preload();
+      }, 1600);
+    }, 800);
+
     return () => {
+      cancelled = true;
       window.removeEventListener('popstate', onPopState);
-      window.clearTimeout(preloadTimer);
+      cancelIdle(wave1Id);
+      cancelIdle(wave2Id);
     };
   }, []);
 
