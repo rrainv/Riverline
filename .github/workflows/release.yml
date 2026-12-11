@@ -39,6 +39,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
+          shared-key: "tauri-windows-release"
           workspaces: |
             src-tauri -> target
             crates/riverline-solver -> target
