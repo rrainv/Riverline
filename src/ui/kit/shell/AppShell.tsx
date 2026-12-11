@@ -10,6 +10,7 @@ import {
   activeRouteSignal,
   closePalette,
   focusModeSignal,
+  getDockRoomId,
   navigateTo,
   openPalette,
   paletteOpenSignal,
@@ -368,7 +369,7 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
           </div>
         )}
 
-        <main key={activeRoute} className={styles.main} tabindex={-1}>
+        <main key={getDockRoomId(activeRoute) ?? activeRoute} className={styles.main} tabindex={-1}>
           {!focusMode && railCollapsed && hasMultipleSections && sideSections && (
             <div className={styles.subNavWrap}>
               <nav className={styles.subNavBar} aria-label={t('rail.title')}>

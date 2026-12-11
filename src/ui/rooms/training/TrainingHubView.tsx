@@ -1,13 +1,9 @@
-import type { JSX } from 'preact';
 import { SPOT_COLLECTIONS } from '../../../engine-api';
 import type { TrainingStore } from '../../../domain/training';
-import { formatNumber, t, tNodes } from '../../../i18n';
+import { formatNumber, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { ChipButton } from '../../kit/choice/Choice';
-import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
-import { FeltTable, type TableMenuSeat } from '../../kit/felt-table/FeltTable';
-import { Panel, PanelSection } from '../../kit/panel/Panel';
 import styles from './TrainingRoom.module.css';
 
 interface TrainingHubViewProps {
@@ -16,215 +12,79 @@ interface TrainingHubViewProps {
 
 export function TrainingHubView({ store }: TrainingHubViewProps) {
   const week = store.thisWeekStatsSignal.value;
-  const leaks = store.leakLabTargetsSignal.value.slice(0, 3);
-
-  const menuSeats: TableMenuSeat[] = [
-    {
-      id: 'drill',
-      title: t('training.hub.seat.drillTitle'),
-      subtitle: t('training.hub.seat.drillSub'),
-      emblem: 'pie',
-      selected: true,
-      onClick: () => {
-        void store.openQuickDrill();
-      },
-    },
-    {
-      id: 'duel',
-      title: t('training.hub.seat.duelTitle'),
-      subtitle: tNodes('training.hub.seat.duelSub', {
-        hands: <PokerNotation>{formatNumber(10)}</PokerNotation>,
-        stack: (
-          <PokerNotation>
-            {formatNumber(100)} {t('training.duel.unitBb')}
-          </PokerNotation>
-        ),
-      }),
-      emblem: 'orbits',
-      onClick: () => {
-        void store.startHeadsUpDuel();
-      },
-    },
-    {
-      id: 'leak',
-      title: t('training.hub.seat.leakTitle'),
-      subtitle: t('training.hub.seat.leakSub'),
-      emblem: 'chart',
-      onClick: () => {
-        void store.openLeakLab();
-      },
-    },
-  ];
+  const topLeak = store.leakLabTargetsSignal.value[0] ?? null;
 
   return (
-    <div className={styles.hubGrid}>
-      <div className={styles.hubTableCol}>
-        <Panel title={t('training.hub.eyebrow')} fullHeight>
-          <FeltTable
-            mode="menu"
-            heading={t('training.hub.heading')}
-            body={t('training.hub.body')}
-            menuSeats={menuSeats}
-            centerAction={
-              <Button
-                variant="primary"
-                onClick={() => {
-                  void store.openQuickDrill();
-                }}
-              >
-                {t('training.hub.centerAction')}
-              </Button>
-            }
-          />
-        </Panel>
+    <div className={styles.lobbyWrap}>
+      {/* Slim Top Stats Strip */}
+      <div className={styles.lobbyStatsBar}>
+        <div className={styles.lobbyStatsLeft}>
+          <span className={styles.lobbyEyebrow}>{t('training.hub.weekHeading')}</span>
+          <span className={styles.lobbyStatPill}>
+            <PokerNotation>{formatNumber(week.sessionsCount)}</PokerNotation>
+            <span>{t('training.hub.weekSessions')}</span>
+          </span>
+          <span className={styles.lobbyStatPill}>
+            <PokerNotation>{formatNumber(week.spotsCount)}</PokerNotation>
+            <span>{t('training.hub.weekSpots')}</span>
+          </span>
+          <span className={styles.lobbyStatPill}>
+            <PokerNotation>{`${week.netDuelBb > 0 ? '+' : ''}${week.netDuelBb.toFixed(1)} bb`}</PokerNotation>
+            <span>{t('training.hub.weekDuelNet')}</span>
+          </span>
+        </div>
+        {topLeak && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              void store.openLeakLab(topLeak);
+            }}
+          >
+            {`Drill top leak · ${topLeak.position}`}
+          </Button>
+        )}
       </div>
 
-      <div className={styles.column}>
-        <Panel title={t('training.hub.weekHeading')}>
-          <FactTileRow>
-            <FactTile
-              label={t('training.hub.weekSessions')}
-              value={week.sessionsCount}
-              decimals={0}
-              instant
-            />
-            <FactTile
-              label={t('training.hub.weekSpots')}
-              value={week.spotsCount}
-              decimals={0}
-              instant
-            />
-            <FactTile
-              label={t('training.hub.weekDuelNet')}
-              value={week.netDuelBb}
-              decimals={1}
-              unit="bb"
-              instant
-            />
-          </FactTileRow>
+      {/* 2 Flagship Visual Hero Cards */}
+      <div className={styles.lobbyHeroGrid}>
+        <div className={`${styles.lobbyHeroCard} ${styles.lobbyHeroCardAccent}`}>
+          <svg className={styles.lobbyCardWatermark} viewBox="0 0 180 80" aria-hidden="true">
+            <rect x="16" y="14" width="148" height="54" rx="27" fill="none" stroke="currentColor" strokeWidth="2" />
+            <rect x="74" y="28" width="14" height="20" rx="2" fill="currentColor" opacity="0.5" />
+            <rect x="92" y="28" width="14" height="20" rx="2" fill="currentColor" opacity="0.3" />
+          </svg>
+          <div className={styles.lobbyCardHeader}>
+            <span className={styles.lobbyEyebrow}>Flagship · Live DCFR</span>
+            <h2 className={styles.lobbyHeroTitle}>{t('training.rail.solverTable')}</h2>
+            <p className={styles.lobbyHeroBody}>
+              Play live postflop spots directly against our multi-threaded Rust DCFR solver with instant EV feedback.
+            </p>
+          </div>
+          <div className={styles.lobbyCardFooter}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                store.setActiveView('solver_table');
+              }}
+            >
+              Deal a live hand
+            </Button>
+          </div>
+        </div>
 
-          <PanelSection label={t('training.hub.topLeaksHeading')}>
-            {leaks.length === 0 ? (
-              <p className={styles.planBody}>{t('training.hub.topLeaksEmpty')}</p>
-            ) : (
-              <ul className={styles.leakList}>
-                {leaks.map((item, idx) => {
-                  const signedDelta =
-                    item.deltaPoints === null
-                      ? '0'
-                      : item.deltaPoints > 0
-                        ? `+${item.deltaPoints}`
-                        : `${item.deltaPoints}`;
-                  return (
-                    <li
-                      key={item.key}
-                      className={styles.leakRow}
-                      style={{ '--row-idx': idx } as JSX.CSSProperties}
-                    >
-                      <span className={styles.leakLabel}>
-                        {tNodes('training.hub.topLeaksDelta', {
-                          position: <PokerNotation>{item.position}</PokerNotation>,
-                          family: t(`strategy.family.${item.familyId}`),
-                          delta: <PokerNotation>{signedDelta}</PokerNotation>,
-                        })}
-                      </span>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          void store.openLeakLab(item);
-                        }}
-                      >
-                        {t('training.hub.practiceBtn')}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </PanelSection>
-
-          <PanelSection label={t('training.hub.packsHeading')}>
-            <div className={styles.filterGroup}>
-              {SPOT_COLLECTIONS.map((pack) => (
-                <ChipButton
-                  key={pack.id}
-                  selected={false}
-                  onToggle={() => {
-                    void store.startSpotCollection(pack.id);
-                  }}
-                >
-                  {t(`training.pack.${pack.id}`)}
-                </ChipButton>
-              ))}
-            </div>
-          </PanelSection>
-
-          <PanelSection label={t('training.hub.prepHeading')}>
-            <div className={styles.hubModeMenu}>
-              <button
-                type="button"
-                className={`${styles.hubModeRow} ${styles.hubModeRowFeatured}`}
-                onClick={() => {
-                  store.setActiveView('solver_table');
-                }}
-              >
-                <span>{t('training.rail.solverTable')}</span>
-                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
-              </button>
-              <button
-                type="button"
-                className={styles.hubModeRow}
-                onClick={() => {
-                  store.setActiveView('orbit');
-                }}
-              >
-                <span>{t('training.hub.orbitBtn')}</span>
-                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
-              </button>
-              <button
-                type="button"
-                className={styles.hubModeRow}
-                onClick={() => {
-                  store.setActiveView('gauntlet');
-                }}
-              >
-                <span>{t('training.rail.gauntlet')}</span>
-                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
-              </button>
-              <button
-                type="button"
-                className={styles.hubModeRow}
-                onClick={() => {
-                  void store.startPreGameWarmUp();
-                }}
-              >
-                <span>{t('training.hub.warmUpBtn')}</span>
-                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
-              </button>
-              <button
-                type="button"
-                className={styles.hubModeRow}
-                onClick={() => {
-                  store.openLimpLab();
-                }}
-              >
-                <span>{t('training.hub.limpLabBtn')}</span>
-                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
-              </button>
-              <button
-                type="button"
-                className={styles.hubModeRow}
-                onClick={() => {
-                  store.setActiveView('hand_reading');
-                }}
-              >
-                <span>{t('training.handReading.heading')}</span>
-                <span className={styles.hubModeArrow} aria-hidden="true">›</span>
-              </button>
-            </div>
-          </PanelSection>
-
-          <PanelSection label={t('rail.group.opponents')}>
+        <div className={styles.lobbyHeroCard}>
+          <svg className={styles.lobbyCardWatermark} viewBox="0 0 180 80" aria-hidden="true">
+            <circle cx="132" cy="40" r="24" fill="none" stroke="currentColor" strokeWidth="2" />
+            <circle cx="132" cy="40" r="9" fill="currentColor" opacity="0.45" />
+          </svg>
+          <div className={styles.lobbyCardHeader}>
+            <span className={styles.lobbyEyebrow}>{t('rail.group.opponents')}</span>
+            <h2 className={styles.lobbyHeroTitle}>{t('training.hub.seat.duelTitle')}</h2>
+            <p className={styles.lobbyHeroBody}>
+              10-hand paced heads-up match against Astra (only sees her own cards) with biggest-pot GTO review.
+            </p>
+          </div>
+          <div className={styles.lobbyDuelControls}>
             <div className={styles.filterGroup}>
               {(
                 [
@@ -244,8 +104,178 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
                 </ChipButton>
               ))}
             </div>
-          </PanelSection>
-        </Panel>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                void store.startHeadsUpDuel();
+              }}
+            >
+              Start 10-hand duel
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* 3x2 Visual Mode Grid */}
+      <div className={styles.lobbyModesGrid}>
+        <div className={styles.lobbyModeCard}>
+          <button
+            type="button"
+            className={styles.lobbyModeMainBtn}
+            onClick={() => {
+              void store.openQuickDrill();
+            }}
+          >
+            <span className={styles.lobbyIconBox} aria-hidden="true">
+              <svg viewBox="0 0 16 16" className={styles.lobbyIcon}>
+                <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M8 5v3.2l2.2 1.3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+            </span>
+            <span className={styles.lobbyModeText}>
+              <span className={styles.lobbyModeTitle}>{t('training.hub.seat.drillTitle')}</span>
+              <span className={styles.lobbyModeSub}>{t('training.hub.seat.drillSub')}</span>
+            </span>
+          </button>
+          <div className={styles.lobbyPackChips}>
+            {SPOT_COLLECTIONS.map((pack) => (
+              <button
+                key={pack.id}
+                type="button"
+                className={styles.lobbyPackChip}
+                onClick={() => {
+                  void store.startSpotCollection(pack.id);
+                }}
+              >
+                {t(`training.pack.${pack.id}`)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className={styles.lobbyModeCardBtn}
+          onClick={() => {
+            store.setActiveView('gauntlet');
+          }}
+        >
+          <span className={styles.lobbyIconBox} aria-hidden="true">
+            <svg viewBox="0 0 16 16" className={styles.lobbyIcon}>
+              <path d="M9 2L3.5 9h4.2L7 14l5.5-7H8.3L9 2z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <span className={styles.lobbyModeText}>
+            <span className={styles.lobbyModeTitle}>{t('training.rail.gauntlet')}</span>
+            <span className={styles.lobbyModeSub}>
+              Timed 5-spot challenge with shareable RLG1 friend codes.
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={styles.lobbyModeCardBtn}
+          onClick={() => {
+            store.setActiveView('orbit');
+          }}
+        >
+          <span className={styles.lobbyIconBox} aria-hidden="true">
+            <svg viewBox="0 0 16 16" className={styles.lobbyIcon}>
+              <rect x="2" y="4" width="12" height="8" rx="4" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <circle cx="5.5" cy="8" r="1" fill="currentColor" />
+              <circle cx="10.5" cy="8" r="1" fill="currentColor" />
+            </svg>
+          </span>
+          <span className={styles.lobbyModeText}>
+            <span className={styles.lobbyModeTitle}>{t('training.hub.orbitBtn')}</span>
+            <span className={styles.lobbyModeSub}>
+              Play a full 6-handed table orbit against realistic pool profiles.
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={styles.lobbyModeCardBtn}
+          onClick={() => {
+            void store.openLeakLab();
+          }}
+        >
+          <span className={styles.lobbyIconBox} aria-hidden="true">
+            <svg viewBox="0 0 16 16" className={styles.lobbyIcon}>
+              <path d="M2.5 12.5V8.5M6.2 12.5V5.5M9.8 12.5V7M13.5 12.5V3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </span>
+          <span className={styles.lobbyModeText}>
+            <span className={styles.lobbyModeTitle}>{t('training.hub.seat.leakTitle')}</span>
+            <span className={styles.lobbyModeSub}>{t('training.hub.seat.leakSub')}</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={styles.lobbyModeCardBtn}
+          onClick={() => {
+            store.setActiveView('sandbox');
+          }}
+        >
+          <span className={styles.lobbyIconBox} aria-hidden="true">
+            <svg viewBox="0 0 16 16" className={styles.lobbyIcon}>
+              <rect x="2.5" y="2.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <path d="M5.5 8h5M8 5.5v5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+          </span>
+          <span className={styles.lobbyModeText}>
+            <span className={styles.lobbyModeTitle}>{t('training.rail.sandbox')}</span>
+            <span className={styles.lobbyModeSub}>
+              Rehearse any custom board, pot, and stack depth interactively.
+            </span>
+          </span>
+        </button>
+
+        <div className={styles.lobbyModeCard}>
+          <button
+            type="button"
+            className={styles.lobbyModeMainBtn}
+            onClick={() => {
+              store.setActiveView('hand_reading');
+            }}
+          >
+            <span className={styles.lobbyIconBox} aria-hidden="true">
+              <svg viewBox="0 0 16 16" className={styles.lobbyIcon}>
+                <path d="M2 8s2.4-4 6-4 6 4 6 4-2.4 4-6 4-6-4-6-4z" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <circle cx="8" cy="8" r="1.6" fill="currentColor" />
+              </svg>
+            </span>
+            <span className={styles.lobbyModeText}>
+              <span className={styles.lobbyModeTitle}>{t('training.handReading.heading')}</span>
+              <span className={styles.lobbyModeSub}>
+                Narrow villain ranges street by street or drill limped pots.
+              </span>
+            </span>
+          </button>
+          <div className={styles.lobbyPackChips}>
+            <button
+              type="button"
+              className={styles.lobbyPackChip}
+              onClick={() => {
+                store.openLimpLab();
+              }}
+            >
+              {t('training.hub.limpLabBtn')}
+            </button>
+            <button
+              type="button"
+              className={styles.lobbyPackChip}
+              onClick={() => {
+                void store.startPreGameWarmUp();
+              }}
+            >
+              {t('training.hub.warmUpBtn')}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

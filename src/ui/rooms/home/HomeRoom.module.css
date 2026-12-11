@@ -884,8 +884,9 @@
 .feltEasterEgg {
   position: absolute;
   inset-block-start: var(--sp-2);
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: fit-content;
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-pill);
   border: 1px solid var(--accent);

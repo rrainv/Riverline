@@ -1,5 +1,4 @@
 import type { TrainingStore } from '../../../domain/training';
-import { t } from '../../../i18n';
 import { HeadsUpDuelView } from './HeadsUpDuelView';
 import { GauntletView } from './GauntletView';
 import { HandReadingDrillView } from './HandReadingDrillView';
@@ -21,15 +20,6 @@ export function TrainingRoom({ store, onOpenReview }: TrainingRoomProps) {
 
   return (
     <div className={styles.room}>
-      {activeView === 'hub' && (
-        <header className={styles.roomHeader}>
-          <div className={styles.headingGroup}>
-            <h1 className={styles.roomTitle}>{t('training.title')}</h1>
-            <p className={styles.roomSubtitle}>{t('training.subtitle')}</p>
-          </div>
-        </header>
-      )}
-
       {activeView === 'hub' ? (
         <TrainingHubView store={store} />
       ) : activeView === 'sandbox' ? (
