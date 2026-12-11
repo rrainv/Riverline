@@ -1,5 +1,13 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { confidenceLensSignal, shortcutsSignal, updateAppearance } from '../../../domain/appearance';
+import { playTableSound } from '../../../domain/audio/tableAudio';
+import {
+  activeGameSettingsSignal,
+  applyGamePreset,
+  GAME_SETTINGS_PRESETS,
+  savedGameProfilesSignal,
+  saveCustomGameProfile,
+} from '../../../domain/gameSettings';
 import {
   checkDesktopUpdate,
   desktopCloseWindow,
@@ -43,6 +51,23 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
   const isDesktop = isTauriDesktop();
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
+  const [newPresetName, setNewPresetName] = useState('');
+  const presetWrapRef = useRef<HTMLDivElement | null>(null);
+
+  const gs = activeGameSettingsSignal.value;
+  const allGamePresets = [...GAME_SETTINGS_PRESETS, ...savedGameProfilesSignal.value];
+
+  useEffect(() => {
+    if (!presetMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (presetWrapRef.current && !presetWrapRef.current.contains(e.target as Node)) {
+        setPresetMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onOutside);
+    return () => window.removeEventListener('mousedown', onOutside);
+  }, [presetMenuOpen]);
 
   useEffect(() => {
     if (!isDesktop) return;
@@ -99,6 +124,81 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
             <span>{installingUpdate ? 'Updating...' : `Update v${updateVersion}`}</span>
           </button>
         )}
+
+        <div className={styles.presetWrap} ref={presetWrapRef}>
+          <button
+            type="button"
+            className={presetMenuOpen ? `${styles.pill} ${styles.pillActive}` : styles.pill}
+            onClick={() => setPresetMenuOpen((prev) => !prev)}
+            aria-expanded={presetMenuOpen}
+            title="Switch global game preset across all rooms"
+          >
+            <span>{`${gs.tableSize}-max · ${gs.defaultStackBb}bb`}</span>
+          </button>
+          {presetMenuOpen && (
+            <div className={styles.presetMenu} role="menu" aria-label="Game presets">
+              <div className={styles.presetHeader}>Global Game Presets</div>
+              {allGamePresets.map((preset) => {
+                const isCur = preset.profileId === gs.profileId;
+                return (
+                  <button
+                    key={preset.profileId}
+                    type="button"
+                    role="menuitem"
+                    className={
+                      isCur
+                        ? `${styles.presetItem} ${styles.presetItemActive}`
+                        : styles.presetItem
+                    }
+                    onClick={() => {
+                      playTableSound('confirm');
+                      applyGamePreset(preset.profileId);
+                      setPresetMenuOpen(false);
+                    }}
+                  >
+                    <span className={styles.presetName}>{preset.name}</span>
+                    <span className={styles.presetMeta}>
+                      {`${preset.tableSize}p · ${preset.defaultStackBb}bb`}
+                    </span>
+                  </button>
+                );
+              })}
+              <div className={styles.presetFooter}>
+                <input
+                  type="text"
+                  className={styles.presetInput}
+                  value={newPresetName}
+                  placeholder="Save current as..."
+                  onInput={(e) => setNewPresetName((e.target as HTMLInputElement).value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newPresetName.trim()) {
+                      saveCustomGameProfile(newPresetName.trim());
+                      setNewPresetName('');
+                      setPresetMenuOpen(false);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className={styles.presetManageBtn}
+                  onClick={() => {
+                    if (newPresetName.trim()) {
+                      saveCustomGameProfile(newPresetName.trim());
+                      setNewPresetName('');
+                      setPresetMenuOpen(false);
+                    } else {
+                      settingsSectionSignal.value = 'game';
+                      navigateTo('settings');
+                      setPresetMenuOpen(false);
+                    }
+                  }}
+                >
+                  {newPresetName.trim() ? 'Save' : 'Edit'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         <span className={styles.breadcrumbChip} title={breadcrumb}>
           {breadcrumb}

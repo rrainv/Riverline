@@ -50,6 +50,7 @@ export default defineConfig({
             norm.includes('/src/domain/appearance.ts') ||
             norm.includes('/src/domain/audio/tableAudio.ts') ||
             norm.includes('/src/domain/desktop/desktopBridge.ts') ||
+            norm.includes('/src/domain/gameSettings/') ||
             norm.includes('/src/domain/shellState.ts') ||
             norm.includes('/src/i18n/')
           ) {
