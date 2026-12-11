@@ -111,6 +111,114 @@
   border-color: var(--accent);
 }
 
+.presetWrap {
+  position: relative;
+  flex: none;
+}
+
+.presetMenu {
+  position: absolute;
+  inset-block-start: calc(100% + var(--sp-2));
+  inset-inline-end: 0;
+  z-index: var(--z-overlay);
+  min-inline-size: 270px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--overlay-bg);
+  border: 1px solid var(--overlay-line);
+  box-shadow: var(--elev-4);
+  backdrop-filter: blur(12px);
+}
+
+.presetHeader {
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+  color: var(--text3);
+}
+
+.presetItem {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  inline-size: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+  text-align: start;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+
+.presetItem:hover {
+  background: var(--hover);
+}
+
+.presetItemActive {
+  background: var(--sel-bg);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.presetName {
+  font-weight: var(--fw-medium);
+}
+
+.presetMeta {
+  font-family: var(--font-num);
+  font-size: var(--fs-micro);
+  color: var(--text3);
+}
+
+.presetFooter {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-block-start: var(--sp-1);
+  padding-block-start: var(--sp-2);
+  border-block-start: 1px solid var(--line);
+}
+
+.presetInput {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line2);
+  background: var(--well);
+  color: var(--text);
+  font-size: var(--fs-caption);
+}
+
+.presetManageBtn {
+  appearance: none;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line2);
+  background: var(--well);
+  color: var(--accent-text);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.presetManageBtn:hover {
+  border-color: var(--accent);
+}
+
 .kbd {
   font-family: var(--font-num);
   font-size: var(--fs-micro);

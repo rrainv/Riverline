@@ -37,6 +37,10 @@ import {
   type RiverIcmSolveResult,
 } from '../../../engine-api';
 import { addPinnedNote } from '../../../domain/notes/pinboardStore';
+import {
+  allVillainProfilesSignal,
+  saveVillainProfile,
+} from '../../../domain/profiles/villainProfiles';
 import { formatNumber, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
@@ -96,6 +100,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [spotShareMsg, setSpotShareMsg] = useState<string | null>(null);
   const [importCodeOpen, setImportCodeOpen] = useState(false);
   const [importCodeDraft, setImportCodeDraft] = useState('');
+  const [rangePresetTarget, setRangePresetTarget] = useState<'oop' | 'ip'>('ip');
+  const [saveRangeOpen, setSaveRangeOpen] = useState(false);
+  const [saveRangeName, setSaveRangeName] = useState('');
   const [nativeThreads, setNativeThreads] = useState<number | null>(null);
   const [explHistory, setExplHistory] = useState<Array<{ iter: number; pct: number }>>([]);
   const prevBetMapRef = useRef<Map<string, number>>(new Map());
@@ -563,6 +570,68 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     solver.ipRangeTextSignal.value = v;
                   }}
                 />
+                <div className={styles.chipGroup}>
+                  <SegmentedControl<'oop' | 'ip'>
+                    ariaLabel="Target range for preset"
+                    value={rangePresetTarget}
+                    onChange={(v) => setRangePresetTarget(v)}
+                    options={[
+                      { value: 'oop', label: 'OOP' },
+                      { value: 'ip', label: 'IP' },
+                    ]}
+                  />
+                  {allVillainProfilesSignal.value.slice(0, 8).map((prof) => (
+                    <ChipButton
+                      key={prof.id}
+                      selected={false}
+                      onToggle={() => {
+                        playTableSound('confirm');
+                        if (rangePresetTarget === 'oop') {
+                          solver.oopRangeTextSignal.value = prof.rangeText;
+                        } else {
+                          solver.ipRangeTextSignal.value = prof.rangeText;
+                        }
+                      }}
+                    >
+                      {prof.name}
+                    </ChipButton>
+                  ))}
+                  <ChipButton
+                    selected={saveRangeOpen}
+                    onToggle={() => {
+                      setSaveRangeOpen((prev) => !prev);
+                      setSaveRangeName('');
+                    }}
+                  >
+                    + Save range
+                  </ChipButton>
+                </div>
+                {saveRangeOpen && (
+                  <div className={styles.solverShareRow}>
+                    <TextField
+                      ariaLabel="Custom range preset name"
+                      value={saveRangeName}
+                      placeholder={`Save ${rangePresetTarget.toUpperCase()} range as...`}
+                      onValueChange={setSaveRangeName}
+                    />
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        const rangeVal =
+                          rangePresetTarget === 'oop'
+                            ? solver.oopRangeTextSignal.value
+                            : solver.ipRangeTextSignal.value;
+                        if (saveRangeName.trim() && rangeVal.trim()) {
+                          saveVillainProfile(saveRangeName.trim(), rangeVal.trim());
+                          setSaveRangeOpen(false);
+                          setSaveRangeName('');
+                        }
+                      }}
+                    >
+                      Save preset
+                    </Button>
+                  </div>
+                )}
                 {(() => {
                   const hit = solver.getRangeHitComparison();
                   if (!hit) return null;

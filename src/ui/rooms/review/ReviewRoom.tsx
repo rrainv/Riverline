@@ -10,6 +10,7 @@ import {
   teacherVoiceSignal,
 } from '../../../domain/appearance';
 import { getSharedHandRecorderStore } from '../../../domain/hand';
+import { allVillainProfilesSignal } from '../../../domain/profiles/villainProfiles';
 import type {
   CounterfactualRangeId,
   ReplayFrameMeta,
@@ -242,6 +243,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const [handCodeMsg, setHandCodeMsg] = useState<string | null>(null);
   const [importHandOpen, setImportHandOpen] = useState(false);
   const [importHandDraft, setImportHandDraft] = useState('');
+  const [selectedPresetProfileId, setSelectedPresetProfileId] = useState<string | null>(null);
   const [inlineGto, setInlineGto] = useState<{
     readonly decisionKey: string;
     readonly status: 'solving' | 'done' | 'error';
@@ -1150,8 +1152,12 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                           ? Math.max(1, heroAtState.currentStackMilliBb / 1000)
                           : 40;
                         const heroExact = heroCardsPair.join('');
+                        const chosenPreset = selectedPresetProfileId
+                          ? allVillainProfilesSignal.value.find((p) => p.id === selectedPresetProfileId)
+                          : null;
                         const oopText = `${heroExact}, QQ+, JJ, TT, AKs, AQs, AJs, KQs, KJs, QJs, JTs, T9s, 98s, AQo, KQo`;
                         const ipText =
+                          chosenPreset?.rangeText ||
                           evalData.villainRangeSpec?.canonical ||
                           (evalData.villainRevealedCards
                             ? `${evalData.villainRevealedCards.join('')}, KK+, QQ, JJ, TT, 99, AKs, AQs, KQs, QJs, JTs, 87s, AQo`
@@ -1281,9 +1287,27 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     ariaLabel={t('review.decision.rangeAria')}
                     options={counterfactualOptions}
                     value={counterfactualMode}
-                    onChange={(next) => store.setCounterfactualRange(next)}
+                    onChange={(next) => {
+                      setSelectedPresetProfileId(null);
+                      store.setCounterfactualRange(next);
+                    }}
                   />
                 </div>
+                {allVillainProfilesSignal.value.length > 0 && (
+                  <div className={styles.chipGroup}>
+                    {allVillainProfilesSignal.value.slice(0, 6).map((prof) => (
+                      <ChipButton
+                        key={prof.id}
+                        selected={selectedPresetProfileId === prof.id}
+                        onToggle={() => {
+                          setSelectedPresetProfileId((prev) => (prev === prof.id ? null : prof.id));
+                        }}
+                      >
+                        {prof.name}
+                      </ChipButton>
+                    ))}
+                  </div>
+                )}
 
                 {counterfactualMode !== 'showed' && (
                   <p className={styles.noticeBanner}>
