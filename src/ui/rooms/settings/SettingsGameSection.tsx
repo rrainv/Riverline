@@ -11,6 +11,11 @@ import {
   type GameAnteMode,
   type GameCurrencyUnit,
 } from '../../../domain/gameSettings';
+import {
+  allVillainProfilesSignal,
+  deleteVillainProfile,
+  saveVillainProfile,
+} from '../../../domain/profiles/villainProfiles';
 import type { PreflopPoolStyle } from '../../../engine-api';
 import { t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
@@ -24,7 +29,10 @@ import styles from '../SettingsRoom.module.css';
 export function SettingsGameSection() {
   const active = activeGameSettingsSignal.value;
   const customProfiles = savedGameProfilesSignal.value;
+  const allRanges = allVillainProfilesSignal.value;
   const [profileName, setProfileName] = useState('');
+  const [rangeName, setRangeName] = useState('');
+  const [rangeSyntax, setRangeSyntax] = useState('');
 
   return (
     <div className={styles.stack}>
@@ -175,6 +183,63 @@ export function SettingsGameSection() {
             </div>
           )}
         </PanelSection>
+      </Panel>
+
+      <Panel
+        title="Saved ranges"
+        label="Solver, Review & Equity"
+      >
+        <p className={styles.hint}>
+          Create reusable villain or hero range presets available across Solver, Review, and Equity.
+        </p>
+        <div className={styles.chipRow}>
+          <TextField
+            value={rangeName}
+            ariaLabel="Range preset name"
+            placeholder="Preset name (e.g. Friday 3-bet)"
+            onValueChange={setRangeName}
+          />
+          <TextField
+            value={rangeSyntax}
+            ariaLabel="Range syntax"
+            placeholder="QQ+, AKs, AKo, A5s-A2s"
+            onValueChange={setRangeSyntax}
+          />
+          <Button
+            variant="primary"
+            disabled={!rangeName.trim() || !rangeSyntax.trim()}
+            onClick={() => {
+              const saved = saveVillainProfile(rangeName, rangeSyntax);
+              if (saved) {
+                setRangeName('');
+                setRangeSyntax('');
+              }
+            }}
+          >
+            Save range
+          </Button>
+        </div>
+
+        <div className={styles.rangePresetList}>
+          {allRanges.map((prof) => (
+            <div key={prof.id} className={styles.rangePresetRow}>
+              <div className={styles.rangePresetInfo}>
+                <span className={styles.rangePresetName}>{prof.name}</span>
+                <span className={styles.rangePresetSyntax}>{prof.rangeText}</span>
+              </div>
+              {prof.builtIn ? (
+                <span className={styles.hint}>Built-in</span>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => deleteVillainProfile(prof.id)}
+                >
+                  Delete
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
       </Panel>
     </div>
   );
