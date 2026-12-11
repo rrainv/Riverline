@@ -76,17 +76,56 @@ function dealRandomHolding(prev?: readonly [string, string]): readonly [string, 
   return ['As', 'Ks'];
 }
 
-function classifyHolding(c0: string, c1: string): string {
+function getEasterEggNickname(c0: string, c1: string): string | null {
   const r0 = FIDGET_RANKS.indexOf(c0[0] as (typeof FIDGET_RANKS)[number]);
   const r1 = FIDGET_RANKS.indexOf(c1[0] as (typeof FIDGET_RANKS)[number]);
+  const hi = r0 <= r1 ? c0[0]! : c1[0]!;
+  const lo = r0 <= r1 ? c1[0]! : c0[0]!;
   const suited = c0[1] === c1[1];
-  if (r0 === r1) return r0 <= 4 ? 'Premium Pair' : 'Pocket Pair';
-  const gap = Math.abs(r0 - r1);
-  if (r0 <= 4 && r1 <= 4) return suited ? 'Suited Broadway' : 'Offsuit Broadway';
-  if (r0 === 0 || r1 === 0) return suited ? 'Suited Ace' : 'Offsuit Ace';
-  if (gap === 1) return suited ? 'Suited Connector' : 'Connector';
-  if (gap === 2 && suited) return 'Suited Gapper';
-  return suited ? 'Suited Holding' : 'Offsuit Holding';
+  const key = `${hi}${lo}`;
+
+  switch (key) {
+    case 'AA':
+      return 'Pocket Rockets!';
+    case 'KK':
+      return 'Cowboys';
+    case 'QQ':
+      return 'Ladies';
+    case 'JJ':
+      return 'Fishhooks';
+    case 'TT':
+      return 'Dimes';
+    case '88':
+      return 'Snowmen';
+    case '77':
+      return 'Hockey Sticks';
+    case '22':
+      return 'Ducks';
+    case 'AK':
+      return 'Big Slick';
+    case 'AQ':
+      return 'Big Chick';
+    case 'AJ':
+      return 'Blackjack';
+    case 'KQ':
+      return 'Royal Couple';
+    case 'QJ':
+      return 'Maverick';
+    case 'T2':
+      return 'Doyle Brunson';
+    case '72':
+      return suited ? null : 'The Hammer';
+    case '95':
+      return 'Dolly Parton';
+    case 'K9':
+      return 'Canine';
+    case 'A8':
+      return "Dead Man's Hand";
+    case 'Q7':
+      return 'Computer Hand';
+    default:
+      return null;
+  }
 }
 
 interface HomeWarmupSpot {
@@ -200,6 +239,7 @@ export function HomeRoom({
     setFidgetDealTick((n) => n + 1);
   };
 
+  const easterEgg = getEasterEggNickname(fidgetCards[0], fidgetCards[1]);
   const activeWarmup = HOME_WARMUP_SPOTS[warmupIdx % HOME_WARMUP_SPOTS.length]!;
   const [guideDismissed, setGuideDismissed] = useState(() => {
     try {
@@ -454,6 +494,21 @@ export function HomeRoom({
         <div className={styles.wingCol}>
           <Panel as="section">
             <div className={styles.engineStatusCard}>
+              <svg
+                className={styles.panelWatermark}
+                viewBox="0 0 120 44"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2 36 C 22 34, 34 14, 54 18 C 72 22, 86 8, 118 6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+                <circle cx="54" cy="18" r="2.5" fill="currentColor" />
+                <circle cx="118" cy="6" r="2.5" fill="currentColor" />
+              </svg>
               <div className={styles.leakHeader}>
                 <span className={styles.eyebrow}>Solver Engine</span>
                 <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
@@ -462,6 +517,7 @@ export function HomeRoom({
               </div>
               <div className={styles.engineBadgeRow}>
                 <span className={styles.engineBadgeAccent}>
+                  <span className={styles.engineDotLive} aria-hidden="true" />
                   {isDesktop && nativeCaps
                     ? `Rust Native · ${nativeCaps.cpuThreads}T`
                     : 'Web DCFR Core'}
@@ -511,7 +567,7 @@ export function HomeRoom({
                 </Button>
               </div>
 
-              {(topLeak !== null || visitState !== 'first_visit') && (
+              {topLeak !== null || visitState !== 'first_visit' ? (
                 <div dir="ltr">
                   <HeatGrid
                     variant="leakMap"
@@ -533,6 +589,21 @@ export function HomeRoom({
                       }
                     }}
                   />
+                </div>
+              ) : (
+                <div className={styles.leakGhostGrid} aria-hidden="true">
+                  {Array.from({ length: 18 }).map((_, i) => (
+                    <span
+                      key={i}
+                      className={
+                        i === 4 || i === 11
+                          ? `${styles.leakGhostCell} ${styles.leakGhostCellAccent}`
+                          : i === 7 || i === 14
+                            ? `${styles.leakGhostCell} ${styles.leakGhostCellOk}`
+                            : styles.leakGhostCell
+                      }
+                    />
+                  ))}
                 </div>
               )}
 
@@ -872,28 +943,33 @@ export function HomeRoom({
           <button
             type="button"
             className={styles.heroFeltOval}
-            onClick={triggerCardFidget}
+            onClick={() => onOpenTraining('solver_table')}
             onFocus={triggerCardFidget}
             onMouseEnter={triggerCardFidget}
-            aria-label="Deal random two-card holding"
+            aria-label="Play a live hand against the solver"
           >
             <span key={fidgetDealTick} className={styles.heroFeltCards} dir="ltr">
-              <PlayingCard card={fidgetCards[0]} />
-              <PlayingCard card={fidgetCards[1]} />
+              <span className={styles.flipCardA}>
+                <PlayingCard card={fidgetCards[0]} />
+              </span>
+              <span className={styles.flipCardB}>
+                <PlayingCard card={fidgetCards[1]} />
+              </span>
             </span>
-            <span className={styles.feltFidgetTag}>
-              {classifyHolding(fidgetCards[0], fidgetCards[1])}
-            </span>
+            {easterEgg && (
+              <span key={`egg-${fidgetDealTick}`} className={styles.feltEasterEgg}>
+                {easterEgg}
+              </span>
+            )}
+            <span className={styles.feltClickHint}>Click table to deal a live hand →</span>
           </button>
 
-          <div className={styles.warmupBox}>
-            <div className={styles.warmupHeader}>
-              <span className={styles.eyebrow}>Quick GTO Warm-Up</span>
-              <span className={styles.warmupSpotMeta}>{activeWarmup.spotLabel}</span>
-            </div>
-            <div className={styles.warmupPromptRow}>
-              <span className={styles.warmupHeroHand}>
-                Hero holds <PokerNotation>{activeWarmup.heroText}</PokerNotation>
+          <div className={styles.warmupStrip}>
+            <div className={styles.warmupStripTop}>
+              <span className={styles.warmupSpotPill}>
+                <PokerNotation>{activeWarmup.heroText}</PokerNotation>
+                <span className={styles.warmupDivider}>·</span>
+                <span>{activeWarmup.spotLabel}</span>
               </span>
               <div className={styles.warmupBtns}>
                 {activeWarmup.options.map((opt, idx) => {
@@ -980,6 +1056,14 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={() => onOpenStrategy('postflopLab')}
               >
+                <span className={styles.modeIconBox} aria-hidden="true">
+                  <svg viewBox="0 0 16 16" className={styles.modeIcon}>
+                    <rect x="2" y="2" width="5" height="5" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                    <rect x="9" y="2" width="5" height="5" rx="1" fill="currentColor" opacity="0.55" />
+                    <rect x="2" y="9" width="5" height="5" rx="1" fill="currentColor" opacity="0.3" />
+                    <rect x="9" y="9" width="5" height="5" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                  </svg>
+                </span>
                 <span className={styles.modeMenuBody}>
                   <span className={styles.modeMenuLabel}>Postflop DCFR Solver</span>
                   <span className={styles.modeMenuSub}>13x13 strategy matrix, node-locking and convergence</span>
@@ -991,6 +1075,12 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={() => onOpenTraining('duel')}
               >
+                <span className={styles.modeIconBox} aria-hidden="true">
+                  <svg viewBox="0 0 16 16" className={styles.modeIcon}>
+                    <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                    <circle cx="8" cy="8" r="2" fill="currentColor" />
+                  </svg>
+                </span>
                 <span className={styles.modeMenuBody}>
                   <span className={styles.modeMenuLabel}>Heads-up duel vs Astra</span>
                   <span className={styles.modeMenuSub}>10-hand live match with biggest-pot GTO review</span>
@@ -1002,6 +1092,11 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={() => onOpenEquity()}
               >
+                <span className={styles.modeIconBox} aria-hidden="true">
+                  <svg viewBox="0 0 16 16" className={styles.modeIcon}>
+                    <path d="M2.5 12.5V8.5M6.2 12.5V5.5M9.8 12.5V7M13.5 12.5V3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </span>
                 <span className={styles.modeMenuBody}>
                   <span className={styles.modeMenuLabel}>Equity &amp; runout matrix</span>
                   <span className={styles.modeMenuSub}>45-card native Rust exact runouts and range heat</span>
@@ -1013,6 +1108,11 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={() => onOpenTraining('gauntlet')}
               >
+                <span className={styles.modeIconBox} aria-hidden="true">
+                  <svg viewBox="0 0 16 16" className={styles.modeIcon}>
+                    <path d="M9 2L3.5 9h4.2L7 14l5.5-7H8.3L9 2z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+                  </svg>
+                </span>
                 <span className={styles.modeMenuBody}>
                   <span className={styles.modeMenuLabel}>5-spot friend gauntlet</span>
                   <span className={styles.modeMenuSub}>Timed quiz with shareable RLG1 challenge codes</span>
@@ -1024,6 +1124,12 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={onOpenHandRecorder}
               >
+                <span className={styles.modeIconBox} aria-hidden="true">
+                  <svg viewBox="0 0 16 16" className={styles.modeIcon}>
+                    <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                    <circle cx="8" cy="8" r="2.6" fill="currentColor" />
+                  </svg>
+                </span>
                 <span className={styles.modeMenuBody}>
                   <span className={styles.modeMenuLabel}>{t('home.firstVisit.primaryCta')}</span>
                   <span className={styles.modeMenuSub}>Tap-flow logger, shorthand and inline Check GTO</span>

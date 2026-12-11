@@ -772,14 +772,28 @@
 }
 
 .engineStatusCard {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
+  overflow: hidden;
+}
+
+.panelWatermark {
+  position: absolute;
+  inset-inline-end: -6px;
+  inset-block-end: -6px;
+  inline-size: 112px;
+  block-size: 42px;
+  color: var(--accent);
+  opacity: 0.14;
+  pointer-events: none;
 }
 
 .engineBadgeRow {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--sp-2);
 }
 
@@ -787,12 +801,14 @@
 .engineBadgeAccent {
   display: inline-flex;
   align-items: center;
-  padding: var(--sp-1) var(--sp-2);
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius-pill);
   border: 1px solid var(--line2);
   background: var(--tint);
   font-family: var(--font-num);
   font-size: var(--fs-caption);
+  line-height: 1.1;
   color: var(--text2);
 }
 
@@ -803,37 +819,125 @@
   font-weight: var(--fw-semibold);
 }
 
-.feltFidgetTag {
+.engineDotLive {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
+  flex: none;
+}
+
+.leakGhostGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--sp-1);
+  padding-block: var(--sp-1);
+  opacity: 0.28;
+}
+
+.leakGhostCell {
+  block-size: 10px;
+  border-radius: var(--radius-xs);
+  background: var(--tint);
+  border: 1px solid var(--line2);
+}
+
+.leakGhostCellAccent {
+  background: var(--accent);
+  border-color: var(--accent);
+  opacity: 0.7;
+}
+
+.leakGhostCellOk {
+  background: var(--ok);
+  border-color: var(--ok);
+  opacity: 0.55;
+}
+
+@keyframes homeCardFlip {
+  0% {
+    opacity: 0.25;
+    transform: perspective(640px) rotateY(78deg) scale(0.92);
+  }
+  70% {
+    opacity: 1;
+    transform: perspective(640px) rotateY(-5deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(640px) rotateY(0deg) scale(1);
+  }
+}
+
+.flipCardA,
+.flipCardB {
+  display: inline-flex;
+  transform-style: preserve-3d;
+  animation: homeCardFlip var(--dur-2) var(--ease-out) both;
+}
+
+.flipCardB {
+  animation-delay: calc(var(--dur-1) * 0.5);
+}
+
+.feltEasterEgg {
+  position: absolute;
+  inset-block-start: var(--sp-2);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent);
+  background: var(--sel-bg);
+  color: var(--accent-text);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: homeRise var(--dur-2) var(--ease-out) both;
+}
+
+.feltClickHint {
   position: absolute;
   inset-block-end: var(--sp-2);
   inset-inline-start: 50%;
   transform: translateX(-50%);
-  padding: 2px var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--line2);
   background: var(--panel);
+  border: 1px solid var(--line2);
   font-size: var(--fs-micro);
   letter-spacing: var(--ls-label);
   color: var(--text2);
   white-space: nowrap;
+  opacity: 0.78;
+  transition: opacity var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
   pointer-events: none;
 }
 
-.warmupBox {
+.heroFeltOval:hover .feltClickHint,
+.heroFeltOval:focus-visible .feltClickHint {
+  opacity: 1;
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.warmupStrip {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
   inline-size: 100%;
-  max-inline-size: 460px;
-  padding: var(--sp-3) var(--sp-4);
+  max-inline-size: 480px;
+  padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius-m);
-  border: 1px solid var(--line2);
-  background: var(--panel);
-  box-shadow: var(--shadow-1);
+  background: var(--tint);
+  border: 1px solid var(--line);
   text-align: start;
 }
 
-.warmupHeader {
+.warmupStripTop {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -841,24 +945,16 @@
   gap: var(--sp-2);
 }
 
-.warmupSpotMeta {
-  font-family: var(--font-num);
+.warmupSpotPill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
   font-size: var(--fs-caption);
   color: var(--text2);
 }
 
-.warmupPromptRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
-
-.warmupHeroHand {
-  font-size: var(--fs-small);
-  font-weight: var(--fw-semibold);
-  color: var(--text);
+.warmupDivider {
+  opacity: 0.5;
 }
 
 .warmupBtns {
@@ -871,11 +967,11 @@
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
-  min-block-size: 32px;
+  min-block-size: 30px;
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-pill);
   border: 1px solid var(--line2);
-  background: var(--tint);
+  background: var(--panel);
   color: var(--text);
   font-family: var(--font);
   font-size: var(--fs-caption);
@@ -936,11 +1032,30 @@
   gap: var(--sp-2);
 }
 
+.modeIconBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line2);
+  background: var(--tint);
+  color: var(--accent-text);
+  flex: none;
+}
+
+.modeIcon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
 .modeMenuBody {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-inline-size: 0;
+  flex: 1;
   text-align: start;
 }
 
@@ -949,4 +1064,18 @@
   line-height: var(--lh-snug);
   color: var(--text2);
   font-weight: var(--fw-normal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flipCardA,
+  .flipCardB,
+  .feltEasterEgg {
+    animation: none;
+  }
+}
+
+:global([data-motion='reduced']) .flipCardA,
+:global([data-motion='reduced']) .flipCardB,
+:global([data-motion='reduced']) .feltEasterEgg {
+  animation: none;
 }
