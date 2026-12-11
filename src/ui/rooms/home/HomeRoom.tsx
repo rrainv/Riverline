@@ -1,5 +1,10 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
+import {
+  getNativeCapabilities,
+  isTauriDesktop,
+  type NativeCapabilities,
+} from '../../../domain/desktop/desktopBridge';
 import type {
   HomeNextStepAction,
   HomeNextStepItem,
@@ -49,6 +54,101 @@ export interface HomeRoomProps {
   readonly onOpenLearn?: () => void;
 }
 
+const FIDGET_RANKS = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'] as const;
+const FIDGET_SUITS = ['s', 'h', 'd', 'c'] as const;
+
+function dealRandomHolding(prev?: readonly [string, string]): readonly [string, string] {
+  const deck: string[] = [];
+  for (const r of FIDGET_RANKS) {
+    for (const s of FIDGET_SUITS) {
+      deck.push(`${r}${s}`);
+    }
+  }
+  for (let tries = 0; tries < 6; tries++) {
+    const i = Math.floor(Math.random() * deck.length);
+    let j = Math.floor(Math.random() * (deck.length - 1));
+    if (j >= i) j += 1;
+    const pair: readonly [string, string] = i < j ? [deck[i]!, deck[j]!] : [deck[j]!, deck[i]!];
+    if (!prev || pair[0] !== prev[0] || pair[1] !== prev[1]) {
+      return pair;
+    }
+  }
+  return ['As', 'Ks'];
+}
+
+function classifyHolding(c0: string, c1: string): string {
+  const r0 = FIDGET_RANKS.indexOf(c0[0] as (typeof FIDGET_RANKS)[number]);
+  const r1 = FIDGET_RANKS.indexOf(c1[0] as (typeof FIDGET_RANKS)[number]);
+  const suited = c0[1] === c1[1];
+  if (r0 === r1) return r0 <= 4 ? 'Premium Pair' : 'Pocket Pair';
+  const gap = Math.abs(r0 - r1);
+  if (r0 <= 4 && r1 <= 4) return suited ? 'Suited Broadway' : 'Offsuit Broadway';
+  if (r0 === 0 || r1 === 0) return suited ? 'Suited Ace' : 'Offsuit Ace';
+  if (gap === 1) return suited ? 'Suited Connector' : 'Connector';
+  if (gap === 2 && suited) return 'Suited Gapper';
+  return suited ? 'Suited Holding' : 'Offsuit Holding';
+}
+
+interface HomeWarmupSpot {
+  readonly id: string;
+  readonly spotLabel: string;
+  readonly heroText: string;
+  readonly options: readonly { readonly label: string; readonly pct: number }[];
+  readonly bestIdx: number;
+  readonly verdict: string;
+}
+
+const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
+  {
+    id: 'k72r',
+    spotLabel: 'BTN vs BB · K♠ 7♦ 2♣ · 6.5 bb',
+    heroText: 'A♥ Q♦',
+    options: [
+      { label: 'Check', pct: 22 },
+      { label: 'Bet 33%', pct: 74 },
+      { label: 'Bet 75%', pct: 4 },
+    ],
+    bestIdx: 1,
+    verdict: 'BTN owns range and nut advantage on K-7-2r; small 33% c-bets print with high-card equity.',
+  },
+  {
+    id: '986tt',
+    spotLabel: 'BTN vs BB · 9♥ 8♥ 6♣ · 6.5 bb',
+    heroText: 'A♠ K♦',
+    options: [
+      { label: 'Check', pct: 79 },
+      { label: 'Bet 33%', pct: 16 },
+      { label: 'Bet 75%', pct: 5 },
+    ],
+    bestIdx: 0,
+    verdict: 'BB holds more two-pair and straights on 9-8-6; protect your check-back range with unimproved overcards.',
+  },
+  {
+    id: 'a72r',
+    spotLabel: 'CO vs BB · A♦ 7♠ 2♥ · 7 bb',
+    heroText: 'Q♣ J♣',
+    options: [
+      { label: 'Check', pct: 28 },
+      { label: 'Bet 33%', pct: 68 },
+      { label: 'Bet 75%', pct: 4 },
+    ],
+    bestIdx: 1,
+    verdict: 'Dry Ace-high flops heavily favor the preflop raiser; range-betting 33% folds out BB equity cheaply.',
+  },
+  {
+    id: 'q94r',
+    spotLabel: '3BP IP · Q♥ 9♦ 4♠ · 22 bb (SPR 2)',
+    heroText: 'A♠ Q♠',
+    options: [
+      { label: 'Check', pct: 18 },
+      { label: 'Bet 33%', pct: 64 },
+      { label: 'Bet 75%', pct: 18 },
+    ],
+    bestIdx: 1,
+    verdict: 'At low SPR, 33% sets up a clean turn jam while keeping worse Qx and 9x calling.',
+  },
+];
+
 function toneForCompactDelta(delta: number | null, sampleHands: number): HeatTone {
   if (sampleHands === 0 || delta === null) return 'neutral';
   if (delta >= 20) return 'overHigh';
@@ -73,6 +173,34 @@ export function HomeRoom({
   onOpenLearn,
 }: HomeRoomProps) {
   const [lampWoken, setLampWoken] = useState(false);
+  const [fidgetCards, setFidgetCards] = useState<readonly [string, string]>(['Ah', 'Kh']);
+  const [fidgetDealTick, setFidgetDealTick] = useState(0);
+  const lastFidgetAtRef = useRef(0);
+  const [warmupIdx, setWarmupIdx] = useState(0);
+  const [warmupChoice, setWarmupChoice] = useState<number | null>(null);
+  const [nativeCaps, setNativeCaps] = useState<NativeCapabilities | null>(null);
+  const isDesktop = isTauriDesktop();
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    let alive = true;
+    void getNativeCapabilities().then((caps) => {
+      if (alive) setNativeCaps(caps);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isDesktop]);
+
+  const triggerCardFidget = () => {
+    const now = Date.now();
+    if (now - lastFidgetAtRef.current < 180) return;
+    lastFidgetAtRef.current = now;
+    setFidgetCards((prev) => dealRandomHolding(prev));
+    setFidgetDealTick((n) => n + 1);
+  };
+
+  const activeWarmup = HOME_WARMUP_SPOTS[warmupIdx % HOME_WARMUP_SPOTS.length]!;
   const [guideDismissed, setGuideDismissed] = useState(() => {
     try {
       return typeof window === 'undefined' || window.localStorage.getItem('riverline.study-guide-dismissed.v1') !== '0';
@@ -324,6 +452,29 @@ export function HomeRoom({
       <div className={styles.cardRoomStage}>
         {/* Left Wing: Extra Tools & Study Context (Leak Map + Night & This Week) */}
         <div className={styles.wingCol}>
+          <Panel as="section">
+            <div className={styles.engineStatusCard}>
+              <div className={styles.leakHeader}>
+                <span className={styles.eyebrow}>Solver Engine</span>
+                <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
+                  Open Solver
+                </Button>
+              </div>
+              <div className={styles.engineBadgeRow}>
+                <span className={styles.engineBadgeAccent}>
+                  {isDesktop && nativeCaps
+                    ? `Rust Native · ${nativeCaps.cpuThreads}T`
+                    : 'Web DCFR Core'}
+                </span>
+                <span className={styles.engineBadge}>
+                  {nativeCaps?.loadedOnnxModel
+                    ? `Neural: ${nativeCaps.loadedOnnxModel}`
+                    : 'Neural Flop: Standby'}
+                </span>
+              </div>
+            </div>
+          </Panel>
+
           <Panel
             as="section"
             tier={
@@ -721,26 +872,82 @@ export function HomeRoom({
           <button
             type="button"
             className={styles.heroFeltOval}
-            onClick={() => onOpenTraining('solver_table')}
-            aria-label={t('home.solverTableCta')}
+            onClick={triggerCardFidget}
+            onFocus={triggerCardFidget}
+            onMouseEnter={triggerCardFidget}
+            aria-label="Deal random two-card holding"
           >
-            <span className={styles.heroFeltCards} dir="ltr">
-              <PlayingCard card="Ah" />
-              <PlayingCard card="Kh" />
+            <span key={fidgetDealTick} className={styles.heroFeltCards} dir="ltr">
+              <PlayingCard card={fidgetCards[0]} />
+              <PlayingCard card={fidgetCards[1]} />
+            </span>
+            <span className={styles.feltFidgetTag}>
+              {classifyHolding(fidgetCards[0], fidgetCards[1])}
             </span>
           </button>
+
+          <div className={styles.warmupBox}>
+            <div className={styles.warmupHeader}>
+              <span className={styles.eyebrow}>Quick GTO Warm-Up</span>
+              <span className={styles.warmupSpotMeta}>{activeWarmup.spotLabel}</span>
+            </div>
+            <div className={styles.warmupPromptRow}>
+              <span className={styles.warmupHeroHand}>
+                Hero holds <PokerNotation>{activeWarmup.heroText}</PokerNotation>
+              </span>
+              <div className={styles.warmupBtns}>
+                {activeWarmup.options.map((opt, idx) => {
+                  const picked = warmupChoice === idx;
+                  const isBest = warmupChoice !== null && idx === activeWarmup.bestIdx;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      className={
+                        isBest
+                          ? `${styles.warmupBtn} ${styles.warmupBtnBest}`
+                          : picked
+                            ? `${styles.warmupBtn} ${styles.warmupBtnPicked}`
+                            : styles.warmupBtn
+                      }
+                      onClick={() => setWarmupChoice(idx)}
+                    >
+                      <span>{opt.label}</span>
+                      {warmupChoice !== null && (
+                        <span className={styles.warmupPct}>{`${opt.pct}%`}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {warmupChoice !== null && (
+              <div className={styles.warmupVerdictRow}>
+                <p className={styles.warmupVerdictText}>{activeWarmup.verdict}</p>
+                <div className={styles.warmupVerdictActions}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setWarmupIdx((i) => (i + 1) % HOME_WARMUP_SPOTS.length);
+                      setWarmupChoice(null);
+                    }}
+                  >
+                    Next spot
+                  </Button>
+                  <Button
+                    variant="primary"
+                    onClick={() => onOpenStrategy('postflopLab')}
+                  >
+                    Inspect in Solver
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
 
           {visitState === 'first_visit' ? (
             <div className={styles.heroCtaStack}>
               <p className={styles.heroSubtitle}>{t('home.firstVisit.title')}</p>
-              <div className={styles.heroActionRow}>
-                <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
-                  {t('home.solverTableCta')}
-                </Button>
-                <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
-                  {t('rooms.strategy.nav')}
-                </Button>
-              </div>
             </div>
           ) : primaryStep && primaryStepContent ? (
             <div className={styles.heroCtaStack}>
@@ -750,28 +957,14 @@ export function HomeRoom({
                 <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
                   {primaryStepContent.cta}
                 </Button>
-                <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
-                  {t('rooms.strategy.nav')}
-                </Button>
               </div>
             </div>
-          ) : (
-            <div className={styles.heroCtaStack}>
-              <div className={styles.heroActionRow}>
-                <Button variant="primary" onClick={() => onOpenTraining('solver_table')}>
-                  {t('home.solverTableCta')}
-                </Button>
-                <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
-                  {t('rooms.strategy.nav')}
-                </Button>
-              </div>
-            </div>
-          )}
+          ) : null}
         </section>
 
-        {/* Right Wing: Sleek Mode Menu + Clean Single-Column Offers */}
+        {/* Right Wing: Zero-Duplicate Studio Modes Showcase */}
         <div className={styles.wingCol}>
-          <Panel label={t('home.week.openTraining')}>
+          <Panel label="Studio modes">
             <div
               className={styles.modeMenuList}
               onPointerMove={(e) => {
@@ -785,17 +978,23 @@ export function HomeRoom({
               <button
                 type="button"
                 className={styles.modeMenuRow}
-                onClick={onOpenHandRecorder}
+                onClick={() => onOpenStrategy('postflopLab')}
               >
-                <span className={styles.modeMenuLabel}>{t('home.firstVisit.primaryCta')}</span>
+                <span className={styles.modeMenuBody}>
+                  <span className={styles.modeMenuLabel}>Postflop DCFR Solver</span>
+                  <span className={styles.modeMenuSub}>13x13 strategy matrix, node-locking and convergence</span>
+                </span>
                 <span className={styles.modeMenuArrow} aria-hidden="true">›</span>
               </button>
               <button
                 type="button"
                 className={styles.modeMenuRow}
-                onClick={() => onOpenTraining('quick_drill')}
+                onClick={() => onOpenTraining('duel')}
               >
-                <span className={styles.modeMenuLabel}>{t('home.firstVisit.drillCta')}</span>
+                <span className={styles.modeMenuBody}>
+                  <span className={styles.modeMenuLabel}>Heads-up duel vs Astra</span>
+                  <span className={styles.modeMenuSub}>10-hand live match with biggest-pot GTO review</span>
+                </span>
                 <span className={styles.modeMenuArrow} aria-hidden="true">›</span>
               </button>
               <button
@@ -803,23 +1002,32 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={() => onOpenEquity()}
               >
-                <span className={styles.modeMenuLabel}>{t('home.firstVisit.equityCta')}</span>
+                <span className={styles.modeMenuBody}>
+                  <span className={styles.modeMenuLabel}>Equity &amp; runout matrix</span>
+                  <span className={styles.modeMenuSub}>45-card native Rust exact runouts and range heat</span>
+                </span>
                 <span className={styles.modeMenuArrow} aria-hidden="true">›</span>
               </button>
               <button
                 type="button"
                 className={styles.modeMenuRow}
-                onClick={() => onOpenTraining('sandbox')}
+                onClick={() => onOpenTraining('gauntlet')}
               >
-                <span className={styles.modeMenuLabel}>{t('home.firstVisit.sandboxCta')}</span>
+                <span className={styles.modeMenuBody}>
+                  <span className={styles.modeMenuLabel}>5-spot friend gauntlet</span>
+                  <span className={styles.modeMenuSub}>Timed quiz with shareable RLG1 challenge codes</span>
+                </span>
                 <span className={styles.modeMenuArrow} aria-hidden="true">›</span>
               </button>
               <button
                 type="button"
                 className={styles.modeMenuRow}
-                onClick={() => onOpenStrategy('playbook')}
+                onClick={onOpenHandRecorder}
               >
-                <span className={styles.modeMenuLabel}>{t('home.firstVisit.playbookCta')}</span>
+                <span className={styles.modeMenuBody}>
+                  <span className={styles.modeMenuLabel}>{t('home.firstVisit.primaryCta')}</span>
+                  <span className={styles.modeMenuSub}>Tap-flow logger, shorthand and inline Check GTO</span>
+                </span>
                 <span className={styles.modeMenuArrow} aria-hidden="true">›</span>
               </button>
             </div>
@@ -871,7 +1079,7 @@ export function HomeRoom({
             </section>
           ) : null}
 
-          {offers.length > 0 && (
+          {visitState !== 'first_visit' && offers.length > 0 && (
             <section aria-label={t('home.offers.eyebrow')} className={styles.offersGrid}>
               {offers.map((offer) => {
                 const info = renderOfferContent(offer);

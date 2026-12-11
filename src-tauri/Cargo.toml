@@ -1,6 +1,6 @@
 [package]
 name = "riverline-desktop"
-version = "0.2.3"
+version = "0.2.4"
 description = "Riverline Native Desktop Poker Studio & Rust Solver"
 authors = ["Riverline"]
 edition = "2021"
