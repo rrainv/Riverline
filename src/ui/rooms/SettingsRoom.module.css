@@ -878,3 +878,7 @@
 :global([data-motion='reduced']) .langCard:active {
   transform: none;
 }
+
+.cardPreviewWell {
+  direction: ltr;
+}

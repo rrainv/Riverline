@@ -23,7 +23,7 @@ import {
   toggleFocusMode,
   type RouteId,
 } from '../../../domain/shellState';
-import { t } from '../../../i18n';
+import { loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { SearchIcon, SettingsIcon } from '../icons/Icons';
 import styles from './TopBar.module.css';
@@ -121,7 +121,11 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
             }}
             title={`Install Riverline v${updateVersion} and restart`}
           >
-            <span>{installingUpdate ? 'Updating...' : `Update v${updateVersion}`}</span>
+            <span>
+              {installingUpdate
+                ? loc('Updating...', 'Обновление...', 'מעדכן...')
+                : `${loc('Update', 'Обновить', 'עדכן')} v${updateVersion}`}
+            </span>
           </button>
         )}
 
@@ -133,11 +137,11 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
             aria-expanded={presetMenuOpen}
             title="Switch global game preset across all rooms"
           >
-            <span>{`${gs.tableSize}-max · ${gs.defaultStackBb}bb`}</span>
+            <span dir="ltr">{`${gs.tableSize}-max · ${gs.defaultStackBb}bb`}</span>
           </button>
           {presetMenuOpen && (
-            <div className={styles.presetMenu} role="menu" aria-label="Game presets">
-              <div className={styles.presetHeader}>Global Game Presets</div>
+            <div className={styles.presetMenu} role="menu" aria-label={loc('Game presets', 'Пресеты игры', 'הגדרות משחק')}>
+              <div className={styles.presetHeader}>{loc('Global Game Presets', 'Пресеты стола', 'הגדרות משחק גלובליות')}</div>
               {allGamePresets.map((preset) => {
                 const isCur = preset.profileId === gs.profileId;
                 return (

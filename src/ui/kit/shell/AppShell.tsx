@@ -1,10 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
+  langSignal,
   matchesShortcutEvent,
   sessionPadVersionSignal,
   shortcutsSignal,
 } from '../../../domain/appearance';
+import { loc, t } from '../../../i18n';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
   activeRouteSignal,
@@ -19,7 +21,6 @@ import {
   toggleFocusMode,
   type RouteId,
 } from '../../../domain/shellState';
-import { t } from '../../../i18n';
 import { CommandPalette, type CommandPaletteItem } from '../overlay/CommandPalette';
 import { useEscapeLayer } from '../overlay/Overlay';
 import { FloatingDock } from './FloatingDock';
@@ -234,11 +235,12 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
     });
   };
 
-  useLayoutEffect(measureSubNavPill, [activeRoute, activeSectionId, railCollapsed, focusMode, hasMultipleSections]);
+  const lang = langSignal.value;
+  useLayoutEffect(measureSubNavPill, [activeRoute, activeSectionId, railCollapsed, focusMode, hasMultipleSections, lang]);
   useEffect(() => {
     window.addEventListener('resize', measureSubNavPill);
     return () => window.removeEventListener('resize', measureSubNavPill);
-  }, [activeRoute, activeSectionId, railCollapsed, focusMode, hasMultipleSections]);
+  }, [activeRoute, activeSectionId, railCollapsed, focusMode, hasMultipleSections, lang]);
 
   return (
     <div className={styles.shell}>
@@ -426,9 +428,9 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
                     playTableSound('confirm');
                     railCollapsedSignal.value = false;
                   }}
-                  title="Open sidebar & study pad"
+                  title={loc('Open sidebar & study pad', 'Открыть панель и блокнот', 'פתח סרגל ומחברת')}
                 >
-                  Pad
+                  {loc('Pad', 'Блокнот', 'מחברת')}
                 </button>
               </nav>
             </div>

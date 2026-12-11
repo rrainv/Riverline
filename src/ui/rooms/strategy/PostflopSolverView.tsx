@@ -41,7 +41,7 @@ import {
   allVillainProfilesSignal,
   saveVillainProfile,
 } from '../../../domain/profiles/villainProfiles';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
@@ -603,7 +603,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       setSaveRangeName('');
                     }}
                   >
-                    + Save range
+                    {loc('+ Save range', '+ Сохранить диапазон', '+ שמור טווח')}
                   </ChipButton>
                 </div>
                 {saveRangeOpen && (
@@ -697,7 +697,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   </Button>
                 )}
                 <Button variant="secondary" onClick={() => setAdvancedOpen((prev) => !prev)}>
-                  {advancedOpen ? 'Hide options' : 'More options'}
+                  {advancedOpen
+                    ? loc('Hide options', 'Скрыть настройки', 'הסתר אפשרויות')
+                    : loc('More options', 'Ещё настройки', 'עוד אפשרויות')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -720,7 +722,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     }
                   }}
                 >
-                  {spotShareMsg ?? 'Share spot'}
+                  {spotShareMsg ?? loc('Share spot', 'Поделиться спотом', 'שתף ספוט')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -729,7 +731,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     setImportCodeDraft('');
                   }}
                 >
-                  {importCodeOpen ? 'Cancel' : 'Load code'}
+                  {importCodeOpen
+                    ? loc('Cancel', 'Отмена', 'ביטול')
+                    : loc('Load code', 'Загрузить код', 'טען קוד')}
                 </Button>
               </div>
 

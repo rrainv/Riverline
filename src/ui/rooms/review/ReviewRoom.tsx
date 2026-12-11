@@ -19,7 +19,7 @@ import type {
 import { navigateTo } from '../../../domain/shellState';
 import type { ExternalSolverSpotInput } from '../../../domain/solver';
 import type { EquityStreet, SavedObjectTagId, ThinkingReasonId } from '../../../domain/storage';
-import { formatLocaleFixed, formatNumber, formatPercent, t, tNodes } from '../../../i18n';
+import { formatLocaleFixed, formatNumber, formatPercent, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip, Kbd, TierBadge, type TierBadgeProps } from '../../kit/chip/Chip';
@@ -1233,8 +1233,8 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
               <SegmentedControl<'verdict' | 'whatif' | 'notes'>
                 ariaLabel="Review inspector"
                 options={[
-                  { value: 'verdict', label: 'Verdict & EV' },
-                  { value: 'whatif', label: 'What if & Share' },
+                  { value: 'verdict', label: loc('Verdict & EV', 'Вердикт и EV', 'פסק דין ו-EV') },
+                  { value: 'whatif', label: loc('What if & Share', 'Что если и код', 'מה אם ושיתוף') },
                   { value: 'notes', label: notesCount > 0 ? `Notes (${notesCount})` : 'Notes' },
                 ]}
                 value={inspectorTab}

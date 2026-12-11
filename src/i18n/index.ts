@@ -77,6 +77,18 @@ export function formatPercent(
   return formatLocalePercent(value * 100, decimals, locale);
 }
 
+/** Reactive inline trilingual helper for studio UI copy (`en`, `ru`, `he`). */
+export function loc(
+  enText: string,
+  ruText: string,
+  heText: string,
+  locale: LocaleId = langSignal.value,
+): string {
+  if (locale === 'ru') return ruText;
+  if (locale === 'he') return heText;
+  return enText;
+}
+
 function selectPluralTemplate(forms: PluralForms, count: number, locale: LocaleId): string {
   if (count === 0 && forms.zero !== undefined) {
     return forms.zero;

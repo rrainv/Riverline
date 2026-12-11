@@ -6,15 +6,15 @@ import {
   EQUITY_INTUITION_SPOTS,
 } from '../../../domain/learn/equityIntuitionSpots';
 import {
-  FOUNDATION_BRIDGES,
+  getFoundationBridge,
+  getGtoConcept,
   GTO_CONCEPT_IDS,
-  GTO_CONCEPTS,
   readGtoUnderstoodMap,
   writeGtoUnderstoodMap,
   type GtoConceptId,
 } from '../../../domain/learn/gtoConcepts';
 import type { ExternalSolverSpotInput } from '../../../domain/solver';
-import { formatNumber, t, tNodes } from '../../../i18n';
+import { formatNumber, loc, t, tNodes } from '../../../i18n';
 import type { MessageKey } from '../../../i18n/types';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
@@ -344,8 +344,8 @@ export function LearnPathView({
   const activeRoundResults = equityGuessActive ? equityResults : roundResults;
   const activeSpotIndex = equityGuessActive ? equitySpotIdx : trainerRound.spotIndex;
 
-  const activeGto = selectedGtoId ? GTO_CONCEPTS[selectedGtoId] : null;
-  const activeFoundationBridge = FOUNDATION_BRIDGES[selectedId];
+  const activeGto = selectedGtoId ? getGtoConcept(selectedGtoId) : null;
+  const activeFoundationBridge = getFoundationBridge(selectedId);
 
   const renderInteractiveSlider = (kind: 'pot_odds' | 'bluff' | 'spr' | 'mdf_slider' | 'icm_slider') => {
     if (kind === 'spr') {
@@ -353,14 +353,28 @@ export function LearnPathView({
       const spr = sprStackSlider / potBb;
       const commitment =
         spr <= 3
-          ? 'Low SPR: top pair+ is stack-off territory.'
+          ? loc(
+              'Low SPR: top pair+ is stack-off territory.',
+              'Низкий SPR: топ-пара+ уже играет на стек.',
+              'SPR נמוך: טופ-פייר+ כבר בטריטוריית אול-אין.',
+            )
           : spr <= 7
-            ? 'Mid SPR: strong top pair calls down, two-pair+ stacks off.'
-            : 'Deep SPR: implied odds dominate; sets and nut draws gain value.';
+            ? loc(
+                'Mid SPR: strong top pair calls down, two-pair+ stacks off.',
+                'Средний SPR: сильная топ-пара коллирует, две пары+ играют на стек.',
+                'SPR בינוני: טופ-פייר חזק משווה, זוגיים+ נכנסים אול-אין.',
+              )
+            : loc(
+                'Deep SPR: implied odds dominate; sets and nut draws gain value.',
+                'Глубокий SPR: решают имплайд-оддсы; сеты и натс-дро резко растут в цене.',
+                'SPR עמוק: אודס גלומים שולטים; סטים ודרוז לנאטס צוברים ערך.',
+              );
       return (
         <div className={styles.interactiveLab}>
           <div className={styles.interactiveHeader}>
-            <span className={styles.microLabel}>Live SPR sandbox (10 bb pot)</span>
+            <span className={styles.microLabel}>
+              {loc('Live SPR sandbox (10 bb pot)', 'Интерактивный SPR (банк 10 bb)', 'ארגז חול SPR חי (קופה 10 bb)')}
+            </span>
             <PokerNotation>{`Stack ${sprStackSlider} bb · SPR ${spr.toFixed(1)}`}</PokerNotation>
           </div>
           <input
@@ -370,7 +384,7 @@ export function LearnPathView({
             step={5}
             value={sprStackSlider}
             className={styles.labSlider}
-            aria-label="Effective stack in big blinds"
+            aria-label={loc('Effective stack in big blinds', 'Эффективный стек в bb', 'ערימה אפקטיבית ב-bb')}
             onInput={(e) => setSprStackSlider(Number((e.target as HTMLInputElement).value))}
           />
           <p className={styles.interactiveHint}>{commitment}</p>
@@ -386,8 +400,10 @@ export function LearnPathView({
       return (
         <div className={styles.interactiveLab}>
           <div className={styles.interactiveHeader}>
-            <span className={styles.microLabel}>Live ICM call-off tax</span>
-            <PokerNotation>{`BF ${bf.toFixed(1)}x · Need ${icmEq.toFixed(1)}% (+${extraEq.toFixed(1)}% vs chip EV)`}</PokerNotation>
+            <span className={styles.microLabel}>
+              {loc('Live ICM call-off tax', 'Интерактивный налог ICM', 'מס השוואה של ICM בזמן אמת')}
+            </span>
+            <PokerNotation>{`BF ${bf.toFixed(1)}x · ${icmEq.toFixed(1)}% (+${extraEq.toFixed(1)}%)`}</PokerNotation>
           </div>
           <input
             type="range"
@@ -396,11 +412,15 @@ export function LearnPathView({
             step={1}
             value={bubbleFactorSlider}
             className={styles.labSlider}
-            aria-label="ICM bubble factor"
+            aria-label={loc('ICM bubble factor', 'Баббл-фактор ICM', 'פקטור באבל ICM')}
             onInput={(e) => setBubbleFactorSlider(Number((e.target as HTMLInputElement).value))}
           />
           <p className={styles.interactiveHint}>
-            Even in a 50/50 chip-EV flip, ICM demands {icmEq.toFixed(1)}% equity to call off your tournament life.
+            {loc(
+              `Even in a 50/50 chip-EV flip, ICM demands ${icmEq.toFixed(1)}% equity to call off your tournament life.`,
+              `Даже в коинфлипе 50/50 по фишкам ICM требует ${icmEq.toFixed(1)}% эквити для колла на вылет.`,
+              `גם בקוינפליפ 50/50 בצ׳יפים, ICM דורש ${icmEq.toFixed(1)}% אקוויטי כדי להשוות על חיי הטורניר.`,
+            )}
           </p>
         </div>
       );
@@ -413,8 +433,10 @@ export function LearnPathView({
     return (
       <div className={styles.interactiveLab}>
         <div className={styles.interactiveHeader}>
-          <span className={styles.microLabel}>Live bet-size sandbox</span>
-          <PokerNotation>{`Bet ${betPctSlider}% pot`}</PokerNotation>
+          <span className={styles.microLabel}>
+            {loc('Live bet-size sandbox', 'Сайзинг-песочница', 'ארגז חול לגודל הימור')}
+          </span>
+          <PokerNotation>{`${betPctSlider}% pot`}</PokerNotation>
         </div>
         <input
           type="range"
@@ -423,18 +445,20 @@ export function LearnPathView({
           step={5}
           value={betPctSlider}
           className={styles.labSlider}
-          aria-label="Bet size percentage of pot"
+          aria-label={loc('Bet size percentage of pot', 'Размер ставки в % банка', 'גודל הימור באחוזים מהקופה')}
           onInput={(e) => setBetPctSlider(Number((e.target as HTMLInputElement).value))}
         />
         <div className={styles.labMetricsRow}>
           <span className={styles.labMetric}>
-            Call needs <strong>{reqEq.toFixed(1)}%</strong>
+            {loc('Call needs', 'Колл требует', 'קול דורש')}{' '}
+            <strong dir="ltr">{reqEq.toFixed(1)}%</strong>
           </span>
           <span className={styles.labMetric}>
-            Bluff needs <strong>{autoFold.toFixed(1)}%</strong> folds
+            {loc('Bluff needs', 'Блефу нужно фолдов', 'בלוף דורש פולד')}{' '}
+            <strong dir="ltr">{autoFold.toFixed(1)}%</strong>
           </span>
           <span className={styles.labMetric}>
-            MDF <strong>{mdf.toFixed(1)}%</strong>
+            MDF <strong dir="ltr">{mdf.toFixed(1)}%</strong>
           </span>
         </div>
       </div>
@@ -447,7 +471,11 @@ export function LearnPathView({
         <Panel label={t('learn.path.heading')} headingLevel="h2">
           <div className={styles.pathMetaRow}>
             <span>
-              {`${formatNumber(totalDoneCount)} of ${formatNumber(totalConcepts)} mastered`}
+              {loc(
+                `${formatNumber(totalDoneCount)} of ${formatNumber(totalConcepts)} mastered`,
+                `Освоено ${formatNumber(totalDoneCount)} из ${formatNumber(totalConcepts)}`,
+                `הושלמו ${formatNumber(totalDoneCount)} מתוך ${formatNumber(totalConcepts)}`,
+              )}
             </span>
             <PokerNotation>{`${masteryPct}%`}</PokerNotation>
           </div>
@@ -455,7 +483,7 @@ export function LearnPathView({
             <div className={styles.masteryFill} style={{ width: `${masteryPct}%` }} />
           </div>
 
-          <div className={styles.trackGroupLabel}>Foundations</div>
+          <div className={styles.trackGroupLabel}>{loc('Foundations', 'Основы', 'יסודות')}</div>
           <div className={styles.pathList}>
             {LEARN_CONCEPT_IDS.map((id, index) => {
               const status = store.getConceptStatus(id, index);
@@ -490,10 +518,10 @@ export function LearnPathView({
             })}
           </div>
 
-          <div className={styles.trackGroupLabel}>Solver &amp; GTO</div>
+          <div className={styles.trackGroupLabel}>{loc('Solver & GTO', 'Солвер и GTO', 'סולבר ו-GTO')}</div>
           <div className={styles.pathList}>
             {GTO_CONCEPT_IDS.map((gtoId) => {
-              const spec = GTO_CONCEPTS[gtoId];
+              const spec = getGtoConcept(gtoId);
               const isSelected = selectedGtoId === gtoId;
               const isDone = Boolean(gtoUnderstood[gtoId]);
               return (
@@ -539,7 +567,7 @@ export function LearnPathView({
       <div className={styles.detailColumn}>
         {activeGto ? (
           <Panel
-            label="Solver & GTO Lab"
+            label={loc('Solver & GTO Lab', 'Лаборатория GTO и солвера', 'מעבדת סולבר ו-GTO')}
             title={activeGto.name}
             headingLevel="h2"
           >

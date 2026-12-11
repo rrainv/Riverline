@@ -7,6 +7,7 @@ import {
   type RoomId,
   type RouteId,
 } from '../../../domain/shellState';
+import { langSignal } from '../../../domain/appearance';
 import { t } from '../../../i18n';
 import { RouteIcon } from '../icons/Icons';
 import styles from './FloatingDock.module.css';
@@ -35,11 +36,12 @@ export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
     setIndicator({ x: center, visible: true });
   };
 
-  useLayoutEffect(measureIndicator, [activeDockRoom]);
+  const lang = langSignal.value;
+  useLayoutEffect(measureIndicator, [activeDockRoom, lang]);
   useEffect(() => {
     window.addEventListener('resize', measureIndicator);
     return () => window.removeEventListener('resize', measureIndicator);
-  }, [activeDockRoom]);
+  }, [activeDockRoom, lang]);
 
   return (
     <>

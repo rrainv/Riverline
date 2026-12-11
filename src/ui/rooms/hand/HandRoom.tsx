@@ -23,7 +23,7 @@ import type { ExternalSolverSpotInput } from '../../../domain/solver';
 import { formatCompiledShorthandError } from '../../../domain/hand/shorthandCompiler';
 import { validateActionShorthandToken } from '../../../domain/shorthand';
 import type { SavedHandRecord, ThinkingReasonId } from '../../../domain/storage';
-import { formatNumber, formatPercent, t, tNodes } from '../../../i18n';
+import { formatNumber, formatPercent, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Kbd } from '../../kit/chip/Chip';
@@ -1062,13 +1062,13 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
               value={rightDeckTab}
               onChange={(v) => setRightDeckTab(v)}
               options={[
-                { value: 'record', label: 'Actions & Line' },
+                { value: 'record', label: loc('Actions & Line', 'Линия и действия', 'פעולות ומהלך') },
                 {
                   value: 'notes',
                   label:
                     activeNote.reasonChip || activeNote.customText.trim() || store.handNoteSignal.value.trim()
-                      ? 'Notes & Thinking · 1'
-                      : 'Notes & Thinking',
+                      ? `${loc('Notes & Thinking', 'Заметки и мысли', 'הערות ומחשבות')} · 1`
+                      : loc('Notes & Thinking', 'Заметки и мысли', 'הערות ומחשבות'),
                 },
               ]}
             />
@@ -1127,7 +1127,11 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                 </span>
                 <span className={styles.recLineText}>
                   {store.stepsSignal.value.length === 0
-                    ? 'Hand log ready · tap actions below or switch to Typed shorthand'
+                    ? loc(
+                        'Hand log ready · tap actions below or switch to Typed shorthand',
+                        'Запись готова · нажимайте действия ниже или введите шортхенд',
+                        'יומן יד מוכן · לחץ על פעולות למטה או עבור לקיצור טקסט',
+                      )
                     : `${store.stepsSignal.value.length} action${store.stepsSignal.value.length === 1 ? '' : 's'} logged · ${formatStreetLabel(state.street)}`}
                 </span>
               </div>

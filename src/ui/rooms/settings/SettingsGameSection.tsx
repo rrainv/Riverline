@@ -17,7 +17,7 @@ import {
   saveVillainProfile,
 } from '../../../domain/profiles/villainProfiles';
 import type { PreflopPoolStyle } from '../../../engine-api';
-import { t } from '../../../i18n';
+import { loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
@@ -54,7 +54,7 @@ export function SettingsGameSection() {
               </ChipButton>
             ))}
             <Button variant="secondary" onClick={() => resetGameSettings()}>
-              {t('settings.appearance.resetAll')}
+              {loc('Reset defaults', 'Сбросить правила', 'איפוס ברירות מחדל')}
             </Button>
           </div>
         </PanelSection>
@@ -186,22 +186,26 @@ export function SettingsGameSection() {
       </Panel>
 
       <Panel
-        title="Saved ranges"
-        label="Solver, Review & Equity"
+        title={loc('Saved ranges', 'Сохранённые диапазоны', 'טווחים שמורים')}
+        label={loc('Solver, Review & Equity', 'Солвер, Разбор и Эквити', 'סולבר, סקירה ואקוויטי')}
       >
         <p className={styles.hint}>
-          Create reusable villain or hero range presets available across Solver, Review, and Equity.
+          {loc(
+            'Create reusable villain or hero range presets available across Solver, Review, and Equity.',
+            'Создавайте пресеты диапазонов оппонента или героя для Солвера, Разбора и Эквити.',
+            'צור תבניות טווח קבועות ליריב או לגיבור לשימוש בסולבר, בסקירה ובאקוויטי.',
+          )}
         </p>
         <div className={styles.chipRow}>
           <TextField
             value={rangeName}
-            ariaLabel="Range preset name"
-            placeholder="Preset name (e.g. Friday 3-bet)"
+            ariaLabel={loc('Range preset name', 'Название диапазона', 'שם תבנית טווח')}
+            placeholder={loc('Preset name (e.g. Friday 3-bet)', 'Название (напр. 3-бет пятницы)', 'שם תבנית (למשל 3-בט שישי)')}
             onValueChange={setRangeName}
           />
           <TextField
             value={rangeSyntax}
-            ariaLabel="Range syntax"
+            ariaLabel={loc('Range syntax', 'Синтаксис диапазона', 'תחביר טווח')}
             placeholder="QQ+, AKs, AKo, A5s-A2s"
             onValueChange={setRangeSyntax}
           />
@@ -216,7 +220,7 @@ export function SettingsGameSection() {
               }
             }}
           >
-            Save range
+            {loc('Save range', 'Сохранить диапазон', 'שמור טווח')}
           </Button>
         </div>
 
@@ -225,16 +229,16 @@ export function SettingsGameSection() {
             <div key={prof.id} className={styles.rangePresetRow}>
               <div className={styles.rangePresetInfo}>
                 <span className={styles.rangePresetName}>{prof.name}</span>
-                <span className={styles.rangePresetSyntax}>{prof.rangeText}</span>
+                <span className={styles.rangePresetSyntax} dir="ltr">{prof.rangeText}</span>
               </div>
               {prof.builtIn ? (
-                <span className={styles.hint}>Built-in</span>
+                <span className={styles.hint}>{loc('Built-in', 'Встроенный', 'מובנה')}</span>
               ) : (
                 <Button
                   variant="secondary"
                   onClick={() => deleteVillainProfile(prof.id)}
                 >
-                  Delete
+                  {loc('Delete', 'Удалить', 'מחק')}
                 </Button>
               )}
             </div>

@@ -30,7 +30,7 @@
 
 .dockIndicator {
   position: absolute;
-  inset-inline-start: 0;
+  left: 0;
   inset-block-end: var(--sp-1);
   inline-size: var(--sp-5);
   block-size: 3px;
