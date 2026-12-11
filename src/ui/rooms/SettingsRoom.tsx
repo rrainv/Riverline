@@ -14,7 +14,7 @@ import {
   type SettingsSectionId,
 } from '../../domain/shellState';
 import type { StudyRepository } from '../../domain/storage';
-import { t } from '../../i18n';
+import { loc, t } from '../../i18n';
 import { Button } from '../kit/button/Button';
 import { cx } from '../kit/state';
 import {
@@ -213,9 +213,9 @@ export function SettingsRoom({
       <div className={styles.studioLayout}>
         <aside className={styles.sidebar}>
           <div className={styles.sidebarHeader}>
-            <div className={styles.eyebrow}>{t(`settings.tab.${currentSection}`)}</div>
+            <div className={styles.eyebrow}>{t('rooms.settings.title')}</div>
             <h1 id="settings-heading" className={styles.sidebarTitle}>
-              {t('settings.heading')}
+              {t(`settings.tab.${currentSection}`)}
             </h1>
           </div>
 
@@ -225,26 +225,28 @@ export function SettingsRoom({
             aria-orientation="vertical"
             aria-label={t('rooms.settings.title')}
           >
-            <div className={styles.navGroupLabel}>Workspace</div>
+            <div className={styles.navGroupLabel}>{loc('Workspace', 'Пространство', 'סביבת עבודה')}</div>
             {WORKSPACE_SECTIONS.map(renderSidebarButton)}
 
-            <div className={styles.navGroupLabel}>System</div>
+            <div className={styles.navGroupLabel}>{loc('System', 'Система', 'מערכת')}</div>
             {SYSTEM_SECTIONS.map(renderSidebarButton)}
           </div>
 
           <div className={styles.desktopCard}>
             <div className={styles.desktopCardHeader}>
               <span className={styles.sectionLabel}>
-                {isDesktop ? 'Riverline Desktop' : 'Riverline Web'}
+                {isDesktop
+                  ? loc('Riverline Desktop', 'Riverline Desktop', 'Riverline שולחן עבודה')
+                  : loc('Riverline Web', 'Riverline Web', 'Riverline ווב')}
               </span>
-              <span className={styles.versionBadge}>
-                {caps?.appVersion ? `v${caps.appVersion}` : 'v0.2.1'}
+              <span className={styles.versionBadge} dir="ltr">
+                {caps?.appVersion ? `v${caps.appVersion}` : 'v0.2.8'}
               </span>
             </div>
             <p className={styles.desktopMeta}>
               {isDesktop && caps
-                ? `Rust native · ${caps.cpuThreads} threads${caps.loadedOnnxModel ? ` · ${caps.loadedOnnxModel}` : ''}`
-                : 'Browser preview mode'}
+                ? `${loc('Rust native', 'Rust нативный', 'Rust מקומי')} · ${caps.cpuThreads}T${caps.loadedOnnxModel ? ` · ${caps.loadedOnnxModel}` : ''}`
+                : loc('Browser preview mode', 'Режим браузера', 'מצב תצוגת דפדפן')}
             </p>
             {isDesktop && (
               <div className={styles.desktopActions}>
@@ -255,8 +257,8 @@ export function SettingsRoom({
                     onClick={() => void handleInstallUpdate()}
                   >
                     {updateStatus === 'installing'
-                      ? 'Installing...'
-                      : `Install v${updateInfo.latestVersion}`}
+                      ? loc('Installing...', 'Установка...', 'מתקין...')
+                      : `${loc('Install', 'Установить', 'התקן')} v${updateInfo.latestVersion}`}
                   </Button>
                 ) : (
                   <Button
@@ -265,12 +267,12 @@ export function SettingsRoom({
                     onClick={() => void handleCheckUpdate()}
                   >
                     {updateStatus === 'checking'
-                      ? 'Checking...'
+                      ? loc('Checking...', 'Проверка...', 'בודק...')
                       : updateStatus === 'uptodate'
-                        ? 'Up to date'
+                        ? loc('Up to date', 'Актуальная версия', 'מעודכן')
                         : updateStatus === 'error'
-                          ? 'Retry update check'
-                          : 'Check for updates'}
+                          ? loc('Retry update check', 'Повторить проверку', 'נסה שוב')
+                          : loc('Check for updates', 'Проверить обновления', 'בדוק עדכונים')}
                   </Button>
                 )}
               </div>

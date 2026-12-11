@@ -513,3 +513,8 @@
   color: var(--text3);
   text-transform: uppercase;
 }
+
+.grid,
+.table {
+  direction: ltr;
+}

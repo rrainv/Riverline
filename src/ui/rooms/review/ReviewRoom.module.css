@@ -864,3 +864,7 @@
     grid-template-columns: minmax(90px, 1fr) minmax(0, 1fr) auto;
   }
 }
+
+.heroCards {
+  direction: ltr;
+}

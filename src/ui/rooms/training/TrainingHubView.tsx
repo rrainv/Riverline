@@ -1,6 +1,6 @@
 import { SPOT_COLLECTIONS } from '../../../engine-api';
 import type { TrainingStore } from '../../../domain/training';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { ChipButton } from '../../kit/choice/Choice';
@@ -40,7 +40,7 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
               void store.openLeakLab(topLeak);
             }}
           >
-            {`Drill top leak · ${topLeak.position}`}
+            {`${loc('Drill top leak', 'Тренировать главный лик', 'תרגל דליפה ראשית')} · ${topLeak.position}`}
           </Button>
         )}
       </div>
@@ -54,10 +54,16 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
             <rect x="92" y="28" width="14" height="20" rx="2" fill="currentColor" opacity="0.3" />
           </svg>
           <div className={styles.lobbyCardHeader}>
-            <span className={styles.lobbyEyebrow}>Flagship · Live DCFR</span>
+            <span className={styles.lobbyEyebrow}>
+              {loc('Flagship · Live DCFR', 'Флагман · Живой DCFR', 'ספינת דגל · DCFR חי')}
+            </span>
             <h2 className={styles.lobbyHeroTitle}>{t('training.rail.solverTable')}</h2>
             <p className={styles.lobbyHeroBody}>
-              Play live postflop spots directly against our multi-threaded Rust DCFR solver with instant EV feedback.
+              {loc(
+                'Play live postflop spots directly against our multi-threaded Rust DCFR solver with instant EV feedback.',
+                'Играйте постфлоп-споты напрямую против многопоточного Rust DCFR-солвера с мгновенной оценкой EV.',
+                'שחק ספוטים חיים בפוסטפלופ ישירות מול סולבר ה-DCFR המהיר שלנו ב-Rust עם משוב EV מיידי.',
+              )}
             </p>
           </div>
           <div className={styles.lobbyCardFooter}>
@@ -67,7 +73,7 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
                 store.setActiveView('solver_table');
               }}
             >
-              Deal a live hand
+              {loc('Deal a live hand', 'Раздать руку', 'חלק יד חיה')}
             </Button>
           </div>
         </div>
@@ -81,7 +87,11 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
             <span className={styles.lobbyEyebrow}>{t('rail.group.opponents')}</span>
             <h2 className={styles.lobbyHeroTitle}>{t('training.hub.seat.duelTitle')}</h2>
             <p className={styles.lobbyHeroBody}>
-              10-hand paced heads-up match against Astra (only sees her own cards) with biggest-pot GTO review.
+              {loc(
+                '10-hand paced heads-up match against Astra (only sees her own cards) with biggest-pot GTO review.',
+                'Матч из 10 раздач один на один против Astra (видит только свои карты) с GTO-разбором крупнейшего банка.',
+                'משחק ראש בראש בן 10 ידיים מול Astra (רואה רק את הקלפים שלה) עם סקירת GTO לקופה הגדולה.',
+              )}
             </p>
           </div>
           <div className={styles.lobbyDuelControls}>
@@ -110,7 +120,7 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
                 void store.startHeadsUpDuel();
               }}
             >
-              Start 10-hand duel
+              {loc('Start 10-hand duel', 'Начать дуэль (10 рук)', 'התחל דו-קרב (10 ידיים)')}
             </Button>
           </div>
         </div>
@@ -168,7 +178,11 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
           <span className={styles.lobbyModeText}>
             <span className={styles.lobbyModeTitle}>{t('training.rail.gauntlet')}</span>
             <span className={styles.lobbyModeSub}>
-              Timed 5-spot challenge with shareable RLG1 friend codes.
+              {loc(
+                'Timed 5-spot challenge with shareable RLG1 friend codes.',
+                'Тест на 5 спотов на время с кодами вызова RLG1 для друзей.',
+                'אתגר 5 ספוטים מתוזמן עם קודי RLG1 לשיתוף עם חברים.',
+              )}
             </span>
           </span>
         </button>
@@ -190,7 +204,11 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
           <span className={styles.lobbyModeText}>
             <span className={styles.lobbyModeTitle}>{t('training.hub.orbitBtn')}</span>
             <span className={styles.lobbyModeSub}>
-              Play a full 6-handed table orbit against realistic pool profiles.
+              {loc(
+                'Play a full 6-handed table orbit against realistic pool profiles.',
+                'Сыграйте полный круг за 6-макс столом против реалистичных профилей поля.',
+                'שחק סיבוב מלא בשולחן 6-מקס מול פרופילים מציאותיים.',
+              )}
             </span>
           </span>
         </button>
@@ -229,7 +247,11 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
           <span className={styles.lobbyModeText}>
             <span className={styles.lobbyModeTitle}>{t('training.rail.sandbox')}</span>
             <span className={styles.lobbyModeSub}>
-              Rehearse any custom board, pot, and stack depth interactively.
+              {loc(
+                'Rehearse any custom board, pot, and stack depth interactively.',
+                'Отрабатывайте любой борд, банк и глубину стека в интерактивной песочнице.',
+                'תרגל כל בורד, קופה ועומק ערימה באופן אינטראקטיבי.',
+              )}
             </span>
           </span>
         </button>
@@ -251,7 +273,11 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
             <span className={styles.lobbyModeText}>
               <span className={styles.lobbyModeTitle}>{t('training.handReading.heading')}</span>
               <span className={styles.lobbyModeSub}>
-                Narrow villain ranges street by street or drill limped pots.
+                {loc(
+                  'Narrow villain ranges street by street or drill limped pots.',
+                  'Сужайте диапазон оппонента по улицам или тренируйте лимп-поты.',
+                  'צמצם טווחי יריב מרחוב לרחוב או תרגל קופות לימפ.',
+                )}
               </span>
             </span>
           </button>

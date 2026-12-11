@@ -1,5 +1,6 @@
 import type { StrategyStore, StrategyViewId } from '../../../domain/strategy';
 import { playTableSound } from '../../../domain/audio/tableAudio';
+import { loc } from '../../../i18n';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { Panel } from '../../kit/panel/Panel';
@@ -7,83 +8,107 @@ import styles from './StrategyRoom.module.css';
 
 interface SolverToolCardSpec {
   readonly view: StrategyViewId;
-  readonly badge: string;
-  readonly title: string;
-  readonly description: string;
-  readonly cta: string;
+  readonly badge: readonly [string, string, string];
+  readonly title: readonly [string, string, string];
+  readonly description: readonly [string, string, string];
+  readonly cta: readonly [string, string, string];
 }
 
 const SOLVER_TOOL_CARDS: readonly SolverToolCardSpec[] = [
   {
     view: 'textureSubset',
-    badge: 'Postflop Macro',
-    title: '12-Flop Canonical Subset',
-    description:
+    badge: ['Postflop Macro', 'Макро-постфлоп', 'מאקרו פוסטפלופ'],
+    title: ['12-Flop Canonical Subset', 'Набор из 12 канонических флопов', 'תת-קבוצה של 12 פלופים'],
+    description: [
       'Compare how your strategy shifts across 12 representative flop textures (dry, paired, monotone, connected) at a glance.',
-    cta: 'Open 12-Flop Subset',
+      'Сравните, как меняется стратегия на 12 типовых текстурах флопа (сухие, спаренные, монотонные, связанные).',
+      'השווה כיצד האסטרטגיה משתנה על 12 מרקמי פלופ מייצגים (יבש, זוגי, מונוטוני, מחובר).',
+    ],
+    cta: ['Open 12-Flop Subset', 'Открыть 12 флопов', 'פתח 12 פלופים'],
   },
   {
     view: 'rangeWalk',
-    badge: 'Multi-Street',
-    title: 'Range Walk',
-    description:
+    badge: ['Multi-Street', 'Мультистрит', 'רב-רחובי'],
+    title: ['Range Walk', 'Проход диапазона по улицам', 'מסלול טווח ברחובות'],
+    description: [
       'Trace how a preflop range filters and polarizes from Flop to Turn to River across real board runouts.',
-    cta: 'Open Range Walk',
+      'Проследите, как префлоп-диапазон фильтруется и поляризуется от флопа до тёрна и ривера.',
+      'עקוב אחר סינון וקיטוב הטווח מהפרפלופ דרך הפלופ, הטרן והריבר.',
+    ],
+    cta: ['Open Range Walk', 'Открыть проход диапазона', 'פתח מסלול טווח'],
   },
   {
     view: 'leakMap',
-    badge: 'Diagnostics',
-    title: 'Leak Map',
-    description:
+    badge: ['Diagnostics', 'Диагностика', 'אבחון'],
+    title: ['Leak Map', 'Карта ликов', 'מפת דליפות'],
+    description: [
       'Spot where your recorded hands and drills diverge from baseline frequencies across positions and action families.',
-    cta: 'Open Leak Map',
+      'Увидьте, где ваши записанные раздачи и тренировки расходятся с базовыми частотами по позициям.',
+      'זהה היכן הידיים המתועדות והתרגולים שלך סוטים מתדירויות הבסיס לפי עמדות.',
+    ],
+    cta: ['Open Leak Map', 'Открыть карту ликов', 'פתח מפת דליפות'],
   },
   {
     view: 'builder',
-    badge: 'Preflop',
-    title: 'Plan Builder',
-    description:
-      'Paint and customize your own 13×13 preflop strategy charts for 6-max and 8-max cash games.',
-    cta: 'Open Plan Builder',
+    badge: ['Preflop', 'Префлоп', 'פרפלופ'],
+    title: ['Plan Builder', 'Конструктор префлоп-плана', 'בונה תוכנית פרפלופ'],
+    description: [
+      'Paint and customize your own 13x13 preflop strategy charts for 6-max and 8-max cash games.',
+      'Настраивайте собственные префлоп-чарты 13x13 для кэш-игр 6-макс и 8-макс.',
+      'צייר והתאם אישית טבלאות פרפלופ 13x13 למשחקי קאש 6-מקס ו-8-מקס.',
+    ],
+    cta: ['Open Plan Builder', 'Открыть конструктор', 'פתח בונה תוכנית'],
   },
   {
     view: 'commitment',
-    badge: 'SPR & Stacks',
-    title: 'Stack & SPR Commitment',
-    description:
+    badge: ['SPR & Stacks', 'SPR и стеки', 'SPR וערימות'],
+    title: ['Stack & SPR Commitment', 'Стек и привязка по SPR', 'ערימה והתחייבות לפי SPR'],
+    description: [
       'Visualize stack-to-pot thresholds, geometric bet sizing, and when top pair or overpairs become pot-committed.',
-    cta: 'Open Stack & SPR',
+      'Изучайте пороги SPR, геометрический сайзинг и точки привязки к банку с топ-парами и оверпарами.',
+      'המחישו ספי SPR, גודל הימור גיאומטרי ומתי טופ-פייר או אובר-פייר מחויבים לקופה.',
+    ],
+    cta: ['Open Stack & SPR', 'Открыть SPR', 'פתח SPR וערימות'],
   },
   {
     view: 'playbook',
-    badge: 'Tournaments & ICM',
-    title: 'Tourney Playbook',
-    description:
+    badge: ['Tournaments & ICM', 'Турниры и ICM', 'טורנירים ו-ICM'],
+    title: ['Tourney Playbook', 'Турнирный плейбук', 'ספר מהלכים לטורניר'],
+    description: [
       'Short-stack BB-ante push/fold equilibria, reshove charts, and stack-gear adjustments for tournaments.',
-    cta: 'Open Tourney Playbook',
+      'Пуш/фолд равновесия с BB-анте, чарты репушей и подстройки под глубину стека в турнирах.',
+      'טבלאות פוש/פולד עם BB-אנטה, רישוב והתאמות עומק ערימה לטורנירים.',
+    ],
+    cta: ['Open Tourney Playbook', 'Открыть плейбук', 'פתח ספר טורניר'],
   },
 ];
 
 export function SolverToolsHub({ store }: { readonly store: StrategyStore }) {
   return (
     <div className={styles.toolsHubGrid}>
-      {SOLVER_TOOL_CARDS.map((tool) => (
-        <Panel key={tool.view} title={tool.title} label={tool.badge}>
-          <p className={styles.eyebrow}>{tool.description}</p>
-          <div className={styles.rulesControls}>
-            <Chip>{tool.badge}</Chip>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                playTableSound('confirm');
-                store.setActiveView(tool.view);
-              }}
-            >
-              {tool.cta}
-            </Button>
-          </div>
-        </Panel>
-      ))}
+      {SOLVER_TOOL_CARDS.map((tool) => {
+        const badge = loc(tool.badge[0], tool.badge[1], tool.badge[2]);
+        const title = loc(tool.title[0], tool.title[1], tool.title[2]);
+        const desc = loc(tool.description[0], tool.description[1], tool.description[2]);
+        const cta = loc(tool.cta[0], tool.cta[1], tool.cta[2]);
+        return (
+          <Panel key={tool.view} title={title} label={badge}>
+            <p className={styles.eyebrow}>{desc}</p>
+            <div className={styles.rulesControls}>
+              <Chip>{badge}</Chip>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  playTableSound('confirm');
+                  store.setActiveView(tool.view);
+                }}
+              >
+                {cta}
+              </Button>
+            </div>
+          </Panel>
+        );
+      })}
     </div>
   );
 }

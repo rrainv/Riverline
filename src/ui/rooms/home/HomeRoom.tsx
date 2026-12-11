@@ -19,7 +19,7 @@ import {
 import { customVillainProfilesSignal } from '../../../domain/profiles/villainProfiles';
 import type { SavedObjectTagId } from '../../../domain/storage';
 import type { StrategyFamilyId, StrategySpotRowId } from '../../../engine-api';
-import { formatNumber, t, tNodes } from '../../../i18n';
+import { formatNumber, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
@@ -148,7 +148,7 @@ const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
       { label: 'Bet 75%', pct: 4 },
     ],
     bestIdx: 1,
-    verdict: 'BTN owns range and nut advantage on K-7-2r; small 33% c-bets print with high-card equity.',
+    verdict: 'k72r',
   },
   {
     id: '986tt',
@@ -160,7 +160,7 @@ const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
       { label: 'Bet 75%', pct: 5 },
     ],
     bestIdx: 0,
-    verdict: 'BB holds more two-pair and straights on 9-8-6; protect your check-back range with unimproved overcards.',
+    verdict: '986tt',
   },
   {
     id: 'a72r',
@@ -172,7 +172,7 @@ const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
       { label: 'Bet 75%', pct: 4 },
     ],
     bestIdx: 1,
-    verdict: 'Dry Ace-high flops heavily favor the preflop raiser; range-betting 33% folds out BB equity cheaply.',
+    verdict: 'a72r',
   },
   {
     id: 'q94r',
@@ -184,9 +184,45 @@ const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
       { label: 'Bet 75%', pct: 18 },
     ],
     bestIdx: 1,
-    verdict: 'At low SPR, 33% sets up a clean turn jam while keeping worse Qx and 9x calling.',
+    verdict: 'q94r',
   },
 ];
+
+function getWarmupVerdict(id: string): string {
+  switch (id) {
+    case 'k72r':
+      return loc(
+        'BTN owns range and nut advantage on K-7-2r; small 33% c-bets print with high-card equity.',
+        'У BTN преимущество диапазона и натсов на K-7-2r; мелкий контбет 33% отлично работает с оверкартами.',
+        'ל-BTN יש יתרון טווח ונאטס על K-7-2r; הימור המשך קטן של 33% עובד מצוין עם קלפים גבוהים.',
+      );
+    case '986tt':
+      return loc(
+        'BB holds more two-pair and straights on 9-8-6; protect your check-back range with unimproved overcards.',
+        'У BB больше двух пар и стритов на 9-8-6; защищайте чек-бэк не попавшими оверкартами.',
+        'ל-BB יש יותר זוגיים וסטרייטים על 9-8-6; הגן על טווח הצ׳ק-בק עם אוברקארדס שלא פגעו.',
+      );
+    case 'a72r':
+      return loc(
+        'Dry Ace-high flops heavily favor the preflop raiser; range-betting 33% folds out BB equity cheaply.',
+        'Сухие тузовые флопы сильно в пользу префлоп-рейзера; ставка 33% дёшево выбивает эквити BB.',
+        'פלופ יבש עם אס נוטה חזק לרייזר; הימור 33% מקפל את האקוויטי של BB בזול.',
+      );
+    default:
+      return loc(
+        'At low SPR, 33% sets up a clean turn jam while keeping worse Qx and 9x calling.',
+        'При низком SPR ставка 33% готовит чистый пуш на тёрне, удерживая слабые Qx и 9x.',
+        'ב-SPR נמוך, 33% מכין אול-אין נקי בטרן ומשאיר ידי Qx ו-9x חלשות בקול.',
+      );
+  }
+}
+
+function getWarmupOptionLabel(label: string): string {
+  if (label === 'Check') return loc('Check', 'Чек', 'צ׳ק');
+  if (label === 'Bet 33%') return loc('Bet 33%', 'Бет 33%', 'בט 33%');
+  if (label === 'Bet 75%') return loc('Bet 75%', 'Бет 75%', 'בט 75%');
+  return label;
+}
 
 function toneForCompactDelta(delta: number | null, sampleHands: number): HeatTone {
   if (sampleHands === 0 || delta === null) return 'neutral';
@@ -510,22 +546,22 @@ export function HomeRoom({
                 <circle cx="118" cy="6" r="2.5" fill="currentColor" />
               </svg>
               <div className={styles.leakHeader}>
-                <span className={styles.eyebrow}>Solver Engine</span>
+                <span className={styles.eyebrow}>{loc('Solver Engine', 'Движок солвера', 'מנוע הסולבר')}</span>
                 <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
-                  Open Solver
+                  {loc('Open Solver', 'Открыть солвер', 'פתח סולבר')}
                 </Button>
               </div>
               <div className={styles.engineBadgeRow}>
-                <span className={styles.engineBadgeAccent}>
+                <span className={styles.engineBadgeAccent} dir="ltr">
                   <span className={styles.engineDotLive} aria-hidden="true" />
                   {isDesktop && nativeCaps
                     ? `Rust Native · ${nativeCaps.cpuThreads}T`
-                    : 'Web DCFR Core'}
+                    : loc('Web DCFR Core', 'Web DCFR ядро', 'ליבת Web DCFR')}
                 </span>
                 <span className={styles.engineBadge}>
                   {nativeCaps?.loadedOnnxModel
-                    ? `Neural: ${nativeCaps.loadedOnnxModel}`
-                    : 'Neural Flop: Standby'}
+                    ? `${loc('Neural', 'Нейросеть', 'מודל עצבי')}: ${nativeCaps.loadedOnnxModel}`
+                    : loc('Neural Flop: Standby', 'Нейро-флоп: ожидание', 'פלופ עצבי: המתנה')}
                 </span>
               </div>
             </div>
@@ -961,12 +997,18 @@ export function HomeRoom({
                 {easterEgg}
               </span>
             )}
-            <span className={styles.feltClickHint}>Click table to deal a live hand →</span>
+            <span className={styles.feltClickHint}>
+              {loc(
+                'Click table to deal a live hand →',
+                'Нажмите на стол, чтобы раздать руку →',
+                '← לחץ על השולחן לחלוקת יד חיה',
+              )}
+            </span>
           </button>
 
           <div className={styles.warmupStrip}>
             <div className={styles.warmupStripTop}>
-              <span className={styles.warmupSpotPill}>
+              <span className={styles.warmupSpotPill} dir="ltr">
                 <PokerNotation>{activeWarmup.heroText}</PokerNotation>
                 <span className={styles.warmupDivider}>·</span>
                 <span>{activeWarmup.spotLabel}</span>
@@ -988,9 +1030,9 @@ export function HomeRoom({
                       }
                       onClick={() => setWarmupChoice(idx)}
                     >
-                      <span>{opt.label}</span>
+                      <span>{getWarmupOptionLabel(opt.label)}</span>
                       {warmupChoice !== null && (
-                        <span className={styles.warmupPct}>{`${opt.pct}%`}</span>
+                        <span className={styles.warmupPct} dir="ltr">{`${opt.pct}%`}</span>
                       )}
                     </button>
                   );
@@ -999,7 +1041,7 @@ export function HomeRoom({
             </div>
             {warmupChoice !== null && (
               <div className={styles.warmupVerdictRow}>
-                <p className={styles.warmupVerdictText}>{activeWarmup.verdict}</p>
+                <p className={styles.warmupVerdictText}>{getWarmupVerdict(activeWarmup.verdict)}</p>
                 <div className={styles.warmupVerdictActions}>
                   <Button
                     variant="secondary"
@@ -1008,13 +1050,13 @@ export function HomeRoom({
                       setWarmupChoice(null);
                     }}
                   >
-                    Next spot
+                    {loc('Next spot', 'Следующий спот', 'ספוט הבא')}
                   </Button>
                   <Button
                     variant="primary"
                     onClick={() => onOpenStrategy('postflopLab')}
                   >
-                    Inspect in Solver
+                    {loc('Inspect in Solver', 'Открыть в солвере', 'בדוק בסולבר')}
                   </Button>
                 </div>
               </div>
@@ -1040,7 +1082,7 @@ export function HomeRoom({
 
         {/* Right Wing: Zero-Duplicate Studio Modes Showcase */}
         <div className={styles.wingCol}>
-          <Panel label="Studio modes">
+          <Panel label={loc('Studio modes', 'Режимы студии', 'מצבי הסטודיו')}>
             <div
               className={styles.modeMenuList}
               onPointerMove={(e) => {
@@ -1065,10 +1107,18 @@ export function HomeRoom({
                   </svg>
                 </span>
                 <span className={styles.modeMenuBody}>
-                  <span className={styles.modeMenuLabel}>Postflop DCFR Solver</span>
-                  <span className={styles.modeMenuSub}>13x13 strategy matrix, node-locking and convergence</span>
+                  <span className={styles.modeMenuLabel}>
+                    {loc('Postflop DCFR Solver', 'Постфлоп DCFR-солвер', 'סולבר DCFR לפוסטפלופ')}
+                  </span>
+                  <span className={styles.modeMenuSub}>
+                    {loc(
+                      '13x13 strategy matrix, node-locking and convergence',
+                      'Матрица 13x13, нод-локинг и график сходимости',
+                      'מטריצת 13x13, נעילת צמתים וגרף התכנסות',
+                    )}
+                  </span>
                 </span>
-                <span className={styles.modeMenuArrow} aria-hidden="true">›</span>
+                <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
               </button>
               <button
                 type="button"
@@ -1082,10 +1132,18 @@ export function HomeRoom({
                   </svg>
                 </span>
                 <span className={styles.modeMenuBody}>
-                  <span className={styles.modeMenuLabel}>Heads-up duel vs Astra</span>
-                  <span className={styles.modeMenuSub}>10-hand live match with biggest-pot GTO review</span>
+                  <span className={styles.modeMenuLabel}>
+                    {loc('Heads-up duel vs Astra', 'Хедз-ап дуэль с Astra', 'דו-קרב ראש בראש מול Astra')}
+                  </span>
+                  <span className={styles.modeMenuSub}>
+                    {loc(
+                      '10-hand live match with biggest-pot GTO review',
+                      'Матч из 10 раздач с GTO-разбором крупнейшего банка',
+                      'משחק של 10 ידיים עם סקירת GTO לקופה הגדולה',
+                    )}
+                  </span>
                 </span>
-                <span className={styles.modeMenuArrow} aria-hidden="true">›</span>
+                <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
               </button>
               <button
                 type="button"
@@ -1098,10 +1156,18 @@ export function HomeRoom({
                   </svg>
                 </span>
                 <span className={styles.modeMenuBody}>
-                  <span className={styles.modeMenuLabel}>Equity &amp; runout matrix</span>
-                  <span className={styles.modeMenuSub}>45-card native Rust exact runouts and range heat</span>
+                  <span className={styles.modeMenuLabel}>
+                    {loc('Equity & runout matrix', 'Эквити и матрица ранаутов', 'אקוויטי ומטריצת ראנאאוטים')}
+                  </span>
+                  <span className={styles.modeMenuSub}>
+                    {loc(
+                      '45-card native Rust exact runouts and range heat',
+                      'Точный расчёт 45 ранаутов на Rust и теплокарта',
+                      'חישוב מדויק של 45 ראנאאוטים ב-Rust ומפת חום',
+                    )}
+                  </span>
                 </span>
-                <span className={styles.modeMenuArrow} aria-hidden="true">›</span>
+                <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
               </button>
               <button
                 type="button"
@@ -1114,10 +1180,18 @@ export function HomeRoom({
                   </svg>
                 </span>
                 <span className={styles.modeMenuBody}>
-                  <span className={styles.modeMenuLabel}>5-spot friend gauntlet</span>
-                  <span className={styles.modeMenuSub}>Timed quiz with shareable RLG1 challenge codes</span>
+                  <span className={styles.modeMenuLabel}>
+                    {loc('5-spot friend gauntlet', 'Испытание из 5 спотов', 'אתגר 5 ספוטים לחברים')}
+                  </span>
+                  <span className={styles.modeMenuSub}>
+                    {loc(
+                      'Timed quiz with shareable RLG1 challenge codes',
+                      'Тест на время с кодами вызова RLG1 для друзей',
+                      'חידון מתוזמן עם קודי אתגר RLG1 לשיתוף',
+                    )}
+                  </span>
                 </span>
-                <span className={styles.modeMenuArrow} aria-hidden="true">›</span>
+                <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
               </button>
               <button
                 type="button"
@@ -1132,9 +1206,15 @@ export function HomeRoom({
                 </span>
                 <span className={styles.modeMenuBody}>
                   <span className={styles.modeMenuLabel}>{t('home.firstVisit.primaryCta')}</span>
-                  <span className={styles.modeMenuSub}>Tap-flow logger, shorthand and inline Check GTO</span>
+                  <span className={styles.modeMenuSub}>
+                    {loc(
+                      'Tap-flow logger, shorthand and inline Check GTO',
+                      'Быстрая запись раздач, шортхенд и GTO-проверка',
+                      'תיעוד ידיים מהיר, קיצורים ובדיקת GTO מובנית',
+                    )}
+                  </span>
                 </span>
-                <span className={styles.modeMenuArrow} aria-hidden="true">›</span>
+                <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
               </button>
             </div>
           </Panel>

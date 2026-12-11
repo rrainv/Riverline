@@ -8,7 +8,7 @@ import {
   type RunoutEffectGroup,
   type RunoutRow,
 } from '../../../engine-api';
-import { formatNumber, formatPercent, t, tNodes } from '../../../i18n';
+import { formatNumber, formatPercent, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import type { HeatGridRow, HeatTone } from '../../kit/heat-grid/HeatGrid';
 import { parseCardCode } from '../../kit/playing-card/PlayingCard';
@@ -68,10 +68,10 @@ export function formatEffectGroupLabel(group: RunoutEffectGroup): string {
     case 'overcard':
       return t('equity.effects.overcard');
     case 'blank':
-      return 'True brick (helps nobody)';
+      return loc('True brick (helps nobody)', 'Чистый бланк (никому не помогает)', 'בריק מוחלט (לא עוזר לאף אחד)');
     default:
       if ((group as string) === 'helps_opponent') {
-        return 'Helps opponent';
+        return loc('Helps opponent', 'Помогает оппоненту', 'עוזר ליריב');
       }
       return t('equity.effects.blank');
   }

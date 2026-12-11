@@ -47,7 +47,7 @@ import {
   type StrategyStackDepthBb,
   type TrainingDrillTarget,
 } from './engine-api';
-import { CATALOGUES, formatNumber, t } from './i18n';
+import { CATALOGUES, formatNumber, loc, t } from './i18n';
 import type { CommandPaletteItem } from './ui/kit/overlay/CommandPalette';
 import { AppShell } from './ui/kit/shell/AppShell';
 import shellStyles from './ui/kit/shell/AppShell.module.css';
@@ -434,7 +434,7 @@ export function App() {
     },
     {
       id: 'toolsHub',
-      label: 'More tools',
+      label: loc('More tools', 'Ещё инструменты', 'עוד כלים'),
       badge: 6,
       active:
         !onEquity &&
@@ -511,7 +511,7 @@ export function App() {
             ? [
                 {
                   id: 'hub',
-                  label: 'Play hub',
+                  label: loc('Play hub', 'Лобби игры', 'לובי משחק'),
                   active:
                     trainingStore.activeViewSignal.value === 'hub' ||
                     trainingStore.activeViewSignal.value === 'sandbox' ||

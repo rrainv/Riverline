@@ -1032,3 +1032,9 @@
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
   gap: var(--sp-4);
 }
+
+.rangeWalkBoardCards,
+.subsetCardsRow,
+.solverBoardRow {
+  direction: ltr;
+}

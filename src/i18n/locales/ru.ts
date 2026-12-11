@@ -1995,7 +1995,7 @@ export const ru: MessageCatalogue = {
   'strategy.solver.runoutImpactHeading': 'Влияние карт ривера на EV',
   'strategy.solver.openRiverBtn': 'Открыть ривер',
   'strategy.solver.eqrHeading': 'Префлоп EQR равновесие (100 бб)',
-  'strategy.solver.beginnerGuide': '1. Выберите шаблон или борд · 2. Нажмите Решить · 3. Нажмите на руку в матрице, чтобы увидеть EV и частоты.',
+  'strategy.solver.beginnerGuide': '1. Выберите шаблон или борд · 2. Нажмите Рассчитать · 3. Нажмите на руку в матрице, чтобы увидеть EV и частоты.',
   'strategy.solver.templatesLabel': 'Готовые споты',
   'strategy.solver.tplBtnCbet': 'BTN контбет vs BB',
   'strategy.solver.tpl3betIp': '3-бет пот IP',
