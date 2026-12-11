@@ -1,0 +1,43 @@
+name: Warm Windows Rust Cache
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src-tauri/Cargo.toml'
+      - 'src-tauri/Cargo.lock'
+      - 'crates/**/Cargo.toml'
+      - '.github/workflows/warm-windows-rust-cache.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: warm-windows-rust-cache
+  cancel-in-progress: true
+
+jobs:
+  warm-cache:
+    runs-on: windows-latest
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache (scoped to main so all v* tags inherit it)
+        uses: swatinem/rust-cache@v2
+        with:
+          shared-key: "tauri-windows-release"
+          workspaces: |
+            src-tauri -> target
+            crates/riverline-solver -> target
+
+      - name: Precompile Rust release dependencies into main cache
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Set-Content -Path dist/index.html -Value "<!doctype html><html><body></body></html>"
+          cargo build --release --manifest-path src-tauri/Cargo.toml
