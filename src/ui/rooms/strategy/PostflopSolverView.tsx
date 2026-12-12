@@ -479,14 +479,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
   return (
     <div className={styles.colStack}>
-      <TeacherStrip
-        mood={solverTeacher.mood}
-        accent={solverTeacher.accent}
-        eyebrow={loc('Solver Teacher', 'Наставник · Солвер', 'מורה · סולבר')}
-        message={solverTeacher.message}
-        bullets={solverTeacher.bullets}
-        compact
-      />
       <div className={styles.solverTopStrip}>
         <div className={styles.solverEngineStatus}>
           <span className={styles.engineDotLive} aria-hidden="true" />
@@ -1202,6 +1194,14 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           </div>
 
           <div className={styles.colStack}>
+            <TeacherStrip
+              mood={solverTeacher.mood}
+              accent={solverTeacher.accent}
+              eyebrow={loc('Solver Teacher', 'Наставник · Солвер', 'מורה · סולבר')}
+              message={solverTeacher.message}
+              bullets={solverTeacher.bullets}
+              compact
+            />
             {quizStore.openSignal.value && quizStore.currentHandSignal.value ? (
               (() => {
                 const hand = quizStore.currentHandSignal.value!;

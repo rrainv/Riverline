@@ -691,65 +691,70 @@ export function HomeRoom({
           </Panel>
         </div>
 
-        {/* Center Stage: Teacher Lamp + Greeting + Glowing Brass Felt Oval + Single Primary CTA */}
-        <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading">
-          {prefs.showLamp && (
-            <div className={styles.lampStage}>
-              <Lamp
-                size={72}
-                mood={lampMood}
-                onWake={() => setLampWoken(true)}
-              />
-            </div>
-          )}
-          <div className={styles.eyebrow}>{t('home.teacher.eyebrow')}</div>
-          <h1 id="home-greeting-heading" className={styles.heroGreeting}>
-            {greetingText}
-          </h1>
-          <p className={styles.heroTeacherLine}>
-            {visitState === 'first_visit'
-              ? t('home.coach.firstVisitSummary')
-              : t('home.coach.returningSummary', { count: nextSteps.length })}
-          </p>
-          {hasAnyError && <p className={styles.errorNote}>{t('home.coach.partialError')}</p>}
-
-          <button
-            type="button"
-            className={styles.heroFeltOval}
-            onClick={() => onOpenTraining('solver_table')}
-            onFocus={triggerCardFidget}
-            onMouseEnter={triggerCardFidget}
-            aria-label="Play a live hand against the solver"
-          >
-            <span key={fidgetDealTick} className={styles.heroFeltCards} dir="ltr">
-              <span className={styles.flipCardA}>
-                <PlayingCard card={fidgetCards[0]} />
-              </span>
-              <span className={styles.flipCardB}>
-                <PlayingCard card={fidgetCards[1]} />
-              </span>
-            </span>
-            {easterEgg && (
-              <span key={`egg-${fidgetDealTick}`} className={styles.feltEasterEgg}>
-                {easterEgg}
-              </span>
+        {/* Center Mosaic: Hero Tile + 2-Tile Bottom Bento Row wrapping underneath */}
+        <div className={styles.bentoCenterCol}>
+          <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading">
+            {prefs.showLamp && (
+              <div className={styles.lampStage}>
+                <Lamp
+                  size={44}
+                  mood={lampMood}
+                  onWake={() => setLampWoken(true)}
+                />
+              </div>
             )}
-            <span className={styles.feltClickHint}>
-              {loc(
-                'Click table to deal a live hand →',
-                'Нажмите на стол, чтобы раздать руку →',
-                '← לחץ על השולחן לחלוקת יד חיה',
-              )}
-            </span>
-          </button>
+            <div className={styles.eyebrow}>{t('home.teacher.eyebrow')}</div>
+            <h1 id="home-greeting-heading" className={styles.heroGreeting}>
+              {greetingText}
+            </h1>
+            <p className={styles.heroTeacherLine}>
+              {visitState === 'first_visit'
+                ? t('home.coach.firstVisitSummary')
+                : t('home.coach.returningSummary', { count: nextSteps.length })}
+            </p>
+            {hasAnyError && <p className={styles.errorNote}>{t('home.coach.partialError')}</p>}
 
-          <div className={styles.warmupStrip}>
-            <div className={styles.warmupStripTop}>
-              <span className={styles.warmupSpotPill} dir="ltr">
-                <PokerNotation>{activeWarmup.heroText}</PokerNotation>
-                <span className={styles.warmupDivider}>·</span>
-                <span>{activeWarmup.spotLabel}</span>
+            <button
+              type="button"
+              className={styles.heroFeltOval}
+              onClick={() => onOpenTraining('solver_table')}
+              onFocus={triggerCardFidget}
+              onMouseEnter={triggerCardFidget}
+              aria-label="Play a live hand against the solver"
+            >
+              <span key={fidgetDealTick} className={styles.heroFeltCards} dir="ltr">
+                <span className={styles.flipCardA}>
+                  <PlayingCard card={fidgetCards[0]} />
+                </span>
+                <span className={styles.flipCardB}>
+                  <PlayingCard card={fidgetCards[1]} />
+                </span>
               </span>
+              {easterEgg && (
+                <span key={`egg-${fidgetDealTick}`} className={styles.feltEasterEgg}>
+                  {easterEgg}
+                </span>
+              )}
+              <span className={styles.feltClickHint}>
+                {loc(
+                  'Click table to deal a live hand →',
+                  'Нажмите на стол, чтобы раздать руку →',
+                  '← לחץ על השולחן לחלוקת יד חיה',
+                )}
+              </span>
+            </button>
+          </section>
+
+          <div className={styles.bentoBottomRow}>
+            <div className={styles.bentoWarmupTile}>
+              <div className={styles.warmupTileHead}>
+                <span className={styles.eyebrow}>{loc('Quick warm-up', 'Быстрая разминка', 'חימום מהיר')}</span>
+                <span className={styles.warmupSpotPill} dir="ltr">
+                  <PokerNotation>{activeWarmup.heroText}</PokerNotation>
+                  <span className={styles.warmupDivider}>·</span>
+                  <span>{activeWarmup.spotLabel}</span>
+                </span>
+              </div>
               <div className={styles.warmupBtns}>
                 {activeWarmup.options.map((opt, idx) => {
                   const picked = warmupChoice === idx;
@@ -775,41 +780,101 @@ export function HomeRoom({
                   );
                 })}
               </div>
-            </div>
-            {warmupChoice !== null && (
-              <div className={styles.warmupVerdictRow}>
-                <p className={styles.warmupVerdictText}>{getWarmupVerdict(activeWarmup.verdict)}</p>
-                <div className={styles.warmupVerdictActions}>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setWarmupIdx((i) => (i + 1) % HOME_WARMUP_SPOTS.length);
-                      setWarmupChoice(null);
-                    }}
-                  >
-                    {loc('Next spot', 'Следующий спот', 'ספוט הבא')}
-                  </Button>
-                  <Button
-                    variant="primary"
-                    onClick={() => onOpenStrategy('postflopLab')}
-                  >
-                    {loc('Inspect in Solver', 'Открыть в солвере', 'בדוק בסולבר')}
-                  </Button>
+              {warmupChoice !== null && (
+                <div className={styles.warmupVerdictRow}>
+                  <p className={styles.warmupVerdictText}>{getWarmupVerdict(activeWarmup.verdict)}</p>
+                  <div className={styles.warmupVerdictActions}>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setWarmupIdx((i) => (i + 1) % HOME_WARMUP_SPOTS.length);
+                        setWarmupChoice(null);
+                      }}
+                    >
+                      {loc('Next spot', 'Следующий спот', 'ספוט הבא')}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={() => onOpenStrategy('postflopLab')}
+                    >
+                      {loc('Inspect in Solver', 'Открыть в солвере', 'בדוק בסולבר')}
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              )}
+            </div>
+
+            {nightCard ? (
+              <Panel>
+                <div className={styles.bentoNightTile}>
+                  <div className={styles.bentoNightHead}>
+                    <span className={styles.eyebrow}>{t('home.night.heading')}</span>
+                    <Chip>
+                      {nightCard.status === 'settled'
+                        ? t('nights.status.settled')
+                        : t('nights.status.active')}
+                    </Chip>
+                  </div>
+                  <div className={styles.bentoNightTitleRow}>
+                    <span className={styles.bentoNightTitle}>{nightCard.title}</span>
+                    <span className={styles.bentoNightTotal} dir="ltr">
+                      <PokerNotation>{nightCard.totalInDisplay}</PokerNotation>
+                    </span>
+                  </div>
+                  <div className={styles.bentoNightActions}>
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        onOpenNights(
+                          nightCard.sessionId,
+                          nightCard.status === 'settled' ? 'settle' : 'ledger',
+                        )
+                      }
+                    >
+                      {t('home.night.openNight')}
+                    </Button>
+                    {nightCard.firstLinkedHandId && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => onOpenReview(nightCard.firstLinkedHandId!)}
+                      >
+                        {t('home.night.reviewHand')}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Panel>
+            ) : (
+              <Panel>
+                <div className={styles.bentoNightTile}>
+                  <span className={styles.eyebrow}>
+                    {visitState === 'first_visit'
+                      ? loc('Quick start', 'Быстрый старт', 'התחלה מהירה')
+                      : loc('Recommended next', 'Следующий шаг', 'הצעד הבא')}
+                  </span>
+                  <span className={styles.bentoNightTitle}>
+                    {primaryStepContent ? primaryStepContent.title : t('home.firstVisit.title')}
+                  </span>
+                  <div className={styles.bentoNightActions}>
+                    {primaryStep && primaryStepContent ? (
+                      <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
+                        {primaryStepContent.cta}
+                      </Button>
+                    ) : (
+                      <Button variant="primary" onClick={onOpenHandRecorder}>
+                        {t('home.firstVisit.primaryCta')}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Panel>
             )}
           </div>
+        </div>
 
-          {visitState === 'first_visit' ? (
-            <div className={styles.heroCtaStack}>
-              <p className={styles.heroSubtitle}>{t('home.firstVisit.title')}</p>
-            </div>
-          ) : null}
-        </section>
-
-        {/* Right Wing: Zero-Duplicate Studio Modes Showcase */}
+        {/* Right Wing: Full-Height Studio Modes Bento Tile */}
         <div className={styles.wingCol}>
-          <Panel label={loc('Studio modes', 'Режимы студии', 'מצבי הסטודיו')}>
+          <Panel label={loc('Studio modes', 'Режимы студии', 'מצבי הסטודיו')} fullHeight>
             <div
               className={styles.modeMenuList}
               onPointerMove={(e) => {
@@ -945,60 +1010,6 @@ export function HomeRoom({
               </button>
             </div>
           </Panel>
-
-          {nightCard ? (
-            <Panel>
-              <div className={styles.bentoNightTile}>
-                <div className={styles.bentoNightHead}>
-                  <span className={styles.eyebrow}>{t('home.night.heading')}</span>
-                  <Chip>
-                    {nightCard.status === 'settled'
-                      ? t('nights.status.settled')
-                      : t('nights.status.active')}
-                  </Chip>
-                </div>
-                <div className={styles.bentoNightTitleRow}>
-                  <span className={styles.bentoNightTitle}>{nightCard.title}</span>
-                  <span className={styles.bentoNightTotal} dir="ltr">
-                    <PokerNotation>{nightCard.totalInDisplay}</PokerNotation>
-                  </span>
-                </div>
-                <div className={styles.bentoNightActions}>
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
-                      onOpenNights(
-                        nightCard.sessionId,
-                        nightCard.status === 'settled' ? 'settle' : 'ledger',
-                      )
-                    }
-                  >
-                    {t('home.night.openNight')}
-                  </Button>
-                  {nightCard.firstLinkedHandId && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => onOpenReview(nightCard.firstLinkedHandId!)}
-                    >
-                      {t('home.night.reviewHand')}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </Panel>
-          ) : visitState !== 'first_visit' && primaryStep && primaryStepContent ? (
-            <Panel>
-              <div className={styles.bentoNightTile}>
-                <span className={styles.eyebrow}>{loc('Recommended next', 'Следующий шаг', 'הצעד הבא')}</span>
-                <span className={styles.bentoNightTitle}>{primaryStepContent.title}</span>
-                <div className={styles.bentoNightActions}>
-                  <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
-                    {primaryStepContent.cta}
-                  </Button>
-                </div>
-              </div>
-            </Panel>
-          ) : null}
         </div>
       </div>
     </div>
