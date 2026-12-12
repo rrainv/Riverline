@@ -284,11 +284,16 @@ export function SettingsRoom({
     ) {
       window.scrollTo({ top: 0 });
     }
-    const workspaceEl =
-      roomRef.current?.closest('.workspace') ??
-      (typeof document !== 'undefined' ? document.querySelector('.workspace') : null);
-    if (workspaceEl && 'scrollTop' in workspaceEl) {
-      (workspaceEl as HTMLElement).scrollTop = 0;
+    let node: HTMLElement | null = roomRef.current?.parentElement ?? null;
+    while (node) {
+      if (node.scrollTop > 0) {
+        node.scrollTop = 0;
+      }
+      node = node.parentElement;
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
     }
   }, [currentSection]);
 

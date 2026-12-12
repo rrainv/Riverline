@@ -19,6 +19,7 @@ Usage (on Desktop GTX 1660 Super):
 from __future__ import annotations
 
 import argparse
+import copy
 import glob
 import itertools
 import json
@@ -125,7 +126,14 @@ def open_rtsd_shard(path: str) -> Tuple[np.memmap, int, int]:
 
 
 class TurnShardDataset(Dataset):
-    def __init__(self, shard_paths: List[str], max_spots: int | None = None, augment_g: bool = True):
+    def __init__(
+        self,
+        shard_paths: List[str],
+        max_spots: int | None = None,
+        augment_g: bool = True,
+        spr_min: float | None = None,
+        spr_max: float | None = None,
+    ):
         if not shard_paths:
             raise ValueError("No shard paths provided")
         self.shards: List[np.memmap] = []
@@ -133,7 +141,12 @@ class TurnShardDataset(Dataset):
         self.abstraction_id: int | None = None
         total = 0
         for p in shard_paths:
+            if not os.path.exists(p) or os.path.getsize(p) < HEADER_BYTES:
+                print(f"[warn] skipping empty/incomplete shard: {p}")
+                continue
             mm, abs_id, _ = open_rtsd_shard(p)
+            if len(mm) == 0:
+                continue
             if self.abstraction_id is None:
                 self.abstraction_id = abs_id
             elif self.abstraction_id != abs_id:
@@ -141,18 +154,43 @@ class TurnShardDataset(Dataset):
             self.shards.append(mm)
             total += len(mm)
             self.cum_sizes.append(total)
-        self.total_spots = min(total, max_spots) if max_spots is not None else total
+        if total == 0:
+            raise ValueError("No non-empty valid .rtsd shards found")
+
+        self.filtered_indices: np.ndarray | None = None
+        if spr_min is not None or spr_max is not None:
+            keep: List[int] = []
+            offset = 0
+            for mm in self.shards:
+                pot = np.maximum(mm["pot_bb"].astype(np.float32), 1e-6)
+                spr = mm["stack_bb"].astype(np.float32) / pot
+                mask = np.ones(len(mm), dtype=bool)
+                if spr_min is not None:
+                    mask &= spr >= spr_min
+                if spr_max is not None:
+                    mask &= spr < spr_max
+                local_idx = np.nonzero(mask)[0] + offset
+                keep.append(local_idx)
+                offset += len(mm)
+            all_keep = np.concatenate(keep) if keep else np.empty(0, dtype=np.int64)
+            if max_spots is not None:
+                all_keep = all_keep[:max_spots]
+            self.filtered_indices = all_keep
+            self.total_spots = int(len(all_keep))
+        else:
+            self.total_spots = min(total, max_spots) if max_spots is not None else total
         self.augment_g = augment_g
 
     def __len__(self) -> int:
         return self.total_spots
 
     def _get_rec(self, idx: int):
+        real_idx = int(self.filtered_indices[idx]) if self.filtered_indices is not None else idx
         for s_idx, mm in enumerate(self.shards):
             start = self.cum_sizes[s_idx]
             end = self.cum_sizes[s_idx + 1]
-            if idx < end:
-                return mm[idx - start]
+            if real_idx < end:
+                return mm[real_idx - start]
         raise IndexError(idx)
 
     def encode_record(self, rec, p_idx: int):
@@ -385,29 +423,58 @@ def main():
     parser.add_argument("--lr", type=float, default=1.5e-3)
     parser.add_argument("--width", type=int, default=768)
     parser.add_argument("--blocks", type=int, default=4)
+    parser.add_argument("--bf16", action="store_true", help="Use BF16 mixed precision (recommended on L4/A100)")
+    parser.add_argument("--ema-decay", type=float, default=0.0, help="EMA weight decay (e.g. 0.999; 0 disables)")
+    parser.add_argument("--grad-clip", type=float, default=1.0, help="Max gradient norm (0 disables)")
+    parser.add_argument("--num-workers", type=int, default=0, help="DataLoader workers (use 4 on Linux/Colab)")
+    parser.add_argument("--spr-min", type=float, default=None, help="Optional inclusive min SPR filter for specialist split")
+    parser.add_argument("--spr-max", type=float, default=None, help="Optional exclusive max SPR filter for specialist split")
     parser.add_argument("--out", type=str, default="models/turn_mlp_v1.pt")
     args = parser.parse_args()
 
     train_paths = sorted(p for pat in args.train for p in (glob.glob(pat) or [pat]))
     val_paths = sorted(p for pat in args.val for p in (glob.glob(pat) or [pat]))
-    train_ds = TurnShardDataset(train_paths, max_spots=args.max_train_spots, augment_g=True)
-    val_ds = TurnShardDataset(val_paths, max_spots=None, augment_g=False)
+    train_ds = TurnShardDataset(
+        train_paths,
+        max_spots=args.max_train_spots,
+        augment_g=True,
+        spr_min=args.spr_min,
+        spr_max=args.spr_max,
+    )
+    val_ds = TurnShardDataset(
+        val_paths,
+        max_spots=None,
+        augment_g=False,
+        spr_min=args.spr_min,
+        spr_max=args.spr_max,
+    )
     if train_ds.abstraction_id != val_ds.abstraction_id:
         raise ValueError(
             f"Train abstraction ({train_ds.abstraction_id}) != Val abstraction ({val_ds.abstraction_id})"
         )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    use_bf16 = bool(args.bf16 and device.type == "cuda" and torch.cuda.is_bf16_supported())
+    amp_dtype = torch.bfloat16 if use_bf16 else torch.float16
     model = TurnCfvMlp(in_dim=2711, width=args.width, blocks=args.blocks).to(device)
+    ema_model = copy.deepcopy(model).eval() if args.ema_decay > 0.0 else None
     n_params = sum(p.numel() for p in model.parameters())
     print(
-        f"Training TurnCfvMlp ({n_params:,} params) on {device} | train={len(train_ds):,} val={len(val_ds):,} abs_id={train_ds.abstraction_id}"
+        f"Training TurnCfvMlp ({n_params:,} params) on {device} | dtype={'bf16' if use_bf16 else 'fp16/fp32'} "
+        f"| ema={args.ema_decay} | train={len(train_ds):,} val={len(val_ds):,} abs_id={train_ds.abstraction_id}"
     )
 
-    loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=0, pin_memory=(device.type == "cuda"))
+    loader = DataLoader(
+        train_ds,
+        batch_size=args.batch_size,
+        shuffle=True,
+        num_workers=args.num_workers,
+        pin_memory=(device.type == "cuda"),
+        persistent_workers=(args.num_workers > 0),
+    )
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
-    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
+    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and not use_bf16))
 
     best_val = float("inf")
     best_metrics = None
@@ -427,19 +494,28 @@ def main():
             unb = unb.to(device, non_blocking=True)
 
             opt.zero_grad(set_to_none=True)
-            with torch.amp.autocast("cuda", enabled=(device.type == "cuda")):
+            with torch.amp.autocast("cuda", enabled=(device.type == "cuda"), dtype=amp_dtype):
                 po, pi = model(x, oop_r, ip_r, unb)
                 loss = compute_loss(po, pi, oop_r, ip_r, oop_y, ip_y, unb)
             scaler.scale(loss).backward()
+            if args.grad_clip > 0.0:
+                scaler.unscale_(opt)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
             scaler.step(opt)
             scaler.update()
+            if ema_model is not None:
+                with torch.no_grad():
+                    d = args.ema_decay
+                    for ep, mp in zip(ema_model.parameters(), model.parameters()):
+                        ep.mul_(d).add_(mp, alpha=1.0 - d)
             loss_sum += float(loss.item())
             batches += 1
         sched.step()
 
         train_loss = loss_sum / max(batches, 1)
+        eval_net = ema_model if ema_model is not None else model
         if epoch % 5 == 0 or epoch == args.epochs or epoch == 1:
-            ev = evaluate_with_g_averaging(model, val_ds, device)
+            ev = evaluate_with_g_averaging(eval_net, val_ds, device)
             val_mae = ev["val_range_weighted_mae_pct_pot"]
             print(
                 f"Epoch {epoch:02d}/{args.epochs} ({time.time()-t0:.1f}s) | train_loss={train_loss:.5f} | "
@@ -451,11 +527,13 @@ def main():
                 best_metrics = {k: v for k, v in ev.items() if k != "embeddings"}
                 torch.save(
                     {
-                        "state_dict": model.state_dict(),
+                        "state_dict": eval_net.state_dict(),
                         "width": args.width,
                         "blocks": args.blocks,
                         "abstraction_id": train_ds.abstraction_id,
                         "train_spots": len(train_ds),
+                        "spr_min": args.spr_min,
+                        "spr_max": args.spr_max,
                         "metrics": best_metrics,
                     },
                     args.out,

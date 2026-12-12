@@ -592,9 +592,11 @@ export function PlayableSolverTableView() {
                       <div className={styles.chipRow}>
                         <Chip>
                           <PokerNotation>
-                            {t('strategy.solver.quiz.evLoss', {
-                              loss: formatNumber(evLossVal, { maximumFractionDigits: 2 }),
-                            })}
+                            {evLossVal === 0
+                              ? loc('EV loss: 0 bb', 'Потеря EV: 0 bb', 'הפסד EV: 0 bb')
+                              : t('strategy.solver.quiz.evLoss', {
+                                  loss: formatNumber(evLossVal, { maximumFractionDigits: 2 }),
+                                })}
                           </PokerNotation>
                         </Chip>
                         {hand.options

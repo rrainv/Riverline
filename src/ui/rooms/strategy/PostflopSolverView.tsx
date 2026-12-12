@@ -1624,7 +1624,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     dir="ltr"
                     onContextMenu={(e) => {
                       const targetEl = e.target as HTMLElement | null;
-                      const cellBtn = targetEl?.closest('button[role="gridcell"]') as HTMLButtonElement | null;
+                      const cellBtn = targetEl?.closest('button, [role="gridcell"]') as HTMLElement | null;
                       let detected: string | null = cellBtn?.getAttribute('data-cell-id') ?? null;
                       if (!detected && cellBtn) {
                         const aria = cellBtn.getAttribute('aria-label') ?? '';
