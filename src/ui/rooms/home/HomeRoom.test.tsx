@@ -77,17 +77,12 @@ describe('HomeRoom (/)', () => {
 
     const expectedLeak = store.topLeakSignal.value;
     expect(expectedLeak).not.toBeNull();
-    findButtonByText(host, 'Open in Review').click();
-    expect(onOpenReview).toHaveBeenCalled();
 
     findButtonByText(host, 'Open night').click();
     expect(onOpenNights).toHaveBeenCalledWith('home-friday', 'settle');
 
     findButtonByText(host, 'Review hand').click();
     expect(onOpenReview).toHaveBeenCalledWith('home-preset-friday-hand');
-
-    findButtonByText(host, 'Map facing opens and 3-bets').click();
-    expect(onOpenStrategy).toHaveBeenCalled();
   });
 
   it('renders honest first_visit starter without fake nights or fake leaks', async () => {
@@ -176,7 +171,7 @@ describe('HomeRoom (/)', () => {
     expect(host.querySelector('h1')?.textContent).toBe('Good evening, Alex.');
     expect(host.textContent).toContain('Lv.');
 
-    findButtonByText(host, 'Open in Review').click();
+    findButtonByText(host, 'Review hand').click();
     expect(onOpenReview).toHaveBeenCalled();
   });
 });

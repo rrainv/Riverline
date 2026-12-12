@@ -94,7 +94,9 @@ impl TractTurnOracle {
         let mut cursor = std::io::Cursor::new(onnx_bytes);
         let model = tract_onnx::onnx()
             .model_for_read(&mut cursor)
-            .map_err(|e| format!("Failed to parse ONNX graph: {e}"))?;
+            .map_err(|e| format!("Failed to parse ONNX graph: {e}"))?
+            .with_input_fact(0, f32::fact([1, TURN_CFV_INPUT_DIM]).into())
+            .map_err(|e| format!("Failed to bind ONNX input shape [1, {TURN_CFV_INPUT_DIM}]: {e}"))?;
         let plan = model
             .into_optimized()
             .map_err(|e| format!("Failed to optimize ONNX graph: {e}"))?

@@ -91,6 +91,7 @@ def main() -> int:
         export_params=True,
         opset_version=17,
         do_constant_folding=True,
+        dynamo=False,
         input_names=["input"],
         output_names=["cfvs"],
         dynamic_axes={"input": {0: "batch"}, "cfvs": {0: "batch"}},

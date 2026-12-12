@@ -493,6 +493,8 @@ export function HomeRoom({
   void setGuideDismissed;
   void habitSummary;
   void onOpenLearn;
+  void offers;
+  void renderOfferContent;
 
   return (
     <div className={styles.room}>
@@ -944,7 +946,7 @@ export function HomeRoom({
             </div>
           </Panel>
 
-          {nightCard && (
+          {nightCard ? (
             <Panel>
               <div className={styles.bentoNightTile}>
                 <div className={styles.bentoNightHead}>
@@ -984,42 +986,19 @@ export function HomeRoom({
                 </div>
               </div>
             </Panel>
-          )}
-
-          {visitState !== 'first_visit' && (primaryStepContent || offers.length > 0) && (
-            <section aria-label={t('home.offers.eyebrow')} className={styles.bentoOffersRail}>
-              {primaryStep && primaryStepContent && (
-                <button
-                  type="button"
-                  className={`${styles.bentoOfferPill} ${styles.bentoOfferPrimary}`}
-                  onClick={() => runAction(primaryStep.action)}
-                >
-                  <span className={styles.bentoOfferMeta}>
-                    <span className={styles.eyebrow}>{primaryStepContent.cta}</span>
-                    <span className={styles.bentoOfferTitle}>{primaryStepContent.title}</span>
-                  </span>
-                  <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
-                </button>
-              )}
-              {offers.slice(0, primaryStepContent ? 1 : 2).map((offer) => {
-                const info = renderOfferContent(offer);
-                return (
-                  <button
-                    key={offer.id}
-                    type="button"
-                    className={styles.bentoOfferPill}
-                    onClick={info.onClick}
-                  >
-                    <span className={styles.bentoOfferMeta}>
-                      <span className={styles.eyebrow}>{t('home.offers.eyebrow')}</span>
-                      <span className={styles.bentoOfferTitle}>{info.title}</span>
-                    </span>
-                    <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
-                  </button>
-                );
-              })}
-            </section>
-          )}
+          ) : visitState !== 'first_visit' && primaryStep && primaryStepContent ? (
+            <Panel>
+              <div className={styles.bentoNightTile}>
+                <span className={styles.eyebrow}>{loc('Recommended next', 'Следующий шаг', 'הצעד הבא')}</span>
+                <span className={styles.bentoNightTitle}>{primaryStepContent.title}</span>
+                <div className={styles.bentoNightActions}>
+                  <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
+                    {primaryStepContent.cta}
+                  </Button>
+                </div>
+              </div>
+            </Panel>
+          ) : null}
         </div>
       </div>
     </div>
