@@ -105,7 +105,7 @@ function getEasterEggNickname(c0: string, c1: string): string | null {
     case 'QJ':
       return 'Maverick';
     case 'T2':
-      return 'Doyle Brunson';
+      return suited ? null : 'Doyle Brunson';
     case '72':
       return suited ? null : 'The Hammer';
     case '95':
@@ -890,6 +890,20 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={() => onOpenStrategy('postflopLab')}
               >
+                <svg viewBox="0 0 96 72" className={styles.modeCardBg} aria-hidden="true">
+                  <rect x="18" y="8" width="14" height="14" rx="2" fill="currentColor" opacity="0.65" />
+                  <rect x="36" y="8" width="14" height="14" rx="2" fill="currentColor" opacity="0.4" />
+                  <rect x="54" y="8" width="14" height="14" rx="2" fill="currentColor" opacity="0.22" />
+                  <rect x="72" y="8" width="14" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.45" />
+                  <rect x="18" y="26" width="14" height="14" rx="2" fill="currentColor" opacity="0.45" />
+                  <rect x="36" y="26" width="14" height="14" rx="2" fill="currentColor" opacity="0.72" />
+                  <rect x="54" y="26" width="14" height="14" rx="2" fill="currentColor" opacity="0.3" />
+                  <rect x="72" y="26" width="14" height="14" rx="2" fill="currentColor" opacity="0.18" />
+                  <rect x="18" y="44" width="14" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.35" />
+                  <rect x="36" y="44" width="14" height="14" rx="2" fill="currentColor" opacity="0.32" />
+                  <rect x="54" y="44" width="14" height="14" rx="2" fill="currentColor" opacity="0.58" />
+                  <rect x="72" y="44" width="14" height="14" rx="2" fill="currentColor" opacity="0.42" />
+                </svg>
                 <span className={styles.modeIconBox} aria-hidden="true">
                   <svg viewBox="0 0 16 16" className={styles.modeIcon}>
                     <rect x="2" y="2" width="5" height="5" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4" />
@@ -917,6 +931,12 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={() => onOpenTraining('duel')}
               >
+                <svg viewBox="0 0 96 72" className={styles.modeCardBg} aria-hidden="true">
+                  <ellipse cx="56" cy="58" rx="34" ry="12" fill="none" stroke="currentColor" strokeWidth="1.4" opacity="0.4" />
+                  <rect x="36" y="14" width="22" height="32" rx="3.5" transform="rotate(-10 47 30)" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.55" />
+                  <rect x="52" y="12" width="22" height="32" rx="3.5" transform="rotate(9 63 28)" fill="currentColor" opacity="0.22" stroke="currentColor" strokeWidth="1.5" />
+                  <circle cx="63" cy="28" r="3" fill="currentColor" opacity="0.65" />
+                </svg>
                 <span className={styles.modeIconBox} aria-hidden="true">
                   <svg viewBox="0 0 16 16" className={styles.modeIcon}>
                     <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
@@ -942,6 +962,14 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={() => onOpenEquity()}
               >
+                <svg viewBox="0 0 96 72" className={styles.modeCardBg} aria-hidden="true">
+                  <rect x="18" y="42" width="9" height="20" rx="2" fill="currentColor" opacity="0.28" />
+                  <rect x="31" y="30" width="9" height="32" rx="2" fill="currentColor" opacity="0.45" />
+                  <rect x="44" y="36" width="9" height="26" rx="2" fill="currentColor" opacity="0.35" />
+                  <rect x="57" y="18" width="9" height="44" rx="2" fill="currentColor" opacity="0.65" />
+                  <rect x="70" y="10" width="9" height="52" rx="2" fill="currentColor" opacity="0.82" />
+                  <path d="M18 38 C32 28, 44 34, 58 18 S74 12, 82 8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
+                </svg>
                 <span className={styles.modeIconBox} aria-hidden="true">
                   <svg viewBox="0 0 16 16" className={styles.modeIcon}>
                     <path d="M2.5 12.5V8.5M6.2 12.5V5.5M9.8 12.5V7M13.5 12.5V3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -966,6 +994,14 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={() => onOpenTraining('gauntlet')}
               >
+                <svg viewBox="0 0 96 72" className={styles.modeCardBg} aria-hidden="true">
+                  <path d="M16 50 L32 38 L48 44 L64 24 L80 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 3" opacity="0.55" />
+                  <circle cx="16" cy="50" r="4" fill="currentColor" opacity="0.4" />
+                  <circle cx="32" cy="38" r="4" fill="currentColor" opacity="0.55" />
+                  <circle cx="48" cy="44" r="4" fill="currentColor" opacity="0.5" />
+                  <circle cx="64" cy="24" r="4.5" fill="currentColor" opacity="0.72" />
+                  <circle cx="80" cy="18" r="5.5" fill="currentColor" opacity="0.88" />
+                </svg>
                 <span className={styles.modeIconBox} aria-hidden="true">
                   <svg viewBox="0 0 16 16" className={styles.modeIcon}>
                     <path d="M9 2L3.5 9h4.2L7 14l5.5-7H8.3L9 2z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
@@ -990,6 +1026,15 @@ export function HomeRoom({
                 className={styles.modeMenuRow}
                 onClick={onOpenHandRecorder}
               >
+                <svg viewBox="0 0 96 72" className={styles.modeCardBg} aria-hidden="true">
+                  <line x1="16" y1="36" x2="82" y2="36" stroke="currentColor" strokeWidth="1.4" opacity="0.4" />
+                  <circle cx="22" cy="36" r="4" fill="currentColor" opacity="0.45" />
+                  <circle cx="42" cy="36" r="4" fill="currentColor" opacity="0.6" />
+                  <circle cx="62" cy="36" r="4" fill="currentColor" opacity="0.72" />
+                  <circle cx="80" cy="36" r="5" fill="currentColor" opacity="0.9" />
+                  <rect x="52" y="12" width="16" height="20" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.3" opacity="0.45" />
+                  <rect x="64" y="14" width="16" height="20" rx="2.5" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="1.3" />
+                </svg>
                 <span className={styles.modeIconBox} aria-hidden="true">
                   <svg viewBox="0 0 16 16" className={styles.modeIcon}>
                     <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
