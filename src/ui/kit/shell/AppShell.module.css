@@ -29,7 +29,7 @@
   margin-inline: auto;
   padding-block-start: var(--sp-2);
   padding-inline: 32px;
-  padding-block-end: 112px;
+  padding-block-end: 84px;
   min-height: 0;
   transition:
     grid-template-columns var(--dur-3) var(--ease-out),
@@ -54,9 +54,11 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: none;
   padding-inline: var(--sp-9);
   margin-inline: calc(var(--sp-9) * -1);
-  padding-block-end: var(--sp-8);
+  padding-block-end: var(--sp-4);
   animation: viewIn var(--dur-3) var(--ease-out) both;
 }
 

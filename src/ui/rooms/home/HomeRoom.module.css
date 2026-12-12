@@ -20,8 +20,8 @@
   .cardRoomStage {
     grid-template-columns: minmax(270px, 305px) minmax(0, 1fr) minmax(275px, 315px);
     gap: var(--sp-5);
-    block-size: calc(100dvh - 208px);
-    max-block-size: 720px;
+    block-size: calc(100dvh - 160px);
+    max-block-size: 760px;
   }
 }
 
