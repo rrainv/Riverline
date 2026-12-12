@@ -38,7 +38,7 @@ from train_turn_mlp import (
 )
 
 FEATURE_LAYOUT = "turn-v1-2711"
-EXPORTER_VERSION = "export_turn_onnx 2"
+EXPORTER_VERSION = "export_turn_onnx 3"
 
 
 class TurnCfvOnnxWrapper(nn.Module):
@@ -123,6 +123,48 @@ def weighted_mae_pct(pred: np.ndarray, orr, irr, oy, iy) -> float:
     return float(np.mean(0.5 * (wo + wi)) * 100.0)
 
 
+def _edge_matmul_nodes(model_path: Path) -> list[str]:
+    """Names of the MatMul/Gemm nodes whose weights touch the 2,711-wide input or 2,652-wide output."""
+    import onnx
+
+    m = onnx.load(str(model_path), load_external_data=False)
+    shapes = {i.name: tuple(i.dims) for i in m.graph.initializer}
+    edge = []
+    for n in m.graph.node:
+        if n.op_type not in ("MatMul", "Gemm"):
+            continue
+        dims = [d for name in n.input for d in shapes.get(name, ())]
+        if 2711 in dims or 2652 in dims:
+            edge.append(n.name)
+            if n.op_type == "Gemm":
+                # ONNX Runtime's quantizer first rewrites Gemm as MatMul + Add named "<name>_MatMul";
+                # the exclusion list must use that name or the node is quantized anyway.
+                edge.append(f"{n.name}_MatMul")
+    return edge
+
+
+def make_int8_variants(fp32_path: Path) -> dict[str, Path]:
+    """Dynamic INT8 variants. The input layer is the dangerous one: its input mixes values near 1e-3
+    (normalized reaches) with values up to about 5 (log-SPR, pot), and a per-tensor 8-bit scale set by
+    the large values rounds every reach to zero, so the network stops seeing the ranges."""
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+
+    edge = _edge_matmul_nodes(fp32_path)
+    variants = {
+        "default": dict(),
+        "per_channel": dict(per_channel=True),
+        "keep_edges": dict(per_channel=True, nodes_to_exclude=edge),
+    }
+    out = {}
+    for name, kw in variants.items():
+        path = fp32_path.with_name(f"{fp32_path.stem}_int8_{name}.onnx")
+        quantize_dynamic(str(fp32_path), str(path), weight_type=QuantType.QInt8, **kw)
+        out[name] = path
+        print(f"Quantized INT8 variant '{name}' -> {path.name} ({path.stat().st_size / (1024 * 1024):.2f} MB)"
+              + (f", FP32 nodes kept: {len(edge) // 2 if any(e.endswith('_MatMul') for e in edge) else len(edge)}" if name == "keep_edges" else ""))
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Export a turn model checkpoint to ONNX")
     parser.add_argument("--ckpt", required=True, type=str, help="Path to trained .pt checkpoint")
@@ -192,29 +234,41 @@ def main() -> int:
         denom = max(float(np.max(np.abs(r.numpy()))), 1.0)
         print(f"ONNX Runtime parity ({name}, batch 4): max|diff| = {float(np.max(np.abs(r.numpy() - g))):.2e} (scale {denom:.2f})")
 
-    int8_path = None
+    int8_variants: dict[str, Path] = {}
     if args.quantize_int8:
-        from onnxruntime.quantization import QuantType, quantize_dynamic
-
-        int8_path = out_path.with_name(f"{out_path.stem}_int8.onnx")
-        quantize_dynamic(str(out_path), str(int8_path), weight_type=QuantType.QInt8)
-        print(f"Quantized INT8 ONNX -> {int8_path} ({int8_path.stat().st_size / (1024 * 1024):.2f} MB)")
+        int8_variants = make_int8_variants(out_path)
 
     val_report = None
+    chosen = None
     if args.validate_shard:
         ds = TurnShardDataset([args.validate_shard], augment_g=False)
         x, orr, irr, oy, iy, _ = encode_val_batch(ds, args.validate_n)
         val_report = {"spots": int(len(x))}
-        for tag, path in (("fp32", out_path), ("int8", int8_path)):
-            if path is None:
-                continue
+        scored = [("fp32", out_path)] + [(f"int8_{k}", v) for k, v in int8_variants.items()]
+        for tag, path in scored:
             s = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
             preds = np.concatenate([s.run(None, {"input": x[i : i + 49]})[0] for i in range(0, len(x), 49)], axis=0)
             val_report[f"{tag}_w_mae_pct"] = weighted_mae_pct(preds, orr, irr, oy, iy)
-            print(f"{tag.upper()} ONNX weighted MAE on {len(x)} held-out spots: {val_report[f'{tag}_w_mae_pct']:.3f}% pot")
-        if "fp32_w_mae_pct" in val_report and "int8_w_mae_pct" in val_report:
-            val_report["int8_penalty_pct"] = val_report["int8_w_mae_pct"] - val_report["fp32_w_mae_pct"]
-            print(f"INT8 quantization penalty: {val_report['int8_penalty_pct']:+.3f}% pot")
+            print(f"{tag:22s} weighted MAE on {len(x)} held-out spots: {val_report[f'{tag}_w_mae_pct']:.3f}% pot")
+        if int8_variants:
+            best = min(int8_variants, key=lambda k: val_report[f"int8_{k}_w_mae_pct"])
+            chosen = best
+            val_report["int8_variant"] = best
+            val_report["int8_penalty_pct"] = val_report[f"int8_{best}_w_mae_pct"] - val_report["fp32_w_mae_pct"]
+            print(f"Best INT8 variant: {best} (penalty {val_report['int8_penalty_pct']:+.3f}% pot vs FP32)")
+            if val_report["int8_penalty_pct"] > 0.1:
+                print("WARNING: every INT8 variant loses more than 0.1% pot; ship the FP32 model instead.")
+    elif int8_variants:
+        chosen = "keep_edges"
+        print("No --validate-shard given: defaulting to the 'keep_edges' INT8 variant (unscored).")
+
+    if chosen is not None:
+        final = out_path.with_name(f"{out_path.stem}_int8.onnx")
+        int8_variants[chosen].replace(final)
+        for k, v in int8_variants.items():
+            if k != chosen and v.exists():
+                v.unlink()
+        print(f"INT8 model -> {final} (variant '{chosen}')")
 
     ranges = meta.get("trained_ranges") or {}
     metrics = (meta.get("best_metrics") or info.get("metrics") or {}) or {}
@@ -238,6 +292,7 @@ def main() -> int:
         "oodOutput": bool(wrapper.has_ood),
         "zeroSum": zero_sum,
         "exporter": EXPORTER_VERSION,
+        "int8Variant": chosen,
     }
     if val_report:
         manifest["exportValidation"] = val_report

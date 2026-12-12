@@ -76,3 +76,14 @@ Each step has a gate. Do not start cloud spend before gate 4.
 - Random recursive ranges are the hardest slice, realistic ranges the easiest; error grows with SPR. (An earlier 100-spot smoke test on a different checkpoint suggested the opposite ordering; this full validation supersedes it.)
 - A's gain over the previous run may partly come from training length, not only the projection fix.
 - Next: distil B into the fast flat student (notebook cell 6) and measure how much of the gain it keeps.
+
+**2026-12-12, distillation (cell 6, 60 epochs, 3 synthetic rows per real row) [owner run]:**
+
+| Model | val wMAE | worst 10% |
+|---|---|---|
+| A: flat teacher-free baseline | 3.378% | 10.51% |
+| C: flat student distilled from B | **2.570%** (FP32 ONNX 2.590% on 500 spots) | 6.16% |
+| B: DeepSets teacher | 1.798% | 4.43% |
+
+- The student keeps about half of the teacher's gain (24% lower error than the flat baseline) at flat-model speed.
+- **Dynamic INT8 broke it:** 9.765% against 2.590% FP32 (+7.2% pot). A plausible cause: the input layer mixes normalized reaches (typical 0.002) with scalars up to about 2-5, so a per-tensor 8-bit scale rounds the reaches to zero. The export now builds three INT8 variants (default, per-channel, per-channel with the input and output layers kept FP32), scores each against FP32 on the held-out shard, keeps the best and warns when none is within 0.1% pot. (Finding: ONNX Runtime renames Gemm nodes to `<name>_MatMul` before quantizing, so exclusion lists must use that name.) The earlier INT8 model in `models/` may have suffered from the same problem; not re-measured.
