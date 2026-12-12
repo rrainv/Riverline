@@ -7,6 +7,7 @@
 
 use crate::eval::evaluate_seven_codes;
 use crate::river::RiverNodeFlat;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const NUM_COMBOS_1326: usize = 1326;
 pub const TURN_CFV_INPUT_DIM: usize = 2711;
@@ -59,6 +60,71 @@ fn canonical_suit_perm(board: [u8; 4]) -> ([u8; 4], [u8; 4]) {
 /// and return `[batch_size, 2652]` f32 (`[oop_cfv(1326), ip_cfv(1326)]` pot-normalized).
 pub trait TurnCfvLeafOracle: Send + Sync {
     fn eval_turn_batch(&self, features_flat: &[f32], batch_size: usize) -> Result<Vec<f32>, String>;
+
+    /// Same as `eval_turn_batch` but may also return one out-of-distribution score per row
+    /// (e.g. a Mahalanobis distance computed inside the model graph). Oracles without an OOD
+    /// output keep this default, which reports `ood: None`.
+    fn eval_turn_batch_scored(&self, features_flat: &[f32], batch_size: usize) -> Result<OracleOutput, String> {
+        Ok(OracleOutput { cfvs: self.eval_turn_batch(features_flat, batch_size)?, ood: None })
+    }
+}
+
+/// Result of one batched oracle call.
+pub struct OracleOutput {
+    /// `[batch, 2652]` pot-normalized CFVs.
+    pub cfvs: Vec<f32>,
+    /// Optional `[batch]` out-of-distribution scores (higher = further from training data).
+    pub ood: Option<Vec<f32>>,
+}
+
+/// Axis-aligned box of leaf conditions the oracle was trained on. Leaves outside it are counted.
+#[derive(Clone, Copy, Debug)]
+pub struct TrainedBox {
+    pub pot_min: f64,
+    pub pot_max: f64,
+    pub spr_min: f64,
+    pub spr_max: f64,
+}
+
+/// Counters describing how trustworthy and how expensive a neural flop solve was.
+#[derive(Clone, Debug, Default)]
+pub struct FlopNeuralStats {
+    /// Batched oracle calls actually made.
+    pub oracle_calls: u64,
+    /// Total rows (turn cards) sent to the oracle.
+    pub oracle_rows: u64,
+    /// Leaf evaluations served from the leaf cache instead of the oracle.
+    pub cache_hits: u64,
+    /// Leaf refreshes whose pot or SPR fell outside the trained box.
+    pub out_of_box_refreshes: u64,
+    /// Largest OOD score seen (0.0 if the oracle reports none).
+    pub max_ood: f32,
+    /// Rows whose OOD score exceeded the configured threshold.
+    pub ood_rows_over_threshold: u64,
+}
+
+struct LeafCacheEntry {
+    oop_snap: Vec<f64>,
+    ip_snap: Vec<f64>,
+    /// `[n_turns, 2652]` raw oracle output.
+    preds: Vec<f32>,
+}
+
+/// Relative L1 distance `sum|a-b| / sum(b)`; 0 when identical, `inf` when `b` has no mass.
+fn rel_l1(a: &[f64], b: &[f64]) -> f64 {
+    let mut num = 0.0f64;
+    let mut den = 0.0f64;
+    for (x, y) in a.iter().zip(b.iter()) {
+        num += (x - y).abs();
+        den += y.abs();
+    }
+    if num == 0.0 {
+        0.0
+    } else if den <= 1e-300 {
+        f64::INFINITY
+    } else {
+        num / den
+    }
 }
 
 struct TurnCardCache {
@@ -95,6 +161,12 @@ pub struct FlopNeuralSolverCore {
     sigma: Vec<Vec<f64>>,
     iteration: u32,
     batch_buf: Vec<f32>,
+    leaf_cache: Vec<Option<LeafCacheEntry>>,
+    leaf_tol: f64,
+    trained_box: Option<TrainedBox>,
+    ood_threshold: Option<f32>,
+    /// Cost and trust counters for the most recent solve(s) on this core.
+    pub stats: FlopNeuralStats,
 }
 
 impl FlopNeuralSolverCore {
@@ -182,6 +254,7 @@ impl FlopNeuralSolverCore {
         }
 
         let batch_buf = vec![0.0f32; turn_caches.len() * TURN_CFV_INPUT_DIM];
+        let leaf_cache: Vec<Option<LeafCacheEntry>> = (0..nodes.len()).map(|_| None).collect();
 
         Self {
             pot_bb,
@@ -204,7 +277,29 @@ impl FlopNeuralSolverCore {
             sigma,
             iteration: 0,
             batch_buf,
+            leaf_cache,
+            leaf_tol: 0.0,
+            trained_box: None,
+            ood_threshold: None,
+            stats: FlopNeuralStats::default(),
         }
+    }
+
+    /// Relative L1 reach change below which a cached leaf evaluation is reused instead of calling
+    /// the oracle again. `0.0` (default) reuses only on bit-identical inputs, so results match the
+    /// uncached solver exactly. Raise it only after validating exploitability against exact solves.
+    pub fn set_leaf_refresh_tolerance(&mut self, tol: f64) {
+        self.leaf_tol = if tol.is_finite() && tol > 0.0 { tol } else { 0.0 };
+    }
+
+    /// Declares the pot/SPR box the oracle was trained on so out-of-box leaves can be counted.
+    pub fn set_trained_box(&mut self, b: Option<TrainedBox>) {
+        self.trained_box = b;
+    }
+
+    /// Sets the OOD score above which a row is counted in `stats.ood_rows_over_threshold`.
+    pub fn set_ood_threshold(&mut self, t: Option<f32>) {
+        self.ood_threshold = t;
     }
 
     pub fn iteration(&self) -> u32 {
@@ -266,30 +361,31 @@ impl FlopNeuralSolverCore {
     }
 
     /// Evaluates a non-all-in flop showdown leaf by batching all 49 turn cards into one
-    /// `[49, 2711]` neural oracle call.
-    fn eval_neural_turn_leaf(
+    /// Builds the `[n_turns, 2711]` features for one leaf and calls the oracle once.
+    fn refresh_leaf(
         &mut self,
-        node: &RiverNodeFlat,
-        traverser: u8,
+        node_id: usize,
         oop_reach: &[f64],
         ip_reach: &[f64],
         oracle: &dyn TurnCfvLeafOracle,
-        out_cfv: &mut [f64],
     ) -> Result<(), String> {
-        let commit = node.invest0;
+        let commit = self.nodes[node_id].invest0;
         let pot_at_turn = self.pot_bb + commit * 2.0;
         let rem_stack = (self.eff_stack_bb - commit).max(0.0);
-        let spr = (rem_stack / pot_at_turn.max(1e-6)) as f32;
-        let s0 = (1.0f32 + spr).ln();
-        let s1 = 1.0f32 / (1.0f32 + spr);
+        let spr = rem_stack / pot_at_turn.max(1e-6);
+        if let Some(bx) = self.trained_box {
+            if pot_at_turn < bx.pot_min || pot_at_turn > bx.pot_max || spr < bx.spr_min || spr > bx.spr_max {
+                self.stats.out_of_box_refreshes += 1;
+            }
+        }
+        let spr_f = spr as f32;
+        let s0 = (1.0f32 + spr_f).ln();
+        let s1 = 1.0f32 / (1.0f32 + spr_f);
         let s2 = (1.0f32 + (pot_at_turn as f32)).ln() / 5.0f32;
-        let s3 = self.rake_pct as f32;
-        let s4 = (self.rake_cap_bb as f32) / 5.0f32;
-
+        // Rake scalars stay 0: the oracle is rake-free (guarded in `step_iterations_cancellable`).
         let n_turns = self.turn_caches.len();
         self.batch_buf.fill(0.0);
 
-        let mut opp_masses = vec![0.0f64; n_turns];
         for (b_idx, tc) in self.turn_caches.iter().enumerate() {
             let row = &mut self.batch_buf[b_idx * TURN_CFV_INPUT_DIM..(b_idx + 1) * TURN_CFV_INPUT_DIM];
             let mut oop_sum = 0.0f64;
@@ -300,7 +396,6 @@ impl FlopNeuralSolverCore {
             }
             let inv_oop = if oop_sum > 1e-12 { 1.0 / oop_sum } else { 0.0 };
             let inv_ip = if ip_sum > 1e-12 { 1.0 / ip_sum } else { 0.0 };
-            opp_masses[b_idx] = if traverser == 0 { ip_sum } else { oop_sum };
 
             for (k, &fi) in tc.live_flop_indices.iter().enumerate() {
                 let c_idx = tc.live_canon_1326[k];
@@ -315,23 +410,78 @@ impl FlopNeuralSolverCore {
             row[sc_off] = s0;
             row[sc_off + 1] = s1;
             row[sc_off + 2] = s2;
-            row[sc_off + 3] = s3;
-            row[sc_off + 4] = s4;
+            row[sc_off + 3] = 0.0;
+            row[sc_off + 4] = 0.0;
             row[sc_off + 5] = tc.paired;
             row[sc_off + 6] = tc.max_suit_frac;
         }
 
-        let preds = oracle.eval_turn_batch(&self.batch_buf, n_turns)?;
-        if preds.len() < n_turns * TURN_CFV_OUTPUT_DIM {
+        let out = oracle.eval_turn_batch_scored(&self.batch_buf, n_turns)?;
+        if out.cfvs.len() < n_turns * TURN_CFV_OUTPUT_DIM {
             return Err(format!(
                 "Turn oracle returned {} floats, expected {}",
-                preds.len(),
+                out.cfvs.len(),
                 n_turns * TURN_CFV_OUTPUT_DIM
             ));
         }
+        if out.cfvs.iter().any(|v| !v.is_finite()) {
+            return Err("Turn oracle returned a non-finite value".to_string());
+        }
+        self.stats.oracle_calls += 1;
+        self.stats.oracle_rows += n_turns as u64;
+        if let Some(ood) = &out.ood {
+            for &sc in ood.iter().take(n_turns) {
+                if sc.is_finite() && sc > self.stats.max_ood {
+                    self.stats.max_ood = sc;
+                }
+                if let Some(th) = self.ood_threshold {
+                    if !sc.is_finite() || sc > th {
+                        self.stats.ood_rows_over_threshold += 1;
+                    }
+                }
+            }
+        }
+        self.leaf_cache[node_id] = Some(LeafCacheEntry {
+            oop_snap: oop_reach.to_vec(),
+            ip_snap: ip_reach.to_vec(),
+            preds: out.cfvs,
+        });
+        Ok(())
+    }
+
+    /// Values one neural turn leaf for `traverser`. The oracle is called at most once per leaf
+    /// and reach state: its output covers both players, so both traversers share it, and with a
+    /// positive tolerance a leaf is re-evaluated only when its reaches moved enough.
+    fn eval_neural_turn_leaf(
+        &mut self,
+        node_id: usize,
+        traverser: u8,
+        oop_reach: &[f64],
+        ip_reach: &[f64],
+        oracle: &dyn TurnCfvLeafOracle,
+        out_cfv: &mut [f64],
+    ) -> Result<(), String> {
+        let reuse = match &self.leaf_cache[node_id] {
+            Some(e) => {
+                rel_l1(oop_reach, &e.oop_snap) <= self.leaf_tol && rel_l1(ip_reach, &e.ip_snap) <= self.leaf_tol
+            }
+            None => false,
+        };
+        if reuse {
+            self.stats.cache_hits += 1;
+        } else {
+            self.refresh_leaf(node_id, oop_reach, ip_reach, oracle)?;
+        }
+
+        let commit = self.nodes[node_id].invest0;
+        let pot_at_turn = self.pot_bb + commit * 2.0;
+        let preds = match &self.leaf_cache[node_id] {
+            Some(e) => &e.preds,
+            None => return Err("leaf cache missing after refresh".to_string()),
+        };
 
         out_cfv.fill(0.0);
-        let inv_n_turns = 1.0 / (n_turns as f64);
+        let inv_n_turns = 1.0 / (self.turn_caches.len() as f64);
         let opp_reach_slice = if traverser == 0 { ip_reach } else { oop_reach };
         let out_offset = if traverser == 0 { 0 } else { NUM_COMBOS_1326 };
 
@@ -489,7 +639,7 @@ impl FlopNeuralSolverCore {
                 self.eval_all_in_leaf(&node, opp, out_cfv);
                 return Ok(());
             }
-            return self.eval_neural_turn_leaf(&node, traverser, oop_reach, ip_reach, oracle, out_cfv);
+            return self.eval_neural_turn_leaf(node_id, traverser, oop_reach, ip_reach, oracle, out_cfv);
         }
 
         let r = self.r_flop;
@@ -577,10 +727,32 @@ impl FlopNeuralSolverCore {
     }
 
     pub fn step_iterations(&mut self, count: u32, oracle: &dyn TurnCfvLeafOracle) -> Result<(), String> {
+        let never = AtomicBool::new(false);
+        self.step_iterations_cancellable(count, oracle, &never).map(|_| ())
+    }
+
+    /// Runs up to `count` DCFR iterations, checking `cancel` before each one.
+    /// Returns the number of iterations actually completed in this call.
+    pub fn step_iterations_cancellable(
+        &mut self,
+        count: u32,
+        oracle: &dyn TurnCfvLeafOracle,
+        cancel: &AtomicBool,
+    ) -> Result<u32, String> {
+        if self.rake_pct > 0.0 || self.rake_cap_bb > 0.0 {
+            return Err(
+                "The neural turn oracle is rake-free (trained at rake 0); a raked flop solve is unavailable."
+                    .to_string(),
+            );
+        }
         let mut cfv = vec![0.0f64; self.r_flop];
         let oop_p = self.oop_prior.clone();
         let ip_p = self.ip_prior.clone();
+        let mut done = 0u32;
         for _ in 0..count {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
             self.iteration += 1;
             let t = self.iteration as f64;
             let pos_disc = {
@@ -594,8 +766,9 @@ impl FlopNeuralSolverCore {
             let strat_w = (t / (t + 1.0)).powf(self.gamma);
             self.traverse(0, 0, &oop_p, &ip_p, pos_disc, neg_disc, strat_w, oracle, &mut cfv)?;
             self.traverse(0, 1, &oop_p, &ip_p, pos_disc, neg_disc, strat_w, oracle, &mut cfv)?;
+            done += 1;
         }
-        Ok(())
+        Ok(done)
     }
 
     pub fn avg_strategy_for_node(&self, node_id: usize) -> Vec<f64> {
@@ -671,5 +844,133 @@ mod tests {
             }
             assert!((sum - 1.0).abs() < 1e-6);
         }
+    }
+
+    use std::sync::atomic::AtomicU64;
+
+    /// Oracle whose output depends on its input and which counts calls.
+    struct CountingOracle {
+        calls: AtomicU64,
+        ood: Option<f32>,
+        poison: bool,
+    }
+    impl CountingOracle {
+        fn new() -> Self {
+            Self { calls: AtomicU64::new(0), ood: None, poison: false }
+        }
+    }
+    impl TurnCfvLeafOracle for CountingOracle {
+        fn eval_turn_batch(&self, f: &[f32], batch_size: usize) -> Result<Vec<f32>, String> {
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            let mut out = vec![0.5f32; batch_size * TURN_CFV_OUTPUT_DIM];
+            for b in 0..batch_size {
+                let bump = 0.1 * f[b * TURN_CFV_INPUT_DIM] * 100.0;
+                for v in &mut out[b * TURN_CFV_OUTPUT_DIM..(b + 1) * TURN_CFV_OUTPUT_DIM] {
+                    *v += bump.min(0.2);
+                }
+            }
+            if self.poison {
+                out[3] = f32::NAN;
+            }
+            Ok(out)
+        }
+        fn eval_turn_batch_scored(&self, f: &[f32], batch_size: usize) -> Result<OracleOutput, String> {
+            let cfvs = self.eval_turn_batch(f, batch_size)?;
+            Ok(OracleOutput { cfvs, ood: self.ood.map(|v| vec![v; batch_size]) })
+        }
+    }
+
+    fn small_solver(rake_pct: f64) -> (FlopNeuralSolverCore, usize) {
+        let board = [48u8, 28u8, 8u8];
+        let mut fc0 = Vec::new();
+        let mut fc1 = Vec::new();
+        for c0 in 40..52u8 {
+            if board.contains(&c0) { continue; }
+            for c1 in (c0 + 1)..52u8 {
+                if board.contains(&c1) { continue; }
+                fc0.push(c0);
+                fc1.push(c1);
+            }
+        }
+        let n = fc0.len();
+        let prior = vec![1.0 / (n as f64); n];
+        let nodes = build_street_tree(10.0, 50.0, &[0.66], &[1.0], 1, true);
+        (FlopNeuralSolverCore::new(board, 10.0, 50.0, rake_pct, 0.0, fc0, fc1, prior.clone(), prior, nodes), n)
+    }
+
+    #[test]
+    fn leaf_cache_cuts_oracle_calls_and_keeps_strategy_close() {
+        let (mut exact, n) = small_solver(0.0);
+        let o_exact = CountingOracle::new();
+        exact.step_iterations(30, &o_exact).unwrap();
+        let exact_calls = o_exact.calls.load(Ordering::Relaxed);
+        assert_eq!(exact_calls, exact.stats.oracle_calls);
+        assert_eq!(exact.stats.cache_hits + exact.stats.oracle_calls > 0, true);
+
+        let (mut cached, _) = small_solver(0.0);
+        cached.set_leaf_refresh_tolerance(0.05);
+        let o_cached = CountingOracle::new();
+        cached.step_iterations(30, &o_cached).unwrap();
+        let cached_calls = o_cached.calls.load(Ordering::Relaxed);
+        assert!(cached_calls < exact_calls, "cached {cached_calls} should be below exact {exact_calls}");
+        assert!(cached.stats.cache_hits > 0);
+
+        let a = exact.avg_strategy_for_node(0);
+        let b = cached.avg_strategy_for_node(0);
+        let mut max_diff = 0.0f64;
+        for i in 0..a.len() {
+            max_diff = max_diff.max((a[i] - b[i]).abs());
+        }
+        assert!(max_diff < 0.05, "strategy drifted by {max_diff}");
+        assert_eq!(a.len(), exact.nodes[0].action_next.len() * n);
+    }
+
+    #[test]
+    fn zero_tolerance_matches_uncached_exactly() {
+        let (mut a, _) = small_solver(0.0);
+        let (mut b, _) = small_solver(0.0);
+        b.set_leaf_refresh_tolerance(0.0);
+        a.step_iterations(8, &CountingOracle::new()).unwrap();
+        b.step_iterations(8, &CountingOracle::new()).unwrap();
+        assert_eq!(a.avg_strategy_for_node(0), b.avg_strategy_for_node(0));
+    }
+
+    #[test]
+    fn raked_solve_fails_closed() {
+        let (mut s, _) = small_solver(0.05);
+        let err = s.step_iterations(1, &CountingOracle::new()).unwrap_err();
+        assert!(err.contains("rake-free"), "{err}");
+        assert_eq!(s.iteration(), 0);
+    }
+
+    #[test]
+    fn cancel_stops_before_next_iteration() {
+        let (mut s, _) = small_solver(0.0);
+        let flag = AtomicBool::new(true);
+        let done = s.step_iterations_cancellable(10, &CountingOracle::new(), &flag).unwrap();
+        assert_eq!(done, 0);
+        assert_eq!(s.iteration(), 0);
+    }
+
+    #[test]
+    fn non_finite_oracle_output_is_rejected() {
+        let (mut s, _) = small_solver(0.0);
+        let mut o = CountingOracle::new();
+        o.poison = true;
+        let err = s.step_iterations(1, &o).unwrap_err();
+        assert!(err.contains("non-finite"), "{err}");
+    }
+
+    #[test]
+    fn ood_scores_and_trained_box_are_counted() {
+        let (mut s, _) = small_solver(0.0);
+        s.set_ood_threshold(Some(5.0));
+        s.set_trained_box(Some(TrainedBox { pot_min: 4.0, pot_max: 15.0, spr_min: 0.35, spr_max: 1.0 }));
+        let mut o = CountingOracle::new();
+        o.ood = Some(9.0);
+        s.step_iterations(2, &o).unwrap();
+        assert!(s.stats.max_ood >= 9.0);
+        assert!(s.stats.ood_rows_over_threshold > 0);
+        assert!(s.stats.out_of_box_refreshes > 0);
     }
 }

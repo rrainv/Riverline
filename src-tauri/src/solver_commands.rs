@@ -4,14 +4,15 @@
 //! active solved session for microsecond node inspection.
 
 use crate::onnx_slot::{default_onnx_status, OnnxSlotStatus, TractTurnOracle};
-use riverline_solver::flop::FlopNeuralSolverCore;
+use crate::request_guard::{
+    fingerprint_river, fingerprint_turn, validate_flop, validate_river, validate_turn,
+};
+use riverline_solver::flop::{FlopNeuralSolverCore, TrainedBox};
 use riverline_solver::river::{RiverNodeFlat, RiverSolverCore};
 use riverline_solver::runouts::compute_next_card_runouts;
 use riverline_solver::turn::{RiverBranchSpec, TurnSolverCore};
 use serde::{Deserialize, Serialize};
-use std::collections::hash_map::DefaultHasher;
 use std::collections::VecDeque;
-use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -20,13 +21,14 @@ use tauri::{Emitter, State};
 const SOLVER_LRU_CAPACITY: usize = 8;
 
 struct CachedRiverEntry {
-    key: u64,
+    /// Full request fingerprint (every field that influences the solve), compared byte for byte.
+    fp: Vec<u8>,
     core: Arc<RiverSolverCore>,
     response: NativeRiverSolveResponse,
 }
 
 struct CachedTurnEntry {
-    key: u64,
+    fp: Vec<u8>,
     core: Arc<TurnSolverCore>,
     response: NativeRiverSolveResponse,
 }
@@ -38,7 +40,40 @@ pub struct NativeSolverState {
     pub active_oracle: Mutex<Option<Arc<TractTurnOracle>>>,
     river_lru: Mutex<VecDeque<CachedRiverEntry>>,
     turn_lru: Mutex<VecDeque<CachedTurnEntry>>,
-    pub cancel_flag: Arc<AtomicBool>,
+    /// One flag per running solve; a cancel request sets all of them.
+    cancel_flags: Mutex<Vec<Arc<AtomicBool>>>,
+}
+
+/// Registers a fresh cancel flag for one solve and removes it when dropped (also on early return).
+pub struct SolveToken<'a> {
+    state: &'a NativeSolverState,
+    pub flag: Arc<AtomicBool>,
+}
+
+impl Drop for SolveToken<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut flags) = self.state.cancel_flags.lock() {
+            flags.retain(|f| !Arc::ptr_eq(f, &self.flag));
+        }
+    }
+}
+
+impl NativeSolverState {
+    pub fn begin_solve(&self) -> SolveToken<'_> {
+        let flag = Arc::new(AtomicBool::new(false));
+        if let Ok(mut flags) = self.cancel_flags.lock() {
+            flags.push(Arc::clone(&flag));
+        }
+        SolveToken { state: self, flag }
+    }
+
+    pub fn cancel_all(&self) {
+        if let Ok(flags) = self.cancel_flags.lock() {
+            for f in flags.iter() {
+                f.store(true, Ordering::Relaxed);
+            }
+        }
+    }
 }
 
 impl Default for NativeSolverState {
@@ -50,64 +85,9 @@ impl Default for NativeSolverState {
             active_oracle: Mutex::new(None),
             river_lru: Mutex::new(VecDeque::with_capacity(SOLVER_LRU_CAPACITY)),
             turn_lru: Mutex::new(VecDeque::with_capacity(SOLVER_LRU_CAPACITY)),
-            cancel_flag: Arc::new(AtomicBool::new(false)),
+            cancel_flags: Mutex::new(Vec::new()),
         }
     }
-}
-
-fn hash_f64_slice(h: &mut DefaultHasher, vals: &[f64]) {
-    vals.len().hash(h);
-    for &v in vals {
-        v.to_bits().hash(h);
-    }
-}
-
-fn hash_river_request(req: &NativeRiverSolveRequest) -> u64 {
-    let mut h = DefaultHasher::new();
-    req.pot_bb.to_bits().hash(&mut h);
-    req.rake_pct.to_bits().hash(&mut h);
-    req.rake_cap_bb.to_bits().hash(&mut h);
-    req.card0.hash(&mut h);
-    req.card1.hash(&mut h);
-    hash_f64_slice(&mut h, &req.scores);
-    hash_f64_slice(&mut h, &req.oop_prior);
-    hash_f64_slice(&mut h, &req.ip_prior);
-    req.nodes.len().hash(&mut h);
-    for n in &req.nodes {
-        n.is_terminal.hash(&mut h);
-        n.player.hash(&mut h);
-        n.invest0.to_bits().hash(&mut h);
-        n.invest1.to_bits().hash(&mut h);
-        n.action_next.hash(&mut h);
-    }
-    req.locks.len().hash(&mut h);
-    for l in &req.locks {
-        l.node_id.hash(&mut h);
-        hash_f64_slice(&mut h, &l.matrix_flat);
-    }
-    req.max_iterations.hash(&mut h);
-    req.target_exploitability_pct.to_bits().hash(&mut h);
-    h.finish()
-}
-
-fn hash_turn_request(req: &NativeTurnSolveRequest) -> u64 {
-    let mut h = DefaultHasher::new();
-    req.pot_bb.to_bits().hash(&mut h);
-    req.rake_pct.to_bits().hash(&mut h);
-    req.rake_cap_bb.to_bits().hash(&mut h);
-    req.turn_card0.hash(&mut h);
-    req.turn_card1.hash(&mut h);
-    hash_f64_slice(&mut h, &req.oop_prior);
-    hash_f64_slice(&mut h, &req.ip_prior);
-    req.turn_nodes.len().hash(&mut h);
-    req.branches.len().hash(&mut h);
-    for b in &req.branches {
-        b.weight.to_bits().hash(&mut h);
-        b.card0.len().hash(&mut h);
-    }
-    req.max_iterations.hash(&mut h);
-    req.target_exploitability_pct.to_bits().hash(&mut h);
-    h.finish()
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -207,7 +187,7 @@ pub fn get_native_capabilities(
 
 #[tauri::command]
 pub fn cancel_native_solve(state: State<'_, NativeSolverState>) {
-    state.cancel_flag.store(true, Ordering::Relaxed);
+    state.cancel_all();
 }
 
 #[tauri::command]
@@ -230,9 +210,10 @@ pub async fn solve_river_native(
     state: State<'_, NativeSolverState>,
     request: NativeRiverSolveRequest,
 ) -> Result<NativeRiverSolveResponse, String> {
-    let cache_key = hash_river_request(&request);
+    validate_river(&request)?;
+    let fp = fingerprint_river(&request);
     if let Ok(mut lru) = state.river_lru.lock() {
-        if let Some(pos) = lru.iter().position(|e| e.key == cache_key) {
+        if let Some(pos) = lru.iter().position(|e| e.fp == fp) {
             let entry = lru.remove(pos).unwrap();
             let mut resp = entry.response.clone();
             resp.elapsed_ms = 0.2;
@@ -245,8 +226,8 @@ pub async fn solve_river_native(
         }
     }
 
-    state.cancel_flag.store(false, Ordering::Relaxed);
-    let cancel = Arc::clone(&state.cancel_flag);
+    let token = state.begin_solve();
+    let cancel = Arc::clone(&token.flag);
     let app_for_events = app.clone();
 
     let (core, response) = tauri::async_runtime::spawn_blocking(move || {
@@ -354,7 +335,7 @@ pub async fn solve_river_native(
                 lru.pop_back();
             }
             lru.push_front(CachedRiverEntry {
-                key: cache_key,
+                fp,
                 core: Arc::clone(&core_arc),
                 response: response.clone(),
             });
@@ -429,9 +410,10 @@ pub async fn solve_turn_native(
     state: State<'_, NativeSolverState>,
     request: NativeTurnSolveRequest,
 ) -> Result<NativeRiverSolveResponse, String> {
-    let cache_key = hash_turn_request(&request);
+    validate_turn(&request)?;
+    let fp = fingerprint_turn(&request);
     if let Ok(mut lru) = state.turn_lru.lock() {
-        if let Some(pos) = lru.iter().position(|e| e.key == cache_key) {
+        if let Some(pos) = lru.iter().position(|e| e.fp == fp) {
             let entry = lru.remove(pos).unwrap();
             let mut resp = entry.response.clone();
             resp.elapsed_ms = 0.2;
@@ -444,8 +426,8 @@ pub async fn solve_turn_native(
         }
     }
 
-    state.cancel_flag.store(false, Ordering::Relaxed);
-    let cancel = Arc::clone(&state.cancel_flag);
+    let token = state.begin_solve();
+    let cancel = Arc::clone(&token.flag);
     let app_for_events = app.clone();
 
     let (core, response) = tauri::async_runtime::spawn_blocking(move || {
@@ -590,7 +572,7 @@ pub async fn solve_turn_native(
                 lru.pop_back();
             }
             lru.push_front(CachedTurnEntry {
-                key: cache_key,
+                fp,
                 core: Arc::clone(&core_arc),
                 response: response.clone(),
             });
@@ -663,6 +645,14 @@ pub async fn load_turn_model_native(
     hex_key: Option<String>,
     state: State<'_, NativeSolverState>,
 ) -> Result<OnnxSlotStatus, String> {
+    let ext_ok = std::path::Path::new(&path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("onnx") || e.eq_ignore_ascii_case("rlm"))
+        .unwrap_or(false);
+    if !ext_ok {
+        return Err("Model files must be .onnx or .rlm.".to_string());
+    }
     let path_clone = path.clone();
     let oracle = tauri::async_runtime::spawn_blocking(move || {
         TractTurnOracle::from_path(std::path::Path::new(&path_clone), hex_key.as_deref())
@@ -671,11 +661,13 @@ pub async fn load_turn_model_native(
     .map_err(|e| format!("Model loader thread failed: {e}"))??;
 
     let model_name = oracle.model_name().to_string();
+    let mut status = default_onnx_status();
+    status.loaded_model_path = Some(model_name);
+    status.metadata = oracle.metadata().cloned();
+    status.has_ood_output = oracle.has_ood_output();
     if let Ok(mut guard) = state.active_oracle.lock() {
         *guard = Some(Arc::new(oracle));
     }
-    let mut status = default_onnx_status();
-    status.loaded_model_path = Some(model_name);
     Ok(status)
 }
 
@@ -693,15 +685,34 @@ pub struct NativeFlopNeuralSolveRequest {
     pub ip_prior: Vec<f64>,
     pub nodes: Vec<NativeRiverNodeInput>,
     pub iterations: u32,
+    /// Relative reach change below which a cached leaf value is reused. Omitted or 0 = exact.
+    #[serde(default)]
+    pub leaf_refresh_tolerance: Option<f64>,
+    /// Bet abstraction of `nodes` (for example `golden_v1`). When the loaded model declares its
+    /// own abstraction and this differs, the solve is refused.
+    #[serde(default)]
+    pub abstraction: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeFlopNeuralSolveResponse {
     pub iterations: u32,
+    pub cancelled: bool,
     pub elapsed_ms: f64,
     pub model_name: String,
     pub root_avg_strategy: Vec<f64>,
+    pub oracle_calls: u64,
+    pub oracle_rows: u64,
+    pub cache_hits: u64,
+    pub out_of_box_refreshes: u64,
+    pub max_ood: f32,
+    pub ood_rows_over_threshold: u64,
+    /// `estimated`: model metadata present and no out-of-distribution signal.
+    /// `out_of_distribution`: some leaf left the trained box or scored above the OOD threshold;
+    ///   the caller should fall back to an exact solve.
+    /// `uncharacterized`: the model carries no metadata, so nothing about its coverage is known.
+    pub trust: String,
 }
 
 #[tauri::command]
@@ -709,12 +720,28 @@ pub async fn solve_flop_neural_native(
     request: NativeFlopNeuralSolveRequest,
     state: State<'_, NativeSolverState>,
 ) -> Result<NativeFlopNeuralSolveResponse, String> {
+    validate_flop(&request)?;
     let oracle = state
         .active_oracle
         .lock()
         .map_err(|_| "Oracle state lock poisoned".to_string())?
         .clone()
         .ok_or_else(|| "No Turn CFV neural model loaded. Load a .rlm or .onnx model first.".to_string())?;
+
+    let metadata = oracle.metadata().cloned();
+    if let Some(meta) = &metadata {
+        if let Some(requested) = &request.abstraction {
+            if requested != &meta.abstraction {
+                return Err(format!(
+                    "Model was trained on abstraction '{}' but the flop tree uses '{requested}'.",
+                    meta.abstraction
+                ));
+            }
+        }
+    }
+
+    let token = state.begin_solve();
+    let cancel = Arc::clone(&token.flag);
 
     let (core, resp) = tauri::async_runtime::spawn_blocking(move || -> Result<(FlopNeuralSolverCore, NativeFlopNeuralSolveResponse), String> {
         let t0 = Instant::now();
@@ -742,13 +769,42 @@ pub async fn solve_flop_neural_native(
             request.ip_prior,
             nodes,
         );
-        solver.step_iterations(request.iterations.max(1), oracle.as_ref())?;
+        if let Some(t) = request.leaf_refresh_tolerance {
+            solver.set_leaf_refresh_tolerance(t);
+        }
+        if let Some(meta) = oracle.metadata() {
+            solver.set_trained_box(Some(TrainedBox {
+                pot_min: meta.trained_pot_min,
+                pot_max: meta.trained_pot_max,
+                spr_min: meta.trained_spr_min,
+                spr_max: meta.trained_spr_max,
+            }));
+            solver.set_ood_threshold(meta.ood_threshold);
+        }
+        let wanted = request.iterations.max(1);
+        let done = solver.step_iterations_cancellable(wanted, oracle.as_ref(), &cancel)?;
         let root_avg_strategy = solver.avg_strategy_for_node(0);
+        let st = solver.stats.clone();
+        let trust = if oracle.metadata().is_none() {
+            "uncharacterized"
+        } else if st.out_of_box_refreshes > 0 || st.ood_rows_over_threshold > 0 {
+            "out_of_distribution"
+        } else {
+            "estimated"
+        };
         let resp = NativeFlopNeuralSolveResponse {
             iterations: solver.iteration(),
+            cancelled: done < wanted,
             elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
             model_name: oracle.model_name().to_string(),
             root_avg_strategy,
+            oracle_calls: st.oracle_calls,
+            oracle_rows: st.oracle_rows,
+            cache_hits: st.cache_hits,
+            out_of_box_refreshes: st.out_of_box_refreshes,
+            max_ood: st.max_ood,
+            ood_rows_over_threshold: st.ood_rows_over_threshold,
+            trust: trust.to_string(),
         };
         Ok((solver, resp))
     })

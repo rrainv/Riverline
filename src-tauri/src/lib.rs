@@ -1,4 +1,5 @@
 pub mod onnx_slot;
+pub mod request_guard;
 pub mod solver_commands;
 pub mod storage_commands;
 pub mod updater_commands;
