@@ -61,3 +61,18 @@ Each step has a gate. Do not start cloud spend before gate 4.
 - Models are accepted only with a manifest. `uncharacterized` models are for development.
 - The UI may show "Estimated" only when the flop response has `trust = estimated`; `out_of_distribution` must trigger an exact solve.
 - A new datagen abstraction needs: a name in `ABSTRACTION_NAMES`, the same tree in `golden_flop`, and a model manifest naming it.
+
+## 6. Results log
+
+**2026-12-12, step 1-2 on Colab A100, existing 105,198 `golden_v1` shards, 1,000-spot 400-iteration validation, 60 epochs each [owner run]:**
+
+| Model | Params | val wMAE | worst 10% | R-squared | realistic | node-lock | recursive | SPR <1 | SPR 6+ |
+|---|---|---|---|---|---|---|---|---|---|
+| Previous flat 1536x6 (legacy projection) | 36.6M | 3.570% | 10.44% | 0.9687 | n/a | n/a | n/a | n/a | n/a |
+| A: flat 1536x6, valid-opp projection | 36.6M | 3.378% | 10.51% | 0.9742 | 1.577% | 2.328% | 7.081% | 2.914% | 4.201% |
+| B: DeepSets w128, 2 rounds | 0.32M | **1.798%** | **4.43%** | **0.9982** | **1.070%** | **1.437%** | **3.251%** | **1.523%** | **2.250%** |
+
+- B is 1.88x lower than A overall and 2.4x lower on the worst decile: the step-2 gate (1.3x) is passed. DeepSets is the architecture.
+- Random recursive ranges are the hardest slice, realistic ranges the easiest; error grows with SPR. (An earlier 100-spot smoke test on a different checkpoint suggested the opposite ordering; this full validation supersedes it.)
+- A's gain over the previous run may partly come from training length, not only the projection fix.
+- Next: distil B into the fast flat student (notebook cell 6) and measure how much of the gain it keeps.
