@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Exports a trained `TurnCfvMlp` checkpoint (`.pt` + `.meta.json` [+ `.ood.npz`]) into a standalone
+Exports a trained turn model checkpoint (flat MLP or DeepSets) (`.pt` + `.meta.json` [+ `.ood.npz`]) into a standalone
 ONNX graph with exact `[batch, 2711] -> [batch, 2652]` IO (including in-graph board blocker masking
 and the exact zero-sum pot projection) matching `src-tauri/src/onnx_slot.rs`.
 
@@ -31,9 +31,10 @@ from train_turn_mlp import (
     C0_ARR,
     C1_ARR,
     NUM_COMBOS,
-    TurnCfvMlp,
+    TurnCfvBase,
     TurnShardDataset,
     board_canonical_and_stabilizer,
+    build_model,
 )
 
 FEATURE_LAYOUT = "turn-v1-2711"
@@ -41,9 +42,9 @@ EXPORTER_VERSION = "export_turn_onnx 2"
 
 
 class TurnCfvOnnxWrapper(nn.Module):
-    """Wraps TurnCfvMlp so ONNX consumers only pass the flat `[B, 2711]` feature tensor."""
+    """Wraps a turn model so ONNX consumers only pass the flat `[B, 2711]` feature tensor."""
 
-    def __init__(self, core: TurnCfvMlp, ood_mean: np.ndarray | None = None, ood_precision: np.ndarray | None = None):
+    def __init__(self, core: TurnCfvBase, ood_mean: np.ndarray | None = None, ood_precision: np.ndarray | None = None):
         super().__init__()
         self.core = core
         self.register_buffer("c0_idx", torch.from_numpy(C0_ARR.astype(np.int64)))
@@ -82,10 +83,13 @@ def load_checkpoint(ckpt_path: Path):
         # were trained with the legacy projection: keep reproducing them exactly.
         zero_sum = ckpt.get("zero_sum", meta.get("zero_sum", "legacy"))
         info = {k: ckpt.get(k) for k in ("abstraction_id", "train_spots", "metrics")}
+        arch_cfg = {k: ckpt.get(k, meta.get(k, d)) for k, d in (("arch", "flat"), ("ds_width", 128), ("ds_rounds", 2))}
     else:
         state, width, blocks = ckpt, int(meta.get("width", 1024)), int(meta.get("blocks", 4))
         zero_sum = meta.get("zero_sum", "legacy")
         info = {}
+        arch_cfg = {k: meta.get(k, d) for k, d in (("arch", "flat"), ("ds_width", 128), ("ds_rounds", 2))}
+    info["arch_cfg"] = arch_cfg
     return state, width, blocks, zero_sum, meta, info
 
 
@@ -120,7 +124,7 @@ def weighted_mae_pct(pred: np.ndarray, orr, irr, oy, iy) -> float:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Export TurnCfvMlp checkpoint to ONNX")
+    parser = argparse.ArgumentParser(description="Export a turn model checkpoint to ONNX")
     parser.add_argument("--ckpt", required=True, type=str, help="Path to trained .pt checkpoint")
     parser.add_argument("--out", required=True, type=str, help="Destination .onnx path")
     parser.add_argument("--quantize-int8", action="store_true", help="Also emit dynamic int8 quantized .onnx")
@@ -132,7 +136,8 @@ def main() -> int:
     ckpt_path = Path(args.ckpt)
     state, width, blocks, zero_sum, meta, info = load_checkpoint(ckpt_path)
 
-    core = TurnCfvMlp(in_dim=2711, width=width, blocks=blocks, zero_sum=zero_sum)
+    ac = info["arch_cfg"]
+    core = build_model(ac["arch"], width, blocks, zero_sum, int(ac["ds_width"]), int(ac["ds_rounds"]))
     core.load_state_dict(state)
     core.eval()
 
@@ -218,7 +223,10 @@ def main() -> int:
         "schema": 1,
         "abstraction": meta.get("abstraction") or ABSTRACTION_NAMES.get(abstraction_id, "unknown"),
         "featureLayout": FEATURE_LAYOUT,
-        "rakeFree": True,
+        "rakeFree": bool(meta.get("rake_free", True)),
+        "trainedRakePctMax": ranges.get("rake_pct_max", 0.0),
+        "trainedRakeCapBbMax": ranges.get("rake_cap_bb_max", 0.0),
+        "arch": ac["arch"],
         "trainedSprMin": ranges.get("spr_min", 0.35),
         "trainedSprMax": ranges.get("spr_max", 10.0),
         "trainedPotMin": ranges.get("pot_min", 4.0),

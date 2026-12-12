@@ -165,6 +165,8 @@ pub struct FlopNeuralSolverCore {
     leaf_tol: f64,
     trained_box: Option<TrainedBox>,
     ood_threshold: Option<f32>,
+    /// True when the oracle was trained on raked spots; then rake scalars are fed to it.
+    rake_supported: bool,
     /// Cost and trust counters for the most recent solve(s) on this core.
     pub stats: FlopNeuralStats,
 }
@@ -281,6 +283,7 @@ impl FlopNeuralSolverCore {
             leaf_tol: 0.0,
             trained_box: None,
             ood_threshold: None,
+            rake_supported: false,
             stats: FlopNeuralStats::default(),
         }
     }
@@ -295,6 +298,12 @@ impl FlopNeuralSolverCore {
     /// Declares the pot/SPR box the oracle was trained on so out-of-box leaves can be counted.
     pub fn set_trained_box(&mut self, b: Option<TrainedBox>) {
         self.trained_box = b;
+    }
+
+    /// Declares that the oracle was trained with rake as an input (model metadata `rakeFree: false`).
+    /// Without this, raked solves are refused because a rake-free model would ignore the rake.
+    pub fn set_rake_supported(&mut self, supported: bool) {
+        self.rake_supported = supported;
     }
 
     /// Sets the OOD score above which a row is counted in `stats.ood_rows_over_threshold`.
@@ -382,7 +391,12 @@ impl FlopNeuralSolverCore {
         let s0 = (1.0f32 + spr_f).ln();
         let s1 = 1.0f32 / (1.0f32 + spr_f);
         let s2 = (1.0f32 + (pot_at_turn as f32)).ln() / 5.0f32;
-        // Rake scalars stay 0: the oracle is rake-free (guarded in `step_iterations_cancellable`).
+        // Rake scalars are fed only to an oracle trained with rake (guarded in `step_iterations_cancellable`).
+        let (s3, s4) = if self.rake_supported {
+            (self.rake_pct as f32, (self.rake_cap_bb as f32) / 5.0f32)
+        } else {
+            (0.0f32, 0.0f32)
+        };
         let n_turns = self.turn_caches.len();
         self.batch_buf.fill(0.0);
 
@@ -410,8 +424,8 @@ impl FlopNeuralSolverCore {
             row[sc_off] = s0;
             row[sc_off + 1] = s1;
             row[sc_off + 2] = s2;
-            row[sc_off + 3] = 0.0;
-            row[sc_off + 4] = 0.0;
+            row[sc_off + 3] = s3;
+            row[sc_off + 4] = s4;
             row[sc_off + 5] = tc.paired;
             row[sc_off + 6] = tc.max_suit_frac;
         }
@@ -739,7 +753,7 @@ impl FlopNeuralSolverCore {
         oracle: &dyn TurnCfvLeafOracle,
         cancel: &AtomicBool,
     ) -> Result<u32, String> {
-        if self.rake_pct > 0.0 || self.rake_cap_bb > 0.0 {
+        if (self.rake_pct > 0.0 || self.rake_cap_bb > 0.0) && !self.rake_supported {
             return Err(
                 "The neural turn oracle is rake-free (trained at rake 0); a raked flop solve is unavailable."
                     .to_string(),
@@ -941,6 +955,24 @@ mod tests {
         let err = s.step_iterations(1, &CountingOracle::new()).unwrap_err();
         assert!(err.contains("rake-free"), "{err}");
         assert_eq!(s.iteration(), 0);
+    }
+
+    #[test]
+    fn raked_solve_runs_and_feeds_rake_when_the_model_supports_it() {
+        struct RakeCheck;
+        impl TurnCfvLeafOracle for RakeCheck {
+            fn eval_turn_batch(&self, f: &[f32], batch_size: usize) -> Result<Vec<f32>, String> {
+                let off = 2 * NUM_COMBOS_1326 + 52;
+                if (f[off + 3] - 0.05).abs() > 1e-6 {
+                    return Err(format!("rake scalar not fed: {}", f[off + 3]));
+                }
+                Ok(vec![0.48f32; batch_size * TURN_CFV_OUTPUT_DIM])
+            }
+        }
+        let (mut s, _) = small_solver(0.05);
+        s.set_rake_supported(true);
+        s.step_iterations(2, &RakeCheck).unwrap();
+        assert_eq!(s.iteration(), 2);
     }
 
     #[test]

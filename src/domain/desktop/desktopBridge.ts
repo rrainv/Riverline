@@ -164,6 +164,9 @@ export interface TurnModelMetadata {
   readonly trainedSprMax: number;
   readonly trainedPotMin: number;
   readonly trainedPotMax: number;
+  readonly trainedRakePctMax?: number;
+  readonly trainedRakeCapBbMax?: number;
+  readonly arch?: string;
   readonly trainSpots: number;
   readonly labelIters: number;
   readonly valWMaePct?: number | null;
