@@ -11,8 +11,8 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-5);
   align-items: stretch;
-  min-block-size: calc(100dvh - 180px);
-  padding-block: var(--sp-2);
+  min-block-size: 0;
+  padding-block: 0;
   min-inline-size: 0;
 }
 
@@ -20,6 +20,8 @@
   .cardRoomStage {
     grid-template-columns: minmax(270px, 305px) minmax(0, 1fr) minmax(275px, 315px);
     gap: var(--sp-5);
+    block-size: calc(100dvh - 186px);
+    max-block-size: 720px;
   }
 }
 
@@ -28,6 +30,12 @@
   flex-direction: column;
   gap: var(--sp-5);
   min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.wingCol > * {
+  flex: 1 1 auto;
+  min-block-size: 0;
 }
 
 .bentoCenterCol {
@@ -35,6 +43,7 @@
   flex-direction: column;
   gap: var(--sp-5);
   min-inline-size: 0;
+  min-block-size: 0;
 }
 
 .bentoBottomRow {
@@ -78,8 +87,10 @@
 }
 
 .modeMenuList {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: var(--sp-2);
 }
 
@@ -164,9 +175,10 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: var(--sp-3);
-  padding: var(--sp-5);
+  gap: var(--sp-2);
+  padding: var(--sp-4);
   min-inline-size: 0;
+  min-block-size: 0;
   border-radius: var(--radius);
   background: radial-gradient(
     115% 85% at 50% 25%,
