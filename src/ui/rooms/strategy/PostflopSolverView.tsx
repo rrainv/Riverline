@@ -558,7 +558,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               onClick={() => {
                 setRlmLoading(true);
                 setRlmStatusMsg(null);
-                void loadDesktopTurnModel(rlmPathDraft.trim(), rlmKeyDraft.trim() || undefined)
+                const cleanPath = rlmPathDraft.trim().replace(/^["']|["']$/g, '');
+                void loadDesktopTurnModel(cleanPath, rlmKeyDraft.trim() || undefined)
                   .then((res) => {
                     if (res?.loadedModelPath) {
                       setLoadedOnnxPath(res.loadedModelPath);
@@ -628,7 +629,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     : t('strategy.solver.idleTier'),
               }}
             >
-              <p className={styles.panelDesc}>{t('strategy.solver.beginnerGuide')}</p>
               <PanelSection label={t('strategy.solver.templatesLabel')}>
                 <div className={styles.chipGroup}>
                   <ChipButton
@@ -741,20 +741,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     ]}
                   />
                 )}
-                <Chip>
-                  {t(
-                    solver.poolStyleSignal.value === 'loose_calling'
-                      ? 'settings.game.pool.looseCalling'
-                      : solver.poolStyleSignal.value === 'tight_passive'
-                        ? 'settings.game.pool.tightPassive'
-                        : 'settings.game.pool.standard',
-                  )}
-                </Chip>
-                <Chip>
-                  {isTauriDesktop()
-                    ? `${nativeThreads ? `${nativeThreads}T ` : ''}Native Rust${progress?.elapsedMs ? ` · ${formatNumber(Math.round(progress.elapsedMs))} ms` : ' · Near-GTO'}`
-                    : 'Web Engine'}
-                </Chip>
               </div>
 
               {/* Live Felt Mini-Table Hero */}
