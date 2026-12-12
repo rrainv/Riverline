@@ -41,6 +41,13 @@ pub struct ModelMetadata {
     pub trained_spr_max: f64,
     pub trained_pot_min: f64,
     pub trained_pot_max: f64,
+    /// Largest rake percentage and cap (bb) seen in training; 0 for rake-free models.
+    #[serde(default)]
+    pub trained_rake_pct_max: f64,
+    #[serde(default)]
+    pub trained_rake_cap_bb_max: f64,
+    #[serde(default)]
+    pub arch: String,
     pub train_spots: u64,
     pub label_iters: u32,
     #[serde(default)]
@@ -361,6 +368,9 @@ mod tests {
             trained_spr_max: 10.0,
             trained_pot_min: 4.0,
             trained_pot_max: 40.0,
+            trained_rake_pct_max: 0.0,
+            trained_rake_cap_bb_max: 0.0,
+            arch: "flat".to_string(),
             train_spots: 105_270,
             label_iters: 200,
             val_w_mae_pct: Some(3.57),

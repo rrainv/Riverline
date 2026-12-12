@@ -214,6 +214,25 @@ struct GenCfg {
     spr_max: f64,
     pot_min: f64,
     pot_max: f64,
+    /// 0 = rake-free (original datasets); 1 = cash-game rake menu (see `sample_rake`).
+    rake_mode: u8,
+}
+
+/// Samples a rake configuration from its own RNG stream, so every other sampled quantity
+/// (board, ranges, pot, SPR) is identical whatever the rake mode.
+/// Cash menu: 25% rake-free; otherwise 2.5-6% of the pot, capped at 0.5-5 bb (15% uncapped).
+fn sample_rake(spot_idx: usize, base_seed: u64, mode: u8) -> (f64, f64) {
+    if mode == 0 {
+        return (0.0, 0.0);
+    }
+    let mut r = SplitMix64::new(base_seed ^ 0xA5A5_5A5A_C3C3_3C3C ^ ((spot_idx as u64).wrapping_mul(0xbf58476d1ce4e5b9)));
+    if r.next_f64() < 0.25 {
+        return (0.0, 0.0);
+    }
+    // 2.5% to 6.0% in 0.1% steps.
+    let pct = ((0.025 + r.next_f64() * 0.035) * 1000.0).round() / 1000.0;
+    let cap = if r.next_f64() < 0.15 { 0.0 } else { ((0.5 + r.next_f64() * 4.5) * 4.0).round() / 4.0 };
+    (pct, cap)
 }
 
 /// Iterations between exploitability checks when adaptive stopping is on.
@@ -268,11 +287,11 @@ fn solve_single_turn_spot(
     };
 
     // Sample pot & log-uniform SPR across [0.35, 10.0] (covers 4BP/3BP/MTT short turns + deep SRP turns)
-    // Pure zero-sum (rake = 0) for V1 Vertical Slice so outer zero-sum layer is 100% exact.
+    // Rake comes from a separate RNG stream (rake mode 0 reproduces the original rake-free data).
     let pot_bb = (cfg.pot_min + rng.next_f64() * (cfg.pot_max - cfg.pot_min)).round();
     let spr = cfg.spr_min * (cfg.spr_max / cfg.spr_min).powf(rng.next_f64());
     let eff_stack_bb = ((pot_bb * spr) * 2.0).round() * 0.5;
-    let (rake_pct, rake_cap_bb) = (0.0, 0.0);
+    let (rake_pct, rake_cap_bb) = sample_rake(spot_idx, base_seed, cfg.rake_mode);
 
     // Canonical bet abstraction matching Step 3 Golden Exact Flops
     let (bet_pcts, raise_pcts, raise_cap): (&[f64], &[f64], usize) = if abstraction_id == 3 {
@@ -417,6 +436,7 @@ fn main() {
     let mut spr_max = 10.0f64;
     let mut pot_min = 4.0f64;
     let mut pot_max = 40.0f64;
+    let mut rake_mode: u8 = 0;
 
     let mut i = 1;
     while i < args.len() {
@@ -433,6 +453,14 @@ fn main() {
             "--spr-max" => { i += 1; spr_max = args[i].parse().expect("invalid --spr-max"); }
             "--pot-min" => { i += 1; pot_min = args[i].parse().expect("invalid --pot-min"); }
             "--pot-max" => { i += 1; pot_max = args[i].parse().expect("invalid --pot-max"); }
+            "--rake" => {
+                i += 1;
+                rake_mode = match args[i].as_str() {
+                    "none" => 0,
+                    "cash" => 1,
+                    other => { eprintln!("Unknown --rake '{other}' (expected none or cash)"); std::process::exit(1); }
+                };
+            }
             other => {
                 eprintln!("Unknown flag: {other}");
                 std::process::exit(1);
@@ -454,7 +482,7 @@ fn main() {
         eprintln!("Invalid ranges: need 0 < spr-min < spr-max and 0 < pot-min <= pot-max");
         std::process::exit(1);
     }
-    let cfg = GenCfg { iters, target_expl, spr_min, spr_max, pot_min, pot_max };
+    let cfg = GenCfg { iters, target_expl, spr_min, spr_max, pot_min, pot_max, rake_mode };
 
     if let Some(parent) = Path::new(&out_path).parent() {
         if !parent.as_os_str().is_empty() {
@@ -463,9 +491,10 @@ fn main() {
     }
 
     println!(
-        "riverline-datagen: out={} spots={} iters={} threads={} seed_offset={} abstraction={} ({}) shard_size={} target_expl={} spr=[{},{}] pot=[{},{}]",
+        "riverline-datagen: out={} spots={} iters={} threads={} seed_offset={} abstraction={} ({}) shard_size={} target_expl={} spr=[{},{}] pot=[{},{}] rake={}",
         out_path, spots, iters, threads, seed_offset, abstraction_name, abstraction_id,
-        shard_size, target_expl, spr_min, spr_max, pot_min, pot_max
+        shard_size, target_expl, spr_min, spr_max, pot_min, pot_max,
+        if rake_mode == 1 { "cash" } else { "none" }
     );
 
     let base_seed: u64 = 0x5249_5645_524c_494eu64; // "RIVERLIN"
@@ -598,7 +627,8 @@ fn main() {
         total_done, el, (total_done as f64) / el.max(1e-6), sum_expl / n, sum_iters / n
     );
     let manifest = format!(
-        "{{\n  \"tool\": \"riverline-datagen\",\n  \"format\": \"RTSD v1\",\n  \"abstraction\": \"{abstraction_name}\",\n  \"abstraction_id\": {abstraction_id},\n  \"spots\": {spots},\n  \"seed_offset\": {seed_offset},\n  \"max_iters\": {iters},\n  \"target_expl_pct_pot\": {target_expl},\n  \"spr_range\": [{spr_min}, {spr_max}],\n  \"pot_range_bb\": [{pot_min}, {pot_max}],\n  \"rake\": 0,\n  \"range_mix_pct\": {{\"realistic\": 50, \"recursive\": 30, \"nodelock\": 20}},\n  \"shard_size\": {shard_size},\n  \"mean_expl_pct_pot\": {:.4},\n  \"mean_iters_used\": {:.1},\n  \"elapsed_s\": {el:.1}\n}}\n",
+        "{{\n  \"tool\": \"riverline-datagen\",\n  \"format\": \"RTSD v1\",\n  \"abstraction\": \"{abstraction_name}\",\n  \"abstraction_id\": {abstraction_id},\n  \"spots\": {spots},\n  \"seed_offset\": {seed_offset},\n  \"max_iters\": {iters},\n  \"target_expl_pct_pot\": {target_expl},\n  \"spr_range\": [{spr_min}, {spr_max}],\n  \"pot_range_bb\": [{pot_min}, {pot_max}],\n  \"rake_mode\": \"{}\",\n  \"range_mix_pct\": {{\"realistic\": 50, \"recursive\": 30, \"nodelock\": 20}},\n  \"shard_size\": {shard_size},\n  \"mean_expl_pct_pot\": {:.4},\n  \"mean_iters_used\": {:.1},\n  \"elapsed_s\": {el:.1}\n}}\n",
+        if rake_mode == 1 { "cash" } else { "none" },
         sum_expl / n, sum_iters / n
     );
     let _ = fs::write(format!("{}.manifest.json", out_path.strip_suffix(".rtsd").unwrap_or(&out_path)), manifest);

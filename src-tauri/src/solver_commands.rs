@@ -730,6 +730,18 @@ pub async fn solve_flop_neural_native(
 
     let metadata = oracle.metadata().cloned();
     if let Some(meta) = &metadata {
+        if request.rake_pct > 0.0 || request.rake_cap_bb > 0.0 {
+            if meta.rake_free {
+                return Err("The loaded model was trained rake-free; a raked flop solve is unavailable.".to_string());
+            }
+            if request.rake_pct > meta.trained_rake_pct_max + 1e-9 {
+                return Err(format!(
+                    "Rake {:.1}% is above the model's trained maximum of {:.1}%.",
+                    request.rake_pct * 100.0,
+                    meta.trained_rake_pct_max * 100.0
+                ));
+            }
+        }
         if let Some(requested) = &request.abstraction {
             if requested != &meta.abstraction {
                 return Err(format!(
@@ -780,6 +792,7 @@ pub async fn solve_flop_neural_native(
                 spr_max: meta.trained_spr_max,
             }));
             solver.set_ood_threshold(meta.ood_threshold);
+            solver.set_rake_supported(!meta.rake_free);
         }
         let wanted = request.iterations.max(1);
         let done = solver.step_iterations_cancellable(wanted, oracle.as_ref(), &cancel)?;

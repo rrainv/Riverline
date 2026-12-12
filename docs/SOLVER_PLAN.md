@@ -1,5 +1,7 @@
 # Solver plan from here (2026-12-12)
 
+> Update (same day): rake is now supported end to end (`datagen --rake cash`, rake-aware projection, Rust accepts raked solves only with a raked model), a DeepSets teacher plus distillation into the fast flat student is available, and the money plan is in `SOLVER_SPEND_PLAN.md`. The owner's decisions: model weights stay private (encrypted, no open weights), every setting should be served (capability contract with tiers), the bar is "reliable enough to beat and teach most players" (about 1% pot flop exploitability or better), and the runtime comparison favours `ort` INT8 (approval still pending).
+
 Supersedes the "Tier 1" cloud plan in the second-opinion handoff. Evidence and reasoning are in `SOLVER_SECOND_OPINION_AUDIT.md` and `SOLVER_AUDIT_ADDENDUM_WEAKNESSES.md`. Branch: `feat/solver-audit-fixes`.
 
 ## 1. What changed in the code (done, tested)
@@ -34,7 +36,7 @@ Each step has a gate. Do not start cloud spend before gate 4.
 1. **Re-baseline on the 105k shards ($0, Colab or desktop).**
    Retrain the 1536x6 model with `--zero-sum valid_opp` (default) and compare against the legacy-projection run. Score both with `tools/validate_turn_model.py` on `turn_val_400it.rtsd`.
    Gate: report error by range kind, SPR bucket and board texture. Keep `valid_opp` only if it does not lose.
-2. **Architecture experiment ($0, about 2 Colab CUs).**
+2. **Architecture experiment ($0, about 5-15 Colab CUs; notebook cells 4-6).**
    Per-combo shared-weight encoder with equity-versus-range, rank-percentile and blocker features, an equity-times-pot residual head, and one model conditioned on `log(SPR)`. Same shards, same loss.
    Gate: at least 1.3x lower `val_wMAE` than step 1, or stay with the flat MLP.
 3. **Flop accuracy and speed with a real model ($0).**
@@ -51,7 +53,7 @@ Each step has a gate. Do not start cloud spend before gate 4.
 
 1. Runtime: stay on `tract`, or approve `ort` (new dependency, DLL handling) after step 3.
 2. What `.rlm` encryption is for (integrity only, or licensing).
-3. Whether a raked oracle is wanted. If yes, the projection target must become `1 - rake`, and rake must be in the training data; today the model is rake-free and the solver refuses raked flop solves.
+3. ~~Whether a raked oracle is wanted.~~ Decided yes: implemented (see the update note at the top).
 4. The success metric for "95% GTO" (suggested: exploitability as % of pot in-abstraction on a fixed suite of flops, reported by `golden_flop`).
 
 ## 5. Rules for the shared state
