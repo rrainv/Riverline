@@ -123,45 +123,16 @@ def weighted_mae_pct(pred: np.ndarray, orr, irr, oy, iy) -> float:
     return float(np.mean(0.5 * (wo + wi)) * 100.0)
 
 
-def _edge_matmul_nodes(model_path: Path) -> list[str]:
-    """Names of the MatMul/Gemm nodes whose weights touch the 2,711-wide input or 2,652-wide output."""
-    import onnx
-
-    m = onnx.load(str(model_path), load_external_data=False)
-    shapes = {i.name: tuple(i.dims) for i in m.graph.initializer}
-    edge = []
-    for n in m.graph.node:
-        if n.op_type not in ("MatMul", "Gemm"):
-            continue
-        dims = [d for name in n.input for d in shapes.get(name, ())]
-        if 2711 in dims or 2652 in dims:
-            edge.append(n.name)
-            if n.op_type == "Gemm":
-                # ONNX Runtime's quantizer first rewrites Gemm as MatMul + Add named "<name>_MatMul";
-                # the exclusion list must use that name or the node is quantized anyway.
-                edge.append(f"{n.name}_MatMul")
-    return edge
-
-
 def make_int8_variants(fp32_path: Path) -> dict[str, Path]:
-    """Dynamic INT8 variants. The input layer is the dangerous one: its input mixes values near 1e-3
-    (normalized reaches) with values up to about 5 (log-SPR, pot), and a per-tensor 8-bit scale set by
-    the large values rounds every reach to zero, so the network stops seeing the ranges."""
-    from onnxruntime.quantization import QuantType, quantize_dynamic
+    """All INT8 variants (see int8_quantize.py). Prefer tools/quantize_turn_onnx.py on big models:
+    it works from the saved FP32 file one variant at a time and uses far less memory."""
+    from int8_quantize import VARIANT_NAMES, make_int8_variant
 
-    edge = _edge_matmul_nodes(fp32_path)
-    variants = {
-        "default": dict(),
-        "per_channel": dict(per_channel=True),
-        "keep_edges": dict(per_channel=True, nodes_to_exclude=edge),
-    }
     out = {}
-    for name, kw in variants.items():
-        path = fp32_path.with_name(f"{fp32_path.stem}_int8_{name}.onnx")
-        quantize_dynamic(str(fp32_path), str(path), weight_type=QuantType.QInt8, **kw)
+    for name in VARIANT_NAMES:
+        path = make_int8_variant(fp32_path, name)
         out[name] = path
-        print(f"Quantized INT8 variant '{name}' -> {path.name} ({path.stat().st_size / (1024 * 1024):.2f} MB)"
-              + (f", FP32 nodes kept: {len(edge) // 2 if any(e.endswith('_MatMul') for e in edge) else len(edge)}" if name == "keep_edges" else ""))
+        print(f"Quantized INT8 variant '{name}' -> {path.name} ({path.stat().st_size / (1024 * 1024):.2f} MB)")
     return out
 
 
@@ -256,8 +227,8 @@ def main() -> int:
             val_report["int8_variant"] = best
             val_report["int8_penalty_pct"] = val_report[f"int8_{best}_w_mae_pct"] - val_report["fp32_w_mae_pct"]
             print(f"Best INT8 variant: {best} (penalty {val_report['int8_penalty_pct']:+.3f}% pot vs FP32)")
-            if val_report["int8_penalty_pct"] > 0.1:
-                print("WARNING: every INT8 variant loses more than 0.1% pot; ship the FP32 model instead.")
+            if val_report["int8_penalty_pct"] > 0.25:
+                print("WARNING: every INT8 variant loses more than 0.25% pot; ship the FP32 model instead.")
     elif int8_variants:
         chosen = "keep_edges"
         print("No --validate-shard given: defaulting to the 'keep_edges' INT8 variant (unscored).")

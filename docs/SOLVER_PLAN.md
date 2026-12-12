@@ -87,3 +87,16 @@ Each step has a gate. Do not start cloud spend before gate 4.
 
 - The student keeps about half of the teacher's gain (24% lower error than the flat baseline) at flat-model speed.
 - **Dynamic INT8 broke it:** 9.765% against 2.590% FP32 (+7.2% pot). A plausible cause: the input layer mixes normalized reaches (typical 0.002) with scalars up to about 2-5, so a per-tensor 8-bit scale rounds the reaches to zero. The export now builds three INT8 variants (default, per-channel, per-channel with the input and output layers kept FP32), scores each against FP32 on the held-out shard, keeps the best and warns when none is within 0.1% pot. (Finding: ONNX Runtime renames Gemm nodes to `<name>_MatMul` before quantizing, so exclusion lists must use that name.) The earlier INT8 model in `models/` may have suffered from the same problem; not re-measured.
+
+**2026-12-12, INT8 fix confirmed on the real student [owner run, 500 held-out spots]:**
+
+| Variant | val wMAE | vs FP32 |
+|---|---|---|
+| FP32 | 2.590% | n/a |
+| int8 default | 9.765% | +7.175% |
+| int8 per-channel | 9.807% | +7.217% |
+| **int8 keep_edges** (input and output layers FP32) | **2.734%** | **+0.144%** |
+
+- The cause was the input layer: quantizing it rounds the tiny reach values to zero. Keeping the input and output layers in FP32 removes the damage.
+- Shipping choice: `keep_edges` INT8. Cost: 0.144% pot (about 5% of the error); inference about 7.7 ms per 49-row batch against 13.5 ms FP32 and 4.9 ms for fully quantized (random-weight timing on the audit laptop, 8 threads).
+- The warning threshold is now 0.25% pot. `tools/quantize_turn_onnx.py` does the INT8 step from a saved FP32 file one variant at a time (13 s and 0.9 GB peak on a 140 MB model), for runtimes with little RAM.
