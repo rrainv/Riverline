@@ -128,16 +128,21 @@ fn rel_l1(a: &[f64], b: &[f64]) -> f64 {
 }
 
 struct TurnCardCache {
-    turn_card: u8,
     canon_board: [u8; 4],
     paired: f32,
     max_suit_frac: f32,
+    /// Index into `FlopNeuralSolverCore::unique_turn_indices` (symmetry orbit representative).
+    rep_idx: usize,
     /// Indices into `flop_card0`/`flop_card1` that are not blocked by `turn_card`.
     live_flop_indices: Vec<usize>,
-    /// Corresponding canonical 1326 combo index for each entry in `live_flop_indices`.
+    /// Corresponding canonical 1326 combo index in the orbit representative's canonical frame.
     live_canon_1326: Vec<usize>,
     live_c0: Vec<u8>,
     live_c1: Vec<u8>,
+    /// Precomputed 7-card showdown entries `(flop_idx, c0, c1)` sorted ascending by hand strength.
+    allin_entries: Vec<(usize, u8, u8)>,
+    /// Exclusive end indices of equal-rank tie buckets inside `allin_entries`.
+    allin_bucket_ends: Vec<usize>,
 }
 
 pub struct FlopNeuralSolverCore {
@@ -156,6 +161,8 @@ pub struct FlopNeuralSolverCore {
     pub ip_prior: Vec<f64>,
     pub nodes: Vec<RiverNodeFlat>,
     turn_caches: Vec<TurnCardCache>,
+    /// Indices into `turn_caches` that are canonical symmetry orbit representatives (`<= 49`).
+    unique_turn_indices: Vec<usize>,
     regrets: Vec<Vec<f64>>,
     cum_strat: Vec<Vec<f64>>,
     sigma: Vec<Vec<f64>>,
@@ -169,6 +176,72 @@ pub struct FlopNeuralSolverCore {
     rake_supported: bool,
     /// Cost and trust counters for the most recent solve(s) on this core.
     pub stats: FlopNeuralStats,
+}
+
+#[inline]
+fn invert_suit_perm(perm: &[u8; 4]) -> [u8; 4] {
+    let mut inv = [0u8; 4];
+    for s in 0..4usize {
+        inv[perm[s] as usize] = s as u8;
+    }
+    inv
+}
+
+#[inline]
+fn compose_suit_perm(outer: &[u8; 4], inner: &[u8; 4]) -> [u8; 4] {
+    [
+        outer[inner[0] as usize],
+        outer[inner[1] as usize],
+        outer[inner[2] as usize],
+        outer[inner[3] as usize],
+    ]
+}
+
+/// Finds all suit permutations in `S4` that preserve both the flop board set and both priors.
+fn flop_symmetry_group(
+    board: [u8; 3],
+    flop_card0: &[u8],
+    flop_card1: &[u8],
+    oop_prior: &[f64],
+    ip_prior: &[f64],
+) -> Vec<[u8; 4]> {
+    let mut sorted_board = board;
+    sorted_board.sort_unstable();
+
+    let mut idx_of_combo = [usize::MAX; NUM_COMBOS_1326];
+    for i in 0..flop_card0.len() {
+        idx_of_combo[combo_idx_1326(flop_card0[i], flop_card1[i])] = i;
+    }
+
+    let mut syms = Vec::with_capacity(6);
+    for perm in S4_PERMS {
+        let mut pb = [
+            permute_card(board[0], &perm),
+            permute_card(board[1], &perm),
+            permute_card(board[2], &perm),
+        ];
+        pb.sort_unstable();
+        if pb != sorted_board {
+            continue;
+        }
+        let mut ok = true;
+        for i in 0..flop_card0.len() {
+            let pc0 = permute_card(flop_card0[i], &perm);
+            let pc1 = permute_card(flop_card1[i], &perm);
+            let j = idx_of_combo[combo_idx_1326(pc0, pc1)];
+            if j == usize::MAX || oop_prior[j] != oop_prior[i] || ip_prior[j] != ip_prior[i] {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            syms.push(perm);
+        }
+    }
+    if syms.is_empty() {
+        syms.push(S4_PERMS[0]);
+    }
+    syms
 }
 
 impl FlopNeuralSolverCore {
@@ -191,13 +264,54 @@ impl FlopNeuralSolverCore {
             blocked[b as usize] = true;
         }
 
+        let syms = flop_symmetry_group(board, &flop_card0, &flop_card1, &oop_prior, &ip_prior);
+        // Map each turn card -> (orbit_rep_turn_card, perm_from_rep_to_turn)
+        let mut rep_for_card = [255u8; 52];
+        let mut perm_from_rep = [S4_PERMS[0]; 52];
+        for turn_card in 0..52u8 {
+            if blocked[turn_card as usize] {
+                continue;
+            }
+            let mut best_rep = turn_card;
+            let mut best_to_rep = S4_PERMS[0];
+            for &sym in &syms {
+                let mapped = permute_card(turn_card, &sym);
+                if mapped < best_rep {
+                    best_rep = mapped;
+                    best_to_rep = sym;
+                }
+            }
+            rep_for_card[turn_card as usize] = best_rep;
+            perm_from_rep[turn_card as usize] = invert_suit_perm(&best_to_rep);
+        }
+
+        let mut unique_turn_indices = Vec::with_capacity(49);
+        let mut rep_idx_by_card = [usize::MAX; 52];
+        let mut rep_canon_perm = [S4_PERMS[0]; 52];
+        let mut rep_canon_board = [[0u8; 4]; 52];
+
         let mut turn_caches = Vec::with_capacity(49);
         for turn_card in 0..52u8 {
             if blocked[turn_card as usize] {
                 continue;
             }
-            let turn_board = [board[0], board[1], board[2], turn_card];
-            let (perm, canon_board) = canonical_suit_perm(turn_board);
+            let b_idx = turn_caches.len();
+            let rep_card = rep_for_card[turn_card as usize];
+            let rep_idx = if rep_idx_by_card[rep_card as usize] == usize::MAX {
+                let idx = unique_turn_indices.len();
+                let (cperm, cboard) = canonical_suit_perm([board[0], board[1], board[2], rep_card]);
+                rep_canon_perm[rep_card as usize] = cperm;
+                rep_canon_board[rep_card as usize] = cboard;
+                rep_idx_by_card[rep_card as usize] = idx;
+                unique_turn_indices.push(b_idx);
+                idx
+            } else {
+                rep_idx_by_card[rep_card as usize]
+            };
+
+            let canon_board = rep_canon_board[rep_card as usize];
+            let to_rep = invert_suit_perm(&perm_from_rep[turn_card as usize]);
+            let perm = compose_suit_perm(&rep_canon_perm[rep_card as usize], &to_rep);
 
             let mut rank_counts = [0u8; 13];
             let mut suit_counts = [0u8; 4];
@@ -227,15 +341,55 @@ impl FlopNeuralSolverCore {
                 live_c1.push(c1);
             }
 
+            // Precompute deterministic all-in showdown rank buckets once so `eval_all_in_leaf`
+            // never re-evaluates 7-card hands or re-sorts inside the DCFR loop.
+            let mut river_card = ((turn_card as usize + b_idx * 7 + 13) % 52) as u8;
+            while river_card == turn_card
+                || river_card == board[0]
+                || river_card == board[1]
+                || river_card == board[2]
+            {
+                river_card = (river_card + 1) % 52;
+            }
+            let mut scored: Vec<(u64, usize, u8, u8)> = Vec::with_capacity(live_flop_indices.len());
+            for (k, &fi) in live_flop_indices.iter().enumerate() {
+                let c0 = live_c0[k];
+                let c1 = live_c1[k];
+                if c0 == river_card || c1 == river_card {
+                    continue;
+                }
+                let sc = evaluate_seven_codes([
+                    c0, c1, board[0], board[1], board[2], turn_card, river_card,
+                ]);
+                scored.push((sc, fi, c0, c1));
+            }
+            scored.sort_unstable_by_key(|e| e.0);
+            let mut allin_entries = Vec::with_capacity(scored.len());
+            let mut allin_bucket_ends = Vec::new();
+            let mut cur = 0;
+            while cur < scored.len() {
+                let mut end = cur + 1;
+                while end < scored.len() && scored[end].0 == scored[cur].0 {
+                    end += 1;
+                }
+                for &(_, fi, c0, c1) in &scored[cur..end] {
+                    allin_entries.push((fi, c0, c1));
+                }
+                allin_bucket_ends.push(end);
+                cur = end;
+            }
+
             turn_caches.push(TurnCardCache {
-                turn_card,
                 canon_board,
                 paired,
                 max_suit_frac,
+                rep_idx,
                 live_flop_indices,
                 live_canon_1326,
                 live_c0,
                 live_c1,
+                allin_entries,
+                allin_bucket_ends,
             });
         }
 
@@ -255,7 +409,7 @@ impl FlopNeuralSolverCore {
             }
         }
 
-        let batch_buf = vec![0.0f32; turn_caches.len() * TURN_CFV_INPUT_DIM];
+        let batch_buf = vec![0.0f32; unique_turn_indices.len() * TURN_CFV_INPUT_DIM];
         let leaf_cache: Vec<Option<LeafCacheEntry>> = (0..nodes.len()).map(|_| None).collect();
 
         Self {
@@ -274,6 +428,7 @@ impl FlopNeuralSolverCore {
             ip_prior,
             nodes,
             turn_caches,
+            unique_turn_indices,
             regrets,
             cum_strat,
             sigma,
@@ -309,6 +464,10 @@ impl FlopNeuralSolverCore {
     /// Sets the OOD score above which a row is counted in `stats.ood_rows_over_threshold`.
     pub fn set_ood_threshold(&mut self, t: Option<f32>) {
         self.ood_threshold = t;
+    }
+
+    pub fn unique_turn_count(&self) -> usize {
+        self.unique_turn_indices.len()
     }
 
     pub fn iteration(&self) -> u32 {
@@ -397,11 +556,12 @@ impl FlopNeuralSolverCore {
         } else {
             (0.0f32, 0.0f32)
         };
-        let n_turns = self.turn_caches.len();
+        let n_unique = self.unique_turn_indices.len();
         self.batch_buf.fill(0.0);
 
-        for (b_idx, tc) in self.turn_caches.iter().enumerate() {
-            let row = &mut self.batch_buf[b_idx * TURN_CFV_INPUT_DIM..(b_idx + 1) * TURN_CFV_INPUT_DIM];
+        for (u_idx, &tc_idx) in self.unique_turn_indices.iter().enumerate() {
+            let tc = &self.turn_caches[tc_idx];
+            let row = &mut self.batch_buf[u_idx * TURN_CFV_INPUT_DIM..(u_idx + 1) * TURN_CFV_INPUT_DIM];
             let mut oop_sum = 0.0f64;
             let mut ip_sum = 0.0f64;
             for &fi in &tc.live_flop_indices {
@@ -430,21 +590,21 @@ impl FlopNeuralSolverCore {
             row[sc_off + 6] = tc.max_suit_frac;
         }
 
-        let out = oracle.eval_turn_batch_scored(&self.batch_buf, n_turns)?;
-        if out.cfvs.len() < n_turns * TURN_CFV_OUTPUT_DIM {
+        let out = oracle.eval_turn_batch_scored(&self.batch_buf, n_unique)?;
+        if out.cfvs.len() < n_unique * TURN_CFV_OUTPUT_DIM {
             return Err(format!(
                 "Turn oracle returned {} floats, expected {}",
                 out.cfvs.len(),
-                n_turns * TURN_CFV_OUTPUT_DIM
+                n_unique * TURN_CFV_OUTPUT_DIM
             ));
         }
         if out.cfvs.iter().any(|v| !v.is_finite()) {
             return Err("Turn oracle returned a non-finite value".to_string());
         }
         self.stats.oracle_calls += 1;
-        self.stats.oracle_rows += n_turns as u64;
+        self.stats.oracle_rows += n_unique as u64;
         if let Some(ood) = &out.ood {
-            for &sc in ood.iter().take(n_turns) {
+            for &sc in ood.iter().take(n_unique) {
                 if sc.is_finite() && sc > self.stats.max_ood {
                     self.stats.max_ood = sc;
                 }
@@ -499,9 +659,9 @@ impl FlopNeuralSolverCore {
         let opp_reach_slice = if traverser == 0 { ip_reach } else { oop_reach };
         let out_offset = if traverser == 0 { 0 } else { NUM_COMBOS_1326 };
 
-        for (b_idx, tc) in self.turn_caches.iter().enumerate() {
-            let pred_row = &preds[b_idx * TURN_CFV_OUTPUT_DIM + out_offset
-                ..b_idx * TURN_CFV_OUTPUT_DIM + out_offset + NUM_COMBOS_1326];
+        for tc in &self.turn_caches {
+            let pred_row = &preds[tc.rep_idx * TURN_CFV_OUTPUT_DIM + out_offset
+                ..tc.rep_idx * TURN_CFV_OUTPUT_DIM + out_offset + NUM_COMBOS_1326];
 
             // Compute exact valid opponent reach per live combo on this turn card
             let mut card_sum = [0.0f64; 52];
@@ -553,34 +713,11 @@ impl FlopNeuralSolverCore {
         out_cfv.fill(0.0);
         let inv_n = 1.0 / (self.turn_caches.len() as f64);
 
-        for (b_idx, tc) in self.turn_caches.iter().enumerate() {
-            // Deterministic river card disjoint from board + turn_card
-            let mut river_card = ((tc.turn_card as usize + b_idx * 7 + 13) % 52) as u8;
-            while river_card == tc.turn_card
-                || river_card == self.board[0]
-                || river_card == self.board[1]
-                || river_card == self.board[2]
-            {
-                river_card = (river_card + 1) % 52;
-            }
-
-            let mut entries: Vec<(u64, usize, u8, u8)> = Vec::with_capacity(tc.live_flop_indices.len());
-            for (k, &fi) in tc.live_flop_indices.iter().enumerate() {
-                let c0 = tc.live_c0[k];
-                let c1 = tc.live_c1[k];
-                if c0 == river_card || c1 == river_card {
-                    continue;
-                }
-                let sc = evaluate_seven_codes([
-                    c0, c1, self.board[0], self.board[1], self.board[2], tc.turn_card, river_card,
-                ]);
-                entries.push((sc, fi, c0, c1));
-            }
-            entries.sort_unstable_by_key(|e| e.0);
-
+        for tc in &self.turn_caches {
+            let entries = &tc.allin_entries;
             let mut card_sum = [0.0f64; 52];
             let mut total_x = 0.0f64;
-            for &(_, fi, c0, c1) in &entries {
+            for &(fi, c0, c1) in entries {
                 let x = opp_reach[fi];
                 if x <= 0.0 {
                     continue;
@@ -593,14 +730,10 @@ impl FlopNeuralSolverCore {
             let mut lower_card = [0.0f64; 52];
             let mut lower_total = 0.0f64;
             let mut cur = 0;
-            while cur < entries.len() {
-                let mut end = cur + 1;
-                while end < entries.len() && entries[end].0 == entries[cur].0 {
-                    end += 1;
-                }
+            for &end in &tc.allin_bucket_ends {
                 let mut bucket_card = [0.0f64; 52];
                 let mut bucket_total = 0.0f64;
-                for &(_, fi, c0, c1) in &entries[cur..end] {
+                for &(fi, c0, c1) in &entries[cur..end] {
                     let x = opp_reach[fi];
                     if x <= 0.0 {
                         continue;
@@ -609,7 +742,7 @@ impl FlopNeuralSolverCore {
                     bucket_card[c0 as usize] += x;
                     bucket_card[c1 as usize] += x;
                 }
-                for &(_, fi, c0, c1) in &entries[cur..end] {
+                for &(fi, c0, c1) in &entries[cur..end] {
                     let valid_opp = total_x - card_sum[c0 as usize] - card_sum[c1 as usize] + opp_reach[fi];
                     let win_r = lower_total - lower_card[c0 as usize] - lower_card[c1 as usize];
                     let tie_r = bucket_total - bucket_card[c0 as usize] - bucket_card[c1 as usize] + opp_reach[fi];
@@ -1004,5 +1137,55 @@ mod tests {
         assert!(s.stats.max_ood >= 9.0);
         assert!(s.stats.ood_rows_over_threshold > 0);
         assert!(s.stats.out_of_box_refreshes > 0);
+    }
+
+    #[test]
+    fn suit_isomorphic_turn_collapse_reduces_rows_on_twotone_and_monotone() {
+        // Two-tone flop: Js Ts 7d (ranks 9, 8, 5; suits 3, 3, 1 -> suits 0 and 2 are symmetric)
+        let tt_board = [9 * 4 + 3, 8 * 4 + 3, 5 * 4 + 1];
+        let mut fc0 = Vec::new();
+        let mut fc1 = Vec::new();
+        for c0 in 40..52u8 {
+            if tt_board.contains(&c0) { continue; }
+            for c1 in (c0 + 1)..52u8 {
+                if tt_board.contains(&c1) { continue; }
+                fc0.push(c0);
+                fc1.push(c1);
+            }
+        }
+        let n = fc0.len();
+        let prior = vec![1.0 / (n as f64); n];
+        let nodes = build_street_tree(10.0, 50.0, &[0.66], &[1.0], 1, true);
+        let tt_solver = FlopNeuralSolverCore::new(
+            tt_board, 10.0, 50.0, 0.0, 0.0, fc0.clone(), fc1.clone(), prior.clone(), prior.clone(), nodes.clone(),
+        );
+        assert_eq!(tt_solver.unique_turn_count(), 36);
+
+        // Monotone flop: Qh 8h 3h (ranks 10, 6, 1; suit 2 -> suits 0, 1, 3 are all symmetric)
+        let mono_board = [10 * 4 + 2, 6 * 4 + 2, 1 * 4 + 2];
+        let mut m0 = Vec::new();
+        let mut m1 = Vec::new();
+        for c0 in 44..52u8 {
+            if mono_board.contains(&c0) { continue; }
+            for c1 in (c0 + 1)..52u8 {
+                if mono_board.contains(&c1) { continue; }
+                m0.push(c0);
+                m1.push(c1);
+            }
+        }
+        let mn = m0.len();
+        let mprior = vec![1.0 / (mn as f64); mn];
+        let mono_solver = FlopNeuralSolverCore::new(
+            mono_board, 10.0, 50.0, 0.0, 0.0, m0, m1, mprior.clone(), mprior, nodes.clone(),
+        );
+        assert_eq!(mono_solver.unique_turn_count(), 23);
+
+        // Asymmetric prior on two-tone flop must NOT collapse (stays 49)
+        let mut asym = prior.clone();
+        asym[0] *= 2.0;
+        let asym_solver = FlopNeuralSolverCore::new(
+            tt_board, 10.0, 50.0, 0.0, 0.0, fc0, fc1, asym, prior, nodes,
+        );
+        assert_eq!(asym_solver.unique_turn_count(), 49);
     }
 }
