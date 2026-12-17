@@ -79,8 +79,11 @@ def main() -> int:
     ap.add_argument("--teacher", required=True, help="Teacher checkpoint (.pt with .meta.json)")
     ap.add_argument("--train", nargs="+", required=True)
     ap.add_argument("--val", nargs="+", required=True)
+    ap.add_argument("--arch", choices=("flat", "deepsets"), default="flat")
     ap.add_argument("--width", type=int, default=1536)
     ap.add_argument("--blocks", type=int, default=6)
+    ap.add_argument("--ds-width", type=int, default=64)
+    ap.add_argument("--ds-rounds", type=int, default=1)
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch-size", type=int, default=256)
     ap.add_argument("--lr", type=float, default=1.5e-3)
@@ -110,9 +113,10 @@ def main() -> int:
     ranges = train_ds.trained_ranges()
     spr_min, spr_max = max(ranges["spr_min"], 0.05), ranges["spr_max"]
 
-    student = build_model("flat", args.width, args.blocks, "valid_opp").to(device)
+    student = build_model(args.arch, args.width, args.blocks, "valid_opp", args.ds_width, args.ds_rounds).to(device)
     n_params = sum(p.numel() for p in student.parameters())
-    print(f"Distilling {ac['arch']} teacher -> flat student {args.width}x{args.blocks} ({n_params:,} params) "
+    s_desc = f"flat {args.width}x{args.blocks}" if args.arch == "flat" else f"deepsets W={args.ds_width}x{args.ds_rounds}"
+    print(f"Distilling {ac['arch']} teacher -> {s_desc} ({n_params:,} params) "
           f"| real={len(train_ds):,} synthetic/real={args.synthetic_ratio} | device={device}")
 
     loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=args.num_workers,
@@ -160,7 +164,8 @@ def main() -> int:
                 best = v
                 torch.save({
                     "state_dict": student.state_dict(), "width": args.width, "blocks": args.blocks,
-                    "zero_sum": "valid_opp", "arch": "flat", "abstraction_id": train_ds.abstraction_id,
+                    "ds_width": args.ds_width, "ds_rounds": args.ds_rounds,
+                    "zero_sum": "valid_opp", "arch": args.arch, "abstraction_id": train_ds.abstraction_id,
                     "train_spots": len(train_ds), "distilled_from": os.path.basename(args.teacher),
                     "metrics": {k: val for k, val in ev.items() if k != "embeddings"},
                 }, args.out)
@@ -168,14 +173,18 @@ def main() -> int:
 
     # OOD detector on the student's own embedding (the teacher's statistics do not transfer).
     import json
-    student.load_state_dict(torch.load(args.out, map_location=device, weights_only=True)["state_dict"])
+    ckpt = torch.load(args.out, map_location=device, weights_only=True)
+    student.load_state_dict(ckpt["state_dict"])
     student.eval()
     _, val_mahal, ood_path = fit_ood_detector(student, loader, val_ds, device, args.out)
     meta = dict(t_meta)
     meta.update({
-        "arch": "flat", "width": args.width, "blocks": args.blocks, "zero_sum": "valid_opp",
+        "arch": args.arch, "width": args.width, "blocks": args.blocks,
+        "ds_width": args.ds_width, "ds_rounds": args.ds_rounds,
+        "params": n_params, "zero_sum": "valid_opp",
         "distilled_from": os.path.basename(args.teacher), "train_spots": len(train_ds),
-        "best_metrics": {"val_range_weighted_mae_pct_pot": best}, "trained_ranges": ranges,
+        "best_metrics": ckpt.get("metrics", {"val_range_weighted_mae_pct_pot": best}),
+        "trained_ranges": ranges,
         "rake_free": ranges["rake_pct_max"] == 0.0 and ranges["rake_cap_bb_max"] == 0.0,
         "label_iters": train_ds.label_iters, "ood_stats_file": os.path.basename(ood_path),
         "ood_threshold": float(np.percentile(val_mahal, 99)),
