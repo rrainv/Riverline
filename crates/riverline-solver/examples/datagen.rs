@@ -19,6 +19,9 @@ use std::time::Instant;
 
 const NUM_COMBOS: usize = 1326;
 const RECORD_BYTES: u32 = (4 + 4 + 20 + 4 * NUM_COMBOS * 4) as u32; // 21,244 bytes
+/// Solver/averaging version stored in RTSD reserved header bytes [24..28].
+/// 0/1 = legacy pre-F5 averaging; 2 = post-F5 true DCFR (`t^gamma`) averaging.
+const SOLVER_VERSION: u32 = 2;
 
 #[derive(Clone, Copy)]
 struct SplitMix64(u64);
@@ -119,12 +122,14 @@ fn sample_recursive_range(rng: &mut SplitMix64, n: usize) -> Vec<f64> {
 }
 
 /// Generates a realistic flop-filtered turn range using preflop hand-class equity + turn board interaction.
+/// `forced_mode`: `Some(0)` = capped caller, `Some(1)` = polarized bettor, `Some(2)` = condensed/over-folded.
 fn sample_realistic_range(
     rng: &mut SplitMix64,
     board: [u8; 4],
     card0: &[u8],
     card1: &[u8],
     distort_nodelock: bool,
+    forced_mode: Option<usize>,
 ) -> Vec<f64> {
     let n = card0.len();
     let vpip = 0.14 + rng.next_f64() * 0.42; // 14%..56% preflop width
@@ -165,7 +170,10 @@ fn sample_realistic_range(
     let cutoff_idx = ((1.0 - vpip) * (n as f64)).clamp(0.0, (n - 1) as f64) as usize;
     let cutoff = sorted[cutoff_idx];
 
-    let mode = if distort_nodelock { rng.next_usize(3) } else { 99 };
+    let mode = match forced_mode {
+        Some(m) => m,
+        None => if distort_nodelock { rng.next_usize(3) } else { 99 },
+    };
     let mut weights = vec![0.0f64; n];
     let mut sum = 0.0;
     for i in 0..n {
@@ -268,21 +276,35 @@ fn solve_single_turn_spot(
     }
     let r_turn = turn_card0.len();
 
-    // 50% realistic flop-filtered, 30% DeepStack recursive, 20% node-lock distorted
+    // 50% realistic flop-filtered (with positional capped-vs-uncapped asymmetry on 60% of them),
+    // 30% DeepStack recursive, 20% node-lock distorted.
     let bucket = spot_idx % 10;
     let range_kind: u8 = if bucket < 5 { 0 } else if bucket < 8 { 1 } else { 2 };
     let (oop_prior, ip_prior) = match range_kind {
-        0 => (
-            sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false),
-            sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false),
-        ),
+        0 => match bucket {
+            // OOP check-called flop (capped) vs IP c-bettor (polarized/uncapped)
+            0 | 1 => (
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, Some(0)),
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, Some(1)),
+            ),
+            // IP called flop probe/check-raise (capped) vs OOP uncapped
+            2 => (
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, None),
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, Some(0)),
+            ),
+            // Balanced realistic ranges
+            _ => (
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, None),
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, None),
+            ),
+        },
         1 => (
             sample_recursive_range(&mut rng, r_turn),
             sample_recursive_range(&mut rng, r_turn),
         ),
         _ => (
-            sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, true),
-            sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, true),
+            sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, true, None),
+            sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, true, None),
         ),
     };
 
@@ -402,10 +424,11 @@ fn header_bytes(abstraction_id: u32, spots: u32, iters: u32) -> [u8; 32] {
     h[12..16].copy_from_slice(&spots.to_le_bytes());
     h[16..20].copy_from_slice(&iters.to_le_bytes());
     h[20..24].copy_from_slice(&RECORD_BYTES.to_le_bytes());
+    h[24..28].copy_from_slice(&SOLVER_VERSION.to_le_bytes());
     h
 }
 
-/// True if `path` is a complete shard: valid header and exactly `spots` records.
+/// True if `path` is a complete shard: valid header, matching solver version, and exact `spots` records.
 fn shard_is_complete(path: &Path, abstraction_id: u32, spots: usize) -> bool {
     let Ok(meta) = fs::metadata(path) else { return false };
     if meta.len() != 32 + (spots as u64) * (RECORD_BYTES as u64) {
@@ -420,6 +443,19 @@ fn shard_is_complete(path: &Path, abstraction_id: u32, spots: usize) -> bool {
     &h[0..4] == b"RTSD"
         && u32::from_le_bytes([h[8], h[9], h[10], h[11]]) == abstraction_id
         && u32::from_le_bytes([h[12], h[13], h[14], h[15]]) as usize == spots
+        && u32::from_le_bytes([h[24], h[25], h[26], h[27]]) == SOLVER_VERSION
+}
+
+fn current_git_commit() -> String {
+    std::process::Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".to_string())
 }
 
 fn main() {
@@ -501,10 +537,10 @@ fn main() {
     let t0 = Instant::now();
     // (records written, sum expl, sum iters used)
     let mut total_done = 0usize;
-    let mut sum_expl = 0.0f64;
-    let mut sum_iters = 0.0f64;
+    let sum_expl: f64;
+    let sum_iters: f64;
     // Records solved in this run (excludes shards skipped on resume), used as the stats divisor.
-    let mut measured = 0usize;
+    let measured: usize;
 
     if shard_size == 0 {
         // Single file. The header count is patched every CHECKPOINT records, so a crashed run
@@ -566,68 +602,114 @@ fn main() {
         sum_iters = g.3;
         measured = g.1;
     } else {
-        // Shard mode: deterministic, ordered, resumable. Shard k holds spot indices
-        // [k*S, (k+1)*S). A shard is written to `.tmp` then renamed, so a file with the final
-        // name is always complete. Re-running the same command skips finished shards.
+        // Streaming multi-shard mode (#8): deterministic, ordered, resumable, with ZERO
+        // per-shard thread barrier. Threads pull continuously across all pending shards; the
+        // thread that finishes the last spot of shard `k` flushes & atomically renames shard `k`
+        // while all other threads are already solving shard `k+1`.
+        struct PendingShard {
+            k: usize,
+            lo: usize,
+            count: usize,
+            final_path: String,
+            remaining: AtomicUsize,
+            results: Mutex<Vec<Option<SpotRecord>>>,
+        }
         let stem = out_path.strip_suffix(".rtsd").unwrap_or(&out_path).to_string();
         let n_shards = (spots + shard_size - 1) / shard_size;
-        let mut skipped = 0usize;
+        let mut pending: Vec<PendingShard> = Vec::new();
+        let mut task_map: Vec<(usize, usize)> = Vec::new(); // (pending_idx, local_i)
         for k in 0..n_shards {
             let lo = k * shard_size;
             let hi = ((k + 1) * shard_size).min(spots);
             let count = hi - lo;
             let final_path = format!("{stem}.part{k:05}.rtsd");
             if shard_is_complete(Path::new(&final_path), abstraction_id, count) {
-                skipped += 1;
                 total_done += count;
-                println!("shard {k}/{n_shards}: complete, skipping");
+                println!("shard {k}/{n_shards}: complete (solver_v{SOLVER_VERSION}), skipping");
                 continue;
             }
-            let results: Mutex<Vec<Option<SpotRecord>>> = Mutex::new((lo..hi).map(|_| None).collect());
-            let next_idx = AtomicUsize::new(0);
-            std::thread::scope(|s| {
-                for _ in 0..threads.max(1) {
-                    s.spawn(|| loop {
-                        let local_i = next_idx.fetch_add(1, Ordering::Relaxed);
-                        if local_i >= count {
-                            break;
-                        }
-                        let rec = solve_single_turn_spot(seed_offset + lo + local_i, base_seed, cfg, abstraction_id);
-                        results.lock().unwrap()[local_i] = Some(rec);
-                    });
-                }
-            });
-            let tmp_path = format!("{final_path}.tmp");
-            let mut w = BufWriter::with_capacity(4 * 1024 * 1024, File::create(&tmp_path).expect("create tmp shard"));
-            w.write_all(&header_bytes(abstraction_id, count as u32, iters)).unwrap();
-            for rec in results.into_inner().unwrap().into_iter() {
-                let rec = rec.expect("missing spot result");
-                w.write_all(&rec.bytes).unwrap();
-                sum_expl += rec.expl_pct_pot;
-                sum_iters += rec.iters_used as f64;
-                measured += 1;
+            let p_idx = pending.len();
+            for local_i in 0..count {
+                task_map.push((p_idx, local_i));
             }
-            w.flush().unwrap();
-            drop(w);
-            fs::rename(&tmp_path, &final_path).expect("rename shard");
-            total_done += count;
-            let el = t0.elapsed().as_secs_f64().max(1e-6);
-            println!(
-                "shard {}/{n_shards} written ({count} spots) | {:.2} spots/s since start | elapsed={el:.1}s",
-                k + 1,
-                (total_done.saturating_sub(skipped * shard_size)) as f64 / el
-            );
+            pending.push(PendingShard {
+                k,
+                lo,
+                count,
+                final_path,
+                remaining: AtomicUsize::new(count),
+                results: Mutex::new((0..count).map(|_| None).collect()),
+            });
         }
+        let next_task = AtomicUsize::new(0);
+        let stats_mx = Mutex::new((0usize, 0.0f64, 0.0f64)); // (measured, sum_expl, sum_iters)
+        std::thread::scope(|s| {
+            for _ in 0..threads.max(1) {
+                s.spawn(|| loop {
+                    let t_idx = next_task.fetch_add(1, Ordering::Relaxed);
+                    if t_idx >= task_map.len() {
+                        break;
+                    }
+                    let (p_idx, local_i) = task_map[t_idx];
+                    let sh = &pending[p_idx];
+                    let rec = solve_single_turn_spot(
+                        seed_offset + sh.lo + local_i,
+                        base_seed,
+                        cfg,
+                        abstraction_id,
+                    );
+                    sh.results.lock().unwrap()[local_i] = Some(rec);
+                    if sh.remaining.fetch_sub(1, Ordering::AcqRel) == 1 {
+                        let tmp_path = format!("{}.tmp", sh.final_path);
+                        let mut w = BufWriter::with_capacity(
+                            4 * 1024 * 1024,
+                            File::create(&tmp_path).expect("create tmp shard"),
+                        );
+                        w.write_all(&header_bytes(abstraction_id, sh.count as u32, iters)).unwrap();
+                        let mut sh_expl = 0.0f64;
+                        let mut sh_iters = 0.0f64;
+                        let recs = std::mem::take(&mut *sh.results.lock().unwrap());
+                        for r in recs.into_iter() {
+                            let r = r.expect("missing spot result");
+                            w.write_all(&r.bytes).unwrap();
+                            sh_expl += r.expl_pct_pot;
+                            sh_iters += r.iters_used as f64;
+                        }
+                        w.flush().unwrap();
+                        drop(w);
+                        fs::rename(&tmp_path, &sh.final_path).expect("rename shard");
+                        let mut st = stats_mx.lock().unwrap();
+                        st.0 += sh.count;
+                        st.1 += sh_expl;
+                        st.2 += sh_iters;
+                        let el = t0.elapsed().as_secs_f64().max(1e-6);
+                        println!(
+                            "shard {}/{n_shards} written ({} spots) | {:.2} spots/s | mean_expl={:.3}% pot | elapsed={el:.1}s",
+                            sh.k + 1,
+                            sh.count,
+                            (st.0 as f64) / el,
+                            st.1 / (st.0.max(1) as f64),
+                        );
+                    }
+                });
+            }
+        });
+        let st = stats_mx.into_inner().unwrap();
+        measured = st.0;
+        sum_expl = st.1;
+        sum_iters = st.2;
+        total_done += measured;
     }
 
     let el = t0.elapsed().as_secs_f64();
     let n = measured.max(1) as f64;
+    let git_commit = current_git_commit();
     println!(
-        "DONE: {} spots in {:.1}s ({:.2} spots/s, mean_expl={:.3}% pot, mean_iters={:.0})",
+        "DONE: {} spots in {:.1}s ({:.2} spots/s, mean_expl={:.3}% pot, mean_iters={:.0}, solver_v{SOLVER_VERSION}, git={git_commit})",
         total_done, el, (total_done as f64) / el.max(1e-6), sum_expl / n, sum_iters / n
     );
     let manifest = format!(
-        "{{\n  \"tool\": \"riverline-datagen\",\n  \"format\": \"RTSD v1\",\n  \"abstraction\": \"{abstraction_name}\",\n  \"abstraction_id\": {abstraction_id},\n  \"spots\": {spots},\n  \"seed_offset\": {seed_offset},\n  \"max_iters\": {iters},\n  \"target_expl_pct_pot\": {target_expl},\n  \"spr_range\": [{spr_min}, {spr_max}],\n  \"pot_range_bb\": [{pot_min}, {pot_max}],\n  \"rake_mode\": \"{}\",\n  \"range_mix_pct\": {{\"realistic\": 50, \"recursive\": 30, \"nodelock\": 20}},\n  \"shard_size\": {shard_size},\n  \"mean_expl_pct_pot\": {:.4},\n  \"mean_iters_used\": {:.1},\n  \"elapsed_s\": {el:.1}\n}}\n",
+        "{{\n  \"tool\": \"riverline-datagen\",\n  \"format\": \"RTSD v1\",\n  \"solver_version\": {SOLVER_VERSION},\n  \"git_commit\": \"{git_commit}\",\n  \"abstraction\": \"{abstraction_name}\",\n  \"abstraction_id\": {abstraction_id},\n  \"spots\": {spots},\n  \"seed_offset\": {seed_offset},\n  \"max_iters\": {iters},\n  \"target_expl_pct_pot\": {target_expl},\n  \"spr_range\": [{spr_min}, {spr_max}],\n  \"pot_range_bb\": [{pot_min}, {pot_max}],\n  \"rake_mode\": \"{}\",\n  \"range_mix_pct\": {{\"realistic_asymmetric\": 30, \"realistic_balanced\": 20, \"recursive\": 30, \"nodelock\": 20}},\n  \"shard_size\": {shard_size},\n  \"mean_expl_pct_pot\": {:.4},\n  \"mean_iters_used\": {:.1},\n  \"elapsed_s\": {el:.1}\n}}\n",
         if rake_mode == 1 { "cash" } else { "none" },
         sum_expl / n, sum_iters / n
     );

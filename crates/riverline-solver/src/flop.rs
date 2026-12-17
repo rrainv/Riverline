@@ -709,13 +709,31 @@ impl FlopNeuralSolverCore {
                 oop_sum += oop_reach[fi];
                 ip_sum += ip_reach[fi];
             }
-            let inv_oop = if oop_sum > 1e-12 { 1.0 / oop_sum } else { 0.0 };
-            let inv_ip = if ip_sum > 1e-12 { 1.0 / ip_sum } else { 0.0 };
+            // Zero-reach prior floor: never feed an all-zero range to the neural net (falls back to
+            // normalized live prior when a player has zero reach at a leaf).
+            let (oop_src, inv_oop) = if oop_sum > 1e-12 {
+                (oop_reach, 1.0 / oop_sum)
+            } else {
+                let mut ps = 0.0f64;
+                for &fi in &tc.live_flop_indices {
+                    ps += self.oop_prior[fi];
+                }
+                (self.oop_prior.as_slice(), if ps > 1e-12 { 1.0 / ps } else { 0.0 })
+            };
+            let (ip_src, inv_ip) = if ip_sum > 1e-12 {
+                (ip_reach, 1.0 / ip_sum)
+            } else {
+                let mut ps = 0.0f64;
+                for &fi in &tc.live_flop_indices {
+                    ps += self.ip_prior[fi];
+                }
+                (self.ip_prior.as_slice(), if ps > 1e-12 { 1.0 / ps } else { 0.0 })
+            };
 
             for (k, &fi) in tc.live_flop_indices.iter().enumerate() {
                 let c_idx = tc.live_canon_1326[k];
-                row[c_idx] = (oop_reach[fi] * inv_oop) as f32;
-                row[NUM_COMBOS_1326 + c_idx] = (ip_reach[fi] * inv_ip) as f32;
+                row[c_idx] = (oop_src[fi] * inv_oop) as f32;
+                row[NUM_COMBOS_1326 + c_idx] = (ip_src[fi] * inv_ip) as f32;
             }
             let board_off = 2 * NUM_COMBOS_1326;
             for &bc in &tc.canon_board {
@@ -793,6 +811,9 @@ impl FlopNeuralSolverCore {
 
         let commit = self.nodes[node_id].invest0;
         let pot_at_turn = self.pot_bb + commit * 2.0;
+        let rem_stack = (self.eff_stack_bb - commit).max(0.0);
+        let ev_lo = -rem_stack;
+        let ev_hi = pot_at_turn + rem_stack;
         let preds = match &self.leaf_cache[node_id] {
             Some(e) => &e.preds,
             None => return Err("leaf cache missing after refresh".to_string()),
@@ -833,9 +854,11 @@ impl FlopNeuralSolverCore {
                 if valid_opp <= 0.0 {
                     continue;
                 }
-                // `pred_val` is EV in units of `pot_at_turn` starting from Turn; subtract flop `commit`
-                // so leaf payoffs sit in the same root-relative bb frame as fold leaves.
-                let pred_ev_bb = (pred_row[tc.live_canon_1326[k]] as f64) * pot_at_turn - commit;
+                // Clamp neural Turn EV to physically possible `[-rem_stack, pot_at_turn + rem_stack]`
+                // before shifting into the root-relative bb frame.
+                let turn_ev_bb = ((pred_row[tc.live_canon_1326[k]] as f64) * pot_at_turn)
+                    .clamp(ev_lo, ev_hi);
+                let pred_ev_bb = turn_ev_bb - commit;
                 out_cfv[fi] += pred_ev_bb * valid_opp * INV_LIVE_TURNS;
             }
         }
@@ -919,7 +942,11 @@ impl FlopNeuralSolverCore {
                 return Ok(());
             }
             let rem_stack = (self.eff_stack_bb - node.invest0).max(0.0);
-            if rem_stack <= 0.05 {
+            let pot_at_turn = self.pot_bb + node.invest0 * 2.0;
+            let min_neural_spr = self.trained_box.map(|b| b.spr_min).unwrap_or(0.05);
+            if rem_stack <= 0.05
+                || (min_neural_spr > 0.0 && rem_stack / pot_at_turn.max(1e-6) < min_neural_spr)
+            {
                 let opp = if traverser == 0 { ip_reach } else { oop_reach };
                 self.eval_all_in_leaf(&node, opp, out_cfv);
                 return Ok(());
@@ -1040,13 +1067,19 @@ impl FlopNeuralSolverCore {
             }
             self.iteration += 1;
             let t = self.iteration as f64;
-            let pos_disc = {
-                let ta = t.powf(self.alpha);
-                ta / (ta + 1.0)
+            let pos_disc = if self.iteration == 1 {
+                1.0
+            } else {
+                let tm1_a = (t - 1.0).powf(self.alpha);
+                tm1_a / (tm1_a + 1.0)
             };
-            let neg_disc = {
-                let tb = t.powf(self.beta);
-                tb / (tb + 1.0)
+            let neg_disc = if self.iteration == 1 {
+                1.0
+            } else if self.beta == 0.0 {
+                0.5
+            } else {
+                let tm1_b = (t - 1.0).powf(self.beta);
+                tm1_b / (tm1_b + 1.0)
             };
             // Telescoped DCFR average-strategy weight (`t^gamma`) matching `turn.rs`/`river.rs` (F5).
             let strat_w = t.powf(self.gamma);
