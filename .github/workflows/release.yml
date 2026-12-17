@@ -52,6 +52,16 @@ jobs:
           npm run typecheck
           npm run check:raw
 
+      - name: Stage Microsoft ONNX Runtime DLL (MIT, v1.20.1)
+        shell: pwsh
+        run: |
+          $ver = "1.20.1"
+          $zip = "$env:RUNNER_TEMP/onnxruntime-win-x64-$ver.zip"
+          Invoke-WebRequest -Uri "https://github.com/microsoft/onnxruntime/releases/download/v$ver/onnxruntime-win-x64-$ver.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP/ort" -Force
+          New-Item -ItemType Directory -Force -Path "src-tauri/resources" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/ort/onnxruntime-win-x64-$ver/lib/onnxruntime.dll" "src-tauri/resources/onnxruntime.dll" -Force
+
       - name: Build and publish Riverline Windows installer
         uses: tauri-apps/tauri-action@v0
         env:

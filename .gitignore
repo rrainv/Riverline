@@ -24,4 +24,6 @@ target/
 .venv/
 data/
 models/
+src-tauri/resources/*.dll
+src-tauri/gen/
 tools/data/cfv-river-dataset-v1.json

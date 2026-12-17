@@ -39,6 +39,9 @@
       "icons/icon.png",
       "icons/icon.ico"
     ],
+    "resources": {
+      "resources/onnxruntime.dll": "onnxruntime.dll"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser"

@@ -184,10 +184,18 @@ fn ort_environment() -> Result<&'static ort::environment::Environment, String> {
     static ORT_ENV: std::sync::OnceLock<Result<ort::environment::Environment, String>> =
         std::sync::OnceLock::new();
     let res = ORT_ENV.get_or_init(|| {
-        let exe_dll = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.join("onnxruntime.dll")))
-            .filter(|p| p.is_file());
+        let exe_dll = std::env::current_exe().ok().and_then(|p| {
+            let dir = p.parent()?;
+            let direct = dir.join("onnxruntime.dll");
+            if direct.is_file() {
+                return Some(direct);
+            }
+            let res = dir.join("resources").join("onnxruntime.dll");
+            if res.is_file() {
+                return Some(res);
+            }
+            None
+        });
         let env_dll = std::env::var("ORT_DYLIB_PATH")
             .ok()
             .map(std::path::PathBuf::from)
