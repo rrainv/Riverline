@@ -4,6 +4,7 @@ import {
   getNativeCapabilities,
   isTauriDesktop,
   loadDesktopTurnModel,
+  type TurnModelMetadata,
 } from '../../../domain/desktop/desktopBridge';
 import { navigateTo } from '../../../domain/shellState';
 import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
@@ -110,6 +111,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [saveRangeName, setSaveRangeName] = useState('');
   const [nativeThreads, setNativeThreads] = useState<number | null>(null);
   const [loadedOnnxPath, setLoadedOnnxPath] = useState<string | null>(null);
+  const [loadedOnnxMeta, setLoadedOnnxMeta] = useState<TurnModelMetadata | null>(null);
   const [rlmPanelOpen, setRlmPanelOpen] = useState(false);
   const [rlmPathDraft, setRlmPathDraft] = useState('models/riverline_turn_v1.rlm');
   const [rlmKeyDraft, setRlmKeyDraft] = useState('');
@@ -493,7 +495,17 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
             dir="ltr"
           >
             {loadedOnnxPath
-              ? loc('Neural Flop: Ready', 'Нейро-флоп: Готов', 'פלופ נוירלי: מוכן')
+              ? loadedOnnxMeta
+                ? loc(
+                    `Neural Flop: Estimated (${loadedOnnxMeta.abstraction})`,
+                    `Нейро-флоп: Оценка (${loadedOnnxMeta.abstraction})`,
+                    `פלופ נוירלי: הערכה (${loadedOnnxMeta.abstraction})`,
+                  )
+                : loc(
+                    'Neural Flop: Uncharacterized (dev)',
+                    'Нейро-флоп: Без метаданных (dev)',
+                    'פלופ נוירלי: ללא מטא-דאטה (dev)',
+                  )
               : loc('Neural Flop: Standby', 'Нейро-флоп: Ожидание', 'פלופ נוירלי: המתנה')}
           </span>
           {isTauriDesktop() && (
@@ -555,12 +567,20 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   .then((res) => {
                     if (res?.loadedModelPath) {
                       setLoadedOnnxPath(res.loadedModelPath);
+                      setLoadedOnnxMeta(res.metadata ?? null);
+                      const m = res.metadata;
                       setRlmStatusMsg(
-                        loc(
-                          `Loaded in memory (${res.inputDim}→${res.outputDim}). Depth-limited neural flop solving is active.`,
-                          `Загружено в память (${res.inputDim}→${res.outputDim}). Нейро-солвер флопа активен.`,
-                          `נטען לזיכרון (${res.inputDim}→${res.outputDim}). פתרון פלופ נוירלי פעיל.`,
-                        ),
+                        m
+                          ? loc(
+                              `Loaded RLM2 in memory (${m.abstraction}, ${m.trainSpots.toLocaleString()} spots, SPR ${m.trainedSprMin}..${m.trainedSprMax}${m.valWMaePct != null ? `, val ${m.valWMaePct.toFixed(2)}% pot` : ''}). Trust: Estimated.`,
+                              `Загружено RLM2 в память (${m.abstraction}, ${m.trainSpots.toLocaleString()} спотов, SPR ${m.trainedSprMin}..${m.trainedSprMax}). Статус: Оценка.`,
+                              `נטען RLM2 לזיכרון (${m.abstraction}, ${m.trainSpots.toLocaleString()} ספוטים, SPR ${m.trainedSprMin}..${m.trainedSprMax}). אמון: הערכה.`,
+                            )
+                          : loc(
+                              `Loaded in memory (${res.inputDim}→${res.outputDim}). No RLM2 manifest: badged Uncharacterized (dev only).`,
+                              `Загружено в память (${res.inputDim}→${res.outputDim}). Нет манифеста RLM2: статус без метаданных (только dev).`,
+                              `נטען לזיכרון (${res.inputDim}→${res.outputDim}). ללא מניפסט RLM2: ללא מטא-דאטה (פיתוח בלבד).`,
+                            ),
                       );
                     } else {
                       setRlmStatusMsg(
