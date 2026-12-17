@@ -39,6 +39,8 @@ def main() -> int:
     ap.add_argument("--train", nargs="+", required=True, help="Training .rtsd shards/globs")
     ap.add_argument("--val", nargs="+", required=True, help="Validation .rtsd shard")
     ap.add_argument("--mults", type=int, nargs="+", default=[1, 3, 6, 12], help="Synthetic rows per real row")
+    ap.add_argument("--only", choices=("all", "flat_768x4", "flat_1536x6", "ds_w64_r1"), default="all",
+                    help="Run only one student family (use 3 parallel Colab tabs to finish 3x faster)")
     ap.add_argument("--epochs", type=int, default=40)
     ap.add_argument("--batch-size", type=int, default=256)
     ap.add_argument("--out-dir", required=True)
@@ -50,7 +52,8 @@ def main() -> int:
     val_paths = sorted(p for pat in args.val for p in (glob.glob(pat) or [pat]))
 
     rows = []
-    for name, arch_flags in CONFIGS:
+    selected = [c for c in CONFIGS if args.only == "all" or c[0] == args.only]
+    for name, arch_flags in selected:
         for mult in args.mults:
             run_name = f"{name}_m{mult}"
             out_pt = out_dir / f"{run_name}.pt"
@@ -60,7 +63,7 @@ def main() -> int:
                 "--teacher", args.teacher,
                 "--train", *train_paths,
                 "--val", *val_paths,
-                "--synth-mult", str(mult),
+                "--synthetic-ratio", str(mult),
                 "--epochs", str(args.epochs),
                 "--batch-size", str(args.batch_size),
                 "--bf16",
@@ -75,15 +78,15 @@ def main() -> int:
             meta_path = out_pt.with_suffix(".meta.json")
             if meta_path.exists():
                 meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                bm = meta.get("best_metrics", {})
+                bm = meta.get("best_metrics") or meta.get("metrics") or {}
                 rows.append({
                     "run": run_name,
                     "arch": name,
                     "mult": mult,
-                    "params": meta.get("params"),
-                    "val_wmae": bm.get("val_range_weighted_mae_pct_pot"),
-                    "worst10": bm.get("val_worst_decile_mae_pct_pot"),
-                    "r2": bm.get("val_range_ev_r2"),
+                    "params": meta.get("params") or 0,
+                    "val_wmae": bm.get("val_range_weighted_mae_pct_pot") or 0.0,
+                    "worst10": bm.get("val_worst_decile_mae_pct_pot") or 0.0,
+                    "r2": bm.get("val_range_ev_r2") or 0.0,
                 })
 
     print("\n## Distillation Learning Curve Results")
