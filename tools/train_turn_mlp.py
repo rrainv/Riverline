@@ -116,6 +116,14 @@ def board_canonical_and_stabilizer(board: np.ndarray) -> List[int]:
     return valid_p
 
 
+def read_rtsd_solver_version(path: str) -> int:
+    with open(path, "rb") as f:
+        hdr = f.read(HEADER_BYTES)
+    if len(hdr) < HEADER_BYTES:
+        return 0
+    return int(struct.unpack("<I", hdr[24:28])[0])
+
+
 def open_rtsd_shard(path: str) -> Tuple[np.memmap, int, int]:
     with open(path, "rb") as f:
         hdr = f.read(HEADER_BYTES)
@@ -141,6 +149,7 @@ class TurnShardDataset(Dataset):
         self.cum_sizes: List[int] = [0]
         self.abstraction_id: int | None = None
         self.label_iters: int | None = None
+        self.solver_version: int | None = None
         total = 0
         for p in shard_paths:
             if not os.path.exists(p) or os.path.getsize(p) < HEADER_BYTES:
@@ -149,6 +158,14 @@ class TurnShardDataset(Dataset):
             mm, abs_id, shard_iters = open_rtsd_shard(p)
             if len(mm) == 0:
                 continue
+            sver = read_rtsd_solver_version(p)
+            if self.solver_version is None:
+                self.solver_version = sver
+            elif self.solver_version != sver:
+                raise ValueError(
+                    f"Solver version mismatch: {p} has solver_version={sver}, expected {self.solver_version} "
+                    f"(do not mix pre-F5 and post-F5 shards)"
+                )
             if self.label_iters is None:
                 self.label_iters = int(shard_iters)
             elif self.label_iters != int(shard_iters):
@@ -492,8 +509,16 @@ def compute_loss(
     oop_y: torch.Tensor,
     ip_y: torch.Tensor,
     unblocked: torch.Tensor,
+    inv_scale: torch.Tensor | None = None,
 ) -> torch.Tensor:
-    # Masked Huber loss on ALL 1,128 unblocked combos + range-weighted focus
+    # Masked Huber loss on ALL 1,128 unblocked combos + range-weighted focus.
+    # When `inv_scale` is provided (e.g. `1/(1+spr)` for `pot_plus_stack` normalization),
+    # labels are rescaled to [-1, 1] so deep SPR spots do not dominate short/mid SPR spots.
+    if inv_scale is not None:
+        pred_oop = pred_oop * inv_scale
+        pred_ip = pred_ip * inv_scale
+        oop_y = oop_y * inv_scale
+        ip_y = ip_y * inv_scale
     err_oop = F.huber_loss(pred_oop, oop_y, reduction="none", delta=0.15)
     err_ip = F.huber_loss(pred_ip, ip_y, reduction="none", delta=0.15)
 
@@ -513,6 +538,7 @@ def evaluate_with_g_averaging(model: TurnCfvMlp, val_ds: TurnShardDataset, devic
     range_abs_errs = []
     combo_abs_errs = []
     spot_weighted_maes = []
+    spr_buckets: Dict[str, List[float]] = {"spr<2": [], "2<=spr<6": [], "6<=spr<10": [], "spr>=10": []}
     y_true_all = []
     y_pred_all = []
     embeddings = []
@@ -561,6 +587,9 @@ def evaluate_with_g_averaging(model: TurnCfvMlp, val_ds: TurnShardDataset, devic
         spot_weighted_maes.append(w_mae * 100.0)
         range_abs_errs.append(w_mae * 100.0)
         combo_abs_errs.append(0.5 * (np.mean(err_o[unb]) + np.mean(err_i[unb])) * 100.0)
+        spr_val = float(rec["eff_stack_bb"]) / max(float(rec["pot_bb"]), 1e-6)
+        bkey = "spr<2" if spr_val < 2.0 else ("2<=spr<6" if spr_val < 6.0 else ("6<=spr<10" if spr_val < 10.0 else "spr>=10"))
+        spr_buckets[bkey].append(w_mae * 100.0)
 
         # Range-level EV R^2
         y_true_all.append(np.sum(true_oop * ro) / max(np.sum(ro), 1e-8))
@@ -579,6 +608,7 @@ def evaluate_with_g_averaging(model: TurnCfvMlp, val_ds: TurnShardDataset, devic
         "val_all_combo_mae_pct_pot": float(np.mean(combo_abs_errs)),
         "val_worst_decile_mae_pct_pot": worst_decile,
         "val_range_ev_r2": r2,
+        "val_wmae_by_spr": {k: float(np.mean(v)) for k, v in spr_buckets.items() if v},
         "embeddings": np.stack(embeddings, axis=0),
     }
 
@@ -629,6 +659,12 @@ def main():
     parser.add_argument("--ds-width", type=int, default=128, help="DeepSets per-combo width")
     parser.add_argument("--ds-rounds", type=int, default=2, help="DeepSets pooling rounds")
     parser.add_argument("--rake-loss", type=float, default=1.0, help="Weight of the expected-rake head loss")
+    parser.add_argument(
+        "--loss-norm",
+        choices=("pot", "pot_plus_stack"),
+        default="pot",
+        help="Loss normalization: `pot` (legacy v1) or `pot_plus_stack` (scales by 1/(1+SPR) for deep v2 spots)",
+    )
     parser.add_argument("--out", type=str, default="models/turn_mlp_v1.pt")
     args = parser.parse_args()
 
@@ -696,7 +732,8 @@ def main():
             opt.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=(device.type == "cuda"), dtype=amp_dtype):
                 po, pi, rake_hat = model(x, oop_r, ip_r, unb, return_rake=True)
-                loss = compute_loss(po, pi, oop_r, ip_r, oop_y, ip_y, unb)
+                inv_scale = x[:, 2 * NUM_COMBOS + 52 + 1 : 2 * NUM_COMBOS + 52 + 2] if args.loss_norm == "pot_plus_stack" else None
+                loss = compute_loss(po, pi, oop_r, ip_r, oop_y, ip_y, unb, inv_scale=inv_scale)
                 if args.zero_sum == "valid_opp" and args.rake_loss > 0:
                     rake_true = model.rake_target(oop_y, ip_y, oop_r, ip_r)
                     loss = loss + args.rake_loss * (rake_hat - rake_true).abs().mean()

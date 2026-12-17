@@ -798,9 +798,16 @@ pub async fn solve_flop_neural_native(
         let done = solver.step_iterations_cancellable(wanted, oracle.as_ref(), &cancel)?;
         let root_avg_strategy = solver.avg_strategy_for_node(0);
         let st = solver.stats.clone();
+        // Trigger `out_of_distribution` on OOD rate > 5% (threshold is val p99, so ~1% of normal
+        // rows exceed it by design) rather than a single row firing on every multi-thousand-row solve.
+        let ood_rate = if st.oracle_rows > 0 {
+            (st.ood_rows_over_threshold as f64) / (st.oracle_rows as f64)
+        } else {
+            0.0
+        };
         let trust = if oracle.metadata().is_none() {
             "uncharacterized"
-        } else if st.out_of_box_refreshes > 0 || st.ood_rows_over_threshold > 0 {
+        } else if st.out_of_box_refreshes > 0 || ood_rate > 0.05 {
             "out_of_distribution"
         } else {
             "estimated"
