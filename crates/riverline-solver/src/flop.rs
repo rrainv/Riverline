@@ -1446,8 +1446,8 @@ mod tests {
 
     #[test]
     fn exact_allin_matrix_is_symmetric_and_unbiased_for_flush_draws() {
-        // Two-tone flop: Ks(47), 9s(31), 2d(5).
-        // Pure 9-out flush draw 7s 6s (23, 19) vs Ah Ac (50, 48): exact all-in equity is ~35.0% (not 19%-83%).
+        // Two-tone flop: Ks(47), 9s(31), 3d(5).
+        // 7s6s (23, 19) vs AhAc (50, 48): exact 990-runout equity = 389/990 = 39.29% (flush + backdoor two-pair/trips/straight).
         let board = [47u8, 31u8, 5u8];
         let fc0 = vec![19u8, 48u8];
         let fc1 = vec![23u8, 50u8];
@@ -1461,7 +1461,6 @@ mod tests {
         let fd_eq = eq[0 * 2 + 1];
         let aa_eq = eq[1 * 2 + 0];
         assert!((fd_eq + aa_eq - 1.0).abs() < 1e-6, "zero-sum failed: {fd_eq} + {aa_eq}");
-        // 7s6s vs AhAc on Ks9s2d has exact 990-runout equity = 39.29% (flush + backdoor two-pair/trips/straight).
         assert!(
             (fd_eq - 0.3929).abs() < 0.002,
             "flush draw all-in equity {fd_eq} should be exact ~0.3929"

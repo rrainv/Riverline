@@ -30,14 +30,16 @@ struct GoldenFlopSpec {
 }
 
 const GOLDEN_FLOPS: &[GoldenFlopSpec] = &[
-    GoldenFlopSpec { name: "dry_a72r",      board: ["As", "7d", "2c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "wet_jt7tt",     board: ["Js", "Ts", "7d"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "paired_kk4r",   board: ["Ks", "Kd", "4c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "mono_q83h",     board: ["Qh", "8h", "3h"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "low_876r",      board: ["8s", "7d", "6c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "broadway_kq9tt",board: ["Ks", "Qs", "9c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "mid_952tt",     board: ["9h", "5h", "2c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "paired_tt3r",   board: ["Ts", "Td", "3c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "dry_a72r",       board: ["As", "7d", "2c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "wet_jt7tt",      board: ["Js", "Ts", "7d"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "paired_kk4r",    board: ["Ks", "Kd", "4c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "mono_q83h",      board: ["Qh", "8h", "3h"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "low_876r",       board: ["8s", "7d", "6c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "broadway_kq9tt", board: ["Ks", "Qs", "9c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "mid_952tt",      board: ["9h", "5h", "2c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "paired_tt3r",    board: ["Ts", "Td", "3c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "short_a72r_spr1",board: ["As", "7d", "2c"], pot_bb: 18.0, eff_stack_bb: 18.0 },
+    GoldenFlopSpec { name: "short_jt7tt_spr1",board: ["Js", "Ts", "7d"], pot_bb: 18.0, eff_stack_bb: 18.0 },
 ];
 
 fn parse_card(s: &str) -> u8 {
@@ -537,7 +539,8 @@ impl ExactFlopSolver {
             let t = t_idx as f64;
             let pos_disc = if t_idx == 1 { 1.0 } else { let tm1 = (t - 1.0).powf(1.5); tm1 / (tm1 + 1.0) };
             let neg_disc = if t_idx == 1 { 1.0 } else { 0.5 };
-            let strat_weight = (t / (t + 1.0)).powf(2.0);
+            // Telescoped DCFR average-strategy weight (`t^2`), matching `turn.rs`/`river.rs`/`flop.rs` (F5).
+            let strat_weight = t.powf(2.0);
             self.traverse_flop(0, 0, &unit, &ip_p, pos_disc, neg_disc, strat_weight);
             self.traverse_flop(0, 1, &unit, &oop_p, pos_disc, neg_disc, strat_weight);
             if t_idx % 25 == 0 || t_idx == iters {

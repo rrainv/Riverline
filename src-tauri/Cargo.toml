@@ -22,10 +22,14 @@ tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 aes-gcm = "0.10"
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic", "api-20"], optional = true }
 tract-onnx = { version = "0.21", optional = true }
 
 [features]
-default = ["onnx"]
+default = ["ort-runtime"]
+# Primary desktop neural inference runtime (ONNX Runtime 1.31, MIT/Apache-2.0, approved AF-6)
+ort-runtime = ["dep:ort"]
+# Legacy pure-Rust fallback runtime (14x slower FP32, unusable INT8)
 onnx = ["dep:tract-onnx"]
 
 [profile.dev.package."*"]
