@@ -95,7 +95,7 @@ pub struct OnnxSlotStatus {
 
 pub fn default_onnx_status() -> OnnxSlotStatus {
     OnnxSlotStatus {
-        feature_enabled: cfg!(feature = "onnx"),
+        feature_enabled: cfg!(any(feature = "ort-runtime", feature = "onnx")),
         loaded_model_path: None,
         input_dim: TURN_CFV_INPUT_DIM,
         output_dim: TURN_CFV_OUTPUT_DIM,
@@ -179,7 +179,182 @@ pub fn load_encrypted_rlm_file(path: &Path, key: &[u8; 32]) -> Result<(Vec<u8>, 
     decrypt_rlm(&raw, key)
 }
 
-#[cfg(feature = "onnx")]
+#[cfg(feature = "ort-runtime")]
+fn ort_environment() -> Result<&'static ort::environment::Environment, String> {
+    static ORT_ENV: std::sync::OnceLock<Result<ort::environment::Environment, String>> =
+        std::sync::OnceLock::new();
+    let res = ORT_ENV.get_or_init(|| {
+        let exe_dll = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("onnxruntime.dll")))
+            .filter(|p| p.is_file());
+        let env_dll = std::env::var("ORT_DYLIB_PATH")
+            .ok()
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_file());
+        let builder = if let Some(dll) = env_dll.or(exe_dll) {
+            ort::init_from(&dll)
+                .map_err(|e| format!("Failed to load ONNX Runtime DLL {}: {e}", dll.display()))?
+        } else {
+            ort::init()
+        };
+        builder
+            .build()
+            .map_err(|e| format!("Failed to initialize ONNX Runtime environment: {e}"))
+    });
+    res.as_ref().map_err(|e| e.clone())
+}
+
+#[cfg(feature = "ort-runtime")]
+pub struct TractTurnOracle {
+    model_name: String,
+    session: std::sync::Mutex<ort::session::Session>,
+    metadata: Option<ModelMetadata>,
+    has_ood_output: bool,
+}
+
+#[cfg(feature = "ort-runtime")]
+impl TractTurnOracle {
+    /// Loads an ONNX model directly from an in-memory byte slice into ONNX Runtime (`ort`),
+    /// so decrypted `.rlm` plaintext never touches disk. Runs a batch-of-3 self-test at load.
+    pub fn from_onnx_bytes(
+        onnx_bytes: &[u8],
+        model_name: String,
+        metadata: Option<ModelMetadata>,
+    ) -> Result<Self, String> {
+        let env = ort_environment()?;
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get().min(8))
+            .unwrap_or(4);
+        let session = ort::session::Session::builder(env)
+            .map_err(|e| format!("Failed to create ORT session builder: {e}"))?
+            .with_intra_threads(threads)
+            .map_err(|e| format!("Failed to configure ORT threads: {e}"))?
+            .commit_from_memory(onnx_bytes)
+            .map_err(|e| format!("Failed to load ONNX graph in ORT: {e}"))?;
+
+        let mut oracle = Self {
+            model_name,
+            session: std::sync::Mutex::new(session),
+            metadata,
+            has_ood_output: false,
+        };
+
+        let probe_rows = 3usize;
+        let probe = vec![0.0f32; probe_rows * TURN_CFV_INPUT_DIM];
+        let (cfvs, ood) = oracle
+            .run_batch(&probe, probe_rows)
+            .map_err(|e| format!("Model self-test failed (batch {probe_rows}): {e}"))?;
+        if cfvs.len() != probe_rows * TURN_CFV_OUTPUT_DIM {
+            return Err(format!(
+                "Model self-test: expected {} output values for batch {probe_rows}, got {}",
+                probe_rows * TURN_CFV_OUTPUT_DIM,
+                cfvs.len()
+            ));
+        }
+        oracle.has_ood_output = ood.is_some();
+        if let Some(meta) = &oracle.metadata {
+            if meta.ood_output && !oracle.has_ood_output {
+                return Err("Metadata declares an OOD output but the ONNX graph has only one output.".to_string());
+            }
+        }
+        Ok(oracle)
+    }
+
+    pub fn from_path(path: &Path, hex_key: Option<&str>) -> Result<Self, String> {
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("turn_cfv.rlm")
+            .to_string();
+        let is_encrypted = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|ext| ext.eq_ignore_ascii_case("rlm"))
+            .unwrap_or(false);
+
+        let (bytes, metadata) = if is_encrypted {
+            let env_key = std::env::var("RIVERLINE_MODEL_KEY").ok();
+            let raw_hex = hex_key
+                .or(env_key.as_deref())
+                .ok_or_else(|| "Missing decryption key for encrypted .rlm model.".to_string())?;
+            let key = parse_hex_key_32(raw_hex)?;
+            load_encrypted_rlm_file(path, &key)?
+        } else {
+            let b = std::fs::read(path)
+                .map_err(|e| format!("Failed to read ONNX model {}: {e}", path.display()))?;
+            (b, None)
+        };
+        Self::from_onnx_bytes(&bytes, name, metadata)
+    }
+
+    pub fn model_name(&self) -> &str {
+        &self.model_name
+    }
+
+    pub fn metadata(&self) -> Option<&ModelMetadata> {
+        self.metadata.as_ref()
+    }
+
+    pub fn has_ood_output(&self) -> bool {
+        self.has_ood_output
+    }
+
+    fn run_batch(&self, features_flat: &[f32], batch_size: usize) -> Result<(Vec<f32>, Option<Vec<f32>>), String> {
+        if features_flat.len() != batch_size * TURN_CFV_INPUT_DIM {
+            return Err(format!(
+                "Invalid feature buffer length: expected {}, got {}",
+                batch_size * TURN_CFV_INPUT_DIM,
+                features_flat.len()
+            ));
+        }
+        let input_tensor = ort::value::TensorRef::from_array_view((
+            [batch_size, TURN_CFV_INPUT_DIM],
+            features_flat,
+        ))
+        .map_err(|e| format!("Failed to build ORT input tensor: {e}"))?;
+
+        let mut sess = self
+            .session
+            .lock()
+            .map_err(|_| "ORT session mutex poisoned".to_string())?;
+        let outputs = sess
+            .run(ort::inputs![input_tensor])
+            .map_err(|e| format!("ORT inference error: {e}"))?;
+
+        let (_shape, cfv_slice) = outputs[0]
+            .try_extract_tensor::<f32>()
+            .map_err(|e| format!("Unexpected ORT output dtype: {e}"))?;
+        let cfvs = cfv_slice.to_vec();
+
+        let ood = if outputs.len() >= 2 {
+            let (_oshape, ood_slice) = outputs[1]
+                .try_extract_tensor::<f32>()
+                .map_err(|e| format!("Unexpected ORT OOD output dtype: {e}"))?;
+            if ood_slice.len() != batch_size {
+                return Err(format!("OOD output has {} values, expected {batch_size}", ood_slice.len()));
+            }
+            Some(ood_slice.to_vec())
+        } else {
+            None
+        };
+        Ok((cfvs, ood))
+    }
+}
+
+#[cfg(feature = "ort-runtime")]
+impl TurnCfvLeafOracle for TractTurnOracle {
+    fn eval_turn_batch(&self, features_flat: &[f32], batch_size: usize) -> Result<Vec<f32>, String> {
+        self.run_batch(features_flat, batch_size).map(|(c, _)| c)
+    }
+
+    fn eval_turn_batch_scored(&self, features_flat: &[f32], batch_size: usize) -> Result<OracleOutput, String> {
+        let (cfvs, ood) = self.run_batch(features_flat, batch_size)?;
+        Ok(OracleOutput { cfvs, ood })
+    }
+}
+
+#[cfg(all(feature = "onnx", not(feature = "ort-runtime")))]
 pub struct TractTurnOracle {
     model_name: String,
     plan: tract_onnx::prelude::TypedRunnableModel<tract_onnx::prelude::TypedModel>,
@@ -187,7 +362,7 @@ pub struct TractTurnOracle {
     has_ood_output: bool,
 }
 
-#[cfg(feature = "onnx")]
+#[cfg(all(feature = "onnx", not(feature = "ort-runtime")))]
 impl TractTurnOracle {
     /// Compiles an ONNX model directly from an in-memory byte slice (plaintext never hits disk).
     /// The batch dimension stays symbolic, and a batch-of-3 self-test runs at load so a model that
@@ -311,7 +486,7 @@ impl TractTurnOracle {
     }
 }
 
-#[cfg(feature = "onnx")]
+#[cfg(all(feature = "onnx", not(feature = "ort-runtime")))]
 impl TurnCfvLeafOracle for TractTurnOracle {
     fn eval_turn_batch(&self, features_flat: &[f32], batch_size: usize) -> Result<Vec<f32>, String> {
         self.run_batch(features_flat, batch_size).map(|(c, _)| c)
@@ -323,12 +498,12 @@ impl TurnCfvLeafOracle for TractTurnOracle {
     }
 }
 
-#[cfg(not(feature = "onnx"))]
+#[cfg(not(any(feature = "ort-runtime", feature = "onnx")))]
 pub struct TractTurnOracle {
     model_name: String,
 }
 
-#[cfg(not(feature = "onnx"))]
+#[cfg(not(any(feature = "ort-runtime", feature = "onnx")))]
 impl TractTurnOracle {
     pub fn from_path(_path: &Path, _hex_key: Option<&str>) -> Result<Self, String> {
         Err("ONNX runtime feature is disabled in this build.".to_string())
@@ -347,7 +522,7 @@ impl TractTurnOracle {
     }
 }
 
-#[cfg(not(feature = "onnx"))]
+#[cfg(not(any(feature = "ort-runtime", feature = "onnx")))]
 impl TurnCfvLeafOracle for TractTurnOracle {
     fn eval_turn_batch(&self, _features_flat: &[f32], _batch_size: usize) -> Result<Vec<f32>, String> {
         Err("ONNX runtime feature is disabled in this build.".to_string())
@@ -476,7 +651,7 @@ mod tests {
         assert!(parse_hex_key_32(&"é".repeat(32)).is_err());
     }
 
-    #[cfg(feature = "onnx")]
+    #[cfg(any(feature = "ort-runtime", feature = "onnx"))]
     mod tract_fixture {
         use super::*;
 
