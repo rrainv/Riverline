@@ -56,6 +56,36 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
         )}
       </div>
 
+      {/* Guided Study Routines (#24) */}
+      <div className={styles.lobbyStatsBar}>
+        <div className={styles.lobbyStatsLeft}>
+          <span className={styles.lobbyEyebrow}>
+            {loc('Study routines', 'Учебные рутины', 'שגרות אימון')}
+          </span>
+          <Button
+            variant="secondary"
+            onClick={() => store.setActiveView('gauntlet')}
+          >
+            {loc('5-min warm-up · 5 spots', 'Разминка 5 мин · 5 спотов', 'חימום 5 דק׳ · 5 ספוטים')}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => store.setActiveView('solver_table')}
+          >
+            {loc('15-min deep dive · Solver table', 'Глубокий разбор 15 мин', 'צלילה 15 דק׳ · שולחן סולבר')}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              store.setActiveView('duel');
+              void store.startHeadsUpDuel();
+            }}
+          >
+            {loc('Heads-up focus · 10-hand duel', 'Фокус HU · 10 раздач', 'מיקוד HU · דו-קרב 10 ידיים')}
+          </Button>
+        </div>
+      </div>
+
       {/* 2 Flagship Visual Hero Cards */}
       <div className={styles.lobbyHeroGrid}>
         <div className={`${styles.lobbyHeroCard} ${styles.lobbyHeroCardAccent}`}>

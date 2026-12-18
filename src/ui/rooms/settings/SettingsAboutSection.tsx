@@ -6,6 +6,7 @@ import { loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Panel } from '../../kit/panel/Panel';
+import { GuidedTour } from '../../kit/tour/GuidedTour';
 import styles from '../SettingsRoom.module.css';
 
 interface LicenceRow {
@@ -80,6 +81,7 @@ const THIRD_PARTY_LICENCES: readonly LicenceRow[] = [
 
 export function SettingsAboutSection() {
   const [diagStatus, setDiagStatus] = useState<string | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
 
   const handleCopyDiagnostics = async () => {
     const caps = isTauriDesktop() ? await getNativeCapabilities() : null;
@@ -130,9 +132,13 @@ export function SettingsAboutSection() {
           <Button variant="secondary" onClick={() => void handleCopyDiagnostics()}>
             {loc('Copy diagnostics bundle', 'Скопировать отчёт', 'העתק דוח אבחון')}
           </Button>
+          <Button variant="secondary" onClick={() => setTourOpen(true)}>
+            {loc('60-second guided tour', 'Тур за 60 секунд', 'סיור מודרך (60 שניות)')}
+          </Button>
           {diagStatus && <span className={styles.bodyText}>{diagStatus}</span>}
         </div>
       </Panel>
+      <GuidedTour open={tourOpen} onClose={() => setTourOpen(false)} />
 
       <div className={styles.grid}>
         <Panel as="div" title={t('settings.about.studyTitle')}>

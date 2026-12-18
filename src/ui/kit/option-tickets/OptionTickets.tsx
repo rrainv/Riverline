@@ -281,7 +281,22 @@ export function OptionTickets({
               const canAdjust = Boolean(onAdjustSize) && item.adjustable !== false;
 
               return (
-                <div key={item.id} className={styles.ladderCell}>
+                <div
+                  key={item.id}
+                  className={styles.ladderCell}
+                  onWheel={(e) => {
+                    if (!canAdjust) return;
+                    e.preventDefault();
+                    const dir = e.deltaY < 0 ? 1 : -1;
+                    const nextVal = Math.max(
+                      min,
+                      Math.min(max, roundToStep(item.value + dir * step, step)),
+                    );
+                    if (nextVal !== item.value) {
+                      onAdjustSize!(item.id, nextVal);
+                    }
+                  }}
+                >
                   {canAdjust && (
                     <button
                       type="button"
