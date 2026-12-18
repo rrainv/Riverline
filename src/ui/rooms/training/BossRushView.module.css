@@ -1,0 +1,115 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.topBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.ladder {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--sp-4);
+}
+
+.bossCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  border-radius: var(--radius);
+  border: 1px solid var(--line2);
+  background: var(--well);
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+  font: inherit;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-spring-snappy),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.bossCard:hover:not(:disabled) {
+  border-color: var(--line3);
+  transform: translateY(-2px);
+}
+
+.bossCard:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.bossCardSelected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--well));
+}
+
+.bossCardCleared {
+  border-color: color-mix(in srgb, var(--ok) 65%, var(--line2));
+}
+
+.bossHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.stageTag {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.bossName {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: var(--fs-lead);
+  font-weight: var(--head-w);
+  color: var(--text);
+}
+
+.bossSub {
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--text2);
+}
+
+.scoutBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--well);
+  border: 1px solid var(--line2);
+}
+
+.scoutRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.scoutText {
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-base);
+  color: var(--text2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}

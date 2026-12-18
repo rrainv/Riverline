@@ -89,6 +89,12 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
           >
             {loc('Paint-the-matrix · Range memory', 'Рисование диапазонов · 13×13', 'צביעת מטריצה · זיכרון טווחים')}
           </Button>
+          <Button
+            variant="secondary"
+            onClick={() => store.setActiveView('boss_rush')}
+          >
+            {loc('Boss Rush · 5-stage campaign', 'Boss Rush · Кампания', 'Boss Rush · קמפיין 5 שלבים')}
+          </Button>
         </div>
       </div>
 
