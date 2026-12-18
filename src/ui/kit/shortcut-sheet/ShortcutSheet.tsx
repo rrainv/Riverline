@@ -133,7 +133,7 @@ export function ShortcutSheet({ open, activeRoute, onClose }: ShortcutSheetProps
       keys: '← / →',
       label: loc(
         'Step street or action in Review',
-        'Шаг по улицам и действиям в Разборе',
+        'Шаг по стритам и действиям в Разборе',
         'מעבר בין רחובות ופעולות בסקירה',
       ),
       highlight: isReviewRoute,

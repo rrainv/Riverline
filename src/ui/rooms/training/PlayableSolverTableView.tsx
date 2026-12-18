@@ -252,12 +252,12 @@ export function PlayableSolverTableView() {
                   fh.street === 'showdown'
                     ? loc(
                         `Showdown reached (pot ${fh.potBb} bb). Review each street in the ledger on the right to see where EV was won or leaked.`,
-                        `Дошли до шоудауна (банк ${fh.potBb} bb). Проверьте каждую улицу в журнале справа, чтобы увидеть, где выиграно или потеряно EV.`,
+                        `Дошли до шоудауна (банк ${fh.potBb} bb). Проверьте каждый стрит в журнале справа, чтобы увидеть, где выиграно или потеряно EV.`,
                         `הגענו לשואודאון (קופה ${fh.potBb} bb). סקור כל רחוב ביומן מימין כדי לראות איפה הושג או אבד EV.`,
                       )
                     : loc(
                         `Full-hand mode (${fh.street.toUpperCase()}) · ${fh.potBb} bb pot with ${fh.stackBb} bb effective. Choose your line and watch the Solver adapt street by street.`,
-                        `Полная раздача (${fh.street.toUpperCase()}) · банк ${fh.potBb} bb, стек ${fh.stackBb} bb. Выберите линию — солвер адаптируется на каждой улице.`,
+                        `Полная раздача (${fh.street.toUpperCase()}) · банк ${fh.potBb} bb, стек ${fh.stackBb} bb. Выберите линию, солвер адаптируется на каждом стрите.`,
                         `מצב יד מלאה (${fh.street.toUpperCase()}) · קופה ${fh.potBb} bb וערימה ${fh.stackBb} bb. בחר מהלך והסולבר יגיב מרחוב לרחוב.`,
                       )
                 }
@@ -345,7 +345,7 @@ export function PlayableSolverTableView() {
                     <p className={styles.planBody}>
                       {loc(
                         'Pick an action on the felt to see your street-by-street EV loss vs the solver.',
-                        'Выберите действие за столом, чтобы увидеть потерю EV по каждой улице против солвера.',
+                        'Выберите действие за столом, чтобы увидеть потерю EV по каждому стриту против солвера.',
                         'בחר פעולה על השולחן כדי לראות את איבוד ה-EV שלך בכל רחוב מול הסולבר.',
                       )}
                     </p>
