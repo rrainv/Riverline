@@ -3,6 +3,7 @@ import { tokenizeActionShorthandLine } from '../shorthand';
 export type ParsedHandHistoryResult =
   | {
       readonly ok: true;
+      readonly site?: 'pokerstars' | 'ggpoker' | 'winamax' | 'ignition' | 'clubgg' | 'shorthand';
       readonly seatCount?: 6 | 8;
       readonly heroPositionLabel?: string;
       readonly heroCards?: readonly [string, string];
@@ -11,6 +12,7 @@ export type ParsedHandHistoryResult =
     }
   | {
       readonly ok: false;
+      readonly lineNumber?: number;
       readonly message: string;
     };
 
@@ -209,14 +211,145 @@ function parseMultiLineHandHistory(rawText: string): ParsedHandHistoryResult {
  * Parses a PokerStars / GGPoker multi-line hand history or a loose shorthand note
  * (e.g. "BTN AhKd | btn:r2.5 sb:f bb:c / Qh7c2h") into Riverline shorthand tokens.
  */
+function parseIgnitionHandHistory(rawText: string): ParsedHandHistoryResult {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let bbUnit = 1;
+  const stakesMatch = /(?:\$|€|₪)?([\d,]+(?:\.\d+)?)\s*\/\s*(?:\$|€|₪)?([\d,]+(?:\.\d+)?)/.exec(
+    lines[0] ?? '',
+  );
+  if (stakesMatch) {
+    const parsedBb = parseChipNumber(stakesMatch[2]!);
+    if (Number.isFinite(parsedBb) && parsedBb > 0) bbUnit = parsedBb;
+  }
+
+  let seatTotal = 0;
+  let heroPositionLabel: string | undefined;
+  let heroCards: [string, string] | undefined;
+  const tokens: string[] = [];
+  let inHoleCards = false;
+
+  const mapIgnitionPos = (rawPos: string): string => {
+    const p = rawPos.toLowerCase();
+    if (p.includes('dealer')) return 'BTN';
+    if (p.includes('small blind')) return 'SB';
+    if (p.includes('big blind')) return 'BB';
+    if (p.includes('utg+1')) return 'UTG+1';
+    if (p.includes('utg')) return 'UTG';
+    if (p.includes('hijack') || p.includes('mp')) return 'HJ';
+    if (p.includes('cutoff')) return 'CO';
+    return 'BTN';
+  };
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    if (/^Seat\s+\d+:/i.test(line)) {
+      seatTotal += 1;
+      if (/\[ME\]/i.test(line)) {
+        heroPositionLabel = mapIgnitionPos(line);
+      }
+      continue;
+    }
+    if (/^\*\*\*\s*HOLE CARDS\s*\*\*\*/i.test(line)) {
+      inHoleCards = true;
+      continue;
+    }
+    if (/^\*\*\*\s*SUMMARY\s*\*\*\*/i.test(line)) {
+      break;
+    }
+    const streetMatch = /^\*\*\*\s*(FLOP|TURN|RIVER)\s*\*\*\*\s*(?:\[([^\]]+)\])?(?:\s*\[([^\]]+)\])?/i.exec(
+      line,
+    );
+    if (streetMatch) {
+      const cardStr = streetMatch[3] ?? streetMatch[2] ?? '';
+      const cards = cardStr.match(/[2-9TJQKA][shdc]/gi);
+      if (cards && cards.length > 0) {
+        tokens.push('/');
+        tokens.push(cards.map((c) => normalizeCard(c[0]!, c[1]!)).join(''));
+      }
+      continue;
+    }
+    if (!inHoleCards) continue;
+
+    const dealMatch = /\[ME\]\s*:\s*Card dealt to a spot\s*\[([2-9TJQKA])([shdc])\s+([2-9TJQKA])([shdc])\]/i.exec(
+      line,
+    );
+    if (dealMatch) {
+      heroCards = [
+        normalizeCard(dealMatch[1]!, dealMatch[2]!),
+        normalizeCard(dealMatch[3]!, dealMatch[4]!),
+      ];
+      if (!heroPositionLabel) heroPositionLabel = mapIgnitionPos(line);
+      continue;
+    }
+
+    const actMatch = /^([^:]+):\s*(Folds|Checks|Calls|Bets|Raises|All-in(?:\(raise\))?)(.*)$/i.exec(
+      line,
+    );
+    if (actMatch) {
+      const verb = actMatch[2]!.toLowerCase();
+      const rest = actMatch[3] ?? '';
+      if (verb === 'folds') {
+        tokens.push('f');
+      } else if (verb === 'checks') {
+        tokens.push('x');
+      } else if (verb === 'calls') {
+        tokens.push('c');
+      } else if (verb.startsWith('all-in')) {
+        tokens.push('ai');
+      } else if (verb === 'bets' || verb === 'raises') {
+        const toMatch = /to\s*(?:\$|€|₪)?([\d,]+(?:\.\d+)?)/i.exec(rest);
+        const amtMatch = /(?:\$|€|₪)?([\d,]+(?:\.\d+)?)/.exec(rest);
+        const rawAmt = toMatch ? parseChipNumber(toMatch[1]!) : amtMatch ? parseChipNumber(amtMatch[1]!) : 0;
+        const bbVal = Math.max(0.5, Math.round((rawAmt / bbUnit) * 10) / 10);
+        tokens.push(`${verb === 'bets' ? 'b' : 'r'}${bbVal}`);
+      }
+    }
+  }
+
+  if (seatTotal < 2) {
+    return { ok: false, lineNumber: 1, message: 'Line 1: Could not detect seated players in Ignition/Bovada hand' };
+  }
+  if (tokens.length === 0) {
+    return { ok: false, lineNumber: lines.length, message: `Line ${lines.length}: No valid actions found in Ignition/Bovada hand` };
+  }
+
+  return {
+    ok: true,
+    site: 'ignition',
+    seatCount: seatTotal > 6 ? 8 : 6,
+    heroPositionLabel,
+    heroCards,
+    tokens,
+  };
+}
+
 export function parseHandHistoryText(rawText: string): ParsedHandHistoryResult {
   const trimmed = rawText.trim();
   if (!trimmed) {
-    return { ok: false, message: 'Empty hand history' };
+    return { ok: false, lineNumber: 1, message: 'Empty hand history' };
+  }
+
+  if (/^(?:Ignition|Bovada)\s+Hand\s+#/i.test(trimmed) || /Card dealt to a spot/i.test(trimmed)) {
+    return parseIgnitionHandHistory(trimmed);
   }
 
   if (/\*\*\*\s*HOLE CARDS\s*\*\*\*|Seat\s+\d+:/i.test(trimmed)) {
-    return parseMultiLineHandHistory(trimmed);
+    const res = parseMultiLineHandHistory(trimmed);
+    if (res.ok) {
+      const site = /^ClubGG/i.test(trimmed)
+        ? 'clubgg'
+        : /^GGPoker/i.test(trimmed)
+          ? 'ggpoker'
+          : /^Winamax/i.test(trimmed)
+            ? 'winamax'
+            : 'pokerstars';
+      return { ...res, site };
+    }
+    return res;
   }
 
   let heroPositionLabel: string | undefined;
@@ -257,7 +390,7 @@ export function splitMultiHandHistory(rawText: string): readonly string[] {
   const trimmed = rawText.trim();
   if (!trimmed) return [];
   const chunks = trimmed
-    .split(/(?=^(?:PokerStars|GGPoker|Poker|Winamax)\s+(?:Zoom\s+)?Hand\s+#)/mi)
+    .split(/(?=^(?:PokerStars|GGPoker|ClubGG|Ignition|Bovada|Poker|Winamax)\s+(?:Zoom\s+)?Hand\s+#)/mi)
     .map((c) => c.trim())
     .filter(Boolean);
   return chunks.length > 0 ? chunks : [trimmed];

@@ -48,6 +48,7 @@ import {
 } from '../../../domain/profiles/villainProfiles';
 import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
+import { AskTeacherMenu } from '../../kit/explanation-card/AskTeacherMenu';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
@@ -154,6 +155,10 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
   const baselineInspection = inspection ? (baselineGtoInspections[inspection.nodeId] ?? null) : null;
   const canShowDiff = nodeLocks.length > 0 && baselineInspection !== null;
+
+  useEffect(() => {
+    setCustomLockPcts([]);
+  }, [inspection?.nodeId, status]);
 
   useEffect(() => {
     if (!isTauriDesktop()) return;
@@ -1524,8 +1529,61 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   </div>
                 </PanelSection>
 
+                {inspection && inspection.actions.length > 0 && (() => {
+                  const sortedActs = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
+                  const topAct = sortedActs[0]!;
+                  const secondAct = sortedActs[1];
+                  const potBbVal = solver.potBbSignal.value;
+                  const stackBbVal = solver.effectiveStackBbSignal.value;
+                  return (
+                    <PanelSection label={loc('Ask the Teacher', 'Спросить тренера', 'שאל את המאמן')}>
+                      <AskTeacherMenu
+                        facts={{
+                          street: street === 'flop' ? 'flop' : street === 'turn' ? 'turn' : 'river',
+                          heroHand: selectedHandClass ?? (inspection.player === 0 ? 'OOP range' : 'IP range'),
+                          potBb: potBbVal,
+                          spr: potBbVal > 0 ? stackBbVal / potBbVal : undefined,
+                          chosenAction: secondAct ? localizeSolverLabel(secondAct.label) : localizeSolverLabel(topAct.label),
+                          bestAction: localizeSolverLabel(topAct.label),
+                          evGapBb: 0,
+                          measuredErrorBb: (evSummary?.exploitabilityPctPot ?? 0.5) * potBbVal * 0.01,
+                          tier: street === 'river' || street === 'turn' ? 'verified' : 'estimated',
+                          bestActionFreqPct: topAct.frequency * 100,
+                        }}
+                      />
+                    </PanelSection>
+                  );
+                })()}
+
                 {(nodeLockOpen || nodeLocks.length > 0) && (
                   <PanelSection label={t('strategy.solver.exploit.heading')}>
+                  {exploitPreset !== 'gto' && (
+                    <p className={styles.panelDesc}>
+                      {exploitPreset === 'calling_station'
+                        ? loc(
+                            'Exploit note: against a calling station, cut pure bluffs and widen thin value bets because fold equity collapses.',
+                            'Эксплойт: против коллера уберите чистые блефы и расширьте тонкое велью, так как фолд-эквити падает.',
+                            'ניצול: מול קולינג סטיישן צמצם בלופים נקיים והרחב הימורי ערך דקים כי הפולד-אקוויטי נמוך.',
+                          )
+                        : exploitPreset === 'nit'
+                          ? loc(
+                              'Exploit note: against a tight player who over-folds, widen bluffs with key blockers and fold marginal bluff-catchers vs big bets.',
+                              'Эксплойт: против нита расширьте блефы с ключевыми блокерами и чаще фолдите средние блеф-кетчеры против крупных ставок.',
+                              'ניצול: מול שחקן הדוק הרחב בלופים עם בלוקרים מרכזיים וקפל יותר בלוף-קאצ׳רים גבוליים מול הימורים גדולים.',
+                            )
+                          : exploitPreset === 'maniac'
+                            ? loc(
+                                'Exploit note: against an overly aggressive opponent, trap more strong hands and call down wider with bluff-catchers.',
+                                'Эксплойт: против агрессивного оппонента чаще слоуплейте сильные руки и шире коллируйте с блеф-кетчерами.',
+                                'ניצול: מול יריב אגרסיבי מדי בצע יותר טראפינג עם ידיים חזקות והשווה רחב יותר עם בלוף-קאצ׳רים.',
+                              )
+                            : loc(
+                                'Exploit note: tuned for a typical recreational pool that under-bluffs rivers and over-calls flops.',
+                                'Эксплойт: подстройка под типичный рекреационный пул, который недоблефовывает ривер и перекалывает флоп.',
+                                'ניצול: מותאם לפול חובבני טיפוסי שנוטה להשוות יותר מדי בפלופ ולבלף פחות מדי בריבר.',
+                              )}
+                    </p>
+                  )}
                   <div className={styles.chipGroup}>
                     {(
                       [
