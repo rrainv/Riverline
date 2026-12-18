@@ -36,6 +36,9 @@
   border-radius: var(--radius-s);
   border: 1px solid var(--overlay-line);
   background: color-mix(in srgb, var(--well) 70%, transparent);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 112px;
+  transition: border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-spring-snappy);
 }
 
 .cardActive {

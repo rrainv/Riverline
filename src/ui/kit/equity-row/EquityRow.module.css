@@ -106,13 +106,19 @@
   background: transparent;
   cursor: pointer;
   transition:
-    transform var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out);
+    transform var(--dur-1) var(--ease-spring-snappy),
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
 }
 
 .cardBtn:hover {
-  transform: translateY(-2px);
+  transform: translateY(-2px) scale(1.03);
   border-color: var(--accent);
+  box-shadow: var(--elev-2);
+}
+
+.cardBtn:active {
+  transform: scale(0.97);
 }
 
 .cardBtn:focus-visible {

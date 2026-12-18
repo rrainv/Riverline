@@ -1,4 +1,5 @@
 import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
+import { createLruCache } from '../cache/lruCache';
 import { computeDesktopRunouts, isTauriDesktop } from '../desktop/desktopBridge';
 import {
   EQUITY_REQUEST_SCHEMA_VERSION,
@@ -301,6 +302,7 @@ export function createEquityStore(options: {
   const prevChannel: EngineChannel<unknown> = engine.createChannel('equity-prev');
   const runoutsChannel: EngineChannel<RunoutExplorerOutcome> = engine.createChannel('equity-runouts');
   const equityCache = new Map<string, EngineResponse<DispatchedEquityResult>>();
+  const runoutCache = createLruCache<string, RunoutCalculationSnapshot>(32);
   let playerCounter = 0;
   let suppressRecompute = false;
   let inApplyPreset = false;
@@ -767,6 +769,12 @@ export function createEquityStore(options: {
     const runoutSamples = refinedSamplesSignal.value
       ? REFINED_RUNOUT_SAMPLES
       : DEFAULT_RUNOUT_SAMPLES;
+    const runoutCacheKey = `${buildMainCacheKey(runoutReq)}|${runoutSamples}`;
+    const cachedRunouts = runoutCache.get(runoutCacheKey);
+    if (cachedRunouts) {
+      runoutSnapshotSignal.value = cachedRunouts;
+      return;
+    }
     const runoutRes = await runoutsChannel.run((opts) =>
       engine.async.exploreRunouts(
         runoutReq as Exclude<DispatchableEquityRequest, { schemaVersion: 'runout-request/v1' }>,
@@ -835,7 +843,7 @@ export function createEquityStore(options: {
         });
 
         const baseHero = res.baseline.players.find((p) => p.id === res.heroId);
-        runoutSnapshotSignal.value = {
+        const readyRunouts: RunoutCalculationSnapshot = {
           status: 'ready',
           method: res.baseline.method === 'exact' ? 'exact' : 'estimated',
           baseEquityPct: baseHero ? baseHero.equity * 100 : null,
@@ -843,6 +851,8 @@ export function createEquityStore(options: {
           groups,
           result: res,
         };
+        runoutCache.set(runoutCacheKey, readyRunouts);
+        runoutSnapshotSignal.value = readyRunouts;
       }
     }
   }
