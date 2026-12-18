@@ -31,6 +31,7 @@ export * from './icm';
 export * from './initialize-hand';
 export * from './learn';
 export * from './legal-actions';
+export * from './narrative';
 export * from './personal-strategy';
 export * from './poker-state-rules';
 export * from './positions';
