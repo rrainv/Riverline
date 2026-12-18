@@ -151,6 +151,22 @@ export function FactTile({
 }
 
 /** A responsive 2-to-4 column grid of FactTiles inside a Panel. */
-export function FactTileRow({ children }: { children: ComponentChildren }) {
-  return <div className={styles.row}>{children}</div>;
+export function FactTileRow({
+  children,
+  columns,
+}: {
+  children: ComponentChildren;
+  columns?: 2 | 3 | 4;
+}) {
+  return (
+    <div
+      className={cx(
+        styles.row,
+        columns === 3 && styles.rowCols3,
+        columns === 4 && styles.rowCols4,
+      )}
+    >
+      {children}
+    </div>
+  );
 }

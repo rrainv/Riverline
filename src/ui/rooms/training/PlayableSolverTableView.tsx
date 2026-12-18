@@ -499,6 +499,7 @@ export function PlayableSolverTableView() {
                 dominantAction: hand.bestActionLabel,
                 dominantPct: domFreq,
                 isCloseCall: hand.isCloseCall,
+                street: hand.board.length >= 5 ? 'river' : hand.board.length === 4 ? 'turn' : 'flop',
               })
             : null;
 

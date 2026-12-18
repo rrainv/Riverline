@@ -6,6 +6,7 @@ export type HandExplainerReasonId =
   | 'blocker_jam'
   | 'suited_playability'
   | 'pocket_pair_equity'
+  | 'pocket_pair_postflop'
   | 'broadway_top_pair'
   | 'position_fold';
 
@@ -16,6 +17,7 @@ export interface HandExplainerInput {
   readonly dominantAction: string;
   readonly dominantPct: number;
   readonly isCloseCall?: boolean;
+  readonly street?: 'preflop' | 'flop' | 'turn' | 'river';
 }
 
 export interface HandExplainerResult {
@@ -70,7 +72,7 @@ export function explainHandClassDecision(input: HandExplainerInput): HandExplain
 
   if (isPair) {
     return deepFreeze({
-      reasonId: 'pocket_pair_equity',
+      reasonId: input.street && input.street !== 'preflop' ? 'pocket_pair_postflop' : 'pocket_pair_equity',
       params: { hand: hc, stackBb, pos },
     });
   }

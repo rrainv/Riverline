@@ -275,6 +275,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const [importHandOpen, setImportHandOpen] = useState(false);
   const [importHandDraft, setImportHandDraft] = useState('');
   const [selectedPresetProfileId, setSelectedPresetProfileId] = useState<string | null>(null);
+  const [revealHindsightCards, setRevealHindsightCards] = useState(false);
   const [inlineGto, setInlineGto] = useState<{
     readonly decisionKey: string;
     readonly status: 'solving' | 'done' | 'error';
@@ -694,6 +695,13 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
     !hasThinkingNote &&
     evalData.heroEquityPct !== null;
 
+  const canShowVillainExactCards =
+    isSettledNow || revealHindsightCards || curRevealedIds.size > 0;
+  const visibleVillainCards = canShowVillainExactCards ? evalData.villainRevealedCards : null;
+  const maskedVillainCardsText = visibleVillainCards
+    ? visibleVillainCards.map(formatCardGlyph).join(' ')
+    : loc('hidden cards', 'скрытых карт', 'קלפים מוסתרים');
+
   let coachHeading: string | undefined;
   let coachText = t('review.decision.unavailableBody');
   let coachMood: LampMood = 'idle';
@@ -718,13 +726,13 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
       : t('review.decision.mistakeBody', {
           needed: neededPctText,
           had: heroHadPctText,
-          cards: evalData.villainRevealedCards.map(formatCardGlyph).join(' '),
+          cards: maskedVillainCardsText,
         }).replace('record your thinking below', 'record your thinking in the Notes tab');
     coachMood = isGentleVoice ? 'curious' : 'stern';
   } else if (evalData.tier === 'estimated' && evalData.detailKey === 'showdown_sampled') {
     coachText = t('review.decision.sampledKnownBody', {
       had: heroHadPctText,
-      cards: (evalData.villainRevealedCards ?? []).map(formatCardGlyph).join(' '),
+      cards: maskedVillainCardsText,
       trials: formatNumber(evalData.trials ?? 0),
     });
     coachMood = 'speaking';
@@ -738,7 +746,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
     if (evalData.requiredEquityPct === null) {
       coachText = t('review.decision.exactOpenBody', {
         had: heroHadPctText,
-        cards: (evalData.villainRevealedCards ?? []).map(formatCardGlyph).join(' '),
+        cards: maskedVillainCardsText,
       });
       coachMood = 'speaking';
     } else if (isGentleVoice && evalData.heroEquityPct >= evalData.requiredEquityPct) {
@@ -1495,6 +1503,16 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       store.setCounterfactualRange(next);
                     }}
                   />
+                  {!isSettledNow && curRevealedIds.size === 0 && evalData.villainRevealedCards && (
+                    <ChipButton
+                      selected={revealHindsightCards}
+                      onToggle={() => setRevealHindsightCards((prev) => !prev)}
+                    >
+                      {revealHindsightCards
+                        ? loc('Hide villain cards', 'Скрыть карты оппонента', 'הסתר קלפי יריב')
+                        : loc('Reveal villain cards', 'Показать карты оппонента', 'חשוף קלפי יריב')}
+                    </ChipButton>
+                  )}
                 </div>
                 {counterfactualMode !== 'showed' && allVillainProfilesSignal.value.length > 0 && (
                   <div className={styles.chipGroup}>
@@ -1579,7 +1597,9 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                         counterfactualMode === 'showed' && evalData.villainRevealedCards
                           ? t('review.decision.hadExactMeta', {
                               position: evalData.villainPositionLabel ?? '',
-                              cards: evalData.villainRevealedCards.join(' '),
+                              cards: visibleVillainCards
+                                ? visibleVillainCards.join(' ')
+                                : loc('hidden', 'скрыты', 'מוסתר'),
                             })
                           : t('review.decision.hadRangeMeta', { range: rangeLabelText })
                       }
@@ -1600,10 +1620,12 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       })}
                       cards={
                         evalData.villainRevealedCards
-                          ? evalData.villainRevealedCards.map((c) => ({
-                              card: c,
-                              state: 'face' as const,
-                            }))
+                          ? visibleVillainCards
+                            ? visibleVillainCards.map((c) => ({
+                                card: c,
+                                state: 'face' as const,
+                              }))
+                            : [{ state: 'back' as const }, { state: 'back' as const }]
                           : undefined
                       }
                       rangeLabel={evalData.villainRangeSpec?.canonical}
@@ -1629,7 +1651,9 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       whoMeta={v.revealedCards ? undefined : t('kit.equity.factUnknown')}
                       cards={
                         v.revealedCards
-                          ? v.revealedCards.map((c) => ({ card: c, state: 'face' as const }))
+                          ? isSettledNow || revealHindsightCards || curRevealedIds.has(v.playerId)
+                            ? v.revealedCards.map((c) => ({ card: c, state: 'face' as const }))
+                            : [{ state: 'back' as const }, { state: 'back' as const }]
                           : undefined
                       }
                       barTone="under"

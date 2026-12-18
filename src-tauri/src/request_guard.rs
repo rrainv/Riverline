@@ -39,10 +39,17 @@ fn valid_cards(c0: &[u8], c1: &[u8], what: &str) -> Result<(), String> {
     if c0.is_empty() || c0.len() > MAX_COMBOS {
         return Err(format!("{what}: combo count {} is outside 1..={MAX_COMBOS}", c0.len()));
     }
+    let mut seen = [false; MAX_COMBOS];
     for (a, b) in c0.iter().zip(c1.iter()) {
         if *a >= NUM_CARDS || *b >= NUM_CARDS || a == b {
             return Err(format!("{what}: invalid combo cards ({a}, {b})"));
         }
+        let (lo, hi) = if *a < *b { (*a as usize, *b as usize) } else { (*b as usize, *a as usize) };
+        let idx = lo * (103 - lo) / 2 + (hi - lo - 1);
+        if seen[idx] {
+            return Err(format!("{what}: duplicate combo ({a}, {b})"));
+        }
+        seen[idx] = true;
     }
     Ok(())
 }
@@ -135,8 +142,8 @@ fn valid_iterations(n: u32) -> Result<(), String> {
 
 fn valid_dcfr(alpha: f64, beta: f64, gamma: f64) -> Result<(), String> {
     for (v, name) in [(alpha, "alpha"), (beta, "beta"), (gamma, "gamma")] {
-        if !v.is_finite() {
-            return Err(format!("DCFR parameter {name} is not finite"));
+        if !v.is_finite() || !(0.0..=5.0).contains(&v) {
+            return Err(format!("DCFR parameter {name} must be finite and within 0..=5"));
         }
     }
     Ok(())
@@ -473,6 +480,26 @@ mod tests {
         let mut r = river_req();
         r.rake_pct = 3.0;
         assert!(validate_river(&r).is_err());
+
+        // Duplicate combos (exact and reversed order)
+        let mut r = river_req();
+        r.card0 = vec![0, 0];
+        r.card1 = vec![1, 1];
+        assert!(validate_river(&r).unwrap_err().contains("duplicate combo"));
+
+        let mut r = river_req();
+        r.card0 = vec![0, 1];
+        r.card1 = vec![1, 0];
+        assert!(validate_river(&r).unwrap_err().contains("duplicate combo"));
+
+        // DCFR parameter bounds (prevents f32 overflow of t^gamma in turn.rs)
+        let mut r = river_req();
+        r.gamma = 6.0;
+        assert!(validate_river(&r).unwrap_err().contains("0..=5"));
+
+        let mut r = river_req();
+        r.alpha = -0.5;
+        assert!(validate_river(&r).unwrap_err().contains("0..=5"));
     }
 
     #[test]

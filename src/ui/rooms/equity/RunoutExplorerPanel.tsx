@@ -143,18 +143,32 @@ export function RunoutExplorerPanel({ store }: { store: EquityStore }) {
       ? (invertDelta ? -hoveredRow.equityDelta : hoveredRow.equityDelta) * 100
       : null;
 
+  const runoutSamples = store.refinedSamplesSignal.value
+    ? REFINED_RUNOUT_SAMPLES
+    : DEFAULT_RUNOUT_SAMPLES;
+  const baselineMargin95 = runouts.result?.baseline?.players?.reduce(
+    (max, p) => Math.max(max, p.margin95 ?? 0),
+    0,
+  ) ?? 0;
+
   const runoutTier =
     street !== 'preflop' && hasFlop
       ? runouts.method === 'exact'
         ? { tier: 'exact' as const, detail: t('tier.detail.knownCards') }
-        : {
-            tier: 'estimated' as const,
-            detail: t('equity.method.estimated', {
-              samples: formatNumber(
-                store.refinedSamplesSignal.value ? REFINED_RUNOUT_SAMPLES : DEFAULT_RUNOUT_SAMPLES,
-              ),
-            }),
-          }
+        : baselineMargin95 > 0
+          ? {
+              tier: 'estimated' as const,
+              detail: t('equity.method.estimated', {
+                margin: formatPercent(baselineMargin95, 1),
+                count: formatNumber(runoutSamples),
+              }),
+            }
+          : {
+              tier: 'estimated' as const,
+              detail: t('equity.method.estimatedSamples', {
+                count: formatNumber(runoutSamples),
+              }),
+            }
       : undefined;
 
   return (

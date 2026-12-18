@@ -27,7 +27,7 @@ tract-onnx = { version = "0.21", optional = true }
 
 [features]
 default = ["ort-runtime"]
-# Primary desktop neural inference runtime (ONNX Runtime 1.31, MIT/Apache-2.0, approved AF-6)
+# Primary desktop neural inference runtime (ONNX Runtime 1.20.1 / api-20, MIT/Apache-2.0, approved AF-6)
 ort-runtime = ["dep:ort"]
 # Legacy pure-Rust fallback runtime (14x slower FP32, unusable INT8)
 onnx = ["dep:tract-onnx"]

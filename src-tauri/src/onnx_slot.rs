@@ -66,6 +66,19 @@ pub struct ModelMetadata {
 
 impl ModelMetadata {
     pub fn validate(&self) -> Result<(), String> {
+        if self.schema != 1 {
+            return Err(format!(
+                "Unsupported model metadata schema {} (expected 1).",
+                self.schema
+            ));
+        }
+        let abs = self.abstraction.trim();
+        if abs.is_empty() || abs.eq_ignore_ascii_case("unknown") {
+            return Err(format!(
+                "Model metadata has invalid abstraction '{}'.",
+                self.abstraction
+            ));
+        }
         if self.feature_layout != "turn-v1-2711" {
             return Err(format!("Unsupported feature layout '{}' (expected turn-v1-2711).", self.feature_layout));
         }
@@ -77,6 +90,18 @@ impl ModelMetadata {
             || self.trained_pot_min > self.trained_pot_max
         {
             return Err("Model metadata has an invalid trained SPR/pot range.".to_string());
+        }
+        if !self.trained_rake_pct_max.is_finite()
+            || self.trained_rake_pct_max < 0.0
+            || !self.trained_rake_cap_bb_max.is_finite()
+            || self.trained_rake_cap_bb_max < 0.0
+        {
+            return Err("Model metadata has an invalid trained rake range.".to_string());
+        }
+        if let Some(th) = self.ood_threshold {
+            if !th.is_finite() {
+                return Err("Model metadata has a non-finite OOD threshold.".to_string());
+            }
         }
         Ok(())
     }
@@ -181,36 +206,45 @@ pub fn load_encrypted_rlm_file(path: &Path, key: &[u8; 32]) -> Result<(Vec<u8>, 
 
 #[cfg(feature = "ort-runtime")]
 fn ort_environment() -> Result<&'static ort::environment::Environment, String> {
-    static ORT_ENV: std::sync::OnceLock<Result<ort::environment::Environment, String>> =
+    static ORT_ENV: std::sync::OnceLock<ort::environment::Environment> =
         std::sync::OnceLock::new();
-    let res = ORT_ENV.get_or_init(|| {
-        let exe_dll = std::env::current_exe().ok().and_then(|p| {
-            let dir = p.parent()?;
-            let direct = dir.join("onnxruntime.dll");
-            if direct.is_file() {
-                return Some(direct);
-            }
-            let res = dir.join("resources").join("onnxruntime.dll");
-            if res.is_file() {
-                return Some(res);
-            }
-            None
-        });
-        let env_dll = std::env::var("ORT_DYLIB_PATH")
-            .ok()
-            .map(std::path::PathBuf::from)
-            .filter(|p| p.is_file());
-        let builder = if let Some(dll) = env_dll.or(exe_dll) {
-            ort::init_from(&dll)
-                .map_err(|e| format!("Failed to load ONNX Runtime DLL {}: {e}", dll.display()))?
-        } else {
-            ort::init()
-        };
-        builder
-            .build()
-            .map_err(|e| format!("Failed to initialize ONNX Runtime environment: {e}"))
+    static INIT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    if let Some(env) = ORT_ENV.get() {
+        return Ok(env);
+    }
+    let _guard = INIT_LOCK
+        .lock()
+        .map_err(|_| "ORT environment init lock poisoned".to_string())?;
+    if let Some(env) = ORT_ENV.get() {
+        return Ok(env);
+    }
+    let exe_dll = std::env::current_exe().ok().and_then(|p| {
+        let dir = p.parent()?;
+        let direct = dir.join("onnxruntime.dll");
+        if direct.is_file() {
+            return Some(direct);
+        }
+        let res = dir.join("resources").join("onnxruntime.dll");
+        if res.is_file() {
+            return Some(res);
+        }
+        None
     });
-    res.as_ref().map_err(|e| e.clone())
+    let env_dll = std::env::var("ORT_DYLIB_PATH")
+        .ok()
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_file());
+    // Prefer Riverline's bundled DLL next to the executable over any global ORT_DYLIB_PATH.
+    let builder = if let Some(dll) = exe_dll.or(env_dll) {
+        ort::init_from(&dll)
+            .map_err(|e| format!("Failed to load ONNX Runtime DLL {}: {e}", dll.display()))?
+    } else {
+        ort::init()
+    };
+    let env = builder
+        .build()
+        .map_err(|e| format!("Failed to initialize ONNX Runtime environment: {e}"))?;
+    Ok(ORT_ENV.get_or_init(|| env))
 }
 
 #[cfg(feature = "ort-runtime")]
@@ -648,6 +682,24 @@ mod tests {
         assert!(m.validate().is_err());
         let mut m = sample_meta();
         m.trained_spr_min = 20.0;
+        assert!(m.validate().is_err());
+        let mut m = sample_meta();
+        m.schema = 2;
+        assert!(m.validate().is_err());
+        let mut m = sample_meta();
+        m.abstraction = "".to_string();
+        assert!(m.validate().is_err());
+        let mut m = sample_meta();
+        m.abstraction = "unknown".to_string();
+        assert!(m.validate().is_err());
+        let mut m = sample_meta();
+        m.ood_threshold = Some(f32::NAN);
+        assert!(m.validate().is_err());
+        let mut m = sample_meta();
+        m.trained_rake_pct_max = -0.01;
+        assert!(m.validate().is_err());
+        let mut m = sample_meta();
+        m.trained_rake_cap_bb_max = -1.0;
         assert!(m.validate().is_err());
         assert!(sample_meta().validate().is_ok());
     }
