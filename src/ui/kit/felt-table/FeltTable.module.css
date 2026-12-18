@@ -457,7 +457,8 @@
 }
 
 .tagAbove .bubble {
-  bottom: calc(100% + 48px);
+  bottom: auto;
+  top: calc(100% + 10px);
 }
 
 .bubbleSideLeft .bubble {

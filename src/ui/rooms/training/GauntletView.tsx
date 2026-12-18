@@ -28,6 +28,7 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
   const isComplete = store.isCompleteSignal.value;
   const alignedCount = store.alignedCountSignal.value;
   const activeChallenge = store.challengeSignal.value;
+  const allAnswers = store.answersSignal.value;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -116,6 +117,45 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
               <p className={styles.wellBody}>
                 {friendVerdict ?? t('training.gauntlet.completeBody')}
               </p>
+            </div>
+            <div className={styles.colStack}>
+              {spots.map((sp) => {
+                const rec = allAnswers.find((a) => a.spotIndex === sp.index);
+                const chosenOpt = sp.options.find((o) => o.id === rec?.chosenId);
+                const bestOpt = sp.options.find((o) => o.id === sp.correctOptionId);
+                return (
+                  <div key={sp.index} className={styles.wellCard}>
+                    <div className={styles.barRow}>
+                      <Chip>
+                        <PokerNotation>#{sp.index + 1}</PokerNotation>
+                      </Chip>
+                      <Chip>
+                        <PokerNotation>{sp.handClass}</PokerNotation>
+                      </Chip>
+                      {sp.board.length > 0 && (
+                        <Chip>
+                          <PokerNotation>{sp.board.join(' ')}</PokerNotation>
+                        </Chip>
+                      )}
+                      <Chip>
+                        {rec?.isCorrect
+                          ? loc('Aligned', 'Совпало', 'תואם')
+                          : loc('Missed', 'Промах', 'החמצה')}
+                      </Chip>
+                    </div>
+                    <p className={styles.wellSub}>
+                      {loc('You picked:', 'Вы выбрали:', 'בחרת:')}{' '}
+                      <strong>{chosenOpt ? t(chosenOpt.labelKey as never) : '-'}</strong>
+                      {' · '}
+                      {loc('Baseline:', 'База:', 'בסיס:')}{' '}
+                      <strong>{bestOpt ? t(bestOpt.labelKey as never) : '-'}</strong>
+                    </p>
+                    <p className={styles.wellSub}>
+                      {t(sp.debriefKey as never, sp.debriefParams)}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
             <div className={styles.barRow}>
               {onBack && (

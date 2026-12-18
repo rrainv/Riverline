@@ -1198,16 +1198,18 @@ export function EquityRoom({
                 className={cx(styles.kpiTile, inspectorTab === 'runouts' && styles.kpiTileActive)}
                 onClick={() => setInspectorTab('runouts')}
               >
-                <span className={styles.kpiLabel}>Runouts</span>
+                <span className={styles.kpiLabel}>{loc('Runouts', 'Ранауты', 'ראנאאוטים')}</span>
                 <span className={styles.kpiValue}>
                   <PokerNotation>
                     {effBoard.length >= 3
-                      ? `${Object.keys(runoutSnap.rowsByCard).length} cards`
-                      : 'Preflop'}
+                      ? `${Object.keys(runoutSnap.rowsByCard).length} ${loc('cards', 'карт', 'קלפים')}`
+                      : loc('Preflop', 'Префлоп', 'פריפלופ')}
                   </PokerNotation>
                 </span>
                 <span className={styles.kpiSub}>
-                  {effBoard.length >= 3 ? 'Next-card matrix' : 'Deal flop to explore'}
+                  {effBoard.length >= 3
+                    ? loc('Next-card matrix', 'Матрица карт', 'מטריצת הקלף הבא')
+                    : loc('Deal flop to explore', 'Сдайте флоп', 'חלק פלופ לבדיקה')}
                 </span>
               </button>
 
@@ -1216,14 +1218,16 @@ export function EquityRoom({
                 className={cx(styles.kpiTile, inspectorTab === 'price_ev' && styles.kpiTileActive)}
                 onClick={() => setInspectorTab('price_ev')}
               >
-                <span className={styles.kpiLabel}>Pot Price</span>
+                <span className={styles.kpiLabel}>{loc('Pot Price', 'Цена банка', 'מחיר קופה')}</span>
                 <span className={styles.kpiValue}>
                   <PokerNotation>
-                    {callFacts ? `Need ${callFacts.callerPotOddsPercent.toFixed(1)}%` : '-'}
+                    {callFacts ? `${loc('Need', 'Нужно', 'נדרש')} ${callFacts.callerPotOddsPercent.toFixed(1)}%` : '-'}
                   </PokerNotation>
                 </span>
                 <span className={styles.kpiSub}>
-                  {callFacts ? `SPR ${callFacts.spr.toFixed(1)} · Call EV` : 'Price & blockers'}
+                  {callFacts
+                    ? `SPR ${callFacts.spr.toFixed(1)} · ${loc('Call EV', 'EV колла', 'EV השוואה')}`
+                    : loc('Price & blockers', 'Цена и блокеры', 'מחיר ובלוקרים')}
                 </span>
               </button>
 
@@ -1232,10 +1236,10 @@ export function EquityRoom({
                 className={cx(styles.kpiTile, inspectorTab === 'outs' && styles.kpiTileActive)}
                 onClick={() => setInspectorTab('outs')}
               >
-                <span className={styles.kpiLabel}>Clean Outs</span>
+                <span className={styles.kpiLabel}>{loc('Clean Outs', 'Чистые ауты', 'אאוטים נקיים')}</span>
                 <span className={styles.kpiValue}>
                   <PokerNotation>
-                    {outsAnalysis?.winningOuts ? `${outsAnalysis.winningOuts.count} outs` : '-'}
+                    {outsAnalysis?.winningOuts ? `${outsAnalysis.winningOuts.count} ${loc('outs', 'аутов', 'אאוטים')}` : '-'}
                   </PokerNotation>
                 </span>
                 <span className={styles.kpiSub}>
@@ -1245,7 +1249,13 @@ export function EquityRoom({
                         ? outsAnalysis.winningOuts.byRiverPct
                         : outsAnalysis.winningOuts.turnPct
                       : null;
-                    return pct !== null ? `${pct.toFixed(1)}% by river` : 'Traps & threats';
+                    return pct !== null
+                      ? loc(
+                          `${pct.toFixed(1)}% if every out wins`,
+                          `${pct.toFixed(1)}% если каждый аут выигрывает`,
+                          `${pct.toFixed(1)}% אם כל אאוט מנצח`,
+                        )
+                      : loc('Traps & threats', 'Ловушки и угрозы', 'מלכודות ואיומים');
                   })()}
                 </span>
               </button>
@@ -1255,7 +1265,7 @@ export function EquityRoom({
                 className={cx(styles.kpiTile, inspectorTab === 'odds' && styles.kpiTileActive)}
                 onClick={() => setInspectorTab('odds')}
               >
-                <span className={styles.kpiLabel}>River Odds</span>
+                <span className={styles.kpiLabel}>{loc('River Odds', 'Шансы к риверу', 'סיכויי ריבר')}</span>
                 <span className={styles.kpiValue}>
                   <PokerNotation>
                     {nonZeroRiverCategories[0]
@@ -1266,7 +1276,7 @@ export function EquityRoom({
                 <span className={styles.kpiSub}>
                   {nonZeroRiverCategories[0]
                     ? formatCategoryLabel(nonZeroRiverCategories[0].category)
-                    : 'Hand distribution'}
+                    : loc('Hand distribution', 'Распределение рук', 'התפלגות ידיים')}
                 </span>
               </button>
             </div>
@@ -1472,7 +1482,7 @@ export function EquityRoom({
                       ? `Outs (${outsAnalysis.winningOuts.count})`
                       : 'Outs & Threats',
                   },
-                  { value: 'odds', label: 'Hand Odds' },
+                  { value: 'odds', label: loc('Hand Odds', 'Шансы руки', 'סיכויי יד') },
                 ]}
               />
             </div>
