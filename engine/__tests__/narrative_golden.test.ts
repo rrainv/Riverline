@@ -130,5 +130,34 @@ describe('Wave B Natural Language Engine (NL-F1..F6)', () => {
       expect(pf.position).toBe('BTN');
       expect(pf.hand).toBe('K8s');
     }
+
+    const ruEq = parseSpotFromText('AK против QQ на Qh7c2h');
+    expect(ruEq?.kind).toBe('equity_matchup');
+    if (ruEq?.kind === 'equity_matchup') {
+      expect(ruEq.hero).toBe('AK');
+      expect(ruEq.villains).toEqual(['QQ']);
+      expect(ruEq.board).toEqual(['Qh', '7c', '2h']);
+    }
+
+    const heEq = parseSpotFromText('AK מול QQ על Qh7c2h');
+    expect(heEq?.kind).toBe('equity_matchup');
+
+    const ruPush = parseSpotFromText('пуш 12бб SB A5s');
+    expect(ruPush?.kind).toBe('pushfold_spot');
+    if (ruPush?.kind === 'pushfold_spot') {
+      expect(ruPush.stackBb).toBe(12);
+      expect(ruPush.position).toBe('SB');
+      expect(ruPush.hand).toBe('A5s');
+    }
+
+    const solverEn = parseSpotFromText('solve BTN vs BB on Ks7d2c 40bb');
+    expect(solverEn?.kind).toBe('solver_spot');
+    if (solverEn?.kind === 'solver_spot') {
+      expect(solverEn.board).toEqual(['Ks', '7d', '2c']);
+      expect(solverEn.stackBb).toBe(40);
+    }
+
+    const solverRu = parseSpotFromText('посчитай Ks7d2c 50бб');
+    expect(solverRu?.kind).toBe('solver_spot');
   });
 });

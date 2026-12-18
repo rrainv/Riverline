@@ -11,25 +11,49 @@ function normalizeBoard(raw: string): string[] {
 
 /**
  * NL §3.2 #5: Deterministic Spot-from-Text grammar parser for the Command Palette (Ctrl+K).
- * Zero LLM, instant local parsing:
- * - "AK vs QQ on Qh7c2h" -> equity_matchup
+ * Zero LLM, instant local parsing in EN / RU / HE:
+ * - "AK vs QQ on Qh7c2h" / "AK против QQ на Qh7c2h" / "AK מול QQ על Qh7c2h" -> equity_matchup
  * - "AhKh vs QsQd vs JcTc on Qh7h2c" -> multiway_spot (when 2+ villains & board >= 3)
- * - "push 10bb BTN K8s" / "shove 12bb SB" -> pushfold_spot
+ * - "push 10bb BTN K8s" / "пуш 12бб SB" / "פוש 10bb BTN" -> pushfold_spot
+ * - "solve BTN vs BB on Ks7d2c 40bb" / "посчитай Ks7d2c 50bb" -> solver_spot
  */
 export function parseSpotFromText(rawQuery: string): ParsedSpotIntent | null {
   const q = rawQuery.trim();
   if (q.length < 4) return null;
 
-  // 1. Push/Fold intent: "push 10bb BTN K8s" or "10bb push BTN" or "shove 12 bb"
-  const pushMatch = q.match(/\b(push|shove|jam|icm)\b/i);
-  const stackMatch = q.match(/\b(\d{1,3}(?:\.\d+)?)\s*bb\b/i);
+  // 1. Direct Solver intent: "solve BTN vs BB on Ks7d2c 40bb" / "посчитай Ks7d2c 40бб" / "פתור Ks7d2c"
+  const solveMatch = /(?:^|\s)(solve|solver|dcfr|посчитай|солвер|פתור|סולבר)(?=\s|$)/i.test(q);
+  if (solveMatch) {
+    const board = normalizeBoard(q);
+    if (board.length >= 3) {
+      const posMatches = [...q.matchAll(/\b(UTG|LJ|HJ|CO|BTN|SB|BB)\b/gi)].map((m) =>
+        m[1]!.toUpperCase(),
+      );
+      const potMatch = q.match(/(?:pot|банк|קופה)\s*(\d{1,3}(?:\.\d+)?)\s*(?:bb|бб)?/i);
+      const stackMatch = q.match(/(\d{1,3}(?:\.\d+)?)\s*(?:bb|бб)(?!\s*(?:pot|банк|קופה))/i);
+      return deepFreeze({
+        kind: 'solver_spot',
+        board,
+        oopPos: posMatches[1] ?? posMatches[0],
+        ipPos: posMatches[1] ? posMatches[0] : undefined,
+        potBb: potMatch ? Number(potMatch[1]) : undefined,
+        stackBb: stackMatch ? Number(stackMatch[1]) : undefined,
+        rawQuery: q,
+      });
+    }
+  }
+
+  // 2. Push/Fold intent (EN / RU / HE): "push 10bb BTN K8s" / "пуш 12бб SB" / "פוש 10bb BTN"
+  const pushMatch = /(?:^|\s)(push|shove|jam|icm|пуш|оллин|олл-ин|פוש|אול-אין)(?=\s|$)/i.test(q);
+  const stackMatch = q.match(/(\d{1,3}(?:\.\d+)?)\s*(?:bb|бб)(?=\s|$)/i);
   if (pushMatch && stackMatch) {
     const stackBb = Number(stackMatch[1]);
     if (Number.isFinite(stackBb) && stackBb >= 1 && stackBb <= 100) {
       const posMatch = q.match(/\b(UTG|LJ|HJ|CO|BTN|SB|BB)\b/i);
       const withoutKeywords = q
-        .replace(/\b(push|shove|jam|icm|UTG|LJ|HJ|CO|BTN|SB|BB)\b/gi, '')
-        .replace(/\b\d{1,3}(?:\.\d+)?\s*bb\b/gi, '');
+        .replace(/(?:^|\s)(push|shove|jam|icm|пуш|оллин|олл-ин|פוש|אול-אין)(?=\s|$)/gi, ' ')
+        .replace(/\b(UTG|LJ|HJ|CO|BTN|SB|BB)\b/gi, ' ')
+        .replace(/(\d{1,3}(?:\.\d+)?)\s*(?:bb|бб)(?=\s|$)/gi, ' ');
       const handMatch = withoutKeywords.match(HAND_CLASS_REGEX);
       return deepFreeze({
         kind: 'pushfold_spot',
@@ -41,14 +65,15 @@ export function parseSpotFromText(rawQuery: string): ParsedSpotIntent | null {
     }
   }
 
-  // 2. Matchup intent: "<hero> vs <v1> [vs <v2> ...] [on <board>]"
-  if (/\bvs\b/i.test(q)) {
-    const onSplit = q.split(/\bon\b/i);
+  // 3. Matchup intent (EN / RU / HE): "<hero> vs/против/מול <v1> [...] [on/на/על <board>]"
+  const vsRegex = /\s+(?:vs|против|מול)\s+/i;
+  if (vsRegex.test(q)) {
+    const onSplit = q.split(/\s+(?:on|на|על)\s+/i);
     const handsPart = onSplit[0] ?? '';
     const boardPart = onSplit[1] ?? '';
     const board = normalizeBoard(boardPart);
     const sides = handsPart
-      .split(/\bvs\b/i)
+      .split(vsRegex)
       .map((s) => s.trim())
       .filter((s) => s.length >= 2);
 

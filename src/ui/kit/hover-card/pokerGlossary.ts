@@ -1,3 +1,4 @@
+import type { BoardTextureTagId } from '../../../domain/equity/boardTexture';
 import { loc } from '../../../i18n';
 
 export type PokerTermId =
@@ -446,6 +447,328 @@ export const POKER_GLOSSARY: Readonly<Record<PokerTermId, PokerTermEntry>> = {
             'A +EV call can still lose a big pot to a bad river. Judge your decisions by EV, never by one outcome.',
             'Плюсовый колл может проиграть банк на плохом ривере. Оценивайте решения по EV, а не по одному исходу.',
             'השוואה רווחית יכולה להפסיד לקלף ריבר גרוע. שפוט את עצמך לפי EV ולא לפי תוצאה בודדת.',
+          ),
+      },
+    ],
+  },
+};
+
+const TAB_TEXTURE = () => loc('Texture', 'Текстура', 'טקסטורה');
+const TAB_FAVORS = () => loc('Who it favors', 'Кому выгодно', 'למי זה מתאים');
+const TAB_SIZING = () => loc('Typical sizing', 'Сайзинг', 'גודל הימור');
+
+export const BOARD_TEXTURE_GLOSSARY: Readonly<Record<BoardTextureTagId, PokerTermEntry>> = {
+  monotone: {
+    title: () => loc('Monotone board', 'Монотонная доска', 'לוח מונוטוני'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_TEXTURE,
+        body: () =>
+          loc(
+            'All three flop cards share one suit. Made flushes are already possible and single high flush cards carry huge blocker value.',
+            'Все три карты флопа одной масти. Готовые флеши уже возможны, а старшая карта этой масти служит сильным блокером.',
+            'כל שלושת קלפי הפלופ באותו צבע. פלאש כבר אפשרי וקלף גבוה באותו צבע משמש כבלוקר חזק.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_FAVORS,
+        body: () =>
+          loc(
+            'Equity runs closer between ranges. The caller often holds many suited connectors and suited Aces that connect hard.',
+            'Эквити диапазонов сближается. У коллера много одномастных коннекторов и тузов, хорошо попадающих в такую доску.',
+            'האקוויטי בין הטווחים מתקרב. למשווה יש הרבה ידיים סוטד שמתחברות חזק ללוח.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_SIZING,
+        body: () =>
+          loc(
+            'Favor small bets (25% to 33% pot) and high check frequency. Large bets isolate you against flushes and nut draws.',
+            'Предпочитайте мелкие ставки (25-33% банка) и частые чеки. Крупные ставки изолируют вас против флешей и натс-дро.',
+            'העדף הימורים קטנים (25% עד 33% קופה) והרבה צ׳קים. הימור גדול מבודד אותך מול פלאשים.',
+          ),
+      },
+    ],
+  },
+  two_tone: {
+    title: () => loc('Two-tone board', 'Двухмастная доска', 'לוח דו-צבעי'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_TEXTURE,
+        body: () =>
+          loc(
+            'Two cards share a suit, creating flush draws and backdoor flush possibilities on turn and river.',
+            'Две карты одной масти: на доске есть флеш-дро и потенциал бэкдорных флешей на тёрне и ривере.',
+            'שני קלפים באותו צבע, מה שיוצר פלאש-דרוז ואיומי צבע בטרן ובריבר.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_FAVORS,
+        body: () =>
+          loc(
+            'Balanced dynamic texture where both players hold flush draws; high-card nut advantage depends on the ranks.',
+            'Динамичная текстура, где флеш-дро есть у обоих игроков; преимущество по натсам зависит от номиналов доски.',
+            'טקסטורה דינמית שבה לשני השחקנים יש פלאש-דרוז; יתרון הנאטס נקבע לפי גובה הקלפים.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_SIZING,
+        body: () =>
+          loc(
+            'Medium to large bets (50% to 75% pot) charge draws and protect vulnerable top pairs.',
+            'Средние и крупные ставки (50-75% банка) заставляют дро платить и защищают уязвимые топ-пары.',
+            'הימורים בינוניים עד גדולים (50% עד 75% קופה) גובים מחיר מדרוז ומגנים על זוג עליון.',
+          ),
+      },
+    ],
+  },
+  rainbow: {
+    title: () => loc('Rainbow board', 'Радужная доска', 'לוח ריינבואו'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_TEXTURE,
+        body: () =>
+          loc(
+            'All flop cards have different suits. No immediate flush draws exist, so hand equities shift more slowly.',
+            'Все карты флопа разных мастей. Прямых флеш-дро нет, поэтому эквити рук меняется спокойнее.',
+            'כל קלפי הפלופ בצבעים שונים. אין פלאש-דרו מיידי ולכן האקוויטי יציב יותר.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_FAVORS,
+        body: () =>
+          loc(
+            'Usually favors the preflop aggressor on high boards because overpairs and top pairs hold steady equity.',
+            'Чаще выгодна префлоп-агрессору на высоких досках: оверпары и топ-пары уверенно удерживают эквити.',
+            'לרוב מתאים לתוקף הפרפלופ על לוחות גבוהים כי אוברפייר וזוג עליון שומרים על אקוויטי.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_SIZING,
+        body: () =>
+          loc(
+            'High-frequency small c-bets (25% to 33% pot) work well when you hold range advantage.',
+            'Частые мелкие контбеты (25-33% банка) отлично работают при преимуществе диапазона.',
+            'הימורי המשך קטנים בתדירות גבוהה (25% עד 33% קופה) יעילים מאוד עם יתרון טווח.',
+          ),
+      },
+    ],
+  },
+  paired: {
+    title: () => loc('Paired board', 'Спаренная доска', 'לוח עם זוג'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_TEXTURE,
+        body: () =>
+          loc(
+            'Two board cards share a rank. Full houses and trips are possible, while single pairs become much less polarized.',
+            'На доске есть пара. Возможны трипсы и фулл-хаусы, а обычные пары чаще играют как блеф-кетчеры.',
+            'שני קלפים על הלוח באותו ערך. שלישיות ופול-האוס אפשריים וזוגות רגילים הופכים לקאצ׳רים.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_FAVORS,
+        body: () =>
+          loc(
+            'High paired boards (K-K-x, Q-Q-x) favor the preflop raiser; low paired boards (6-6-x, 5-5-x) give the big blind more trips.',
+            'Высокие пары (K-K-x, Q-Q-x) выгодны рейзеру; низкие (6-6-x, 5-5-x) дают больше трипсов большому блайнду.',
+            'זוגות גבוהים (K-K-x) מתאימים לתוקף; זוגות נמוכים (6-6-x) נותנים יותר שלישיות לביג בליינד.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_SIZING,
+        body: () =>
+          loc(
+            'Small bets (25% to 33% pot) apply cheap pressure to missed overcards without bloating the pot into trips.',
+            'Мелкие ставки (25-33% банка) дёшево выбивают промазавшие оверкарты, не раздувая банк против трипсов.',
+            'הימורים קטנים (25% עד 33% קופה) מפעילים לחץ זול על אוברקארדס בלי לנפח קופה מול שלישייה.',
+          ),
+      },
+    ],
+  },
+  trips: {
+    title: () => loc('Trips on board', 'Трипс на доске', 'שלישייה על הלוח'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_TEXTURE,
+        body: () =>
+          loc(
+            'Three board cards share the same rank. Quads and pocket-pair full houses dominate the top of both ranges.',
+            'Три карты одного ранга на доске. Каре и фулл-хаусы с карманными парами доминируют наверху диапазонов.',
+            'שלושה קלפים באותו ערך על הלוח. רביעייה ופול-האוס עם זוג ביד שולטים בקצה הטווח.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_FAVORS,
+        body: () =>
+          loc(
+            'Heavily favors whichever player holds more high pocket pairs (AA, KK, QQ) and Ace-high kickers.',
+            'Сильно выгодна игроку с большим числом высоких карманных пар (AA, KK, QQ) и туз-хай кикеров.',
+            'מעדיף מאוד את השחקן עם יותר זוגות גבוהים (AA, KK, QQ) ואס-היי.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_SIZING,
+        body: () =>
+          loc(
+            'Use small range bets on the flop and polarize sharply on turn and river.',
+            'Используйте мелкую ставку диапазоном на флопе и резко поляризуйтесь на тёрне и ривере.',
+            'השתמש בהימור קטן עם כל הטווח בפלופ וקוטב בחדות בטרן ובריבר.',
+          ),
+      },
+    ],
+  },
+  connected: {
+    title: () => loc('Connected board', 'Связанная доска', 'לוח מקושר'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_TEXTURE,
+        body: () =>
+          loc(
+            'Board ranks sit close together, creating many straight draws, two-pair combos, and equity-shifting turn cards.',
+            'Номиналы доски расположены близко друг к другу: много стрит-дро, двух пар и опасных карт на тёрне.',
+            'ערכי הלוח קרובים זה לזה ויוצרים הרבה סטרייט-דרוז, שני זוגות וקלפי טרן מסוכנים.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_FAVORS,
+        body: () =>
+          loc(
+            'Mid-connected boards (9-8-6, T-9-7) smash the big blind calling range and reduce the preflop raiser’s nut advantage.',
+            'Средние связанные доски (9-8-6, T-9-7) отлично подходят диапазону колла BB и снижают перевес рейзера.',
+            'לוחות בינוניים מקושרים (9-8-6, T-9-7) פוגעים חזק בטווח ההשוואה של ה-BB.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_SIZING,
+        body: () =>
+          loc(
+            'Check back more medium hands and use larger, polarized bets (66% to 100% pot) when you do bet.',
+            'Чаще чекайте со средними руками и выбирайте более крупные полярные ставки (66-100% банка) при бете.',
+            'עשה יותר צ׳ק עם ידיים בינוניות והשתמש בהימורים גדולים ומקוטבים (66% עד 100%) כשאתה מהמר.',
+          ),
+      },
+    ],
+  },
+  dry: {
+    title: () => loc('Dry board', 'Сухая доска', 'לוח יבש'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_TEXTURE,
+        body: () =>
+          loc(
+            'Spread-out ranks with few straight or flush draws. Current hand strength rarely changes dramatically on the next card.',
+            'Разрозненные номиналы почти без дро. Сила рук редко резко меняется на следующей улице.',
+            'קלפים מפוזרים עם מעט מאוד דרוז. חוזק הידיים כמעט לא משתנה דרמטית בקלף הבא.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_FAVORS,
+        body: () =>
+          loc(
+            'Strongly favors the player with more high cards and overpairs (usually the preflop aggressor).',
+            'Сильно выгодна игроку с большим числом старших карт и оверпар (обычно префлоп-агрессору).',
+            'מתאים מאוד לשחקן עם יותר קלפים גבוהים ואוברפיירס (לרוב התוקף הפרפלופ).',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_SIZING,
+        body: () =>
+          loc(
+            'Frequent small bets (25% to 33% pot) fold out villain’s raw air cheaply while getting thin value.',
+            'Частые мелкие ставки (25-33% банка) дёшево выбивают воздух оппонента и добирают тонкое вэлью.',
+            'הימורים קטנים בתדירות גבוהה (25% עד 33% קופה) מקפלים ידיים ריקות בזול.',
+          ),
+      },
+    ],
+  },
+  broadway: {
+    title: () => loc('Broadway heavy', 'Бродвейная доска', 'לוח ברודוויי'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_TEXTURE,
+        body: () =>
+          loc(
+            'Contains multiple Ten-through-Ace cards. Top pairs, strong two pairs, and broadway straight draws dominate.',
+            'На доске несколько карт от десятки до туза. Доминируют старшие пары, две пары и бродвейные стрит-дро.',
+            'כולל מספר קלפים מעשר עד אס. זוגות גבוהים, שני זוגות ודרוז לסטרייט גבוה שולטים.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_FAVORS,
+        body: () =>
+          loc(
+            'Heavily favors preflop raisers and 3-bettors whose ranges are dense with AK, AQ, KQ, and high pocket pairs.',
+            'Сильно выгодна рейзерам и 3-бетторам, чьи диапазоны насыщены AK, AQ, KQ и высокими парами.',
+            'מעדיף בחדות תוקפים ו-3-בטורים שהטווח שלהם מלא ב-AK, AQ, KQ וזוגות גבוהים.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_SIZING,
+        body: () =>
+          loc(
+            'Both small high-frequency c-bets and large polarized bets perform well depending on SPR and draw density.',
+            'Хорошо работают как частые мелкие контбеты, так и крупные полярные ставки в зависимости от SPR.',
+            'גם הימורי המשך קטנים וגם הימורים גדולים עובדים היטב בהתאם ל-SPR וצפיפות הדרוז.',
+          ),
+      },
+    ],
+  },
+  low: {
+    title: () => loc('Low board', 'Низкая доска', 'לוח נמוך'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_TEXTURE,
+        body: () =>
+          loc(
+            'All cards are Nine or lower. Overpairs are strong, but low two pairs and sets hide heavily in defending ranges.',
+            'Все карты девятка и ниже. Оверпары сильны, но у защищающегося много низких двух пар и сетов.',
+            'כל הקלפים הם 9 ומטה. אוברפיירס חזקים, אך לטווח ההגנה יש הרבה שני זוגות וסטים נמוכים.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_FAVORS,
+        body: () =>
+          loc(
+            'The big blind often holds a nut advantage (more sets and two pair), while the aggressor holds more overpairs.',
+            'У BB часто есть натсовое преимущество (сеты и две пары), а у агрессора больше оверпар.',
+            'ל-BB יש לרוב יתרון נאטס (סטים ושני זוגות), בעוד לתוקף יש יותר אוברפיירס.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_SIZING,
+        body: () =>
+          loc(
+            'Avoid mindlessly c-betting 100% of your range. Mix checks with overcards and protect vulnerable pairs.',
+            'Не ставьте контбет со всем диапазоном. Миксуйте чеки с оверкартами и защищайте уязвимые пары.',
+            'הימנע מהימור המשך אוטומטי עם כל הטווח. שלב צ׳קים עם אוברקארדס והגן על זוגות פגיעים.',
           ),
       },
     ],
