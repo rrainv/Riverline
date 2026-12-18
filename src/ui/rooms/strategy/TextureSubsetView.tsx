@@ -12,9 +12,10 @@ import {
   TEXTURE_SUBSET_PRESETS,
   type TexturePresetId,
 } from '../../../domain/strategy/textureSubset';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
+import { Chip } from '../../kit/chip/Chip';
 import { ChipButton } from '../../kit/choice/Choice';
 import { TextField } from '../../kit/input/TextField';
 import { Panel } from '../../kit/panel/Panel';
@@ -32,6 +33,7 @@ export function TextureSubsetView({ store }: TextureSubsetViewProps) {
   const [activePreset, setActivePreset] = useState<TexturePresetId>('btn_open');
   const [rangeInput, setRangeInput] = useState<string>(TEXTURE_SUBSET_PRESETS.btn_open);
   const [sortBy, setSortBy] = useState<SortKey>('continue');
+  const [hotFilter, setHotFilter] = useState<'all' | 'hot' | 'cold'>('all');
   const [flopPack, setFlopPack] = useState<QuantizedFlopSubsetBundle | null>(null);
   const [selectedGeometryId, setSelectedGeometryId] = useState<string>('tourney_btn_vs_bb_25bb_bba');
   const pendingRange = store.pendingTextureSubsetRangeSignal.value;
@@ -59,14 +61,18 @@ export function TextureSubsetView({ store }: TextureSubsetViewProps) {
 
   const rows = useMemo(() => {
     if (!parsed.ok || parsed.kind !== 'range') return [];
-    const base = computeTextureSubsetReport(parsed.weightedRange);
+    const base = computeTextureSubsetReport(parsed.weightedRange).filter((r) => {
+      if (hotFilter === 'hot') return r.continuePct >= 55;
+      if (hotFilter === 'cold') return r.continuePct < 45;
+      return true;
+    });
     return [...base].sort((a, b) => {
       if (sortBy === 'topPairPlus') return b.topPairPlusPct - a.topPairPlusPct;
       if (sortBy === 'twoPairPlus') return b.twoPairPlusPct - a.twoPairPlusPct;
       if (sortBy === 'draws') return b.drawsPct - a.drawsPct;
       return b.continuePct - a.continuePct;
     });
-  }, [parsed, sortBy]);
+  }, [parsed, sortBy, hotFilter]);
 
   const activeGeometry = useMemo(
     () => flopPack?.geometries.find((g) => g.geometryId === selectedGeometryId) ?? flopPack?.geometries[0] ?? null,
@@ -92,6 +98,23 @@ export function TextureSubsetView({ store }: TextureSubsetViewProps) {
               }}
             >
               {t(`strategy.subset.preset.${preset}` as never)}
+            </ChipButton>
+          ))}
+        </div>
+        <div className={styles.chipGroup}>
+          {(
+            [
+              ['all', loc('All flops', 'Все флопы', 'כל הפלופים')],
+              ['hot', loc('Hot (≥55% cont)', 'Горячие (≥55%)', 'חמים (≥55%)')],
+              ['cold', loc('Cold (<45% cont)', 'Холодные (<45%)', 'קרים (<45%)')],
+            ] as const
+          ).map(([fid, label]) => (
+            <ChipButton
+              key={fid}
+              selected={hotFilter === fid}
+              onToggle={() => setHotFilter(fid)}
+            >
+              {label}
             </ChipButton>
           ))}
         </div>
@@ -149,7 +172,14 @@ export function TextureSubsetView({ store }: TextureSubsetViewProps) {
                 <PokerNotation>{`${formatNumber(row.drawsPct)}%`}</PokerNotation>
               </span>
               <span role="cell">
-                <PokerNotation>{`${formatNumber(row.continuePct)}%`}</PokerNotation>
+                <PokerNotation>{`${formatNumber(row.continuePct)}%`}</PokerNotation>{' '}
+                <Chip>
+                  {row.continuePct >= 55
+                    ? loc('Hot', 'Хит', 'חם')
+                    : row.continuePct < 45
+                      ? loc('Cold', 'Мимо', 'קר')
+                      : loc('Mid', 'Средн', 'בינוני')}
+                </Chip>
               </span>
               <span role="cell">
                 <Button
