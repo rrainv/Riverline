@@ -32,8 +32,23 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
-  padding: var(--sp-4) var(--sp-5);
+  padding: var(--sp-3) var(--sp-5);
   border-block-end: 1px solid var(--overlay-line);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.header[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.dragGrip {
+  font-size: var(--fs-caption);
+  color: var(--overlay-ink2);
+  opacity: 0.7;
+  letter-spacing: -1px;
+  line-height: 1;
 }
 
 .titleGroup {
