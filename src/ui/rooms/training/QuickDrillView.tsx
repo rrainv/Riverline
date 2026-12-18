@@ -14,7 +14,7 @@ import {
   type TrainingDrillTarget,
 } from '../../../engine-api';
 import type { DrillConfidenceLevel, PostflopTextureFilter, TrainingStore } from '../../../domain/training';
-import { formatNumber, t, tNodes } from '../../../i18n';
+import { formatNumber, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip, Kbd } from '../../kit/chip/Chip';
@@ -743,7 +743,10 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
 
         <div className={styles.column}>
           {ex ? (
-            <Panel tier={{ tier: 'exact', detail: t('tier.detail.priceOnly') }}>
+            <Panel
+              title={loc('Pot price', 'Цена банка', 'מחיר קופה')}
+              tier={{ tier: 'exact', detail: t('tier.detail.priceOnly') }}
+            >
               <div className={styles.priceBox}>
                 <p className={styles.priceMain}>
                   {tNodes('training.drill.priceReadout', {

@@ -1,0 +1,138 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.tvMode {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--bg);
+  padding: var(--sp-8);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: var(--sp-6);
+}
+
+.clockFace {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-6) var(--sp-5);
+  border-radius: var(--radius-l);
+  background: var(--well);
+  border: 1px solid var(--line2);
+  text-align: center;
+}
+
+.tvMode .clockFace {
+  inline-size: min(820px, 92vw);
+  padding: var(--sp-8);
+}
+
+.levelEyebrow {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+  color: var(--text3);
+}
+
+.timerDigits {
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num);
+  font-size: clamp(44px, 8vw, 72px);
+  font-weight: var(--fw-bold);
+  line-height: 1;
+  color: var(--text);
+}
+
+.tvMode .timerDigits {
+  font-size: clamp(72px, 14vw, 136px);
+}
+
+.timerLow {
+  color: var(--danger);
+}
+
+.blindsDisplay {
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num);
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-semibold);
+  color: var(--brass);
+}
+
+.tvMode .blindsDisplay {
+  font-size: clamp(28px, 4vw, 48px);
+}
+
+.nextLine {
+  font-size: var(--fs-small);
+  color: var(--text2);
+}
+
+.progressTrack {
+  inline-size: 100%;
+  max-inline-size: 460px;
+  block-size: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--tint);
+  overflow: hidden;
+}
+
+.progressFill {
+  block-size: 100%;
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+  transition: width var(--dur-2) var(--ease-out);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-3);
+}
+
+.scheduleList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: var(--sp-3);
+}
+
+.levelCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line2);
+  background: var(--well);
+  text-align: start;
+  cursor: pointer;
+  color: var(--text);
+  font: inherit;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.levelCard:hover {
+  border-color: var(--line3);
+}
+
+.levelCardActive {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--well));
+}
+
+.levelCardMeta {
+  font-size: var(--fs-caption);
+  color: var(--text2);
+  font-variant-numeric: var(--num);
+}

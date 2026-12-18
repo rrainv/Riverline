@@ -14,7 +14,7 @@ import type {
   StudyRepository,
 } from '../storage';
 
-export type NightsTabId = 'ledger' | 'hands' | 'settle' | 'past';
+export type NightsTabId = 'ledger' | 'hands' | 'settle' | 'clock' | 'past';
 
 export type NightsPresetId =
   | 'empty'

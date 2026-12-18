@@ -9,6 +9,11 @@ import {
 import { navigateTo } from '../../../domain/shellState';
 import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
 import {
+  clearSavedModelPrefs,
+  loadSavedModelPrefs,
+  saveLastModelPrefs,
+} from '../../../domain/solver/solverModelPrefs';
+import {
   createSolverQuizStore,
   getSharedSolverStore,
   type SolverBetMenuPresetId,
@@ -41,6 +46,7 @@ import {
   solveRiverSubgameExactIcm,
   type RiverIcmSolveResult,
 } from '../../../engine-api';
+import { exportSpotSnapshotPng } from '../../kit/snapshot-card/exportSpotPng';
 import { addPinnedNote } from '../../../domain/notes/pinboardStore';
 import {
   allVillainProfilesSignal,
@@ -114,7 +120,12 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [loadedOnnxPath, setLoadedOnnxPath] = useState<string | null>(null);
   const [loadedOnnxMeta, setLoadedOnnxMeta] = useState<TurnModelMetadata | null>(null);
   const [rlmPanelOpen, setRlmPanelOpen] = useState(false);
-  const [rlmPathDraft, setRlmPathDraft] = useState('models/riverline_turn_v1.rlm');
+  const [rlmPathDraft, setRlmPathDraft] = useState(
+    () => loadSavedModelPrefs()?.path ?? 'models/riverline_turn_v1.rlm',
+  );
+  const [hasSavedModelPref, setHasSavedModelPref] = useState(
+    () => Boolean(loadSavedModelPrefs()),
+  );
   const [rlmKeyDraft, setRlmKeyDraft] = useState('');
   const [rlmStatusMsg, setRlmStatusMsg] = useState<string | null>(null);
   const [rlmLoading, setRlmLoading] = useState(false);
@@ -165,7 +176,23 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
     if (!isTauriDesktop()) return;
     void getNativeCapabilities().then((caps) => {
       if (caps?.cpuThreads) setNativeThreads(caps.cpuThreads);
-      if (caps?.loadedOnnxModel) setLoadedOnnxPath(caps.loadedOnnxModel);
+      if (caps?.loadedOnnxModel) {
+        setLoadedOnnxPath(caps.loadedOnnxModel);
+        return;
+      }
+      const saved = loadSavedModelPrefs();
+      if (saved && saved.autoLoad) {
+        void loadDesktopTurnModel(saved.path)
+          .then((res) => {
+            if (res?.loadedModelPath) {
+              setLoadedOnnxPath(res.loadedModelPath);
+              setLoadedOnnxMeta(res.metadata ?? null);
+            }
+          })
+          .catch(() => {
+            // Silent auto-load fallback; user can open Model Manager to re-link
+          });
+      }
     });
   }, []);
 
@@ -578,6 +605,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     if (res?.loadedModelPath) {
                       setLoadedOnnxPath(res.loadedModelPath);
                       setLoadedOnnxMeta(res.metadata ?? null);
+                      saveLastModelPrefs(cleanPath, true);
+                      setHasSavedModelPref(true);
                       const m = res.metadata;
                       setRlmStatusMsg(
                         m
@@ -616,6 +645,54 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
             </Button>
           </div>
           {rlmStatusMsg && <p className={styles.panelDesc}>{rlmStatusMsg}</p>}
+          {loadedOnnxMeta && (
+            <PanelSection label={loc('Model health', 'Состояние модели', 'בריאות המודל')}>
+              <FactTileRow columns={4}>
+                <FactTile
+                  label={loc('Abstraction', 'Абстракция', 'אבסטרקציה')}
+                  value={loadedOnnxMeta.trainSpots}
+                  decimals={0}
+                  unit={loadedOnnxMeta.abstraction}
+                  instant
+                />
+                <FactTile
+                  label={loc('Trained SPR box', 'Диапазон SPR', 'טווח SPR')}
+                  value={loadedOnnxMeta.trainedSprMax}
+                  decimals={1}
+                  unit={`(${loadedOnnxMeta.trainedSprMin}..${loadedOnnxMeta.trainedSprMax})`}
+                  instant
+                />
+                <FactTile
+                  label={loc('Val error', 'Ошибка val', 'שגיאת אימות')}
+                  value={loadedOnnxMeta.valWMaePct ?? 0}
+                  decimals={2}
+                  unit="% pot"
+                  instant
+                />
+                <FactTile
+                  label={loc('OOD gate', 'Порог OOD', 'סף OOD')}
+                  value={loadedOnnxMeta.oodThreshold ?? 0}
+                  decimals={1}
+                  unit={`pot ${loadedOnnxMeta.trainedPotMin}..${loadedOnnxMeta.trainedPotMax}`}
+                  instant
+                />
+              </FactTileRow>
+            </PanelSection>
+          )}
+          {hasSavedModelPref && (
+            <div className={styles.chipGroup}>
+              <Chip>{loc('Auto-load saved', 'Автозагрузка сохранена', 'טעינה אוטומטית שמורה')}</Chip>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  clearSavedModelPrefs();
+                  setHasSavedModelPref(false);
+                }}
+              >
+                {loc('Forget saved model', 'Забыть модель', 'שכח מודל שמור')}
+              </Button>
+            </div>
+          )}
         </Panel>
       )}
 
@@ -1008,6 +1085,49 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 >
                   {spotShareMsg ?? loc('Share spot', 'Поделиться спотом', 'שתף ספוט')}
                 </Button>
+                {inspection && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      const actions = inspection.actions
+                        .filter((a) => a.frequency > 0.01)
+                        .map((a) => ({
+                          label: localizeSolverLabel(a.label),
+                          pct: a.frequency * 100,
+                          tone: (a.kind === 'fold'
+                            ? 'fold'
+                            : a.kind === 'check' || a.kind === 'call'
+                              ? 'check'
+                              : a.kind === 'all_in'
+                                ? 'raise'
+                                : 'bet') as 'raise' | 'bet' | 'check' | 'fold',
+                        }));
+                      void exportSpotSnapshotPng({
+                        title: `${inspection.player === 0 ? 'OOP' : 'IP'} Postflop Spot`,
+                        subtitle: `Pot ${solver.potBbSignal.value} bb · Stack ${solver.effectiveStackBbSignal.value} bb`,
+                        tierLabel:
+                          evSummary?.exploitabilityPctPot != null
+                            ? `Verified (${evSummary.exploitabilityPctPot.toFixed(2)}% pot)`
+                            : 'Estimated',
+                        board,
+                        heroHand: selectedCellSummary?.handClass,
+                        potLabel: `Pot ${solver.potBbSignal.value} bb · SPR ${(
+                          solver.effectiveStackBbSignal.value / Math.max(1, solver.potBbSignal.value)
+                        ).toFixed(1)}`,
+                        caption: solverTeacher.message,
+                        actions,
+                        fileName: `riverline-spot-${board.join('') || 'board'}.png`,
+                      }).then((ok) => {
+                        if (ok) {
+                          setSpotShareMsg(loc('PNG exported', 'PNG сохранён', 'PNG נשמר'));
+                          window.setTimeout(() => setSpotShareMsg(null), 2600);
+                        }
+                      });
+                    }}
+                  >
+                    {loc('Export PNG', 'Скачать PNG', 'ייצא PNG')}
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   onClick={() => {

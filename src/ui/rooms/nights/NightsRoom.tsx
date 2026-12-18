@@ -8,6 +8,7 @@ import { Toast } from '../../kit/overlay/Overlay';
 import { cx } from '../../kit/state';
 import { TeacherStrip, type TeacherBullet } from '../../kit/teacher-strip/TeacherStrip';
 import { formatNightAmountText, NightAmount } from './nightsFormatters';
+import { BlindsClockPanel } from './BlindsClockPanel';
 import { NightsCreateDialog } from './NightsCreateDialog';
 import { NightsHandsView } from './NightsHandsView';
 import { NightsLedgerView } from './NightsLedgerView';
@@ -233,6 +234,7 @@ export function NightsRoom({
                   { value: 'ledger', label: t('nights.rail.ledger') },
                   { value: 'hands', label: t('nights.rail.hands') },
                   { value: 'settle', label: t('nights.rail.settle') },
+                  { value: 'clock', label: loc('Clock', 'Таймер', 'שעון') },
                   { value: 'past', label: t('nights.rail.past') },
                 ]}
               />
@@ -339,6 +341,7 @@ export function NightsRoom({
           onGoHands={() => store.setActiveTab('hands')}
         />
       )}
+      {activeTab === 'clock' && <BlindsClockPanel />}
       {activeTab === 'past' && <NightsPastView store={store} />}
 
       <NightsCreateDialog store={store} />
