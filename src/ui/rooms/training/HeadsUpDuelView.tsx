@@ -6,6 +6,11 @@ import {
   shortcutsSignal,
 } from '../../../domain/appearance';
 import type { DuelActionBubble, TrainingStore } from '../../../domain/training';
+import {
+  BOSS_RUSH_STAGES,
+  bossRushProgressSignal,
+  recordBossMatchResult,
+} from '../../../domain/training/bossRushStore';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import type { DuelBotStyleId, HandCategory } from '../../../engine-api';
 import { formatNumber, loc, t, tNodes } from '../../../i18n';
@@ -107,6 +112,18 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
     chipTrigger: 0,
     chipSeats: [],
   });
+
+  const activeBossId = bossRushProgressSignal.value.activeBossId;
+  const activeBossSpec = activeBossId
+    ? BOSS_RUSH_STAGES.find((b) => b.id === activeBossId) ?? null
+    : null;
+
+  useEffect(() => {
+    if (!live?.finishedMatch || !activeBossId) return;
+    if (live.heroCumulativeNetBb > 0) {
+      recordBossMatchResult(activeBossId, live.heroCumulativeNetBb);
+    }
+  }, [live?.finishedMatch, live?.heroCumulativeNetBb, activeBossId]);
 
   const duelTerminalKey =
     live && live.pokerState.terminal.isTerminal
@@ -618,6 +635,15 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
       )}
       <div className={styles.duelTopRow}>
         <div className={styles.duelBadges}>
+          {activeBossSpec && (
+            <Chip>
+              {loc(
+                `Boss Stage ${activeBossSpec.stage}: ${activeBossSpec.name}`,
+                `Босс ${activeBossSpec.stage}: ${activeBossSpec.name}`,
+                `בוס שלב ${activeBossSpec.stage}: ${activeBossSpec.name}`,
+              )}
+            </Chip>
+          )}
           <Chip>
             {tNodes('training.duel.handBadge', {
               hand: <PokerNotation>{live.handNumber}</PokerNotation>,
