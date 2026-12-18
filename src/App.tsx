@@ -898,6 +898,10 @@ export function App() {
                   tr.setActiveView('gauntlet');
                   return;
                 }
+                if (mode === 'pokerdle') {
+                  tr.setActiveView('pokerdle');
+                  return;
+                }
                 if (mode === 'solver_table') {
                   tr.setActiveView('solver_table');
                   return;

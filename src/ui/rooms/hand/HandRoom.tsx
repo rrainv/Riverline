@@ -525,7 +525,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
       thinking: false,
       actionBubble,
       bet:
-        state.phase === 'betting' && p.streetContributionMilliBb > 0
+        state.phase === 'betting' && !state.terminal.isTerminal && p.streetContributionMilliBb > 0
           ? formatAmountWithUnit(p.streetContributionMilliBb, unit)
           : undefined,
       cards,
@@ -563,7 +563,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
       : heroStackMilliBb;
   const effectiveStackMilliBb = Math.min(heroStackMilliBb, maxOppStackMilliBb);
   const effectiveSpr =
-    displayPotMilliBb > 0 && !state.terminal.isTerminal
+    displayPotMilliBb > 0 && !state.terminal.isTerminal && state.street !== 'preflop'
       ? effectiveStackMilliBb / displayPotMilliBb
       : null;
 
