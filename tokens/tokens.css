@@ -152,6 +152,9 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);       /* fluid deceleration: things arriving */
   --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);     /* things travelling A to B: ring, pointer */
   --ease-spring: cubic-bezier(0.22, 1.18, 0.36, 1); /* refined gentle settle: chips landing, seat pop */
+  --ease-spring-snappy: cubic-bezier(0.22, 1.24, 0.36, 1);
+  --ease-spring-soft: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-card: cubic-bezier(0.2, 0.85, 0.25, 1);
   --ease-exit: cubic-bezier(.55,0,.8,.4);      /* things leaving: folds, dismissals */
   --stagger-s: 12ms;   /* grids (turn cards, matrix cells) */
   --stagger-m: 70ms;   /* lists and option tickets */
