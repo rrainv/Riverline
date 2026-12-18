@@ -323,6 +323,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
     ? live.pokerState.players.reduce((sum, p) => sum + p.totalPotContributionMilliBb, 0)
     : live.pokerState.potMilliBb;
   const potBb = Math.round((rawPotMilliBb / 1000) * 10) / 10;
+  const potDisplay = formatNumber(potBb, { maximumFractionDigits: 1 });
 
   const isShowdown =
     live.pokerState.terminal.isTerminal && live.pokerState.terminal.reason === 'showdown';
@@ -656,26 +657,26 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
         message={
           live.pokerState.terminal.isTerminal
             ? loc(
-                `Hand ${live.handNumber} complete (pot ${potBb.toFixed(1)} bb). Check the action rail on the right or press Equity (E) to inspect the runout.`,
-                `Раздача ${live.handNumber} завершена (банк ${potBb.toFixed(1)} bb). Проверьте ленту действий справа или нажмите Эквити (E).`,
-                `יד ${live.handNumber} הסתיימה (קופה ${potBb.toFixed(1)} bb). בדוק את יומן המהלכים מימין או לחץ Equity (E).`,
+                `Hand ${live.handNumber} complete (pot ${potDisplay} bb). Check the action rail on the right or press Equity (E) to inspect the runout.`,
+                `Раздача ${live.handNumber} завершена (банк ${potDisplay} bb). Проверьте ленту действий справа или нажмите Эквити (E).`,
+                `יד ${live.handNumber} הסתיימה (קופה ${potDisplay} bb). בדוק את יומן המהלכים מימין או לחץ Equity (E).`,
               )
             : live.botStyle === 'loose_aggressive'
               ? loc(
-                  `Astra is in Pressure Reg mode (${live.pokerState.street}, pot ${potBb.toFixed(1)} bb) — expect wider 3-bets and turn barrels; trap strong hands and defend bluff-catchers.`,
-                  `Астра играет агрессивно (${live.pokerState.street}, банк ${potBb.toFixed(1)} bb) — ждите широкие 3-беты и баррели; чаще ловите блефы и слоуплейте сильные руки.`,
-                  `אסטרה במצב לחץ אגרסיבי (${live.pokerState.street}, קופה ${potBb.toFixed(1)} bb) — צפה ל-3-בטים רחבים וברלים; הגן על בלאף-קצ׳רים.`,
+                  `Astra is in Pressure Reg mode (${live.pokerState.street}, pot ${potDisplay} bb) — expect wider 3-bets and turn barrels; trap strong hands and defend bluff-catchers.`,
+                  `Астра играет агрессивно (${live.pokerState.street}, банк ${potDisplay} bb) — ждите широкие 3-беты и баррели; чаще ловите блефы и слоуплейте сильные руки.`,
+                  `אסטרה במצב לחץ אגרסיבי (${live.pokerState.street}, קופה ${potDisplay} bb) — צפה ל-3-בטים רחבים וברלים; הגן על בלאף-קצ׳רים.`,
                 )
               : live.botStyle === 'tight_aggressive'
                 ? loc(
-                    `Astra is playing Tight (${live.pokerState.street}, pot ${potBb.toFixed(1)} bb) — steal blinds aggressively and respect big turn/river raises.`,
-                    `Астра играет тайтово (${live.pokerState.street}, банк ${potBb.toFixed(1)} bb) — чаще стилите блайнды и уважайте крупные рейзы на тёрне и ривере.`,
-                    `אסטרה משחקת הדוק (${live.pokerState.street}, קופה ${potBb.toFixed(1)} bb) — גנוב בליינדים בתדירות גבוהה וכבד רייזים גדולים בטרן ובריבר.`,
+                    `Astra is playing Tight (${live.pokerState.street}, pot ${potDisplay} bb) — steal blinds aggressively and respect big turn/river raises.`,
+                    `Астра играет тайтово (${live.pokerState.street}, банк ${potDisplay} bb) — чаще стилите блайнды и уважайте крупные рейзы на тёрне и ривере.`,
+                    `אסטרה משחקת הדוק (${live.pokerState.street}, קופה ${potDisplay} bb) — גנוב בליינדים בתדירות גבוהה וכבד רייזים גדולים בטרן ובריבר.`,
                   )
                 : loc(
-                    `Hand ${live.handNumber} vs Balanced Astra (${live.pokerState.street}, pot ${potBb.toFixed(1)} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). Play your range cleanly — Astra only sees her own cards.`,
-                    `Раздача ${live.handNumber} против сбалансированной Астры (${live.pokerState.street}, банк ${potBb.toFixed(1)} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). Астра видит только свои карты.`,
-                    `יד ${live.handNumber} מול אסטרה מאוזנת (${live.pokerState.street}, קופה ${potBb.toFixed(1)} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). אסטרה רואה רק את הקלפים שלה.`,
+                    `Hand ${live.handNumber} vs Balanced Astra (${live.pokerState.street}, pot ${potDisplay} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). Play your range cleanly — Astra only sees her own cards.`,
+                    `Раздача ${live.handNumber} против сбалансированной Астры (${live.pokerState.street}, банк ${potDisplay} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). Астра видит только свои карты.`,
+                    `יד ${live.handNumber} מול אסטרה מאוזנת (${live.pokerState.street}, קופה ${potDisplay} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). אסטרה רואה רק את הקלפים שלה.`,
                   )
         }
         compact
@@ -693,19 +694,31 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
             chipsToPotSeats={[...activeMotion.chipSeats]}
           />
 
-          {isHeroTurn ? (
+          {!live.finishedMatch && !live.pokerState.terminal.isTerminal ? (
             <Panel title={t('training.duel.heading')} tier={{ tier: 'exact', detail: t('tier.detail.priceOnly') }}>
               <div className={styles.spotSummary}>
                 <OptionTickets
-                  tickets={tickets}
-                  selectedTicketId={selectedTicket ?? undefined}
-                  onSelectTicket={(id) =>
-                    store.selectDuelTicket(id as 'fold' | 'check' | 'call' | 'bet' | 'raise')
+                  tickets={
+                    isHeroTurn
+                      ? tickets
+                      : tickets.length > 0
+                        ? tickets.map((tk) => ({ ...tk, disabled: true }))
+                        : [
+                            { id: 'fold', shortcut: shortcuts.fold, label: t('training.duel.fold'), disabled: true },
+                            { id: 'check', shortcut: shortcuts.call, label: t('training.duel.check'), disabled: true },
+                            { id: 'raise', shortcut: shortcuts.raise, label: t('training.duel.raiseTo'), disabled: true },
+                          ]
                   }
-                  ladderLabel={sizes.length > 0 ? t('training.duel.ladderLabel') : undefined}
-                  sizes={sizes}
-                  selectedSizeId={selectedSizeId ?? undefined}
+                  selectedTicketId={isHeroTurn ? (selectedTicket ?? undefined) : undefined}
+                  onSelectTicket={(id) => {
+                    if (!isHeroTurn) return;
+                    store.selectDuelTicket(id as 'fold' | 'check' | 'call' | 'bet' | 'raise');
+                  }}
+                  ladderLabel={isHeroTurn && sizes.length > 0 ? t('training.duel.ladderLabel') : undefined}
+                  sizes={isHeroTurn ? sizes : []}
+                  selectedSizeId={isHeroTurn ? (selectedSizeId ?? undefined) : undefined}
                   onSelectSize={(sizeId) => {
+                    if (!isHeroTurn) return;
                     store.selectDuelSize(sizeId);
                     const nextTicket = legal?.bet.available
                       ? 'bet'
@@ -715,6 +728,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                     store.selectDuelTicket(nextTicket);
                   }}
                   onAdjustSize={(sizeId, val) => {
+                    if (!isHeroTurn) return;
                     store.adjustDuelSize(sizeId, val);
                     const nextTicket = legal?.bet.available
                       ? 'bet'
@@ -725,7 +739,9 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                   }}
                   onResetSizes={() => store.resetDuelSizes()}
                   confirmLabel={t('training.duel.confirmAction')}
+                  hint={!isHeroTurn ? t('training.duel.thinking') : undefined}
                   onConfirm={() => {
+                    if (!isHeroTurn) return;
                     playTableSound(
                       selectedTicket === 'fold'
                         ? 'fold'
@@ -735,10 +751,10 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                     );
                     void store.confirmDuelAction();
                   }}
-                  confirmDisabled={!selectedTicket}
+                  confirmDisabled={!isHeroTurn || !selectedTicket}
                 />
 
-                {activePreset ? (
+                {isHeroTurn && activePreset ? (
                   <p className={styles.duelPriceLine}>
                     {tNodes('training.duel.selectedPriceLine', {
                       call: <PokerNotation>{activePreset.costLineValues.callBb}</PokerNotation>,

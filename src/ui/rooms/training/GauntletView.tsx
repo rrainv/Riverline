@@ -5,7 +5,7 @@ import {
   decodeGauntletChallenge,
   encodeGauntletChallenge,
 } from '../../../domain/training/gauntletStore';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
@@ -15,7 +15,7 @@ import { Panel } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import styles from './SpotSandboxView.module.css';
 
-export function GauntletView() {
+export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) {
   const store = useMemo(() => createGauntletStore(1), []);
   const [challengeNotice, setChallengeNotice] = useState<string | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
@@ -118,6 +118,11 @@ export function GauntletView() {
               </p>
             </div>
             <div className={styles.barRow}>
+              {onBack && (
+                <Button variant="secondary" onClick={onBack}>
+                  {loc('← Back to Play', '← Назад в Игру', 'חזרה למשחק →')}
+                </Button>
+              )}
               <Button
                 variant="primary"
                 onClick={() => {
@@ -157,6 +162,11 @@ export function GauntletView() {
       >
         <div className={styles.colStack}>
           <div className={styles.barRow}>
+            {onBack && (
+              <Button variant="secondary" onClick={onBack}>
+                {loc('← Back', '← Назад', 'חזרה →')}
+              </Button>
+            )}
             <Chip>
               <PokerNotation>{spot.handClass}</PokerNotation>
             </Chip>

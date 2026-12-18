@@ -4,6 +4,7 @@ import {
   getNativeCapabilities,
   isTauriDesktop,
   loadDesktopTurnModel,
+  type TurnModelMetadata,
 } from '../../../domain/desktop/desktopBridge';
 import { navigateTo } from '../../../domain/shellState';
 import { classifyBoardTexture } from '../../../domain/equity/boardTexture';
@@ -110,6 +111,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   const [saveRangeName, setSaveRangeName] = useState('');
   const [nativeThreads, setNativeThreads] = useState<number | null>(null);
   const [loadedOnnxPath, setLoadedOnnxPath] = useState<string | null>(null);
+  const [loadedOnnxMeta, setLoadedOnnxMeta] = useState<TurnModelMetadata | null>(null);
   const [rlmPanelOpen, setRlmPanelOpen] = useState(false);
   const [rlmPathDraft, setRlmPathDraft] = useState('models/riverline_turn_v1.rlm');
   const [rlmKeyDraft, setRlmKeyDraft] = useState('');
@@ -493,7 +495,17 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
             dir="ltr"
           >
             {loadedOnnxPath
-              ? loc('Neural Flop: Ready', 'Нейро-флоп: Готов', 'פלופ נוירלי: מוכן')
+              ? loadedOnnxMeta
+                ? loc(
+                    `Neural Flop: Estimated (${loadedOnnxMeta.abstraction})`,
+                    `Нейро-флоп: Оценка (${loadedOnnxMeta.abstraction})`,
+                    `פלופ נוירלי: הערכה (${loadedOnnxMeta.abstraction})`,
+                  )
+                : loc(
+                    'Neural Flop: Uncharacterized (dev)',
+                    'Нейро-флоп: Без метаданных (dev)',
+                    'פלופ נוירלי: ללא מטא-דאטה (dev)',
+                  )
               : loc('Neural Flop: Standby', 'Нейро-флоп: Ожидание', 'פלופ נוירלי: המתנה')}
           </span>
           {isTauriDesktop() && (
@@ -555,12 +567,20 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   .then((res) => {
                     if (res?.loadedModelPath) {
                       setLoadedOnnxPath(res.loadedModelPath);
+                      setLoadedOnnxMeta(res.metadata ?? null);
+                      const m = res.metadata;
                       setRlmStatusMsg(
-                        loc(
-                          `Loaded in memory (${res.inputDim}→${res.outputDim}). Depth-limited neural flop solving is active.`,
-                          `Загружено в память (${res.inputDim}→${res.outputDim}). Нейро-солвер флопа активен.`,
-                          `נטען לזיכרון (${res.inputDim}→${res.outputDim}). פתרון פלופ נוירלי פעיל.`,
-                        ),
+                        m
+                          ? loc(
+                              `Loaded RLM2 in memory (${m.abstraction}, ${m.trainSpots.toLocaleString()} spots, SPR ${m.trainedSprMin}..${m.trainedSprMax}${m.valWMaePct != null ? `, val ${m.valWMaePct.toFixed(2)}% pot` : ''}). Trust: Estimated.`,
+                              `Загружено RLM2 в память (${m.abstraction}, ${m.trainSpots.toLocaleString()} спотов, SPR ${m.trainedSprMin}..${m.trainedSprMax}). Статус: Оценка.`,
+                              `נטען RLM2 לזיכרון (${m.abstraction}, ${m.trainSpots.toLocaleString()} ספוטים, SPR ${m.trainedSprMin}..${m.trainedSprMax}). אמון: הערכה.`,
+                            )
+                          : loc(
+                              `Loaded in memory (${res.inputDim}→${res.outputDim}). No RLM2 manifest: badged Uncharacterized (dev only).`,
+                              `Загружено в память (${res.inputDim}→${res.outputDim}). Нет манифеста RLM2: статус без метаданных (только dev).`,
+                              `נטען לזיכרון (${res.inputDim}→${res.outputDim}). ללא מניפסט RLM2: ללא מטא-דאטה (פיתוח בלבד).`,
+                            ),
                       );
                     } else {
                       setRlmStatusMsg(
@@ -1181,15 +1201,45 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 <p className={styles.panelDesc}>{solver.errorMessageSignal.value}</p>
               )}
 
-              {evSummary && (
-                <FactTileRow>
-                  <FactTile label={t('strategy.solver.oopEvLabel')} value={evSummary.oopEvBb} decimals={2} unit="bb" instant />
-                  <FactTile label={t('strategy.solver.ipEvLabel')} value={evSummary.ipEvBb} decimals={2} unit="bb" instant />
-                  {evSummary.riverCardsEvaluated ? (
-                    <FactTile label={t('strategy.solver.riversEvaluatedLabel')} value={evSummary.riverCardsEvaluated} instant />
-                  ) : null}
-                </FactTileRow>
-              )}
+              {evSummary && (() => {
+                const rootPotBb = solver.potBbSignal.value;
+                const expectedRakeBb = Math.max(
+                  0,
+                  Math.round((rootPotBb - (evSummary.oopEvBb + evSummary.ipEvBb)) * 100) / 100,
+                );
+                const showRakeTile = solver.rakePctSignal.value > 0 && expectedRakeBb > 0.005;
+                const tileCount =
+                  2 + (showRakeTile ? 1 : 1) + (evSummary.riverCardsEvaluated ? 1 : 0);
+                return (
+                  <FactTileRow columns={tileCount === 4 ? 4 : 3}>
+                    <FactTile label={t('strategy.solver.oopEvLabel')} value={evSummary.oopEvBb} decimals={2} unit="bb" instant />
+                    <FactTile label={t('strategy.solver.ipEvLabel')} value={evSummary.ipEvBb} decimals={2} unit="bb" instant />
+                    {showRakeTile ? (
+                      <FactTile
+                        label={loc('Expected rake', 'Ожидаемый рейк', 'רייק צפוי')}
+                        value={expectedRakeBb}
+                        decimals={2}
+                        unit="bb"
+                        note={`${formatNumber(solver.rakePctSignal.value)}% · ${formatNumber(solver.rakeCapBbSignal.value)} bb`}
+                        derivation={`Pot ${rootPotBb.toFixed(2)} bb = OOP ${evSummary.oopEvBb.toFixed(2)} bb + IP ${evSummary.ipEvBb.toFixed(2)} bb + Rake ${expectedRakeBb.toFixed(2)} bb`}
+                        instant
+                      />
+                    ) : (
+                      <FactTile
+                        label={t('strategy.solver.potLabel')}
+                        value={rootPotBb}
+                        decimals={2}
+                        unit="bb"
+                        derivation={`Pot ${rootPotBb.toFixed(2)} bb = OOP ${evSummary.oopEvBb.toFixed(2)} bb + IP ${evSummary.ipEvBb.toFixed(2)} bb`}
+                        instant
+                      />
+                    )}
+                    {evSummary.riverCardsEvaluated ? (
+                      <FactTile label={t('strategy.solver.riversEvaluatedLabel')} value={evSummary.riverCardsEvaluated} instant />
+                    ) : null}
+                  </FactTileRow>
+                );
+              })()}
             </Panel>
           </div>
 
@@ -1218,6 +1268,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   dominantAction: hand.bestActionLabel,
                   dominantPct: domFreq,
                   isCloseCall: hand.isCloseCall,
+                  street: board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop',
                 });
                 return (
                   <Panel
@@ -1675,6 +1726,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                             dominantAction: selectedCellSummary.dominantActionLabel,
                             dominantPct: domFreq,
                             isCloseCall: selectedCellSummary.isCloseCall,
+                            street: board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop',
                           });
                           addPinnedNote({
                             title: `${selectedCellSummary.handClass} · ${board.join(' ')}`,
@@ -1698,6 +1750,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         dominantAction: selectedCellSummary.dominantActionLabel,
                         dominantPct: domFreq,
                         isCloseCall: selectedCellSummary.isCloseCall,
+                        street: board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop',
                       });
                       return (
                         <p className={styles.panelDesc}>
@@ -1779,7 +1832,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     ))}
                   </div>
                   <p className={styles.panelDesc}>{activePilotSpot.abstractionLabel}</p>
-                  <FactTileRow>
+                  <FactTileRow columns={3}>
                     <FactTile label={t('strategy.solver.potLabel')} value={activePilotSpot.potBb} unit="bb" instant />
                     <FactTile label={t('strategy.solver.oopEvLabel')} value={activePilotSpot.oopEvBb} decimals={2} unit="bb" instant />
                     <FactTile label={t('strategy.solver.ipEvLabel')} value={activePilotSpot.ipEvBb} decimals={2} unit="bb" instant />
@@ -1904,7 +1957,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         }))}
                     />
                   </PanelSection>
-                  <FactTileRow>
+                  <FactTileRow columns={3}>
                     <FactTile label="OOP $EV" value={icmResult.oopEvPrize} decimals={2} unit="$" instant />
                     <FactTile label="IP $EV" value={icmResult.ipEvPrize} decimals={2} unit="$" instant />
                     <FactTile
@@ -1994,7 +2047,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         : `Checking beats betting by ${formatNumber(Math.abs(mw.evDeltaBb), { maximumFractionDigits: 2 })} bb (${formatNumber(Math.round(mw.foldAllProb * 100))}% fold-all against ${mwPlayers - 1} defenders).`}
                     </p>
                   </div>
-                  <FactTileRow>
+                  <FactTileRow columns={3}>
                     <FactTile label="EV(Bet)" value={mw.evBetBb} decimals={2} unit="bb" instant />
                     <FactTile label="EV(Check)" value={mw.evCheckBb} decimals={2} unit="bb" instant />
                     <FactTile
@@ -2251,6 +2304,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   dominantAction: menuCell.dominantActionLabel,
                   dominantPct: domFreq,
                   isCloseCall: menuCell.isCloseCall,
+                  street: board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop',
                 });
                 addPinnedNote({
                   title: `${menuCell.handClass} · ${board.join(' ')}`,

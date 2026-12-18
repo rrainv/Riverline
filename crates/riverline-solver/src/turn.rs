@@ -1052,7 +1052,9 @@ impl TurnSolverCore {
                 let tm1_b = (t - 1.0).powf(self.beta);
                 tm1_b / (tm1_b + 1.0)
             };
-            let strat_weight = (t / (t + 1.0)).powf(self.gamma);
+            // Telescoped DCFR average-strategy weight (`t^gamma`), equivalent to discounting
+            // `cum_strat` by `(t/(t+1))^gamma` each iteration.
+            let strat_weight = t.powf(self.gamma);
 
             self.traverse_turn(0, 0, &unit, &ip_p, pos_disc, neg_disc, strat_weight, &mut root_cfv);
             self.traverse_turn(0, 1, &unit, &oop_p, pos_disc, neg_disc, strat_weight, &mut root_cfv);

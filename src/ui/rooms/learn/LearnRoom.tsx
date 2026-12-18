@@ -1,7 +1,9 @@
 import type { LearnStore } from '../../../domain/learn';
+import { GTO_CONCEPT_IDS } from '../../../domain/learn/gtoConcepts';
 import type { RouteId } from '../../../domain/shellState';
 import type { ExternalSolverSpotInput } from '../../../domain/solver';
-import { t } from '../../../i18n';
+import { LEARN_CONCEPT_IDS } from '../../../engine-api';
+import { formatNumber, t } from '../../../i18n';
 import { LearnGlossaryView } from './LearnGlossaryView';
 import { LearnPathView } from './LearnPathView';
 import styles from './LearnRoom.module.css';
@@ -28,7 +30,11 @@ export function LearnRoom({
         <header className={styles.roomHeader}>
           <div className={styles.headingGroup}>
             <h1 className={styles.roomTitle}>{t('learn.title')}</h1>
-            <p className={styles.roomSubtitle}>{t('learn.subtitle')}</p>
+            <p className={styles.roomSubtitle}>
+              {t('learn.subtitle', {
+                count: formatNumber(LEARN_CONCEPT_IDS.length + GTO_CONCEPT_IDS.length),
+              })}
+            </p>
           </div>
         </header>
       )}

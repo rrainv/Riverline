@@ -55,17 +55,27 @@ export function CommandPalette({
   const listId = useId();
   const lang = appearanceSignal.value.lang;
 
+  const showDevKit =
+    activeRoute === 'kit' ||
+    (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('kit'));
+
   const baseItems: readonly CommandPaletteItem[] = useMemo(
     () =>
-      ALL_ROUTE_IDS.map((id) => ({
+      ALL_ROUTE_IDS.filter((id) => id !== 'kit' || showDevKit).map((id) => ({
         id,
         group: 'rooms' as const,
-        label: t(`rooms.${id}.title`, undefined, lang),
+        label:
+          id === 'hand' || id === 'kit'
+            ? t(`rooms.${id}.title`, undefined, lang)
+            : t(`rooms.${id}.nav`, undefined, lang),
         iconRoute: id,
         onSelect: () => navigateTo(id),
         searchIndex: [
           id,
           ROUTE_PATHS[id],
+          CATALOGUES.en?.[`rooms.${id}.nav`],
+          CATALOGUES.ru?.[`rooms.${id}.nav`],
+          CATALOGUES.he?.[`rooms.${id}.nav`],
           CATALOGUES.en?.[`rooms.${id}.title`],
           CATALOGUES.ru?.[`rooms.${id}.title`],
           CATALOGUES.he?.[`rooms.${id}.title`],
@@ -74,7 +84,7 @@ export function CommandPalette({
           .join(' ')
           .toLowerCase(),
       })),
-    [lang, activeRoute],
+    [lang, activeRoute, showDevKit],
   );
 
   const items = useMemo(
