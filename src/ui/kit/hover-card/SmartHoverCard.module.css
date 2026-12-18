@@ -24,11 +24,9 @@
 }
 
 .popover {
-  position: absolute;
-  top: calc(100% + var(--sp-2));
-  inset-inline-start: 0;
+  position: fixed;
   z-index: var(--z-overlay);
-  inline-size: min(320px, 82vw);
+  inline-size: min(320px, 86vw);
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--overlay-bg) 97%, transparent);
@@ -44,11 +42,6 @@
   text-align: start;
   white-space: normal;
   animation: popIn var(--dur-1) var(--ease-spring-snappy) both;
-}
-
-.popoverEnd {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
 }
 
 @keyframes popIn {

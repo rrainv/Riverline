@@ -4,9 +4,11 @@ pub mod request_guard;
 pub mod solver_commands;
 pub mod storage_commands;
 pub mod updater_commands;
+pub mod window_state;
 
 use lan_companion::LanCompanionState;
 use solver_commands::NativeSolverState;
+use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -17,6 +19,19 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(NativeSolverState::default())
         .manage(LanCompanionState::default())
+        .setup(|app| {
+            if let Some(win) = app.get_webview_window("main") {
+                window_state::restore_window_state(app.handle(), &win);
+            }
+            Ok(())
+        })
+        .on_window_event(|win, event| {
+            if matches!(event, WindowEvent::CloseRequested { .. }) {
+                if let Some(wv) = win.app_handle().get_webview_window(win.label()) {
+                    window_state::save_window_state(win.app_handle(), &wv);
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             lan_companion::start_lan_companion,
             lan_companion::update_lan_companion,

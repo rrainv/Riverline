@@ -1,5 +1,7 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { langSignal, THEME_IDS, updateAppearance } from './domain/appearance';
+import { detectSmartPaste, type SmartPasteDetection } from './domain/clipboard/smartPaste';
+import { recordDiagnostic, startFrameStallMonitor } from './domain/diagnostics/flightRecorder';
 import {
   activeGameSettingsSignal,
   isTournamentGameSettings,
@@ -40,6 +42,7 @@ import {
 import {
   CARD_RANKS,
   deriveStackGear,
+  getSharedEngineClient,
   LEARN_CONCEPT_IDS,
   STRATEGY_FAMILIES,
   STRATEGY_STACK_DEPTHS,
@@ -48,7 +51,9 @@ import {
   type TrainingDrillTarget,
 } from './engine-api';
 import { CATALOGUES, formatNumber, loc, t } from './i18n';
+import { RoomErrorBoundary } from './ui/kit/error-boundary/RoomErrorBoundary';
 import type { CommandPaletteItem } from './ui/kit/overlay/CommandPalette';
+import { Toast } from './ui/kit/overlay/Overlay';
 import { AppShell } from './ui/kit/shell/AppShell';
 import shellStyles from './ui/kit/shell/AppShell.module.css';
 import type { SideRailSectionItem } from './ui/kit/shell/SideRail';
@@ -88,6 +93,72 @@ export function App() {
   // Subscribe to language and lazy-store readiness at top level so rooms re-render cleanly.
   void langSignal.value;
   void lazyStoreVersionSignal.value;
+  const [pasteHint, setPasteHint] = useState<SmartPasteDetection | null>(null);
+
+  useEffect(() => {
+    const stopFrameMonitor = startFrameStallMonitor();
+    const isEditableTarget = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target)) return;
+      // Undo / Redo in Equity
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z') {
+        if (activeRouteSignal.value === 'equity') {
+          const eq = peekEquityStore();
+          if (eq) {
+            const did = e.shiftKey ? eq.redo() : eq.undo();
+            if (did) e.preventDefault();
+          }
+        }
+        return;
+      }
+      // 1-6 quick room jump when no modifier keys are held
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !paletteOpenSignal.value) {
+        const dockMap: Record<string, 'home' | 'training' | 'strategy' | 'review' | 'nights' | 'learn'> = {
+          '1': 'home',
+          '2': 'training',
+          '3': 'strategy',
+          '4': 'review',
+          '5': 'nights',
+          '6': 'learn',
+        };
+        const target = dockMap[e.key];
+        if (target && target !== activeRouteSignal.value) {
+          e.preventDefault();
+          navigateTo(target);
+        }
+      }
+    };
+
+    const onGlobalPaste = (e: ClipboardEvent) => {
+      if (isEditableTarget(e.target)) return;
+      const text = e.clipboardData?.getData('text/plain');
+      if (!text) return;
+      const detected = detectSmartPaste(text);
+      if (detected) {
+        recordDiagnostic('paste', `Smart paste detected: ${detected.kind}`);
+        setPasteHint(detected);
+      }
+    };
+
+    window.addEventListener('keydown', onGlobalKeyDown);
+    window.addEventListener('paste', onGlobalPaste);
+    return () => {
+      stopFrameMonitor();
+      window.removeEventListener('keydown', onGlobalKeyDown);
+      window.removeEventListener('paste', onGlobalPaste);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!pasteHint) return;
+    const timer = window.setTimeout(() => setPasteHint(null), 9000);
+    return () => window.clearTimeout(timer);
+  }, [pasteHint]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -117,6 +188,8 @@ export function App() {
 
     wave1Id = scheduleIdle(() => {
       if (cancelled) return;
+      // Pre-warm the background engine worker before the user clicks Equity or Solver.
+      getSharedEngineClient();
       StrategyRoom.preload();
       TrainingRoom.preload();
       ReviewRoom.preload();
@@ -872,6 +945,7 @@ export function App() {
           {t('storage.degradedBanner')}
         </div>
       )}
+      <RoomErrorBoundary roomKey={route} onGoHome={() => navigateTo('home')}>
       {route === 'home' && homeStore ? (
         <HomeRoom
           store={homeStore}
@@ -1252,6 +1326,64 @@ export function App() {
       ) : (
         <section aria-busy="true" />
       )}
+      </RoomErrorBoundary>
+      <Toast
+        open={pasteHint !== null}
+        message={
+          pasteHint?.kind === 'hand_history'
+            ? loc(
+                `Hand history detected (${pasteHint.summary})`,
+                `Распознана история раздачи (${pasteHint.summary})`,
+                `זוהתה היסטוריית יד (${pasteHint.summary})`,
+              )
+            : pasteHint?.kind === 'spot_intent'
+              ? loc(
+                  `Spot detected: ${pasteHint.intent.rawQuery}`,
+                  `Распознан спот: ${pasteHint.intent.rawQuery}`,
+                  `זוהה ספוט: ${pasteHint.intent.rawQuery}`,
+                )
+              : ''
+        }
+        actionLabel={
+          pasteHint?.kind === 'hand_history'
+            ? loc('Open in Review', 'Открыть в разборе', 'פתח בסקירה')
+            : pasteHint?.kind === 'spot_intent' && pasteHint.intent.kind === 'equity_matchup'
+              ? loc('Open in Equity', 'Открыть в эквити', 'פתח באקוויטי')
+              : loc('Open in Solver', 'Открыть в солвере', 'פתח בסולבר')
+        }
+        onAction={() => {
+          const current = pasteHint;
+          setPasteHint(null);
+          if (!current) return;
+          if (current.kind === 'hand_history') {
+            navigateTo('review');
+            void loadReviewStore().then((rev) => {
+              rev.setActiveSideTab('saved');
+              void rev.refreshSavedLibrary();
+            });
+          } else if (current.intent.kind === 'equity_matchup') {
+            const { hero, villains, board } = current.intent;
+            navigateTo('equity');
+            void loadEquityStore().then((eq) => {
+              eq.loadExternalMatchup({
+                board,
+                players: [
+                  { label: 'Hero', rawInput: hero, isHero: true },
+                  ...villains.map((v, i) => ({
+                    label: `Villain ${i + 1}`,
+                    rawInput: v,
+                    isHero: false,
+                  })),
+                ],
+              });
+            });
+          } else {
+            navigateTo('strategy');
+            void loadStrategyStore().then((st) => st.hydrate());
+          }
+        }}
+        onDismiss={() => setPasteHint(null)}
+      />
     </AppShell>
   );
 }

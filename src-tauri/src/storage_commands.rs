@@ -37,6 +37,15 @@ pub fn write_backup_file(folder: String, json_payload: String) -> Result<String,
     let target = dir.join(BACKUP_FILE_NAME);
     let prev = dir.join(BACKUP_PREV_NAME);
     if target.exists() {
+        // Rotate 5 rolling snapshots so accidental overwrites are always recoverable
+        for slot in (1..=4).rev() {
+            let older = dir.join(format!("riverline-backup.prev{slot}.json"));
+            let next_older = dir.join(format!("riverline-backup.prev{}.json", slot + 1));
+            if older.exists() {
+                let _ = fs::rename(&older, &next_older);
+            }
+        }
+        let _ = fs::copy(&target, dir.join("riverline-backup.prev1.json"));
         let _ = fs::copy(&target, &prev);
     }
     let tmp = dir.join("riverline-backup.tmp.json");

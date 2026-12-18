@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { loc } from '../../../i18n';
 import { cx } from '../state';
 import type { BoardTextureTagId } from '../../../domain/equity/boardTexture';
@@ -28,11 +28,47 @@ export function SmartHoverCard({ trigger, title, tabs, align = 'start' }: SmartH
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [activeTabId, setActiveTabId] = useState<string>(tabs[0]?.id ?? '');
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const openTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const wrapRef = useRef<HTMLSpanElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
 
   const isOpen = hovered || pinned;
+
+  useLayoutEffect(() => {
+    if (!isOpen || !wrapRef.current || typeof window === 'undefined') {
+      setPos(null);
+      return;
+    }
+    const computePos = () => {
+      const anchor = wrapRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const popW = popRef.current?.offsetWidth || Math.min(320, window.innerWidth * 0.86);
+      const popH = popRef.current?.offsetHeight || 168;
+      const margin = 12;
+      const gap = 8;
+
+      let left = align === 'end' ? rect.right - popW : rect.left;
+      left = Math.max(margin, Math.min(left, window.innerWidth - popW - margin));
+
+      let top = rect.bottom + gap;
+      if (top + popH > window.innerHeight - margin && rect.top - gap - popH >= margin) {
+        top = rect.top - gap - popH;
+      } else {
+        top = Math.max(margin, Math.min(top, window.innerHeight - popH - margin));
+      }
+      setPos({ left, top });
+    };
+    computePos();
+    window.addEventListener('resize', computePos);
+    window.addEventListener('scroll', computePos, true);
+    return () => {
+      window.removeEventListener('resize', computePos);
+      window.removeEventListener('scroll', computePos, true);
+    };
+  }, [isOpen, align, activeTabId]);
 
   useEffect(() => {
     if (!pinned) return;
@@ -118,7 +154,9 @@ export function SmartHoverCard({ trigger, title, tabs, align = 'start' }: SmartH
 
       {isOpen && activeTab && (
         <div
-          className={cx(styles.popover, align === 'end' && styles.popoverEnd)}
+          ref={popRef}
+          className={styles.popover}
+          style={pos ? { left: `${pos.left}px`, top: `${pos.top}px` } : { visibility: 'hidden' }}
           role="dialog"
           aria-label={title}
           onClick={(e) => e.stopPropagation()}

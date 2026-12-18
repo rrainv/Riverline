@@ -139,6 +139,8 @@ export interface EquityStore {
   toggleRangeBreakdownBucket(playerId: string, bucketId: RangeBreakdownBucketId): void;
   cycleRangeBreakdownBucketWeight(playerId: string, bucketId: RangeBreakdownBucketId): void;
   setRangeBreakdownFilter(playerId: string, buckets: readonly RangeBreakdownBucketId[] | null): void;
+  undo(): boolean;
+  redo(): boolean;
   recompute(): Promise<void>;
   dispose(): void;
 }
@@ -176,6 +178,62 @@ export function createEquityStore(options: {
   >({});
   const customDeadCardsSignal = signal<readonly string[]>([]);
   const handProjectionSignal = signal<EquityHandAnalysisProjection | null>(null);
+
+  interface EquityUndoSnapshot {
+    readonly board: readonly string[];
+    readonly street: EquityStreet;
+    readonly turnCard: string | null;
+    readonly riverCard: string | null;
+    readonly players: readonly EquityPlayerEntry[];
+    readonly customDeadCards: readonly string[];
+  }
+  const undoStack: EquityUndoSnapshot[] = [];
+  const redoStack: EquityUndoSnapshot[] = [];
+  const MAX_UNDO = 30;
+
+  function captureSnapshot(): EquityUndoSnapshot {
+    return {
+      board: [...boardSignal.value],
+      street: streetSignal.value,
+      turnCard: turnCardSignal.value,
+      riverCard: riverCardSignal.value,
+      players: [...playersSignal.value],
+      customDeadCards: [...customDeadCardsSignal.value],
+    };
+  }
+
+  function pushUndoSnapshot(): void {
+    if (undoStack.length >= MAX_UNDO) undoStack.shift();
+    undoStack.push(captureSnapshot());
+    redoStack.length = 0;
+  }
+
+  function restoreSnapshot(snap: EquityUndoSnapshot): void {
+    boardSignal.value = [...snap.board];
+    streetSignal.value = snap.street;
+    turnCardSignal.value = snap.turnCard;
+    riverCardSignal.value = snap.riverCard;
+    playersSignal.value = [...snap.players];
+    customDeadCardsSignal.value = [...snap.customDeadCards];
+    reconditionRangesAgainstBoardAndHands();
+    triggerRecompute();
+  }
+
+  function undo(): boolean {
+    const prev = undoStack.pop();
+    if (!prev) return false;
+    redoStack.push(captureSnapshot());
+    restoreSnapshot(prev);
+    return true;
+  }
+
+  function redo(): boolean {
+    const next = redoStack.pop();
+    if (!next) return false;
+    undoStack.push(captureSnapshot());
+    restoreSnapshot(next);
+    return true;
+  }
 
   const riverDistExpandedSignal = computed(() => {
     if (riverDistManualOverrideSignal.value !== null) {
@@ -1162,6 +1220,9 @@ export function createEquityStore(options: {
   }
 
   function clearBoard(): void {
+    if (boardSignal.value.length > 0 || turnCardSignal.value !== null || riverCardSignal.value !== null) {
+      pushUndoSnapshot();
+    }
     setBoardCards([]);
   }
 
@@ -1230,6 +1291,7 @@ export function createEquityStore(options: {
   }
 
   function selectRunoutCard(card: string): void {
+    pushUndoSnapshot();
     const street = streetSignal.value;
     if (street === 'flop') {
       turnCardSignal.value = card;
@@ -1643,6 +1705,8 @@ export function createEquityStore(options: {
     toggleRangeBreakdownBucket,
     cycleRangeBreakdownBucketWeight,
     setRangeBreakdownFilter,
+    undo,
+    redo,
     recompute,
     dispose() {
       disposed = true;
