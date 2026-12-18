@@ -23,7 +23,7 @@
 .desc {
   margin: 0;
   font-size: var(--fs-small);
-  line-height: var(--lh-base);
+  line-height: var(--lh-body);
   color: var(--text2);
 }
 

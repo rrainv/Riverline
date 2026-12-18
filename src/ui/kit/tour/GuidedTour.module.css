@@ -1,7 +1,7 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: var(--z-modal);
+  z-index: var(--z-dialog);
   background: color-mix(in srgb, var(--bg) 74%, transparent);
   backdrop-filter: blur(8px);
   display: flex;
@@ -14,7 +14,7 @@
   inline-size: min(520px, 94vw);
   background: var(--panel-bg);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line2));
-  border-radius: var(--radius-l);
+  border-radius: var(--radius);
   box-shadow: var(--elev-4);
   padding: var(--sp-6);
   display: flex;
@@ -54,20 +54,42 @@
 .body {
   margin: 0;
   font-size: var(--fs-body);
-  line-height: var(--lh-base);
+  line-height: var(--lh-body);
+  color: var(--text2);
+}
+
+.tipBox {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  background: var(--well);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-snug);
   color: var(--text2);
 }
 
 .dots {
   display: flex;
+  align-items: center;
   gap: var(--sp-2);
 }
 
 .dot {
+  appearance: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
   inline-size: 8px;
   block-size: 8px;
   border-radius: var(--radius-pill);
   background: var(--line2);
+  transition: inline-size var(--dur-2) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+
+.dot:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 
 .dotActive {

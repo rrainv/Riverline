@@ -252,15 +252,19 @@ export function realizeHandStory(facts: HandStoryFacts, locale: NarrativeLocale)
         ? `אתה בעמדת ${bidiLtr(facts.heroPosition)} עם ${heroCardsStr}.`
         : `You held ${heroCardsStr} in ${bidiLtr(facts.heroPosition)}.`;
 
-  const actionVerb = (a: HandStoryFacts['actions'][number]['action'], amt?: number): string => {
+  const actionVerb = (
+    a: HandStoryFacts['actions'][number]['action'],
+    isHero: boolean,
+    amt?: number,
+  ): string => {
     const amtStr = amt !== undefined && amt > 0 ? ` ${bidiLtr(`${fmt1(amt)} bb`)}` : '';
     if (locale === 'ru') {
-      if (a === 'fold') return 'фолд';
-      if (a === 'check') return 'чек';
-      if (a === 'call') return `колл${amtStr}`;
-      if (a === 'bet') return `бет${amtStr}`;
-      if (a === 'raise') return `рейз${amtStr}`;
-      return `олл-ин${amtStr}`;
+      if (a === 'fold') return isHero ? 'сфолдили' : 'сфолдил';
+      if (a === 'check') return isHero ? 'чекнули' : 'чекнул';
+      if (a === 'call') return isHero ? `заколлировали${amtStr}` : `заколлировал${amtStr}`;
+      if (a === 'bet') return isHero ? `поставили${amtStr}` : `поставил${amtStr}`;
+      if (a === 'raise') return isHero ? `сделали рейз${amtStr}` : `сделал рейз${amtStr}`;
+      return isHero ? `пошли в олл-ин${amtStr}` : `пошёл в олл-ин${amtStr}`;
     }
     if (locale === 'he') {
       if (a === 'fold') return 'קיפל';
@@ -293,7 +297,7 @@ export function realizeHandStory(facts: HandStoryFacts, locale: NarrativeLocale)
               ? 'אתה'
               : 'You'
           : bidiLtr(a.actor);
-        return `${who} ${actionVerb(a.action, a.amountBb)}`;
+        return `${who} ${actionVerb(a.action, a.isHero, a.amountBb)}`;
       })
       .join(', ');
 

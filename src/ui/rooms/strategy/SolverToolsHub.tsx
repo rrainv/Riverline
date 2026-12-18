@@ -50,7 +50,7 @@ const SOLVER_TOOL_CARDS: readonly SolverToolCardSpec[] = [
   {
     view: 'rangeWalk',
     badge: ['Multi-Street', 'Мультистрит', 'רב-רחובי'],
-    title: ['Range Walk', 'Проход диапазона по улицам', 'מסלול טווח ברחובות'],
+    title: ['Range Walk', 'Проход диапазона по стритам', 'מסלול טווח ברחובות'],
     description: [
       'Trace how a preflop range filters and polarizes from Flop to Turn to River across real board runouts.',
       'Проследите, как префлоп-диапазон фильтруется и поляризуется от флопа до тёрна и ривера.',

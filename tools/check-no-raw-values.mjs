@@ -18,6 +18,45 @@ const STYLE_CONTEXT_RE =
   /style|css`|transition|animation|color|background|border|shadow|fill|stroke|stop-color|stopColor|flood-color|floodColor|lighting-color|lightingColor|dur|delay|keyframes|animate/i;
 const isStyleContext = (file, line) => extname(file) === '.css' || STYLE_CONTEXT_RE.test(line);
 
+const DYNAMIC_CSS_VARS = new Set([
+  '--ring-x',
+  '--ring-y',
+  '--seat-x',
+  '--seat-y',
+  '--bet-x',
+  '--bet-y',
+  '--from-x',
+  '--from-y',
+  '--to-x',
+  '--to-y',
+]);
+
+const definedCssVars = new Set(DYNAMIC_CSS_VARS);
+function collectDefinedVars(dir) {
+  let entries = [];
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of entries) {
+    if (SKIP_DIR.has(name)) continue;
+    const p = join(dir, name);
+    const st = statSync(p);
+    if (st.isDirectory()) {
+      collectDefinedVars(p);
+      continue;
+    }
+    if (extname(name) !== '.css') continue;
+    const txt = readFileSync(p, 'utf8');
+    for (const m of txt.matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)) {
+      definedCssVars.add(m[1]);
+    }
+  }
+}
+collectDefinedVars('tokens');
+for (const r of roots) collectDefinedVars(r);
+
 const problems = [];
 function walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -36,6 +75,13 @@ function walk(dir) {
         if (line.includes('raw-ok:')) return;
         const trimmed = line.trim();
         if (trimmed.startsWith('//') || (trimmed.startsWith('/*') && trimmed.endsWith('*/'))) return;
+        if (extname(name) === '.css') {
+          for (const m of line.matchAll(/var\(\s*(--[a-zA-Z0-9-]+)\s*\)/g)) {
+            if (!definedCssVars.has(m[1])) {
+              problems.push(`${rel}:${i + 1}  undefined CSS var: ${m[1]}   ${trimmed.slice(0, 90)}`);
+            }
+          }
+        }
         const code = line
           .replace(/var\(--[\w-]+\)/g, '')
           .replace(/&#\w+;/g, '')

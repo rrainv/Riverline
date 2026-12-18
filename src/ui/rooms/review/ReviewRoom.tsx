@@ -1045,6 +1045,40 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
           </div>
         </div>
 
+        <div className={styles.summaryMeta} aria-label={loc('Hand summary metrics', 'Сводка раздачи', 'סיכום היד')}>
+          {pokerState.players.find((p) => p.playerId === record.payload.heroPlayerId)?.position && (
+            <Chip>
+              <PokerNotation>
+                {`${loc('Hero', 'Хиро', 'הירו')} ${pokerState.players.find((p) => p.playerId === record.payload.heroPlayerId)!.position}`}
+              </PokerNotation>
+            </Chip>
+          )}
+          <Chip>
+            <PokerNotation>
+              {`${formatStreetName(frameMeta.street)} · ${snap.decisions.length} ${loc('dec.', 'реш.', 'החל.')}`}
+            </PokerNotation>
+          </Chip>
+          <Chip>
+            <PokerNotation>
+              {`${loc('Pot', 'Банк', 'קופה')} ${formatAmount(pokerState.potMilliBb / 1000, unit)}`}
+            </PokerNotation>
+          </Chip>
+          {luck.isAvailable && luck.handEvBb !== null && (
+            <Chip>
+              <PokerNotation>
+                {`${loc('EV', 'EV', 'EV')} ${formatSignedAmount(luck.handEvBb, luck.unitLabel)}`}
+              </PokerNotation>
+            </Chip>
+          )}
+          {luck.isAvailable && luck.runoutLuckBb !== null && (
+            <Chip>
+              <PokerNotation>
+                {`${loc('Luck', 'Удача', 'מזל')} ${formatSignedAmount(luck.runoutLuckBb, luck.unitLabel)}`}
+              </PokerNotation>
+            </Chip>
+          )}
+        </div>
+
         <div className={styles.summaryRight}>
           <div className={styles.headerControls}>
             {!snap.isStarterSample && (
@@ -1182,7 +1216,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     </svg>
                     {loc(
                       'Solve this street in DCFR',
-                      'Решить эту улицу в DCFR',
+                      'Решить этот стрит в DCFR',
                       'פתור רחוב זה ב-DCFR',
                     )}
                   </Button>
@@ -1211,7 +1245,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
 
             <nav
               className={styles.streetTimeline}
-              aria-label={loc('Street timeline', 'Таймлайн улиц', 'ציר זמן לפי רחוב')}
+              aria-label={loc('Street timeline', 'Таймлайн стритов', 'ציר זמן לפי רחוב')}
               data-street-timeline="true"
             >
               {streetTimelineNodes.map((node) => {
