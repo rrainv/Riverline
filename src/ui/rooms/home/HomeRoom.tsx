@@ -782,6 +782,15 @@ export function HomeRoom({
                   );
                 })}
               </div>
+              {warmupChoice === null && (
+                <p className={styles.warmupVerdictText}>
+                  {loc(
+                    'Pick an action to reveal the baseline mix and quick verdict.',
+                    'Выберите действие, чтобы увидеть базовый микс и разбор.',
+                    'בחר פעולה כדי לחשוף את מיקס הבסיס וההסבר.',
+                  )}
+                </p>
+              )}
               {warmupChoice !== null && (
                 <div className={styles.warmupVerdictRow}>
                   <p className={styles.warmupVerdictText}>{getWarmupVerdict(activeWarmup.verdict)}</p>
