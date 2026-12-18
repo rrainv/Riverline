@@ -150,4 +150,25 @@ describe('src/domain/equity store & cancellation', () => {
     });
     expect(reqA).toBe(reqB);
   });
+
+  it('clears only the river card when clearing slot 4, preserving the turn card', () => {
+    const engine = createEngineClient({ mode: 'inline' });
+    const repo = createStudyRepository(createMemoryStudyBackend());
+    const store = createEquityStore({ engine, repository: repo, autoCompute: false });
+
+    // Default board is a 3-card flop; step turn then river via runouts
+    store.selectRunoutCard('Js');
+    store.selectRunoutCard('Kc');
+    expect(store.effectiveBoardSignal.value.length).toBe(5);
+    expect(store.turnCardSignal.value).toBe('Js');
+    expect(store.riverCardSignal.value).toBe('Kc');
+
+    // Clearing slot 4 (river) must keep slot 3 (turn) intact
+    store.setBoardSlotCard(4, null);
+    expect(store.riverCardSignal.value).toBeNull();
+    expect(store.turnCardSignal.value).toBe('Js');
+    expect(store.streetSignal.value).toBe('turn');
+    expect(store.effectiveBoardSignal.value.length).toBe(4);
+    expect(store.effectiveBoardSignal.value[3]).toBe('Js');
+  });
 });

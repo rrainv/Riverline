@@ -65,6 +65,7 @@ import { Lamp } from '../../kit/lamp/Lamp';
 import { TeacherStrip, type TeacherBullet } from '../../kit/teacher-strip/TeacherStrip';
 import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
+import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { Stepper } from '../../kit/stepper/Stepper';
@@ -484,9 +485,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
       mood: 'idle' as const,
       accent: 'brass' as const,
       message: loc(
-        `Pick a quick template or edit ${boardGlyphs || 'the board'} and press Solve (Space) — click any hand in the 13×13 grid to ask why it bets or checks.`,
-        `Выберите шаблон или измените доску ${boardGlyphs || ''} и нажмите «Рассчитать» (Space) — клик по любой руке в матрице 13×13 объяснит решение.`,
-        `בחר תבנית או ערוך את הלוח ${boardGlyphs || ''} ולחץ פתור (Space) — לחיצה על כל יד במטריצה תסביר למה היא מהמרת או עושה צ׳ק.`,
+        `Pick a quick template or edit ${boardGlyphs || 'the board'} and press Solve (Space). Click any hand in the 13×13 grid to ask why it bets or checks.`,
+        `Выберите шаблон или измените доску ${boardGlyphs || ''} и нажмите «Рассчитать» (Space). Клик по любой руке в матрице 13×13 объяснит решение.`,
+        `בחר תבנית או ערוך את הלוח ${boardGlyphs || ''} ולחץ פתור (Space). לחיצה על כל יד במטריצה תסביר למה היא מהמרת או עושה צ׳ק.`,
       ),
       bullets: [
         {
@@ -718,7 +719,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
             )}
 
             <Panel
-              title={t('strategy.solver.workbenchHeading')}
+              title={<PokerTerm term="dcfr">{t('strategy.solver.workbenchHeading')}</PokerTerm>}
               tier={{
                 tier: 'estimated',
                 detail:
