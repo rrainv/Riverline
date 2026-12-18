@@ -23,7 +23,11 @@ crates/*/target/
 target/
 .venv/
 data/
+!crates/riverline-solver/src/data/
+!crates/riverline-solver/src/data/preflop_eq_169.bin
 models/
 src-tauri/resources/*.dll
 src-tauri/gen/
-tools/data/cfv-river-dataset-v1.json
+tools/data/
+!crates/riverline-solver/src/data/
+!crates/riverline-solver/src/data/preflop_eq_169.bincfv-river-dataset-v1.json
