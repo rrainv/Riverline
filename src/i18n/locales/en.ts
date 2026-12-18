@@ -2390,7 +2390,7 @@ export const en: MessageCatalogue = {
   'training.gauntlet.title': '5-Spot Mixed Gauntlet',
   'training.gauntlet.progress': 'Spot {current} of {total}',
   'training.gauntlet.completeTitle': 'Gauntlet complete: {aligned}/{total} aligned',
-  'training.gauntlet.completeBody': 'Five quick spots across Push/Fold, ICM Bubble, Pot Odds, Flop C-Bet, and River Defense. Start a fresh seed whenever you want another 2-minute run.',
+  'training.gauntlet.completeBody': 'Five quick spots across Push/Fold, ICM Bubble, Pot Odds, Flop C-Bet, and River Defense. Run another 5 spots whenever you want a fresh 2-minute drill.',
   'training.gauntlet.newRunBtn': 'New 5-spot run',
   'training.gauntlet.nextBtn': 'Next spot',
   'training.gauntlet.alignedLabel': 'Aligned with engine anchor',

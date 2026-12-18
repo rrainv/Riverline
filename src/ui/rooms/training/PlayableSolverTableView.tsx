@@ -396,6 +396,7 @@ export function PlayableSolverTableView() {
             <FactTile
               label={t('strategy.solver.quiz.completeTitle')}
               value={store.alignedCountSignal.value}
+              decimals={0}
               unit={`/ ${totalHands}`}
               instant
             />
