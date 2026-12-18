@@ -17,6 +17,7 @@ import { LeakMapView } from './LeakMapView';
 import { PlanBuilderView } from './PlanBuilderView';
 import { PlaybookView } from './PlaybookView';
 import { PostflopSolverView } from './PostflopSolverView';
+import { PushFoldIcmView } from './PushFoldIcmView';
 import { RangeWalkView } from './RangeWalkView';
 import { SolverToolsHub } from './SolverToolsHub';
 import { SpotMapView } from './SpotMapView';
@@ -44,9 +45,13 @@ export function StrategyRoom({ store, onDrillSpot, onDrillTexture }: StrategyRoo
   ];
 
   const showCashRulesBar =
-    activeView !== 'playbook' && activeView !== 'postflopLab' && activeView !== 'toolsHub';
+    activeView !== 'playbook' &&
+    activeView !== 'pushFoldIcm' &&
+    activeView !== 'postflopLab' &&
+    activeView !== 'toolsHub';
   const isSecondaryTool =
     activeView === 'playbook' ||
+    activeView === 'pushFoldIcm' ||
     activeView === 'builder' ||
     activeView === 'leakMap' ||
     activeView === 'commitment' ||
@@ -106,6 +111,8 @@ export function StrategyRoom({ store, onDrillSpot, onDrillTexture }: StrategyRoo
 
       {activeView === 'playbook' ? (
         <PlaybookView store={store} />
+      ) : activeView === 'pushFoldIcm' ? (
+        <PushFoldIcmView />
       ) : activeView === 'spotMap' ? (
         <SpotMapView store={store} />
       ) : activeView === 'builder' ? (
