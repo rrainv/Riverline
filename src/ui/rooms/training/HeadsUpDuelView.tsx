@@ -742,11 +742,35 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
         eyebrow={loc('Duel Coach', 'Тренер · Дуэль', 'מאמן · דו-קרב')}
         message={
           live.pokerState.terminal.isTerminal
-            ? loc(
-                `Hand ${live.handNumber} complete (pot ${potDisplay} bb). Check the action rail on the right or press Equity (E) to inspect the runout.`,
-                `Раздача ${live.handNumber} завершена (банк ${potDisplay} bb). Проверьте ленту действий справа или нажмите Эквити (E).`,
-                `יד ${live.handNumber} הסתיימה (קופה ${potDisplay} bb). בדוק את יומן המהלכים מימין או לחץ Equity (E).`,
-              )
+            ? (() => {
+                const street = live.pokerState.street;
+                if (heroPlayer.folded && street === 'preflop' && potBb <= 4) {
+                  return loc(
+                    `Clean preflop fold. Save your chips for stronger spots and deal the next hand.`,
+                    `Чистый фолд на префлопе. Берегите стек для более сильных рук и переходите к следующей раздаче.`,
+                    `קיפול נקי בפרפלופ. שמור ז׳יטונים למצבים חזקים יותר וחלק את היד הבאה.`,
+                  );
+                }
+                if (heroPlayer.folded) {
+                  return loc(
+                    `Folded on ${street} (pot ${potDisplay} bb). If the turn or river price felt close, check the action rail or Equity (E).`,
+                    `Фолд на улице ${street} (банк ${potDisplay} bb). Если решение было близким, проверьте ленту действий или Эквити (E).`,
+                    `קיפול ב-${street} (קופה ${potDisplay} bb). אם ההחלטה הייתה צמודה, בדוק ביומן המהלכים או ב-Equity (E).`,
+                  );
+                }
+                if (potBb <= 3) {
+                  return loc(
+                    `Small ${potDisplay} bb pot settled on ${street}. Nothing major at stake; ready for the next hand.`,
+                    `Небольшой банк ${potDisplay} bb завершён на улице ${street}. Можно сразу переходить к следующей раздаче.`,
+                    `קופה קטנה של ${potDisplay} bb הסתיימה ב-${street}. מוכן ליד הבאה.`,
+                  );
+                }
+                return loc(
+                  `Hand ${live.handNumber} complete (pot ${potDisplay} bb). Check the action rail on the right or press Equity (E) to inspect the runout.`,
+                  `Раздача ${live.handNumber} завершена (банк ${potDisplay} bb). Проверьте ленту действий справа или нажмите Эквити (E).`,
+                  `יד ${live.handNumber} הסתיימה (קופה ${potDisplay} bb). בדוק את יומן המהלכים מימין או לחץ Equity (E).`,
+                );
+              })()
             : live.botStyle === 'loose_aggressive'
               ? loc(
                   `Astra is in Pressure Reg mode (${live.pokerState.street}, pot ${potDisplay} bb). Expect wider 3-bets and turn barrels; trap strong hands and defend bluff-catchers.`,
@@ -771,6 +795,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
       <div className={styles.mainGrid}>
         <div className={styles.column}>
           <FeltTable
+            compact
             pot={potBb}
             activeSeatId={live.pokerState.actingPlayerId ?? undefined}
             board={boardCards}
@@ -1089,13 +1114,28 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                 </p>
                 <TeacherCallout
                   surface="well"
+                  typingSpeed="instant"
                   mood={(live.lastHandNetBb ?? 0) >= 0 ? 'approving' : 'curious'}
-                  text={t('training.duel.postHandNote', {
-                    pot: formatNumber(potBb, {
-                      maximumFractionDigits: 1,
-                    }),
-                    street: t(`recorder.street.${live.pokerState.street}`),
-                  })}
+                  text={
+                    heroPlayer.folded && live.pokerState.street === 'preflop' && potBb <= 4
+                      ? loc(
+                          `Folded preflop (${formatNumber(potBb, { maximumFractionDigits: 1 })} bb pot). Disciplined folds with weak holdings protect your stack for profitable spots.`,
+                          `Фолд на префлопе (банк ${formatNumber(potBb, { maximumFractionDigits: 1 })} bb). Дисциплинированный фолд слабых рук сохраняет стек для плюсовых спотов.`,
+                          `קיפול בפרפלופ (קופה ${formatNumber(potBb, { maximumFractionDigits: 1 })} bb). משמעת עם ידיים חלשות שומרת את הערימה למצבים רווחיים.`,
+                        )
+                      : potBb <= 3
+                        ? loc(
+                            `Small ${formatNumber(potBb, { maximumFractionDigits: 1 })} bb pot settled on ${t(`recorder.street.${live.pokerState.street}`)}. Save deep equity checks for larger contested pots.`,
+                            `Небольшой банк ${formatNumber(potBb, { maximumFractionDigits: 1 })} bb завершён (${t(`recorder.street.${live.pokerState.street}`)}). Глубокий разбор эквити лучше оставить для крупных банков.`,
+                            `קופה קטנה של ${formatNumber(potBb, { maximumFractionDigits: 1 })} bb הסתיימה (${t(`recorder.street.${live.pokerState.street}`)}). שמור בדיקות אקוויטי עמוקות לקופות גדולות.`,
+                          )
+                        : t('training.duel.postHandNote', {
+                            pot: formatNumber(potBb, {
+                              maximumFractionDigits: 1,
+                            }),
+                            street: t(`recorder.street.${live.pokerState.street}`),
+                          })
+                  }
                 />
                 <div className={styles.actionRow}>
                   <Button

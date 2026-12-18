@@ -2,13 +2,15 @@
   position: relative;
   width: 100%;
   max-width: 740px;
-  height: 320px;
+  height: 312px;
+  margin-block-start: var(--sp-4);
   margin-inline: auto;
   user-select: none;
 }
 
 .tableStage.compactStage {
-  height: 288px;
+  height: 274px;
+  margin-block-start: var(--sp-3);
 }
 
 @media (max-height: 840px) {
@@ -457,8 +459,11 @@
 }
 
 .tagAbove .bubble {
+  left: auto;
+  right: calc(100% + 12px);
   bottom: auto;
-  top: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 .bubbleSideLeft .bubble {
