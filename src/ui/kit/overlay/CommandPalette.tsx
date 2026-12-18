@@ -102,7 +102,21 @@ export function CommandPalette({
     const spotIntent = q ? parseSpotFromText(query) : null;
     const spotItems: CommandPaletteItem[] = [];
     if (spotIntent) {
-      if (spotIntent.kind === 'pushfold_spot') {
+      if (spotIntent.kind === 'solver_spot') {
+        spotItems.push({
+          id: `spot-intent-solver-${spotIntent.board.join('')}`,
+          group: 'rooms',
+          label: loc(
+            `Open DCFR Solver: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
+            `Открыть DCFR солвер: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
+            `פתח סולבר DCFR: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
+          ),
+          hint: [spotIntent.ipPos, spotIntent.oopPos].filter(Boolean).join(' vs ') || undefined,
+          searchIndex: q,
+          iconRoute: 'strategy',
+          onSelect: () => navigateTo('strategy'),
+        });
+      } else if (spotIntent.kind === 'pushfold_spot') {
         spotItems.push({
           id: `spot-intent-pf-${spotIntent.stackBb}`,
           group: 'rooms',
