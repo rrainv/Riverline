@@ -15,6 +15,17 @@ interface SolverToolCardSpec {
 
 const SOLVER_TOOL_CARDS: readonly SolverToolCardSpec[] = [
   {
+    view: 'pushFoldIcm',
+    badge: ['Exact · ICM & ChipEV', 'Точно · ICM и ChipEV', 'מדויק · ICM ו-ChipEV'],
+    title: ['Push / Fold & ICM Solver', 'Солвер Пуш/Фолд и ICM', 'פותר פוש/פולד ו-ICM'],
+    description: [
+      'Solve 2 to 9 player short-stack Nash push/fold equilibria with exact Malmuth-Harville ICM bubble factors, antes, BBA, and up to 2 callers in under 300 ms.',
+      'Расчёт равновесий Нэша пуш/фолд на 2-9 игроков с точным ICM Malmuth-Harville, баббл-факторами, анте/BBA и до 2 коллеров быстрее 300 мс.',
+      'חשב שיווי משקל נאש פוש/פולד ל-2 עד 9 שחקנים עם ICM מדויק, פקטורי בועה, אנטה ו-BBA ועד 2 משווים בפחות מ-300 מ"ש.',
+    ],
+    cta: ['Open Push / Fold & ICM', 'Открыть Пуш/Фолд и ICM', 'פתח פוש/פולד ו-ICM'],
+  },
+  {
     view: 'textureSubset',
     badge: ['Postflop Macro', 'Макро-постфлоп', 'מאקרו פוסטפלופ'],
     title: ['12-Flop Canonical Subset', 'Набор из 12 канонических флопов', 'תת-קבוצה של 12 פלופים'],

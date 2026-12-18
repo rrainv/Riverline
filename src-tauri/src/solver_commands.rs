@@ -893,3 +893,146 @@ pub fn inspect_native_flop_node(
         }
     }
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePushFoldRequest {
+    pub stacks_bb: Vec<f64>,
+    #[serde(default)]
+    pub payouts: Vec<f64>,
+    #[serde(default = "default_sb")]
+    pub sb_bb: f64,
+    #[serde(default = "default_bb")]
+    pub bb_bb: f64,
+    #[serde(default)]
+    pub ante_bb: f64,
+    #[serde(default)]
+    pub bb_ante_bb: f64,
+    #[serde(default = "default_max_callers")]
+    pub max_callers: u8,
+    #[serde(default = "default_pf_iters")]
+    pub iters: u32,
+}
+
+fn default_sb() -> f64 {
+    0.5
+}
+fn default_bb() -> f64 {
+    1.0
+}
+fn default_max_callers() -> u8 {
+    2
+}
+fn default_pf_iters() -> u32 {
+    200
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePushFoldCallSpot {
+    pub pusher: usize,
+    pub caller: usize,
+    pub call_freq: Vec<f64>,
+    pub call_ev: Vec<f64>,
+    pub call_pct: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePushFoldOvercall {
+    pub pusher: usize,
+    pub caller1: usize,
+    pub caller2: usize,
+    pub overcall_pct: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePushFoldResponse {
+    pub num_players: usize,
+    pub is_icm: bool,
+    pub max_callers: u8,
+    pub seat_labels: Vec<String>,
+    pub hand_classes: Vec<String>,
+    pub push_freq: Vec<Vec<f64>>,
+    pub push_ev_diff: Vec<Vec<f64>>,
+    pub push_pct: Vec<f64>,
+    pub call_spots: Vec<NativePushFoldCallSpot>,
+    pub overcall_summaries: Vec<NativePushFoldOvercall>,
+    pub fold_equities: Vec<f64>,
+    pub bubble_factors: Vec<Vec<f64>>,
+    pub exploitability: f64,
+    pub exploitability_unit: String,
+    pub iterations: u32,
+    pub elapsed_ms: f64,
+    pub model_tier: String,
+    pub assumptions: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn solve_pushfold_native(
+    request: NativePushFoldRequest,
+) -> Result<NativePushFoldResponse, String> {
+    if request.iters > 5000 {
+        return Err(format!("Push/fold iterations must be <= 5000, got {}", request.iters));
+    }
+    let pf_req = riverline_solver::pushfold::PushFoldRequest {
+        stacks_bb: request.stacks_bb,
+        payouts: request.payouts,
+        sb_bb: request.sb_bb,
+        bb_bb: request.bb_bb,
+        ante_bb: request.ante_bb,
+        bb_ante_bb: request.bb_ante_bb,
+        max_callers: request.max_callers,
+        iters: request.iters,
+    };
+
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        riverline_solver::pushfold::solve_pushfold(&pf_req)
+    })
+    .await
+    .map_err(|e| format!("Push/fold solver thread failed: {e}"))??;
+
+    Ok(NativePushFoldResponse {
+        num_players: res.num_players,
+        is_icm: res.is_icm,
+        max_callers: res.max_callers,
+        seat_labels: res.seat_labels,
+        hand_classes: riverline_solver::pushfold::HAND_CLASS_LABELS
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        push_freq: res.push_freq.into_iter().map(|a| a.to_vec()).collect(),
+        push_ev_diff: res.push_ev_diff.into_iter().map(|a| a.to_vec()).collect(),
+        push_pct: res.push_pct,
+        call_spots: res
+            .call_spots
+            .into_iter()
+            .map(|c| NativePushFoldCallSpot {
+                pusher: c.pusher,
+                caller: c.caller,
+                call_freq: c.call_freq.to_vec(),
+                call_ev: c.call_ev.to_vec(),
+                call_pct: c.call_pct,
+            })
+            .collect(),
+        overcall_summaries: res
+            .overcall_summaries
+            .into_iter()
+            .map(|o| NativePushFoldOvercall {
+                pusher: o.pusher,
+                caller1: o.caller1,
+                caller2: o.caller2,
+                overcall_pct: o.overcall_pct,
+            })
+            .collect(),
+        fold_equities: res.fold_equities,
+        bubble_factors: res.bubble_factors,
+        exploitability: res.exploitability,
+        exploitability_unit: res.exploitability_unit,
+        iterations: res.iterations,
+        elapsed_ms: res.elapsed_ms,
+        model_tier: res.model_tier,
+        assumptions: res.assumptions,
+    })
+}

@@ -39,6 +39,7 @@ export interface RangeWalkSeed {
 
 export type StrategyViewId =
   | 'playbook'
+  | 'pushFoldIcm'
   | 'spotMap'
   | 'builder'
   | 'leakMap'
