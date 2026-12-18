@@ -137,11 +137,29 @@ export function navigateTo(
   route: RouteId,
   options: { pushHistory?: boolean; preserveReturn?: boolean } = {},
 ): void {
-  if (!options.preserveReturn) {
-    returnContextSignal.value = null;
+  const apply = () => {
+    if (!options.preserveReturn) {
+      returnContextSignal.value = null;
+    }
+    activeRouteSignal.value = route;
+    paletteOpenSignal.value = false;
+  };
+  const isDifferentRoute = activeRouteSignal.value !== route;
+  if (
+    isDifferentRoute &&
+    typeof document !== 'undefined' &&
+    typeof document.startViewTransition === 'function' &&
+    document.documentElement.dataset.motion !== 'reduced' &&
+    document.documentElement.dataset.pace !== 'instant'
+  ) {
+    try {
+      document.startViewTransition(apply);
+    } catch {
+      apply();
+    }
+  } else {
+    apply();
   }
-  activeRouteSignal.value = route;
-  paletteOpenSignal.value = false;
   if (
     options.pushHistory !== false &&
     typeof window !== 'undefined' &&

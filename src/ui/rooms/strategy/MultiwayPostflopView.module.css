@@ -115,12 +115,14 @@
 .barFillHero {
   height: 100%;
   background: var(--accent);
+  transition: width var(--dur-2) var(--ease-spring-soft);
 }
 
 .barFillOpp {
   height: 100%;
   background: var(--gold);
   opacity: 0.72;
+  transition: width var(--dur-2) var(--ease-spring-soft);
 }
 
 .assumptionsList {
