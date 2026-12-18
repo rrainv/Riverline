@@ -47,6 +47,7 @@ pub fn run() {
             solver_commands::solve_pushfold_native,
             solver_commands::compute_runouts_native,
             solver_commands::cancel_native_solve,
+            storage_commands::get_default_models_dir,
             storage_commands::pick_sync_folder,
             storage_commands::write_backup_file,
             storage_commands::read_backup_file,

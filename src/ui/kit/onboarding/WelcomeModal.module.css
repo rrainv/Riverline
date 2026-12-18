@@ -1,0 +1,130 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4);
+  background: var(--scrim);
+  backdrop-filter: blur(8px);
+}
+
+.card {
+  inline-size: min(560px, 94vw);
+  padding: var(--sp-6);
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--overlay-line));
+  background: var(--overlay-bg);
+  color: var(--overlay-ink);
+  box-shadow: var(--elev-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.topRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.eyebrow {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-label);
+  color: var(--accent-text);
+}
+
+.heroRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: var(--fs-lead);
+  font-weight: var(--head-w);
+  color: var(--overlay-ink);
+}
+
+.desc {
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-base);
+  color: var(--overlay-ink2);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.label {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-label);
+  color: var(--overlay-ink2);
+}
+
+.goalGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.goalCard {
+  appearance: none;
+  padding: var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--overlay-line);
+  background: color-mix(in srgb, var(--well) 65%, transparent);
+  color: var(--overlay-ink);
+  text-align: start;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+
+.goalCard:hover {
+  border-color: var(--accent);
+}
+
+.goalCardActive {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--well));
+}
+
+.goalTitle {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+}
+
+.goalSub {
+  font-size: var(--fs-caption);
+  color: var(--overlay-ink2);
+  line-height: var(--lh-tight);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-block-start: var(--sp-2);
+  border-top: 1px solid var(--overlay-line);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}

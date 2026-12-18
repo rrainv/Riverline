@@ -104,6 +104,15 @@ export interface DesktopUpdateInfo {
   readonly configured: boolean;
 }
 
+export async function getDesktopDefaultModelsDir(): Promise<string | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    return await tauriInvoke<string>('get_default_models_dir');
+  } catch {
+    return null;
+  }
+}
+
 export async function scanDesktopModelsFolder(folder: string): Promise<readonly DetectedOnnxModel[]> {
   if (!isTauriDesktop()) return [];
   return tauriInvoke<readonly DetectedOnnxModel[]>('scan_models_folder', { folder });
