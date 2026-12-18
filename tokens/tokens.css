@@ -119,6 +119,23 @@
   --fs-title: 20px;    /* panel titles */
   --fs-display: 26px;  /* screen headline, big numbers */
   --fs-hero: 38px;     /* one per screen at most: result totals */
+}
+
+/* Comfortable desktop scale parity on large 100%-DPI monitors (e.g. 1920x1080 PC) */
+@media (min-width: 1720px) and (min-height: 960px) {
+  :root {
+    --fs-micro: 11.5px;
+    --fs-caption: 13px;
+    --fs-small: 14px;
+    --fs-body: 15px;
+    --fs-lead: 17px;
+    --fs-title: 22px;
+    --fs-display: 28px;
+    --fs-hero: 42px;
+  }
+}
+
+:root {
   --lh-tight: 1.2; --lh-snug: 1.4; --lh-body: 1.5;
   --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
   --ls-label: .09em; --ls-display: -.02em;
