@@ -4,10 +4,39 @@ export type TableSoundCue = 'chip' | 'card' | 'check' | 'fold' | 'confirm' | 'wi
 
 let sharedAudioCtx: AudioContext | null = null;
 let sharedNoiseBuffer: AudioBuffer | null = null;
+const foleyBufferCache = new Map<TableSoundCue, AudioBuffer | 'missing'>();
+const foleyVolumeByCue: Partial<Record<TableSoundCue, number>> = {};
+
+/** Configure per-cue playback gain (0..1) for real acoustic foley recordings (#10). */
+export function setTableSoundVolume(cue: TableSoundCue, volume: number): void {
+  foleyVolumeByCue[cue] = Math.max(0, Math.min(1, volume));
+}
+
+/** Preload an optional CC0 acoustic foley clip from public/assets/audio/<cue>.ogg. */
+export async function preloadFoleyClip(cue: TableSoundCue, url = `/assets/audio/${cue}.ogg`): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
+  const ctx = getSharedAudioContext();
+  if (!ctx || typeof ctx.decodeAudioData !== 'function') return false;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      foleyBufferCache.set(cue, 'missing');
+      return false;
+    }
+    const arr = await res.arrayBuffer();
+    const decoded = await ctx.decodeAudioData(arr);
+    foleyBufferCache.set(cue, decoded);
+    return true;
+  } catch {
+    foleyBufferCache.set(cue, 'missing');
+    return false;
+  }
+}
 
 export function resetTableAudioContextForTest(): void {
   sharedAudioCtx = null;
   sharedNoiseBuffer = null;
+  foleyBufferCache.clear();
 }
 
 function getSharedAudioContext(): AudioContext | null {
@@ -115,6 +144,22 @@ export function playTableSound(cue: TableSoundCue, force = false): boolean {
   if (!force && !appearanceSignal.value.soundEffects) return false;
   const ctx = getSharedAudioContext();
   if (!ctx) return false;
+
+  const cachedFoley = foleyBufferCache.get(cue);
+  if (cachedFoley && cachedFoley !== 'missing' && typeof ctx.createBufferSource === 'function') {
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = cachedFoley;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(foleyVolumeByCue[cue] ?? 0.35, ctx.currentTime);
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(ctx.currentTime);
+      return true;
+    } catch {
+      // Fall through to WebAudio synthesis
+    }
+  }
 
   try {
     if (cue === 'card') {
