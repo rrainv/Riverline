@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Depth-Limited Flop DCFR Solver powered by Riverline's trained TurnCfvMlp (GTX 1660 Super).
+Depth-Limited Flop DCFR Solver powered by Riverline's trained turn model (GTX 1660 Super).
 Matches `crates/riverline-solver/examples/golden_flop.rs` (`golden_v1` tree & compact ranges)
 so its output strategy can be scored directly with `golden_flop --lock-strategy <out>`.
 
@@ -27,8 +27,9 @@ from train_turn_mlp import (
     NUM_COMBOS,
     PERM_CARD,
     PERM_COMBO,
-    TurnCfvMlp,
+    TurnCfvBase,
     board_canonical_and_stabilizer,
+    build_model,
 )
 
 GOLDEN_FLOPS = [
@@ -193,7 +194,7 @@ def build_golden_v1_tree(pot_bb: float, eff_stack_bb: float):
 
 @torch.no_grad()
 def query_mlp_over_49_turns(
-    model: TurnCfvMlp,
+    model: TurnCfvBase,
     device: torch.device,
     flop_board: List[int],
     turn_cards: List[int],
@@ -206,7 +207,7 @@ def query_mlp_over_49_turns(
     ip_reach_flop: np.ndarray,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
-    Queries the trained TurnCfvMlp across all 49 turn cards in one batched GPU pass
+    Queries the trained turn model across all 49 turn cards in one batched GPU pass
     (averaging over each turn board's canonical stabilizer G) and returns per-flop-combo
     turn-start EVs (in bb, averaged over non-colliding turns).
     """
@@ -304,7 +305,11 @@ def main():
     ckpt = torch.load(args.model, map_location=device, weights_only=False)
     if ckpt.get("abstraction_id") != 1:
         raise ValueError(f"Expected golden_v1 abstraction_id=1, got {ckpt.get('abstraction_id')}")
-    model = TurnCfvMlp(in_dim=2711, width=ckpt["width"], blocks=ckpt["blocks"]).to(device)
+    # Checkpoints without `zero_sum` predate the valid-opponent projection and use the legacy one.
+    model = build_model(
+        ckpt.get("arch", "flat"), ckpt["width"], ckpt["blocks"], ckpt.get("zero_sum", "legacy"),
+        ckpt.get("ds_width", 128), ckpt.get("ds_rounds", 2),
+    ).to(device)
     model.load_state_dict(ckpt["state_dict"])
     model.eval()
 

@@ -247,11 +247,11 @@ function AnimatedPotValue({ pot, potUnit }: { pot: number; potUnit: string }) {
   useEffect(() => {
     const startVal = prevPotRef.current;
     prevPotRef.current = pot;
-    if (startVal === pot || motionIsInstant()) {
+    if (startVal === pot || pot < startVal || motionIsInstant()) {
       setDisplayPot(pot);
       return;
     }
-    const dur = Math.max(120, readDurationMs('--dur-4'));
+    const dur = Math.max(100, readDurationMs('--dur-2'));
     let raf = 0;
     const t0 = performance.now();
     const tick = (now: number) => {

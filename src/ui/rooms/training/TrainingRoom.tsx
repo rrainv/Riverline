@@ -25,7 +25,7 @@ export function TrainingRoom({ store, onOpenReview }: TrainingRoomProps) {
       ) : activeView === 'sandbox' ? (
         <SpotSandboxView />
       ) : activeView === 'gauntlet' ? (
-        <GauntletView />
+        <GauntletView onBack={() => store.setActiveView('hub')} />
       ) : activeView === 'solver_table' ? (
         <PlayableSolverTableView />
       ) : activeView === 'duel' ? (

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "abstraction": "golden_v1",
+  "featureLayout": "turn-v1-2711",
+  "rakeFree": true,
+  "trainedSprMin": 0.35,
+  "trainedSprMax": 10.0,
+  "trainedPotMin": 4.0,
+  "trainedPotMax": 40.0,
+  "trainSpots": 1000,
+  "labelIters": 200,
+  "valWMaePct": 3.5,
+  "oodThreshold": 5.0,
+  "oodOutput": true,
+  "zeroSum": "valid_opp",
+  "exporter": "test-fixture"
+}

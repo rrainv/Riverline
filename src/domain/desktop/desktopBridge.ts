@@ -154,11 +154,35 @@ export async function installDesktopUpdate(): Promise<boolean> {
   return tauriInvoke<boolean>('install_update');
 }
 
+/** What a loaded model was trained on (present for RLM2 files; null for plain .onnx and RLM1). */
+export interface TurnModelMetadata {
+  readonly schema: number;
+  readonly abstraction: string;
+  readonly featureLayout: string;
+  readonly rakeFree: boolean;
+  readonly trainedSprMin: number;
+  readonly trainedSprMax: number;
+  readonly trainedPotMin: number;
+  readonly trainedPotMax: number;
+  readonly trainedRakePctMax?: number;
+  readonly trainedRakeCapBbMax?: number;
+  readonly arch?: string;
+  readonly trainSpots: number;
+  readonly labelIters: number;
+  readonly valWMaePct?: number | null;
+  readonly oodThreshold?: number | null;
+  readonly oodOutput: boolean;
+  readonly zeroSum?: string;
+  readonly exporter?: string;
+}
+
 export interface OnnxSlotStatus {
   readonly featureEnabled: boolean;
   readonly loadedModelPath: string | null;
   readonly inputDim: number;
   readonly outputDim: number;
+  readonly metadata: TurnModelMetadata | null;
+  readonly hasOodOutput: boolean;
 }
 
 export async function loadDesktopTurnModel(

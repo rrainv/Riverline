@@ -36,7 +36,10 @@ interface TopBarProps {
 
 export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchButtonRef }: TopBarProps) {
   const paletteShortcut = shortcutsSignal.value.palette.replace(/\+(?!$)/g, ' ');
-  const roomTitle = t(`rooms.${activeRoute}.title`);
+  const roomTitle =
+    activeRoute === 'hand' || activeRoute === 'kit'
+      ? t(`rooms.${activeRoute}.title`)
+      : t(`rooms.${activeRoute}.nav`);
   const sectionLabel =
     activeSectionLabel ??
     (activeRoute === 'settings'

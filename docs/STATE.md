@@ -5,6 +5,8 @@ Updated at the end of every session. The next session starts here.
 **Last updated:** 2026-12-10, Round-2 Audit Fixes & V1 Solver Foundation on `feat/v1-turn-rust-flop-current-reach-icm` (Rust Turn C1 Fold Scaling + C8 Hoisted Scratch & `compute_best_response`, C2 `exact_isomorphic` Guard + `mirrorDiff=0` Gate, C3–C5 Unclamped Flop Leaves + True Multi-Runout Equity Baselines + EMA/Floored Reaches, C6 ICM Stack/Rake/Swing-Normalized `NashConv`, C7 Fixed-Response Multiway BR)
 
 ## What is true now
+- **Solver audit session summary:** `docs/SOLVER_SESSION_HANDOFF.md` (branch `feat/solver-audit-fixes`, pushed, not merged). Start there when resuming solver work.
+- **Solver audit fixes (branch `feat/solver-audit-fixes`, not merged; see `docs/SOLVER_PLAN.md`):** native flop oracle shares one call between both players with an optional leaf cache (default exact), refuses raked solves, reports oracle calls and an OOD/trust field; datagen writes resumable shards, supports adaptive stopping, SPR/pot ranges and the new `golden_v2` tree; Tauri commands validate requests and key caches on full fingerprints; models can carry authenticated `RLM2` metadata with an in-graph OOD output; the training zero-sum projection now uses valid-opponent weights (`--zero-sum valid_opp`). Gates run: `cargo test` for `riverline-solver` (9 passed) and `src-tauri` (18 passed), wasm32 release build, `npm run typecheck`. Not run: retraining, real-model flop benchmark, Linux datagen script, the other npm gates (no UI change beyond a TypeScript type).
 - **V1 Solver Foundation & Round-2 Audit Fixes (`crates/riverline-solver/src/turn.rs`, `engine/solver/turn-subgame.ts`, `engine/solver/flop-subgame.ts`, `engine/solver/icm-river.ts`, `engine/personal-strategy/multiway-heuristic.ts`, `docs/superpowers/specs/2026-12-10-deep-solver-architecture-design.md`, `tools/benchmark-solver.mjs`):**
   - **Rust Turn->River DCFR Core (`crates/riverline-solver/src/turn.rs`):** Fixed C1 fold scaling by routing turn folds through river branches using hoisted zero-alloc scratch (`branch_own_r`/`branch_opp_r`/`branch_cfv_r`), added exact 2-street `compute_best_response()`, and rebuilt `public/assets/wasm/riverline-solver.wasm` (`58,514 B` raw / `22,379 B` gz, zero warnings).
   - **C2 Suit-Mirror Protection (`engine/solver/turn-subgame.ts`):** Safely routed `exact_isomorphic` and `useAllRivers` to exact unmerged `all_rivers` until per-member suit-permutation scatter/gather tables land; added `turn_suit_mirror_ev_gate` (`mirrorDiff = 0 < 1e-6`).
@@ -213,6 +215,7 @@ Updated at the end of every session. The next session starts here.
     - `npm run audit:theme -- --no-build`: `runs: 42 | failed runs: 0 | page errors: 0` -> exit 0
 
 ## What is next
+0. Solver: follow `docs/SOLVER_PLAN.md` section 3 (re-baseline on the 105k shards, architecture experiment, real-model flop benchmark, then size the cloud datagen).
 1. Interactive QA across all 8 rooms, themes, and viewports using the separate-agent audit & competitive benchmarking pass.
 2. Curate licensed CC0 foley audio (`B11`) when recordings are ready, confirm owner-authored multi-spot baseline tables (`ENGINE_SPEC_PREFLOP_MULTISPOT.md` `D1`), and evaluate optional `G1c` Rust/WASM solver acceleration if multi-street depth requires it.
 

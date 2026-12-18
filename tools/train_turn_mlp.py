@@ -39,6 +39,7 @@ from torch.utils.data import DataLoader, Dataset
 
 NUM_COMBOS = 1326
 HEADER_BYTES = 32
+ABSTRACTION_NAMES = {1: "golden_v1", 2: "rich_v1", 3: "golden_v2"}
 RECORD_DTYPE = np.dtype(
     [
         ("board", np.uint8, 4),
@@ -115,6 +116,14 @@ def board_canonical_and_stabilizer(board: np.ndarray) -> List[int]:
     return valid_p
 
 
+def read_rtsd_solver_version(path: str) -> int:
+    with open(path, "rb") as f:
+        hdr = f.read(HEADER_BYTES)
+    if len(hdr) < HEADER_BYTES:
+        return 0
+    return int(struct.unpack("<I", hdr[24:28])[0])
+
+
 def open_rtsd_shard(path: str) -> Tuple[np.memmap, int, int]:
     with open(path, "rb") as f:
         hdr = f.read(HEADER_BYTES)
@@ -139,14 +148,28 @@ class TurnShardDataset(Dataset):
         self.shards: List[np.memmap] = []
         self.cum_sizes: List[int] = [0]
         self.abstraction_id: int | None = None
+        self.label_iters: int | None = None
+        self.solver_version: int | None = None
         total = 0
         for p in shard_paths:
             if not os.path.exists(p) or os.path.getsize(p) < HEADER_BYTES:
                 print(f"[warn] skipping empty/incomplete shard: {p}")
                 continue
-            mm, abs_id, _ = open_rtsd_shard(p)
+            mm, abs_id, shard_iters = open_rtsd_shard(p)
             if len(mm) == 0:
                 continue
+            sver = read_rtsd_solver_version(p)
+            if self.solver_version is None:
+                self.solver_version = sver
+            elif self.solver_version != sver:
+                raise ValueError(
+                    f"Solver version mismatch: {p} has solver_version={sver}, expected {self.solver_version} "
+                    f"(do not mix pre-F5 and post-F5 shards)"
+                )
+            if self.label_iters is None:
+                self.label_iters = int(shard_iters)
+            elif self.label_iters != int(shard_iters):
+                print(f"[warn] mixed label iteration counts: {self.label_iters} vs {shard_iters} in {p}")
             if self.abstraction_id is None:
                 self.abstraction_id = abs_id
             elif self.abstraction_id != abs_id:
@@ -163,7 +186,7 @@ class TurnShardDataset(Dataset):
             offset = 0
             for mm in self.shards:
                 pot = np.maximum(mm["pot_bb"].astype(np.float32), 1e-6)
-                spr = mm["stack_bb"].astype(np.float32) / pot
+                spr = mm["eff_stack_bb"].astype(np.float32) / pot
                 mask = np.ones(len(mm), dtype=bool)
                 if spr_min is not None:
                     mask &= spr >= spr_min
@@ -183,6 +206,45 @@ class TurnShardDataset(Dataset):
 
     def __len__(self) -> int:
         return self.total_spots
+
+    def trained_ranges(self) -> dict:
+        """Pot (bb) and SPR ranges actually present in the selected spots (for the model manifest)."""
+        pots, sprs = [], []
+        rake_max = 0.0
+        cap_max = 0.0
+        for s_idx, mm in enumerate(self.shards):
+            start = self.cum_sizes[s_idx]
+            end = self.cum_sizes[s_idx + 1]
+            if self.filtered_indices is not None:
+                sel = self.filtered_indices[(self.filtered_indices >= start) & (self.filtered_indices < end)] - start
+                if len(sel) == 0:
+                    continue
+                pot = mm["pot_bb"][sel].astype(np.float64)
+                eff = mm["eff_stack_bb"][sel].astype(np.float64)
+                rp = mm["rake_pct"][sel]
+                rc = mm["rake_cap_bb"][sel]
+            else:
+                if start >= self.total_spots:
+                    break
+                take = min(end, self.total_spots) - start
+                if take <= 0:
+                    continue
+                pot = mm["pot_bb"][:take].astype(np.float64)
+                eff = mm["eff_stack_bb"][:take].astype(np.float64)
+                rp = mm["rake_pct"][:take]
+                rc = mm["rake_cap_bb"][:take]
+            spr = eff / np.maximum(pot, 1e-6)
+            pots.append((float(pot.min()), float(pot.max())))
+            sprs.append((float(spr.min()), float(spr.max())))
+            rake_max = max(rake_max, float(rp.max()))
+            cap_max = max(cap_max, float(rc.max()))
+        if not pots:
+            raise ValueError("No spots selected in dataset (check spr_min/spr_max/max_spots filters)")
+        return {
+            "pot_min": min(a for a, _ in pots), "pot_max": max(b for _, b in pots),
+            "spr_min": min(a for a, _ in sprs), "spr_max": max(b for _, b in sprs),
+            "rake_pct_max": rake_max, "rake_cap_bb_max": cap_max,
+        }
 
     def _get_rec(self, idx: int):
         real_idx = int(self.filtered_indices[idx]) if self.filtered_indices is not None else idx
@@ -274,44 +336,192 @@ class ResBlock(nn.Module):
         return x + h
 
 
-class TurnCfvMlp(nn.Module):
-    """DeepStack/ReBeL-style Residual MLP with outer exact zero-sum pot projection."""
+SCALAR_OFF = 2 * NUM_COMBOS + 52  # ln(1+spr), 1/(1+spr), ln(1+pot)/5, rake_pct, rake_cap/5, paired, max_suit
 
-    def __init__(self, in_dim: int = 2711, width: int = 768, blocks: int = 4):
+
+class TurnCfvBase(nn.Module):
+    """Shared outer layer: blocker masking + exact zero-sum (pot minus rake) projection.
+
+    zero_sum="valid_opp" (default): labels are per-hand EVs conditioned on the opponent's *valid*
+    range (card removal), so the identity weights each hand by `reach_i * valid_opp_mass_i`, and the
+    weighted OOP + IP sums equal `1 - expected_rake / pot`. Verified on datagen labels: exactly 1.0
+    when rake-free, and exactly 1 - (rake taken) on raked spots. Expected rake is predicted by a
+    small head, bounded by the spot's own rake settings (zero when rake is off, so rake-free spots
+    keep an exact zero-sum constraint).
+    zero_sum="legacy": the original `reach_i` weights and target 1.0 (old checkpoints reproduce).
+    """
+
+    def __init__(self, emb_dim: int, zero_sum: str):
         super().__init__()
+        if zero_sum not in ("valid_opp", "legacy"):
+            raise ValueError(f"unknown zero_sum mode: {zero_sum}")
+        self.zero_sum = zero_sum
+        inc = torch.zeros(NUM_COMBOS, 52)
+        inc[torch.arange(NUM_COMBOS), torch.from_numpy(C0_ARR)] = 1.0
+        inc[torch.arange(NUM_COMBOS), torch.from_numpy(C1_ARR)] = 1.0
+        # Non-persistent so checkpoints trained before this change still load.
+        self.register_buffer("card_inc", inc, persistent=False)
+        self.register_buffer("c0_idx", torch.from_numpy(C0_ARR.astype(np.int64)), persistent=False)
+        self.register_buffer("c1_idx", torch.from_numpy(C1_ARR.astype(np.int64)), persistent=False)
+        if zero_sum == "valid_opp":
+            self.rake_head = nn.Linear(emb_dim, 1)
+            nn.init.zeros_(self.rake_head.weight)
+            nn.init.zeros_(self.rake_head.bias)
+
+    def _valid_opp_mass(self, opp_r: torch.Tensor) -> torch.Tensor:
+        """Per hand: opponent reach mass that does not share a card with the hand."""
+        total = opp_r.sum(dim=1, keepdim=True)
+        per_card = opp_r @ self.card_inc
+        return total - per_card[:, self.c0_idx] - per_card[:, self.c1_idx] + opp_r
+
+    @staticmethod
+    def rake_bound(x: torch.Tensor) -> torch.Tensor:
+        """Largest possible rake as a fraction of the turn pot, from the input scalars. [B]"""
+        sc = x[:, SCALAR_OFF : SCALAR_OFF + 5].float()
+        # exp(x) - 1 rather than expm1: ONNX opset 17 has no expm1 operator.
+        spr = (torch.exp(sc[:, 0]) - 1.0).clamp_min(0.0)
+        pot = (torch.exp(5.0 * sc[:, 2]) - 1.0).clamp_min(1e-3)
+        pct = sc[:, 3].clamp_min(0.0)
+        cap = 5.0 * sc[:, 4]
+        bound = pct * (1.0 + 2.0 * spr)
+        return torch.where(cap > 0, torch.minimum(bound, cap / pot), bound)
+
+    def rake_target(self, oop_y, ip_y, oop_r, ip_r) -> torch.Tensor:
+        """Exact expected rake fraction implied by labels: 1 - (valid-opp weighted EV sums). [B]"""
+        w_oop = oop_r.float() * self._valid_opp_mass(ip_r.float())
+        w_ip = ip_r.float() * self._valid_opp_mass(oop_r.float())
+        s = (oop_y.float() * w_oop).sum(1) / w_oop.sum(1).clamp_min(1e-8) + (ip_y.float() * w_ip).sum(1) / w_ip.sum(1).clamp_min(1e-8)
+        return 1.0 - s
+
+    def _project(self, raw_oop, raw_ip, x, oop_r, ip_r, unblocked, emb):
+        raw_oop = raw_oop * unblocked
+        raw_ip = raw_ip * unblocked
+        with torch.autocast(device_type=x.device.type, enabled=False):
+            raw_oop = raw_oop.float()
+            raw_ip = raw_ip.float()
+            oop_r32 = oop_r.float()
+            ip_r32 = ip_r.float()
+            if self.zero_sum == "valid_opp":
+                w_oop = oop_r32 * self._valid_opp_mass(ip_r32)
+                w_ip = ip_r32 * self._valid_opp_mass(oop_r32)
+                rake_hat = torch.sigmoid(self.rake_head(emb.float())).squeeze(1) * self.rake_bound(x)
+            else:
+                w_oop, w_ip = oop_r32, ip_r32
+                rake_hat = torch.zeros(x.shape[0], device=x.device)
+            oop_ev = (raw_oop * w_oop).sum(dim=1, keepdim=True) / w_oop.sum(dim=1, keepdim=True).clamp_min(1e-8)
+            ip_ev = (raw_ip * w_ip).sum(dim=1, keepdim=True) / w_ip.sum(dim=1, keepdim=True).clamp_min(1e-8)
+            drift = (oop_ev + ip_ev - (1.0 - rake_hat).unsqueeze(1)) * 0.5
+            pred_oop = (raw_oop - drift) * unblocked
+            pred_ip = (raw_ip - drift) * unblocked
+        return pred_oop, pred_ip, rake_hat
+
+    @staticmethod
+    def _pack(pred_oop, pred_ip, emb, rake_hat, return_embedding, return_rake):
+        out = (pred_oop, pred_ip)
+        if return_embedding:
+            out = out + (emb,)
+        if return_rake:
+            out = out + (rake_hat,)
+        return out
+
+
+class TurnCfvMlp(TurnCfvBase):
+    """Flat residual MLP over the whole 2711-dim input (the original architecture)."""
+
+    def __init__(self, in_dim: int = 2711, width: int = 768, blocks: int = 4, zero_sum: str = "valid_opp"):
+        super().__init__(width, zero_sum)
         self.in_proj = nn.Linear(in_dim, width)
         self.blocks = nn.ModuleList([ResBlock(width) for _ in range(blocks)])
         self.final_norm = nn.LayerNorm(width)
         self.out_head = nn.Linear(width, NUM_COMBOS * 2)
 
-    def forward(
-        self,
-        x: torch.Tensor,
-        oop_r: torch.Tensor,
-        ip_r: torch.Tensor,
-        unblocked: torch.Tensor,
-        return_embedding: bool = False,
-    ):
+    def forward(self, x, oop_r, ip_r, unblocked, return_embedding: bool = False, return_rake: bool = False):
         h = self.in_proj(x)
         for blk in self.blocks:
             h = blk(h)
         emb = F.silu(self.final_norm(h))
         raw = self.out_head(emb)
-        raw_oop = raw[:, :NUM_COMBOS] * unblocked
-        raw_ip = raw[:, NUM_COMBOS:] * unblocked
+        po, pi, rk = self._project(raw[:, :NUM_COMBOS], raw[:, NUM_COMBOS:], x, oop_r, ip_r, unblocked, emb)
+        return self._pack(po, pi, emb, rk, return_embedding, return_rake)
 
-        # Outer zero-sum pot-conservation layer (pot = 1.0 in normalized units)
-        oop_sum = oop_r.sum(dim=1, keepdim=True).clamp_min(1e-8)
-        ip_sum = ip_r.sum(dim=1, keepdim=True).clamp_min(1e-8)
-        oop_ev = (raw_oop * oop_r).sum(dim=1, keepdim=True) / oop_sum
-        ip_ev = (raw_ip * ip_r).sum(dim=1, keepdim=True) / ip_sum
-        drift = (oop_ev + ip_ev - 1.0) * 0.5
-        pred_oop = (raw_oop - drift) * unblocked
-        pred_ip = (raw_ip - drift) * unblocked
 
-        if return_embedding:
-            return pred_oop, pred_ip, emb
-        return pred_oop, pred_ip
+class TurnCfvDeepSets(TurnCfvBase):
+    """Card-aware, permutation-equivariant model: one small network shared by all 1,326 combos.
+
+    Each combo gets hand features computed in-graph from its two cards and the board (hole ranks,
+    pair/suited, rank and suit matches with the board, rank occupancy for straights, its reaches).
+    A shared per-combo MLP embeds them; reach-weighted pooling builds each player's range summary;
+    `rounds` of pooling let every combo see both ranges; a shared head emits both players' values.
+    Sharing weights across combos is the point: the flat MLP learns 2,652 separate output rows.
+    Input and output are identical to TurnCfvMlp, so the runtime contract does not change.
+    """
+
+    def __init__(self, width: int = 128, rounds: int = 2, zero_sum: str = "valid_opp"):
+        super().__init__(width, zero_sum)
+        ranks = torch.arange(52) // 4
+        suits = torch.arange(52) % 4
+        self.register_buffer("rank_of", F.one_hot(ranks, 13).float(), persistent=False)  # [52,13]
+        self.register_buffer("suit_of", F.one_hot(suits, 4).float(), persistent=False)   # [52,4]
+        c0 = torch.from_numpy(C0_ARR.astype(np.int64))
+        c1 = torch.from_numpy(C1_ARR.astype(np.int64))
+        r0, r1, s0, s1 = ranks[c0], ranks[c1], suits[c0], suits[c1]
+        self.register_buffer("r0", r0, persistent=False)
+        self.register_buffer("r1", r1, persistent=False)
+        self.register_buffer("s0", s0, persistent=False)
+        self.register_buffer("s1", s1, persistent=False)
+        hole = torch.cat([F.one_hot(r0, 13), F.one_hot(r1, 13), (r0 == r1).float()[:, None], (s0 == s1).float()[:, None]], dim=1).float()
+        self.register_buffer("hole_static", hole, persistent=False)  # [1326, 28]
+        self.register_buffer("hole_ranks", (F.one_hot(r0, 13) + F.one_hot(r1, 13)).float(), persistent=False)  # [1326,13]
+        feat_dim = 28 + 4 + 13 + 2 + 7  # static, board matches, occupancy, reaches, scalars
+        self.phi = nn.Sequential(nn.Linear(feat_dim, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU(), nn.Linear(width, width))
+        self.board_mlp = nn.Sequential(nn.Linear(13 + 4 + 7, width), nn.SiLU(), nn.Linear(width, width))
+        self.ctx_mlps = nn.ModuleList(
+            [nn.Sequential(nn.Linear(3 * width, width), nn.SiLU(), nn.Linear(width, width)) for _ in range(rounds)]
+        )
+        self.upd_mlps = nn.ModuleList(
+            [nn.Sequential(nn.Linear(2 * width + 2, width), nn.SiLU(), nn.Linear(width, width)) for _ in range(rounds)]
+        )
+        self.norms = nn.ModuleList([nn.LayerNorm(width) for _ in range(rounds)])
+        self.head = nn.Sequential(nn.Linear(2 * width, width), nn.SiLU(), nn.Linear(width, 2))
+
+    def forward(self, x, oop_r, ip_r, unblocked, return_embedding: bool = False, return_rake: bool = False):
+        B = x.shape[0]
+        board = x[:, 2 * NUM_COMBOS : 2 * NUM_COMBOS + 52]
+        scal = x[:, SCALAR_OFF : SCALAR_OFF + 7]
+        rank_hist = board @ self.rank_of  # [B,13]
+        suit_hist = board @ self.suit_of  # [B,4]
+        matches = torch.stack(
+            [rank_hist[:, self.r0], rank_hist[:, self.r1], suit_hist[:, self.s0], suit_hist[:, self.s1]], dim=2
+        )  # [B,1326,4]
+        occupancy = torch.clamp(rank_hist[:, None, :] + self.hole_ranks[None], 0.0, 1.0)  # [B,1326,13]
+        n_live = unblocked.sum(dim=1, keepdim=True).clamp_min(1.0)
+        reaches = torch.stack([oop_r * n_live, ip_r * n_live], dim=2)  # ~1 per live combo
+        feats = torch.cat(
+            [self.hole_static[None].expand(B, -1, -1), matches, occupancy, reaches, scal[:, None, :].expand(-1, NUM_COMBOS, -1)],
+            dim=2,
+        )
+        e = self.phi(feats) * unblocked[:, :, None]  # [B,1326,W]
+        g = self.board_mlp(torch.cat([rank_hist, suit_hist, scal], dim=1))  # [B,W]
+        w_o = oop_r / oop_r.sum(1, keepdim=True).clamp_min(1e-8)
+        w_i = ip_r / ip_r.sum(1, keepdim=True).clamp_min(1e-8)
+        ctx = g
+        for ctx_mlp, upd_mlp, norm in zip(self.ctx_mlps, self.upd_mlps, self.norms):
+            pool_o = torch.einsum("bn,bnw->bw", w_o, e)
+            pool_i = torch.einsum("bn,bnw->bw", w_i, e)
+            ctx = ctx + ctx_mlp(torch.cat([pool_o, pool_i, ctx], dim=1))
+            e = norm(e + upd_mlp(torch.cat([e, ctx[:, None, :].expand(-1, NUM_COMBOS, -1), reaches], dim=2))) * unblocked[:, :, None]
+        raw = self.head(torch.cat([e, ctx[:, None, :].expand(-1, NUM_COMBOS, -1)], dim=2))  # [B,1326,2]
+        po, pi, rk = self._project(raw[..., 0], raw[..., 1], x, oop_r, ip_r, unblocked, ctx)
+        return self._pack(po, pi, ctx, rk, return_embedding, return_rake)
+
+
+def build_model(arch: str = "flat", width: int = 768, blocks: int = 4, zero_sum: str = "valid_opp",
+                ds_width: int = 128, ds_rounds: int = 2) -> TurnCfvBase:
+    if arch == "flat":
+        return TurnCfvMlp(in_dim=2711, width=width, blocks=blocks, zero_sum=zero_sum)
+    if arch == "deepsets":
+        return TurnCfvDeepSets(width=ds_width, rounds=ds_rounds, zero_sum=zero_sum)
+    raise ValueError(f"unknown arch: {arch}")
 
 
 def compute_loss(
@@ -322,8 +532,16 @@ def compute_loss(
     oop_y: torch.Tensor,
     ip_y: torch.Tensor,
     unblocked: torch.Tensor,
+    inv_scale: torch.Tensor | None = None,
 ) -> torch.Tensor:
-    # Masked Huber loss on ALL 1,128 unblocked combos + range-weighted focus
+    # Masked Huber loss on ALL 1,128 unblocked combos + range-weighted focus.
+    # When `inv_scale` is provided (e.g. `1/(1+spr)` for `pot_plus_stack` normalization),
+    # labels are rescaled to [-1, 1] so deep SPR spots do not dominate short/mid SPR spots.
+    if inv_scale is not None:
+        pred_oop = pred_oop * inv_scale
+        pred_ip = pred_ip * inv_scale
+        oop_y = oop_y * inv_scale
+        ip_y = ip_y * inv_scale
     err_oop = F.huber_loss(pred_oop, oop_y, reduction="none", delta=0.15)
     err_ip = F.huber_loss(pred_ip, ip_y, reduction="none", delta=0.15)
 
@@ -343,6 +561,7 @@ def evaluate_with_g_averaging(model: TurnCfvMlp, val_ds: TurnShardDataset, devic
     range_abs_errs = []
     combo_abs_errs = []
     spot_weighted_maes = []
+    spr_buckets: Dict[str, List[float]] = {"spr<2": [], "2<=spr<6": [], "6<=spr<10": [], "spr>=10": []}
     y_true_all = []
     y_pred_all = []
     embeddings = []
@@ -391,6 +610,9 @@ def evaluate_with_g_averaging(model: TurnCfvMlp, val_ds: TurnShardDataset, devic
         spot_weighted_maes.append(w_mae * 100.0)
         range_abs_errs.append(w_mae * 100.0)
         combo_abs_errs.append(0.5 * (np.mean(err_o[unb]) + np.mean(err_i[unb])) * 100.0)
+        spr_val = float(rec["eff_stack_bb"]) / max(float(rec["pot_bb"]), 1e-6)
+        bkey = "spr<2" if spr_val < 2.0 else ("2<=spr<6" if spr_val < 6.0 else ("6<=spr<10" if spr_val < 10.0 else "spr>=10"))
+        spr_buckets[bkey].append(w_mae * 100.0)
 
         # Range-level EV R^2
         y_true_all.append(np.sum(true_oop * ro) / max(np.sum(ro), 1e-8))
@@ -409,8 +631,54 @@ def evaluate_with_g_averaging(model: TurnCfvMlp, val_ds: TurnShardDataset, devic
         "val_all_combo_mae_pct_pot": float(np.mean(combo_abs_errs)),
         "val_worst_decile_mae_pct_pot": worst_decile,
         "val_range_ev_r2": r2,
+        "val_wmae_by_spr": {k: float(np.mean(v)) for k, v in spr_buckets.items() if v},
         "embeddings": np.stack(embeddings, axis=0),
     }
+
+
+def fit_ood_detector(model, loader, val_ds, device, out_path: str, max_samples: int = 20000):
+    """Fits the Ledoit-Wolf Mahalanobis OOD detector on the model's own penultimate embedding and
+    saves `<out>.ood.npz` (mean, precision). Calibrates validation Mahalanobis distances on
+    single-frame (`g_perms[0]`) validation embeddings to match runtime inference.
+    Returns (fitted detector, val distances, npz path)."""
+    embs = []
+    with torch.no_grad():
+        for x, oop_r, ip_r, _, _, unb in loader:
+            _, _, emb = model(x.to(device), oop_r.to(device), ip_r.to(device), unb.to(device), return_embedding=True)
+            embs.append(emb.float().cpu().numpy())
+            if sum(a.shape[0] for a in embs) >= max_samples:
+                break
+    lw = LedoitWolf().fit(np.concatenate(embs, axis=0)[:max_samples])
+
+    # Single-frame (g_perms[0]) validation embeddings matching runtime ONNX inference
+    val_embs = []
+    batch_x, batch_oop, batch_ip, batch_unb = [], [], [], []
+    val_bs = 256
+    with torch.no_grad():
+        for idx in range(len(val_ds)):
+            rec = val_ds._get_rec(idx)
+            p_idx = board_canonical_and_stabilizer(rec["board"])[0]
+            x, oop_r, ip_r, _, _, unblocked = val_ds.encode_record(rec, p_idx)
+            batch_x.append(x)
+            batch_oop.append(oop_r)
+            batch_ip.append(ip_r)
+            batch_unb.append(unblocked)
+            if len(batch_x) == val_bs or idx == len(val_ds) - 1:
+                tx = torch.from_numpy(np.stack(batch_x, axis=0)).to(device)
+                toop = torch.from_numpy(np.stack(batch_oop, axis=0)).to(device)
+                tip = torch.from_numpy(np.stack(batch_ip, axis=0)).to(device)
+                tunb = torch.from_numpy(np.stack(batch_unb, axis=0)).to(device)
+                _, _, emb = model(tx, toop, tip, tunb, return_embedding=True)
+                val_embs.append(emb.float().cpu().numpy())
+                batch_x.clear()
+                batch_oop.clear()
+                batch_ip.clear()
+                batch_unb.clear()
+    val_mahal = np.sqrt(np.maximum(0.0, lw.mahalanobis(np.concatenate(val_embs, axis=0))))
+    # Persist the detector. Without these arrays the OOD check cannot run anywhere after training.
+    ood_path = os.path.splitext(out_path)[0] + ".ood.npz"
+    np.savez(ood_path, mean=lw.location_.astype(np.float32), precision=lw.precision_.astype(np.float32))
+    return lw, val_mahal, ood_path
 
 
 def main():
@@ -429,6 +697,23 @@ def main():
     parser.add_argument("--num-workers", type=int, default=0, help="DataLoader workers (use 4 on Linux/Colab)")
     parser.add_argument("--spr-min", type=float, default=None, help="Optional inclusive min SPR filter for specialist split")
     parser.add_argument("--spr-max", type=float, default=None, help="Optional exclusive max SPR filter for specialist split")
+    parser.add_argument(
+        "--zero-sum",
+        choices=["valid_opp", "legacy"],
+        default="valid_opp",
+        help="Outer zero-sum projection weights (valid_opp is exact for card-removal labels)",
+    )
+    parser.add_argument("--arch", choices=["flat", "deepsets"], default="flat",
+                        help="flat = residual MLP over the whole input; deepsets = card-aware shared per-combo network")
+    parser.add_argument("--ds-width", type=int, default=128, help="DeepSets per-combo width")
+    parser.add_argument("--ds-rounds", type=int, default=2, help="DeepSets pooling rounds")
+    parser.add_argument("--rake-loss", type=float, default=1.0, help="Weight of the expected-rake head loss")
+    parser.add_argument(
+        "--loss-norm",
+        choices=("pot", "pot_plus_stack"),
+        default="pot",
+        help="Loss normalization: `pot` (legacy v1) or `pot_plus_stack` (scales by 1/(1+SPR) for deep v2 spots)",
+    )
     parser.add_argument("--out", type=str, default="models/turn_mlp_v1.pt")
     args = parser.parse_args()
 
@@ -452,15 +737,20 @@ def main():
         raise ValueError(
             f"Train abstraction ({train_ds.abstraction_id}) != Val abstraction ({val_ds.abstraction_id})"
         )
+    if train_ds.solver_version != val_ds.solver_version:
+        raise ValueError(
+            f"Train solver_version ({train_ds.solver_version}) != Val solver_version ({val_ds.solver_version}) "
+            f"(refusing to mix pre-F5 and post-F5 shards)"
+        )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_bf16 = bool(args.bf16 and device.type == "cuda" and torch.cuda.is_bf16_supported())
     amp_dtype = torch.bfloat16 if use_bf16 else torch.float16
-    model = TurnCfvMlp(in_dim=2711, width=args.width, blocks=args.blocks).to(device)
+    model = build_model(args.arch, args.width, args.blocks, args.zero_sum, args.ds_width, args.ds_rounds).to(device)
     ema_model = copy.deepcopy(model).eval() if args.ema_decay > 0.0 else None
     n_params = sum(p.numel() for p in model.parameters())
     print(
-        f"Training TurnCfvMlp ({n_params:,} params) on {device} | dtype={'bf16' if use_bf16 else 'fp16/fp32'} "
+        f"Training {args.arch} turn model ({n_params:,} params) on {device} | dtype={'bf16' if use_bf16 else 'fp16/fp32'} "
         f"| ema={args.ema_decay} | train={len(train_ds):,} val={len(val_ds):,} abs_id={train_ds.abstraction_id}"
     )
 
@@ -495,8 +785,12 @@ def main():
 
             opt.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=(device.type == "cuda"), dtype=amp_dtype):
-                po, pi = model(x, oop_r, ip_r, unb)
-                loss = compute_loss(po, pi, oop_r, ip_r, oop_y, ip_y, unb)
+                po, pi, rake_hat = model(x, oop_r, ip_r, unb, return_rake=True)
+                inv_scale = x[:, 2 * NUM_COMBOS + 52 + 1 : 2 * NUM_COMBOS + 52 + 2] if args.loss_norm == "pot_plus_stack" else None
+                loss = compute_loss(po, pi, oop_r, ip_r, oop_y, ip_y, unb, inv_scale=inv_scale)
+                if args.zero_sum == "valid_opp" and args.rake_loss > 0:
+                    rake_true = model.rake_target(oop_y, ip_y, oop_r, ip_r)
+                    loss = loss + args.rake_loss * (rake_hat - rake_true).abs().mean()
             scaler.scale(loss).backward()
             if args.grad_clip > 0.0:
                 scaler.unscale_(opt)
@@ -531,6 +825,12 @@ def main():
                         "width": args.width,
                         "blocks": args.blocks,
                         "abstraction_id": train_ds.abstraction_id,
+                        "solver_version": train_ds.solver_version,
+                        "loss_norm": args.loss_norm,
+                        "zero_sum": args.zero_sum,
+                        "arch": args.arch,
+                        "ds_width": args.ds_width,
+                        "ds_rounds": args.ds_rounds,
                         "train_spots": len(train_ds),
                         "spr_min": args.spr_min,
                         "spr_max": args.spr_max,
@@ -545,30 +845,36 @@ def main():
     print("Fitting Ledoit-Wolf penultimate-layer Mahalanobis OOD detector...")
     model.load_state_dict(torch.load(args.out, map_location=device, weights_only=True)["state_dict"])
     model.eval()
-    ood_embs = []
-    with torch.no_grad():
-        for x, oop_r, ip_r, _, _, unb in loader:
-            _, _, emb = model(x.to(device), oop_r.to(device), ip_r.to(device), unb.to(device), return_embedding=True)
-            ood_embs.append(emb.cpu().numpy())
-            if sum(a.shape[0] for a in ood_embs) >= 20000:
-                break
-    train_emb_mat = np.concatenate(ood_embs, axis=0)[:20000]
-    lw = LedoitWolf().fit(train_emb_mat)
-    val_ev = evaluate_with_g_averaging(model, val_ds, device)
-    val_mahal = np.sqrt(np.maximum(0.0, lw.mahalanobis(val_ev["embeddings"])))
+    lw, val_mahal, ood_path = fit_ood_detector(model, loader, val_ds, device, args.out)
+    ood_threshold = float(np.percentile(val_mahal, 99))
 
     meta_out = os.path.splitext(args.out)[0] + ".meta.json"
+    ranges = train_ds.trained_ranges()
     summary = {
         "abstraction_id": train_ds.abstraction_id,
+        "abstraction": ABSTRACTION_NAMES.get(train_ds.abstraction_id, f"abstraction_{train_ds.abstraction_id}"),
+        "solver_version": train_ds.solver_version,
+        "loss_norm": args.loss_norm,
+        "zero_sum": args.zero_sum,
+        "arch": args.arch,
+        "ds_width": args.ds_width,
+        "ds_rounds": args.ds_rounds,
+        "rake_free": ranges["rake_pct_max"] == 0.0 and ranges["rake_cap_bb_max"] == 0.0,
+        "width": args.width,
+        "blocks": args.blocks,
         "train_spots": len(train_ds),
         "val_spots": len(val_ds),
+        "label_iters": train_ds.label_iters,
+        "trained_ranges": ranges,
         "params": n_params,
         "best_metrics": best_metrics,
+        "ood_stats_file": os.path.basename(ood_path),
+        "ood_threshold": ood_threshold,
         "ood_penultimate_ledoit_wolf": {
             "shrinkage": float(lw.shrinkage_),
             "val_p50": float(np.percentile(val_mahal, 50)),
             "val_p95": float(np.percentile(val_mahal, 95)),
-            "val_p99": float(np.percentile(val_mahal, 99)),
+            "val_p99": ood_threshold,
         },
     }
     with open(meta_out, "w", encoding="utf-8") as f:

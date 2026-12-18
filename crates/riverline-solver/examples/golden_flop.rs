@@ -30,14 +30,16 @@ struct GoldenFlopSpec {
 }
 
 const GOLDEN_FLOPS: &[GoldenFlopSpec] = &[
-    GoldenFlopSpec { name: "dry_a72r",      board: ["As", "7d", "2c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "wet_jt7tt",     board: ["Js", "Ts", "7d"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "paired_kk4r",   board: ["Ks", "Kd", "4c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "mono_q83h",     board: ["Qh", "8h", "3h"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "low_876r",      board: ["8s", "7d", "6c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "broadway_kq9tt",board: ["Ks", "Qs", "9c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "mid_952tt",     board: ["9h", "5h", "2c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
-    GoldenFlopSpec { name: "paired_tt3r",   board: ["Ts", "Td", "3c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "dry_a72r",       board: ["As", "7d", "2c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "wet_jt7tt",      board: ["Js", "Ts", "7d"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "paired_kk4r",    board: ["Ks", "Kd", "4c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "mono_q83h",      board: ["Qh", "8h", "3h"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "low_876r",       board: ["8s", "7d", "6c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "broadway_kq9tt", board: ["Ks", "Qs", "9c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "mid_952tt",      board: ["9h", "5h", "2c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "paired_tt3r",    board: ["Ts", "Td", "3c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "short_a72r_spr1",board: ["As", "7d", "2c"], pot_bb: 18.0, eff_stack_bb: 18.0 },
+    GoldenFlopSpec { name: "short_jt7tt_spr1",board: ["Js", "Ts", "7d"], pot_bb: 18.0, eff_stack_bb: 18.0 },
 ];
 
 fn parse_card(s: &str) -> u8 {
@@ -106,6 +108,17 @@ fn build_compact_ranges(board: [u8; 3]) -> (Vec<u8>, Vec<u8>, Vec<f64>, Vec<f64>
     (c0s, c1s, oop_w, ip_w)
 }
 
+fn abstraction_params(name: &str) -> (&'static [f64], &'static [f64], usize) {
+    match name {
+        "golden_v1" => (&[0.66], &[1.0], 1),
+        "golden_v2" => (&[0.33, 0.75, 1.25], &[1.0], 1),
+        other => {
+            eprintln!("Unknown --abstraction '{other}' (expected golden_v1 or golden_v2)");
+            std::process::exit(1);
+        }
+    }
+}
+
 struct TurnBranchHolder {
     turn_to_flop_idx: Vec<usize>,
     flop_commit: f64,
@@ -132,6 +145,7 @@ struct ExactFlopSolver {
 }
 
 impl ExactFlopSolver {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         board: [u8; 3],
         pot_bb: f64,
@@ -140,13 +154,11 @@ impl ExactFlopSolver {
         flop_card1: Vec<u8>,
         oop_prior: Vec<f64>,
         ip_prior: Vec<f64>,
+        abstraction: &str,
         threads: usize,
     ) -> Self {
         let r_flop = flop_card0.len();
-        // Exact golden_v1 abstraction matching datagen.rs
-        let bet_pcts = &[0.66];
-        let raise_pcts = &[1.0];
-        let raise_cap = 1usize;
+        let (bet_pcts, raise_pcts, raise_cap) = abstraction_params(abstraction);
         let flop_nodes = build_street_tree(pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, true);
 
         let mut blocked3 = [false; 52];
@@ -537,7 +549,8 @@ impl ExactFlopSolver {
             let t = t_idx as f64;
             let pos_disc = if t_idx == 1 { 1.0 } else { let tm1 = (t - 1.0).powf(1.5); tm1 / (tm1 + 1.0) };
             let neg_disc = if t_idx == 1 { 1.0 } else { 0.5 };
-            let strat_weight = (t / (t + 1.0)).powf(2.0);
+            // Telescoped DCFR average-strategy weight (`t^2`), matching `turn.rs`/`river.rs`/`flop.rs` (F5).
+            let strat_weight = t.powf(2.0);
             self.traverse_flop(0, 0, &unit, &ip_p, pos_disc, neg_disc, strat_weight);
             self.traverse_flop(0, 1, &unit, &oop_p, pos_disc, neg_disc, strat_weight);
             if t_idx % 25 == 0 || t_idx == iters {
@@ -566,6 +579,7 @@ impl ExactFlopSolver {
 }
 
 /// Depth-limited Flop baseline solver (pure check-down equity across ALL 1,176 runouts, or equity * fixed realization).
+#[allow(clippy::too_many_arguments)]
 fn solve_depth_limited_baseline(
     board: [u8; 3],
     pot_bb: f64,
@@ -574,11 +588,13 @@ fn solve_depth_limited_baseline(
     fc1: &[u8],
     oop_prior: &[f64],
     ip_prior: &[f64],
+    abstraction: &str,
     apply_realization: bool,
     iters: u32,
 ) -> Vec<Option<Vec<f64>>> {
     let r = fc0.len();
-    let nodes = build_street_tree(pot_bb, eff_stack_bb, &[0.66], &[1.0], 1, true);
+    let (bet_pcts, raise_pcts, raise_cap) = abstraction_params(abstraction);
+    let nodes = build_street_tree(pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, true);
     let mut blocked3 = [false; 52];
     for &b in &board { blocked3[b as usize] = true; }
     let rem: Vec<u8> = (0..52u8).filter(|&c| !blocked3[c as usize]).collect();
@@ -705,7 +721,8 @@ fn solve_depth_limited_baseline(
         let t = t_idx as f64;
         let pd = if t_idx == 1 { 1.0 } else { let tm1 = (t - 1.0).powf(1.5); tm1 / (tm1 + 1.0) };
         let nd = if t_idx == 1 { 1.0 } else { 0.5 };
-        let sw = (t / (t + 1.0)).powf(2.0);
+        // Telescoped DCFR average-strategy weight (`t^2`), matching `ExactFlopSolver` & `flop.rs` (F5).
+        let sw = t.powf(2.0);
         trav(0, 0, &unit, ip_prior, pd, nd, sw, pot_bb, r, fc0, fc1, &eq_mat, apply_realization, &nodes, &mut reg, &mut cum);
         trav(0, 1, &unit, oop_prior, pd, nd, sw, pot_bb, r, fc0, fc1, &eq_mat, apply_realization, &nodes, &mut reg, &mut cum);
     }
@@ -726,6 +743,7 @@ fn solve_depth_limited_baseline(
     strat
 }
 
+#[allow(clippy::too_many_arguments)]
 fn score_locked_flop_regret(
     board: [u8; 3],
     pot_bb: f64,
@@ -734,6 +752,7 @@ fn score_locked_flop_regret(
     fc1: &[u8],
     oop_prior: &[f64],
     ip_prior: &[f64],
+    abstraction: &str,
     eq_oop_ev: f64,
     eq_ip_ev: f64,
     candidate_strat: &[Option<Vec<f64>>],
@@ -742,7 +761,7 @@ fn score_locked_flop_regret(
 ) -> (f64, f64, f64) {
     // Lock OOP's flop strategy, solve opponent flop + all turn/river exactly
     let mut s_oop = ExactFlopSolver::new(
-        board, pot_bb, eff_stack_bb, fc0.to_vec(), fc1.to_vec(), oop_prior.to_vec(), ip_prior.to_vec(), threads,
+        board, pot_bb, eff_stack_bb, fc0.to_vec(), fc1.to_vec(), oop_prior.to_vec(), ip_prior.to_vec(), abstraction, threads,
     );
     for (id, nd) in s_oop.flop_nodes.iter().enumerate() {
         if !nd.is_terminal && nd.player == 0 {
@@ -754,7 +773,7 @@ fn score_locked_flop_regret(
 
     // Lock IP's flop strategy, solve opponent flop + all turn/river exactly
     let mut s_ip = ExactFlopSolver::new(
-        board, pot_bb, eff_stack_bb, fc0.to_vec(), fc1.to_vec(), oop_prior.to_vec(), ip_prior.to_vec(), threads,
+        board, pot_bb, eff_stack_bb, fc0.to_vec(), fc1.to_vec(), oop_prior.to_vec(), ip_prior.to_vec(), abstraction, threads,
     );
     for (id, nd) in s_ip.flop_nodes.iter().enumerate() {
         if !nd.is_terminal && nd.player == 1 {
@@ -783,6 +802,50 @@ fn load_locked_strategy_file(path: &str, n_nodes: usize) -> Vec<Option<Vec<f64>>
     strat
 }
 
+fn compute_root_top_action_agreement_pct(
+    exact_root: &[f64],
+    neural_root: &[f64],
+    na: usize,
+    r: usize,
+    oop_prior: &[f64],
+) -> f64 {
+    assert_eq!(exact_root.len(), na * r, "exact root strategy length mismatch");
+    assert_eq!(neural_root.len(), na * r, "locked neural root strategy length mismatch");
+    let mut total_w = 0.0f64;
+    let mut agree_w = 0.0f64;
+    for i in 0..r {
+        let w = oop_prior[i];
+        if w <= 0.0 {
+            continue;
+        }
+        let mut best_ex = 0usize;
+        let mut best_ex_p = exact_root[i];
+        let mut best_nn = 0usize;
+        let mut best_nn_p = neural_root[i];
+        for a in 1..na {
+            let pe = exact_root[a * r + i];
+            if pe > best_ex_p {
+                best_ex_p = pe;
+                best_ex = a;
+            }
+            let pn = neural_root[a * r + i];
+            if pn > best_nn_p {
+                best_nn_p = pn;
+                best_nn = a;
+            }
+        }
+        total_w += w;
+        if best_ex == best_nn {
+            agree_w += w;
+        }
+    }
+    if total_w > 0.0 {
+        (agree_w / total_w) * 100.0
+    } else {
+        0.0
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut flop_idx: usize = 0;
@@ -790,6 +853,7 @@ fn main() {
     let mut threads: usize = 14;
     let mut out_dir = String::from("data/golden_flops");
     let mut lock_strategy_path: Option<String> = None;
+    let mut abstraction = String::from("golden_v1");
 
     let mut i = 1;
     while i < args.len() {
@@ -799,23 +863,26 @@ fn main() {
             "--threads" => { i += 1; threads = args[i].parse().expect("bad --threads"); }
             "--out-dir" => { i += 1; out_dir = args[i].clone(); }
             "--lock-strategy" => { i += 1; lock_strategy_path = Some(args[i].clone()); }
+            "--abstraction" => { i += 1; abstraction = args[i].clone(); }
             other => { eprintln!("Unknown flag: {other}"); std::process::exit(1); }
         }
         i += 1;
     }
+    // Validate abstraction early
+    let _ = abstraction_params(&abstraction);
 
     let spec = &GOLDEN_FLOPS[flop_idx % GOLDEN_FLOPS.len()];
     let board = [parse_card(spec.board[0]), parse_card(spec.board[1]), parse_card(spec.board[2])];
     let (fc0, fc1, oop_p, ip_p) = build_compact_ranges(board);
     println!(
-        "=== Golden Exact Flop #{flop_idx}: {} ({:?}) | pot={} eff={} | R={} | iters={} threads={} ===",
-        spec.name, spec.board, spec.pot_bb, spec.eff_stack_bb, fc0.len(), iters, threads
+        "=== Golden Exact Flop #{flop_idx}: {} ({:?}) | pot={} eff={} | R={} | iters={} threads={} abstraction={} ===",
+        spec.name, spec.board, spec.pot_bb, spec.eff_stack_bb, fc0.len(), iters, threads, abstraction
     );
 
     // 1. Unlocked Exact 3-Street Flop->Turn->River Solve
     let t0 = Instant::now();
     let mut exact = ExactFlopSolver::new(
-        board, spec.pot_bb, spec.eff_stack_bb, fc0.clone(), fc1.clone(), oop_p.clone(), ip_p.clone(), threads,
+        board, spec.pot_bb, spec.eff_stack_bb, fc0.clone(), fc1.clone(), oop_p.clone(), ip_p.clone(), &abstraction, threads,
     );
     let (eq_oop, eq_ip) = exact.run(iters);
     println!(
@@ -826,19 +893,19 @@ fn main() {
 
     // 2. Honest Baseline A: pure_equity (exact all-1,176-runout check-down equity)
     let pe_strat = solve_depth_limited_baseline(
-        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, false, 300,
+        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, false, 300,
     );
     let (pe_oop_r, pe_ip_r, pe_mean_r) = score_locked_flop_regret(
-        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, eq_oop, eq_ip, &pe_strat, iters, threads,
+        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, eq_oop, eq_ip, &pe_strat, iters, threads,
     );
     println!("BASELINE pure_equity locked-flop regret: OOP={pe_oop_r:.3}% IP={pe_ip_r:.3}% MEAN={pe_mean_r:.3}% pot");
 
     // 3. Honest Baseline B: equity_realization (IP 1.05x, OOP 0.90x)
     let eqr_strat = solve_depth_limited_baseline(
-        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, true, 300,
+        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, true, 300,
     );
     let (eqr_oop_r, eqr_ip_r, eqr_mean_r) = score_locked_flop_regret(
-        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, eq_oop, eq_ip, &eqr_strat, iters, threads,
+        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, eq_oop, eq_ip, &eqr_strat, iters, threads,
     );
     println!("BASELINE equity_realization locked-flop regret: OOP={eqr_oop_r:.3}% IP={eqr_ip_r:.3}% MEAN={eqr_mean_r:.3}% pot");
 
@@ -847,16 +914,22 @@ fn main() {
     if let Some(ref strat_path) = lock_strategy_path {
         let mlp_strat = load_locked_strategy_file(strat_path, exact.flop_nodes.len());
         let (mlp_oop_r, mlp_ip_r, mlp_mean_r) = score_locked_flop_regret(
-            board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, eq_oop, eq_ip, &mlp_strat, iters, threads,
+            board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, eq_oop, eq_ip, &mlp_strat, iters, threads,
         );
+        let exact_root = exact.avg_flop_strategy(0);
+        let na_root = exact.flop_nodes[0].action_next.len();
+        let root_agree_pct = mlp_strat[0]
+            .as_ref()
+            .map(|nn_root| compute_root_top_action_agreement_pct(&exact_root, nn_root, na_root, fc0.len(), &oop_p))
+            .unwrap_or(0.0);
         println!(
-            "NEURAL MLP ({strat_path}) locked-flop regret: OOP={mlp_oop_r:.3}% IP={mlp_ip_r:.3}% MEAN={mlp_mean_r:.3}% pot"
+            "NEURAL MLP ({strat_path}) locked-flop regret: OOP={mlp_oop_r:.3}% IP={mlp_ip_r:.3}% MEAN={mlp_mean_r:.3}% pot | root_top_action_agree={root_agree_pct:.2}%"
         );
         let beats_both = mlp_mean_r < pe_mean_r && mlp_mean_r < eqr_mean_r;
         println!("GATE VERDICT (MLP < both baselines): {}", if beats_both { "PASS" } else { "FAIL" });
         mlp_line = format!(
-            "{{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}, \"beats_both_baselines\": {}}}",
-            mlp_oop_r, mlp_ip_r, mlp_mean_r, beats_both
+            "{{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}, \"root_top_action_agree_pct\": {:.4}, \"beats_both_baselines\": {}}}",
+            mlp_oop_r, mlp_ip_r, mlp_mean_r, root_agree_pct, beats_both
         );
     }
 
@@ -865,8 +938,8 @@ fn main() {
     let mut w = BufWriter::new(File::create(&out_file).unwrap());
     writeln!(
         w,
-        "{{\n  \"flop\": \"{}\",\n  \"board\": [\"{}\", \"{}\", \"{}\"],\n  \"pot_bb\": {},\n  \"eff_stack_bb\": {},\n  \"r_flop\": {},\n  \"iters\": {},\n  \"exact_oop_ev_bb\": {:.6},\n  \"exact_ip_ev_bb\": {:.6},\n  \"pure_equity_regret_pct_pot\": {{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}}},\n  \"equity_realization_regret_pct_pot\": {{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}}},\n  \"neural_mlp_regret_pct_pot\": {}\n}}",
-        spec.name, spec.board[0], spec.board[1], spec.board[2],
+        "{{\n  \"flop\": \"{}\",\n  \"abstraction\": \"{}\",\n  \"board\": [\"{}\", \"{}\", \"{}\"],\n  \"pot_bb\": {},\n  \"eff_stack_bb\": {},\n  \"r_flop\": {},\n  \"iters\": {},\n  \"exact_oop_ev_bb\": {:.6},\n  \"exact_ip_ev_bb\": {:.6},\n  \"pure_equity_regret_pct_pot\": {{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}}},\n  \"equity_realization_regret_pct_pot\": {{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}}},\n  \"neural_mlp_regret_pct_pot\": {}\n}}",
+        spec.name, abstraction, spec.board[0], spec.board[1], spec.board[2],
         spec.pot_bb, spec.eff_stack_bb, fc0.len(), iters,
         eq_oop, eq_ip, pe_oop_r, pe_ip_r, pe_mean_r, eqr_oop_r, eqr_ip_r, eqr_mean_r, mlp_line
     ).unwrap();

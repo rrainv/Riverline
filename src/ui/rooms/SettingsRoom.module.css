@@ -99,6 +99,13 @@
   color: var(--text3);
 }
 
+.sidebarSearchInput::-webkit-search-cancel-button,
+.sidebarSearchInput::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 .sidebarSearchClear {
   display: inline-flex;
   align-items: center;

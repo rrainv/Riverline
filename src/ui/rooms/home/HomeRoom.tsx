@@ -1037,8 +1037,8 @@ export function HomeRoom({
                 </svg>
                 <span className={styles.modeIconBox} aria-hidden="true">
                   <svg viewBox="0 0 16 16" className={styles.modeIcon}>
-                    <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                    <circle cx="8" cy="8" r="2.6" fill="currentColor" />
+                    <rect x="3" y="2.2" width="10" height="11.6" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                    <path d="M5.5 6h5M5.5 8.8h5M5.5 11.4h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                   </svg>
                 </span>
                 <span className={styles.modeMenuBody}>

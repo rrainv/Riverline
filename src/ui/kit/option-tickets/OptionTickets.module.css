@@ -1,14 +1,24 @@
 .root {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-5);
+  gap: var(--sp-3);
   min-width: 0;
 }
 
 .ticketGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
-  gap: var(--sp-3);
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--sp-2);
+}
+
+.ticketGridFour {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .ticketGridFour {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .ticket {
@@ -18,8 +28,8 @@
   align-items: flex-start;
   justify-content: center;
   gap: var(--sp-1);
-  min-block-size: 68px;
-  padding: var(--sp-4) var(--sp-5);
+  min-block-size: 54px;
+  padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-s);
   border: 1px solid var(--line2);
   background: var(--well);
@@ -176,8 +186,8 @@
 .ladderBox {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-4);
+  gap: var(--sp-2);
+  padding: var(--sp-3);
   border-radius: var(--radius-s);
   background: var(--well);
   border: 1px solid var(--line);
