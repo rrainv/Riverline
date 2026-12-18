@@ -106,4 +106,13 @@ export type ParsedSpotIntent =
       readonly opponents: readonly string[];
       readonly board: readonly string[];
       readonly rawQuery: string;
+    }
+  | {
+      readonly kind: 'solver_spot';
+      readonly board: readonly string[];
+      readonly oopPos?: string;
+      readonly ipPos?: string;
+      readonly potBb?: number;
+      readonly stackBb?: number;
+      readonly rawQuery: string;
     };

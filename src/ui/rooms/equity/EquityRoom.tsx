@@ -36,7 +36,7 @@ import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { TextField } from '../../kit/input/TextField';
-import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
+import { BoardTextureTerm, PokerTerm } from '../../kit/hover-card/SmartHoverCard';
 import { Panel } from '../../kit/panel/Panel';
 import { TeacherStrip, type TeacherBullet } from '../../kit/teacher-strip/TeacherStrip';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
@@ -503,7 +503,7 @@ export function EquityRoom({
               selected={presetsOpen}
               onToggle={() => setPresetsOpen((prev) => !prev)}
             >
-              Presets
+              {loc('Presets', 'Пресеты', 'פריסטים')}
             </ChipButton>
             {presetsOpen && (
               <>
@@ -1188,7 +1188,9 @@ export function EquityRoom({
               {boardTextureTags.length > 0 && (
                 <div className={styles.blockerChipRow} aria-label={t('equity.texture.aria')}>
                   {boardTextureTags.map((tag) => (
-                    <Chip key={tag}>{t(`equity.texture.${tag}` as never)}</Chip>
+                    <BoardTextureTerm key={tag} tag={tag}>
+                      <Chip>{t(`equity.texture.${tag}` as never)}</Chip>
+                    </BoardTextureTerm>
                   ))}
                 </div>
               )}
@@ -1477,13 +1479,17 @@ export function EquityRoom({
                 value={inspectorTab}
                 onChange={(v) => setInspectorTab(v)}
                 options={[
-                  { value: 'runouts', label: 'Runouts' },
-                  { value: 'price_ev', label: 'Pot Price & EV' },
+                  { value: 'runouts', label: loc('Runouts', 'Ранауты', 'ראנאאוטים') },
+                  { value: 'price_ev', label: loc('Pot Price & EV', 'Цена банка и EV', 'מחיר קופה ו-EV') },
                   {
                     value: 'outs',
                     label: outsAnalysis?.winningOuts
-                      ? `Outs (${outsAnalysis.winningOuts.count})`
-                      : 'Outs & Threats',
+                      ? loc(
+                          `Outs (${outsAnalysis.winningOuts.count})`,
+                          `Ауты (${outsAnalysis.winningOuts.count})`,
+                          `אאוטים (${outsAnalysis.winningOuts.count})`,
+                        )
+                      : loc('Outs & Threats', 'Ауты и угрозы', 'אאוטים ואיומים'),
                   },
                   { value: 'odds', label: loc('Hand Odds', 'Шансы руки', 'סיכויי יד') },
                 ]}

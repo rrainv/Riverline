@@ -1148,15 +1148,19 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                 </span>
                 <span className={styles.stageMetaDivider} aria-hidden="true" />
                 <PokerNotation>
-                  {currentStreetSummary && currentStreetSummary.spr !== null
-                    ? t('review.replay.potSpr', {
+                  {currentStreetSummary && currentStreetSummary.spr !== null ? (
+                    <PokerTerm term="spr">
+                      {t('review.replay.potSpr', {
                         pot: currentPotText,
                         spr: formatNumber(currentStreetSummary.spr, {
                           minimumFractionDigits: 1,
                           maximumFractionDigits: 1,
                         }),
-                      })
-                    : t('review.replay.potOnly', { pot: currentPotText })}
+                      })}
+                    </PokerTerm>
+                  ) : (
+                    t('review.replay.potOnly', { pot: currentPotText })
+                  )}
                 </PokerNotation>
               </div>
 
@@ -1927,6 +1931,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                   heading={coachHeading ?? t('review.teacher.heading')}
                   text={coachText}
                   mood={coachMood}
+                  typingSpeed="instant"
                 />
 
                 {currentDecision && evalData.heroEquityPct !== null && (
@@ -1992,6 +1997,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       heading={loc('Hand story', 'История раздачи', 'סיפור היד')}
                       text={story}
                       mood="curious"
+                      typingSpeed="instant"
                     />
                   );
                 })()}

@@ -654,6 +654,7 @@ fn main() {
             });
         }
         let next_task = AtomicUsize::new(0);
+        let completed_spots = AtomicUsize::new(0);
         let stats_mx = Mutex::new((0usize, 0.0f64, 0.0f64)); // (measured, sum_expl, sum_iters)
         std::thread::scope(|s| {
             for _ in 0..threads.max(1) {
@@ -671,6 +672,16 @@ fn main() {
                         abstraction_id,
                     );
                     sh.results.lock().unwrap()[local_i] = Some(rec);
+                    let done_now = completed_spots.fetch_add(1, Ordering::Relaxed) + 1;
+                    if done_now % 250 == 0 {
+                        let el = t0.elapsed().as_secs_f64().max(1e-6);
+                        let rate = done_now as f64 / el;
+                        let eta_m = (task_map.len().saturating_sub(done_now) as f64 / rate.max(1e-6)) / 60.0;
+                        println!(
+                            "[streaming {done_now}/{}] {rate:.2} spots/s | elapsed={el:.1}s | ETA={eta_m:.1}m",
+                            task_map.len()
+                        );
+                    }
                     if sh.remaining.fetch_sub(1, Ordering::AcqRel) == 1 {
                         let tmp_path = format!("{}.tmp", sh.final_path);
                         let mut w = BufWriter::with_capacity(
