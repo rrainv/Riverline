@@ -168,8 +168,27 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
   useEffect(() => {
     if (!open) return;
     setStepIdx(0);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowRight') {
+        setStepIdx((prev) => {
+          const next = Math.min(TOUR_STEPS.length - 1, prev + 1);
+          const route = TOUR_STEPS[next]?.route;
+          if (route) navigateTo(route);
+          return next;
+        });
+      } else if (e.key === 'ArrowLeft') {
+        setStepIdx((prev) => {
+          const next = Math.max(0, prev - 1);
+          const route = TOUR_STEPS[next]?.route;
+          if (route) navigateTo(route);
+          return next;
+        });
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -212,7 +231,7 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
         </div>
 
         <p className={styles.body}>{step.body()}</p>
-        <p className={styles.eyebrow}>{step.tip()}</p>
+        <p className={styles.tipBox}>{step.tip()}</p>
 
         <div className={styles.footer}>
           <div className={styles.dots}>

@@ -100,7 +100,7 @@ export const POKER_GLOSSARY: Readonly<Record<PokerTermId, PokerTermEntry>> = {
         body: () =>
           loc(
             'Pot odds ignore future betting. With cards to come, implied odds can let you call slightly below raw odds, while reverse implied odds demand more.',
-            'Шансы банка не учитывают будущие улицы: имплайд-оддсы позволяют коллировать чуть шире, а обратные имплайд-оддсы требуют запаса.',
+            'Шансы банка не учитывают будущие стриты: имплайд-оддсы позволяют коллировать чуть шире, а обратные имплайд-оддсы требуют запаса.',
             'יחס הקופה לא כולל הימורים עתידיים. עם קלפים נוספים, אימפלייד אודס יכולים להצדיק השוואה קרובה.',
           ),
       },
@@ -465,7 +465,7 @@ export const POKER_GLOSSARY: Readonly<Record<PokerTermId, PokerTermEntry>> = {
         body: () =>
           loc(
             'OOP (Out of Position) acts first on every postflop street (like BB). IP (In Position) acts last (like BTN) after seeing what the opponent does.',
-            'OOP (без позиции) ходит первым на всех улицах постфлопа (например BB). IP (в позиции) ходит последним (например BTN), видя действие соперника.',
+            'OOP (без позиции) ходит первым на всех стритах постфлопа (например BB). IP (в позиции) ходит последним (например BTN), видя действие соперника.',
             'OOP (מחוץ למיקום) פועל ראשון אחרי הפלופ (כמו BB). IP (במיקום) פועל אחרון (כמו BTN) לאחר שראה מה היריב עשה.',
           ),
       },
@@ -545,7 +545,7 @@ export const POKER_GLOSSARY: Readonly<Record<PokerTermId, PokerTermEntry>> = {
         body: () =>
           loc(
             'Computes the exact Best Response against the locked frequencies while keeping downstream streets balanced.',
-            'Находит точный Best Response против зафиксированных частот при сохранении баланса на следующих улицах.',
+            'Находит точный Best Response против зафиксированных частот при сохранении баланса на следующих стритах.',
             'מחשב את תגובת הנגד האופטימלית (Best Response) מול התדירויות הנעולות.',
           ),
       },
@@ -857,7 +857,7 @@ export const BOARD_TEXTURE_GLOSSARY: Readonly<Record<BoardTextureTagId, PokerTer
         body: () =>
           loc(
             'Spread-out ranks with few straight or flush draws. Current hand strength rarely changes dramatically on the next card.',
-            'Разрозненные номиналы почти без дро. Сила рук редко резко меняется на следующей улице.',
+            'Разрозненные номиналы почти без дро. Сила рук редко резко меняется на следующем стрите.',
             'קלפים מפוזרים עם מעט מאוד דרוז. חוזק הידיים כמעט לא משתנה דרמטית בקלף הבא.',
           ),
       },

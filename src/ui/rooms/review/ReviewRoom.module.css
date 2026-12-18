@@ -12,9 +12,9 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
-  border-radius: var(--radius);
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-5);
+  border-radius: var(--radius-s);
   background: var(--panel-bg);
   border: var(--panel-border);
   box-shadow:
@@ -55,7 +55,25 @@
   align-items: center;
   gap: var(--sp-3);
   min-inline-size: 0;
-  flex: 1 1 320px;
+  flex: 1 1 260px;
+}
+
+.summaryMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding-inline: var(--sp-3);
+  border-inline-start: 1px solid var(--line);
+}
+
+@media (max-width: 1280px) {
+  .summaryMeta {
+    display: none;
+  }
 }
 
 .heroCards {
@@ -110,9 +128,11 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0;
-  padding-inline-start: var(--sp-3);
+  gap: 2px;
+  padding-inline-start: var(--sp-4);
+  padding-inline-end: var(--sp-1);
   border-inline-start: 1px solid var(--line);
+  white-space: nowrap;
 }
 
 .totalValue {
@@ -123,6 +143,7 @@
   line-height: var(--lh-tight);
   letter-spacing: var(--ls-display);
   color: var(--text);
+  white-space: nowrap;
 }
 
 .totalNegative {
@@ -533,7 +554,7 @@
 }
 
 .luckBlock :global([class*="value"]) {
-  font-size: var(--fs-h2);
+  font-size: var(--fs-lead);
   line-height: var(--lh-tight);
 }
 

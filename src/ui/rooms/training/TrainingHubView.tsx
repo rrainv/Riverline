@@ -340,7 +340,7 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
               <span className={styles.lobbyModeSub}>
                 {loc(
                   'Narrow villain ranges street by street or drill limped pots.',
-                  'Сужайте диапазон оппонента по улицам или тренируйте лимп-поты.',
+                  'Сужайте диапазон оппонента по стритам или тренируйте лимп-поты.',
                   'צמצם טווחי יריב מרחוב לרחוב או תרגל קופות לימפ.',
                 )}
               </span>

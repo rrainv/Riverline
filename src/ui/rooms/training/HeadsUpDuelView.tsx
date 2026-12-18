@@ -754,14 +754,14 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                 if (heroPlayer.folded) {
                   return loc(
                     `Folded on ${street} (pot ${potDisplay} bb). If the turn or river price felt close, check the action rail or Equity (E).`,
-                    `Фолд на улице ${street} (банк ${potDisplay} bb). Если решение было близким, проверьте ленту действий или Эквити (E).`,
+                    `Фолд на стрите ${street} (банк ${potDisplay} bb). Если решение было близким, проверьте ленту действий или Эквити (E).`,
                     `קיפול ב-${street} (קופה ${potDisplay} bb). אם ההחלטה הייתה צמודה, בדוק ביומן המהלכים או ב-Equity (E).`,
                   );
                 }
                 if (potBb <= 3) {
                   return loc(
                     `Small ${potDisplay} bb pot settled on ${street}. Nothing major at stake; ready for the next hand.`,
-                    `Небольшой банк ${potDisplay} bb завершён на улице ${street}. Можно сразу переходить к следующей раздаче.`,
+                    `Небольшой банк ${potDisplay} bb завершён на стрите ${street}. Можно сразу переходить к следующей раздаче.`,
                     `קופה קטנה של ${potDisplay} bb הסתיימה ב-${street}. מוכן ליד הבאה.`,
                   );
                 }
