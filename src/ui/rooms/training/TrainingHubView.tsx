@@ -83,6 +83,12 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
           >
             {loc('Heads-up focus · 10-hand duel', 'Фокус HU · 10 раздач', 'מיקוד HU · דו-קרב 10 ידיים')}
           </Button>
+          <Button
+            variant="secondary"
+            onClick={() => store.setActiveView('range_paint')}
+          >
+            {loc('Paint-the-matrix · Range memory', 'Рисование диапазонов · 13×13', 'צביעת מטריצה · זיכרון טווחים')}
+          </Button>
         </div>
       </div>
 
