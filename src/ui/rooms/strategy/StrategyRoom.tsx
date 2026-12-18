@@ -14,6 +14,7 @@ import { Chip } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { CommitmentRiverView } from './CommitmentRiverView';
 import { LeakMapView } from './LeakMapView';
+import { MultiwayPostflopView } from './MultiwayPostflopView';
 import { PlanBuilderView } from './PlanBuilderView';
 import { PlaybookView } from './PlaybookView';
 import { PostflopSolverView } from './PostflopSolverView';
@@ -47,11 +48,13 @@ export function StrategyRoom({ store, onDrillSpot, onDrillTexture }: StrategyRoo
   const showCashRulesBar =
     activeView !== 'playbook' &&
     activeView !== 'pushFoldIcm' &&
+    activeView !== 'multiwayPostflop' &&
     activeView !== 'postflopLab' &&
     activeView !== 'toolsHub';
   const isSecondaryTool =
     activeView === 'playbook' ||
     activeView === 'pushFoldIcm' ||
+    activeView === 'multiwayPostflop' ||
     activeView === 'builder' ||
     activeView === 'leakMap' ||
     activeView === 'commitment' ||
@@ -113,6 +116,8 @@ export function StrategyRoom({ store, onDrillSpot, onDrillTexture }: StrategyRoo
         <PlaybookView store={store} />
       ) : activeView === 'pushFoldIcm' ? (
         <PushFoldIcmView />
+      ) : activeView === 'multiwayPostflop' ? (
+        <MultiwayPostflopView />
       ) : activeView === 'spotMap' ? (
         <SpotMapView store={store} />
       ) : activeView === 'builder' ? (
