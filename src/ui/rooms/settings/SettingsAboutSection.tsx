@@ -1,5 +1,10 @@
-import { t } from '../../../i18n';
+import { useState } from 'preact/hooks';
+import { appearanceSignal } from '../../../domain/appearance';
+import { getNativeCapabilities, isTauriDesktop } from '../../../domain/desktop/desktopBridge';
+import { activeRouteSignal } from '../../../domain/shellState';
+import { loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
+import { Button } from '../../kit/button/Button';
 import { Panel } from '../../kit/panel/Panel';
 import styles from '../SettingsRoom.module.css';
 
@@ -74,8 +79,61 @@ const THIRD_PARTY_LICENCES: readonly LicenceRow[] = [
 ];
 
 export function SettingsAboutSection() {
+  const [diagStatus, setDiagStatus] = useState<string | null>(null);
+
+  const handleCopyDiagnostics = async () => {
+    const caps = isTauriDesktop() ? await getNativeCapabilities() : null;
+    const app = appearanceSignal.value;
+    const bundle = {
+      app: 'Riverline',
+      runtime: isTauriDesktop() ? 'desktop-tauri' : 'web-browser',
+      appVersion: caps?.appVersion ?? 'web',
+      cpuThreads: caps?.cpuThreads ?? (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : null),
+      loadedOnnxModel: caps?.loadedOnnxModel ?? null,
+      route: activeRouteSignal.value,
+      theme: app.theme,
+      lang: app.lang,
+      motion: app.motion,
+      viewport:
+        typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : 'unknown',
+      timestampUtc: new Date().toISOString(),
+    };
+    const text = JSON.stringify(bundle, null, 2);
+    try {
+      await navigator.clipboard.writeText(text);
+      setDiagStatus(
+        loc(
+          'Diagnostics bundle copied to clipboard.',
+          'Диагностический отчёт скопирован в буфер обмена.',
+          'דוח האבחון הועתק ללוח.',
+        ),
+      );
+    } catch {
+      setDiagStatus(text);
+    }
+  };
+
   return (
     <div className={styles.stack}>
+      <Panel
+        as="div"
+        title={loc('Offline Diagnostics & Bug Report', 'Офлайн-диагностика и баг-репорт', 'אבחון אופליין ודיווח תקלה')}
+      >
+        <p className={styles.bodyText}>
+          {loc(
+            'Copy a clean snapshot of your version, runtime mode, solver capabilities, theme, and viewport to attach to bug reports.',
+            'Скопируйте снимок версии, режима запуска, возможностей солвера, темы и разрешения экрана для отчёта об ошибке.',
+            'העתק צילום מצב נקי של הגרסה, מצב ההרצה, יכולות הפותר, ערכת הנושא וגודל המסך לצירוף לדיווח תקלה.',
+          )}
+        </p>
+        <div className={styles.actionsRow}>
+          <Button variant="secondary" onClick={() => void handleCopyDiagnostics()}>
+            {loc('Copy diagnostics bundle', 'Скопировать отчёт', 'העתק דוח אבחון')}
+          </Button>
+          {diagStatus && <span className={styles.bodyText}>{diagStatus}</span>}
+        </div>
+      </Panel>
+
       <div className={styles.grid}>
         <Panel as="div" title={t('settings.about.studyTitle')}>
           <p className={styles.bodyText}>{t('settings.about.studyBody')}</p>
