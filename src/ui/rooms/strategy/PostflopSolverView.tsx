@@ -142,6 +142,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   } | null>(null);
   const [matrixMenuFeedback, setMatrixMenuFeedback] = useState<string | null>(null);
   const [inRangeOnly, setInRangeOnly] = useState(false);
+  const [hoveredHandClass, setHoveredHandClass] = useState<string | null>(null);
   const matrixMenuRef = useRef<HTMLDivElement | null>(null);
   const quizStore = useMemo(() => createSolverQuizStore(), []);
 
@@ -1852,6 +1853,17 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
                   <div
                     dir="ltr"
+                    onMouseOver={(e) => {
+                      const targetEl = e.target as HTMLElement | null;
+                      const cellBtn = targetEl?.closest('button, [role="gridcell"]') as HTMLElement | null;
+                      if (!cellBtn) return;
+                      const aria = cellBtn.getAttribute('aria-label') ?? '';
+                      const ariaPrefix = aria.split(':')[0]?.trim() ?? '';
+                      if (/^[AKQJT2-9]{2}[so]?$/.test(ariaPrefix)) {
+                        if (hoveredHandClass !== ariaPrefix) setHoveredHandClass(ariaPrefix);
+                      }
+                    }}
+                    onMouseLeave={() => setHoveredHandClass(null)}
                     onContextMenu={(e) => {
                       const targetEl = e.target as HTMLElement | null;
                       const cellBtn = targetEl?.closest('button, [role="gridcell"]') as HTMLElement | null;
@@ -1890,6 +1902,50 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       }}
                     />
                   </div>
+                  {hoveredHandClass && (() => {
+                    const hCell = cellMap.get(hoveredHandClass);
+                    if (!hCell) return null;
+                    const hCombos = inspection.combosByHandClass[hoveredHandClass] ?? [];
+                    const suitCounts: Record<string, number> = { s: 0, h: 0, d: 0, c: 0 };
+                    for (const bc of board) {
+                      const s = bc.slice(-1).toLowerCase();
+                      if (suitCounts[s] !== undefined) suitCounts[s] += 1;
+                    }
+                    const flushSuit = Object.entries(suitCounts).find(([, n]) => n >= 2)?.[0] ?? null;
+                    const flushGlyph =
+                      flushSuit === 's' ? '♠' : flushSuit === 'h' ? '♥' : flushSuit === 'd' ? '♦' : flushSuit === 'c' ? '♣' : null;
+                    const mixSummary = Object.entries(hCell.actionFrequencies)
+                      .filter(([, f]) => f >= 0.02)
+                      .sort((a, b) => b[1] - a[1])
+                      .slice(0, 3)
+                      .map(([lbl, f]) => `${localizeSolverLabel(lbl)} ${Math.round(f * 100)}%`)
+                      .join(' · ');
+                    return (
+                      <div className={styles.rulesBar} role="status" aria-live="polite">
+                        <div className={styles.chipGroup}>
+                          <Chip>
+                            <PokerNotation>{`X-Ray · ${hCell.handClass}`}</PokerNotation>
+                          </Chip>
+                          <Chip>
+                            <PokerNotation>{`EV ${hCell.evBb} bb`}</PokerNotation>
+                          </Chip>
+                          <Chip>{mixSummary}</Chip>
+                          {flushSuit && flushGlyph && hCombos.some((c) => c.cards.some((card) => card.endsWith(flushSuit))) && (
+                            <Chip>
+                              {loc(
+                                `Blocks ${flushGlyph} flush`,
+                                `Блокирует ${flushGlyph} флеш`,
+                                `חוסם פלאש ${flushGlyph}`,
+                              )}
+                            </Chip>
+                          )}
+                          <Chip>
+                            <PokerNotation>{`${hCombos.length} combos`}</PokerNotation>
+                          </Chip>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {matrixMenuFeedback && (
                     <p className={styles.matrixContextFeedback} role="status">
                       {matrixMenuFeedback}
