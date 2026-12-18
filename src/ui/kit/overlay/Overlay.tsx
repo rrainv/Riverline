@@ -4,6 +4,7 @@ import { t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../button/Button';
 import { cx } from '../state';
+import { Portal } from './Portal';
 import styles from './Overlay.module.css';
 
 interface EscapeEntry {
@@ -237,16 +238,17 @@ export function Dialog({
   const showFooter = !inlinePreview || onConfirm !== undefined || cancelLabel !== undefined;
 
   return (
-    <div
-      className={cx(styles.backdrop, inlinePreview && styles.backdropInline)}
-      role="dialog"
-      aria-modal={inlinePreview ? undefined : 'true'}
-      aria-labelledby={titleId}
-      aria-describedby={description !== undefined ? descId : undefined}
-      onKeyDown={(e) => {
-        if (!inlinePreview) trapFocusKeyDown(e, surfaceRef.current);
-      }}
-    >
+    <Portal disabled={inlinePreview}>
+      <div
+        className={cx(styles.backdrop, inlinePreview && styles.backdropInline)}
+        role="dialog"
+        aria-modal={inlinePreview ? undefined : 'true'}
+        aria-labelledby={titleId}
+        aria-describedby={description !== undefined ? descId : undefined}
+        onKeyDown={(e) => {
+          if (!inlinePreview) trapFocusKeyDown(e, surfaceRef.current);
+        }}
+      >
       <button
         type="button"
         className={styles.scrim}
@@ -309,6 +311,7 @@ export function Dialog({
         )}
       </div>
     </div>
+    </Portal>
   );
 }
 
@@ -332,11 +335,12 @@ export function Toast({
 }: ToastProps) {
   if (!open) return null;
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={cx(styles.toast, inlinePreview && styles.toastInline)}
-    >
+    <Portal disabled={inlinePreview}>
+      <div
+        role="status"
+        aria-live="polite"
+        className={cx(styles.toast, inlinePreview && styles.toastInline)}
+      >
       <span className={styles.toastMessage}>{message}</span>
       {actionLabel !== undefined && onAction && (
         <button type="button" className={styles.toastAction} onClick={onAction}>
@@ -354,6 +358,7 @@ export function Toast({
         </button>
       )}
     </div>
+    </Portal>
   );
 }
 
@@ -384,9 +389,10 @@ export function PhoneSheet({
   if (!open) return null;
 
   return (
-    <div
-      className={cx(styles.sheetBackdrop, inlinePreview && styles.backdropInline)}
-      role="dialog"
+    <Portal disabled={inlinePreview}>
+      <div
+        className={cx(styles.sheetBackdrop, inlinePreview && styles.backdropInline)}
+        role="dialog"
       aria-modal={inlinePreview ? undefined : 'true'}
       aria-labelledby={titleId}
       onKeyDown={(e) => {
@@ -413,5 +419,6 @@ export function PhoneSheet({
         <div className={styles.sheetBody}>{children}</div>
       </div>
     </div>
+    </Portal>
   );
 }
