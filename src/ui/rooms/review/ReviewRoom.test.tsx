@@ -53,6 +53,14 @@ describe('ReviewRoom integration', () => {
         !store.decisionEvaluationSignal.value.isLoading &&
         !store.decisionsVsLuckSignal.value.isLoading,
     );
+    // V1: defaults to counterfactual Standard range before showdown; opt into Showed hand to verify hindsight figures
+    expect(store.counterfactualRangeSignal.value).toBe('standard');
+    store.setCounterfactualRange('showed');
+    await waitUntil(
+      () =>
+        store.decisionEvaluationSignal.value.mode === 'showed' &&
+        !store.decisionEvaluationSignal.value.isLoading,
+    );
     const decisiveDecisionIndex = store.selectedDecisionIndexSignal.value;
 
     const text = host.textContent ?? '';
@@ -256,7 +264,7 @@ describe('ReviewRoom integration', () => {
         board: ['Qh', '7c', '2h'],
         players: [
           { label: 'BTN', rawInput: 'AhKh', isHero: true },
-          { label: 'BB', rawInput: 'QsQc', isHero: false },
+          { label: 'BB', rawInput: 'TT+, AJs+, KQs, AQo+', isHero: false },
         ],
         potBeforeBetBb: 110,
         betToCallBb: 90,
@@ -392,6 +400,12 @@ describe('ReviewRoom integration', () => {
         !store.decisionEvaluationSignal.value.isLoading &&
         !store.decisionsVsLuckSignal.value.isLoading,
     );
+    store.setCounterfactualRange('showed');
+    await waitUntil(
+      () =>
+        store.decisionEvaluationSignal.value.mode === 'showed' &&
+        !store.decisionEvaluationSignal.value.isLoading,
+    );
 
     expect(host.textContent).toContain('Exact');
     expect(host.textContent).toContain('Behind the price against the revealed hand (hindsight)');
@@ -431,8 +445,10 @@ describe('ReviewRoom integration', () => {
 
     // With askBeforeVerdict: true (default) and no thinking note, verdict is gated until Hero records thinking
     store.openSavedHand(savedGoodCall);
+    store.setCounterfactualRange('showed');
     await waitUntil(
       () =>
+        store.decisionEvaluationSignal.value.mode === 'showed' &&
         !store.decisionEvaluationSignal.value.isLoading &&
         store.decisionEvaluationSignal.value.heroEquityPct !== null,
     );
