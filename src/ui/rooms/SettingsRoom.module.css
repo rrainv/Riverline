@@ -860,13 +860,13 @@
   gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-pill);
-  border: 1px solid color-mix(in srgb, var(--felt-rim) 55%, transparent);
-  background: color-mix(in srgb, var(--bg) 42%, transparent);
+  border: 1px solid var(--overlay-line);
+  background: var(--overlay-bg);
   font-family: var(--font-num);
   font-variant-numeric: var(--num);
   font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
-  color: var(--on-felt);
+  color: var(--overlay-ink);
 }
 
 .miniFeltCards {
