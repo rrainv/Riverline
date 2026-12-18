@@ -1762,6 +1762,85 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                         </p>
                       )}
 
+                      {(() => {
+                        const steps = store.stepsSignal.value;
+                        const heroCards = store.heroCardsSignal.value;
+                        const heroSeatIdx = store.heroSeatIndexSignal.value;
+                        const heroPlayer = state.players[heroSeatIdx];
+                        const heroId = heroPlayer?.playerId;
+                        const heroPos = heroPlayer?.position ?? 'Hero';
+                        const foldedPremiumPreflop = (() => {
+                          if (!heroId || !heroCards || heroCards.length !== 2) return false;
+                          let foldedPre = false;
+                          for (const st of steps) {
+                            if (st.kind === 'chance') break;
+                            if (st.kind === 'action' && st.playerId === heroId && st.type === 'fold') {
+                              foldedPre = true;
+                              break;
+                            }
+                          }
+                          if (!foldedPre) return false;
+                          const ranks = '23456789TJQKA';
+                          const r0 = ranks.indexOf(heroCards[0]![0]!.toUpperCase());
+                          const r1 = ranks.indexOf(heroCards[1]![0]!.toUpperCase());
+                          const hi = Math.max(r0, r1);
+                          const lo = Math.min(r0, r1);
+                          const suited = heroCards[0]![1]?.toLowerCase() === heroCards[1]![1]?.toLowerCase();
+                          // Premium hands: TT+, AK, AQ, AJs, KQs
+                          return (
+                            (hi === lo && hi >= 8) ||
+                            (hi === 12 && lo >= 10) ||
+                            (hi === 12 && lo === 9 && suited) ||
+                            (hi === 11 && lo === 10 && suited)
+                          );
+                        })();
+                        const readbackParts = steps
+                          .filter((st) => st.kind === 'action')
+                          .slice(0, 12)
+                          .map((st) => {
+                            const pl = state.players.find((p) => p.playerId === st.playerId);
+                            const who =
+                              st.playerId === heroId
+                                ? `${loc('Hero', 'Герой', 'גיבור')} (${pl?.position ?? heroPos})`
+                                : (pl?.position ?? st.playerId);
+                            const act =
+                              st.type === 'fold'
+                                ? loc('folds', 'фолд', 'מקפל')
+                                : st.type === 'check'
+                                  ? loc('checks', 'чек', 'צ׳ק')
+                                  : st.type === 'call'
+                                    ? loc('calls', 'колл', 'משווה')
+                                    : st.type === 'bet'
+                                      ? loc('bets', 'бет', 'מהמר')
+                                      : st.type === 'raise'
+                                        ? loc('raises', 'рейз', 'מעלה')
+                                        : loc('all-in', 'олл-ин', 'אול-אין');
+                            const amt =
+                              st.amountToMilliBb !== null && st.amountToMilliBb > 0
+                                ? ` ${formatNumber(st.amountToMilliBb / 1000, { maximumFractionDigits: 1 })} bb`
+                                : '';
+                            return `${who} ${act}${amt}`;
+                          });
+                        return (
+                          <>
+                            {foldedPremiumPreflop && heroCards && (
+                              <p className={styles.errorText} role="alert">
+                                {loc(
+                                  `Check seat order: you folded ${heroCards.join(' ')} preflop as ${heroPos}. Is that right?`,
+                                  `Проверьте порядок мест: вы сфолдили ${heroCards.join(' ')} на префлопе с ${heroPos}. Это верно?`,
+                                  `בדוק סדר מושבים: קיפלת ${heroCards.join(' ')} בפרפלופ מעמדת ${heroPos}. האם זה נכון?`,
+                                )}
+                              </p>
+                            )}
+                            {readbackParts.length > 0 && (
+                              <p className={styles.helperText}>
+                                {`${loc('Parsed line', 'Распознанная линия', 'שורה שנקלטה')}: ${readbackParts.join(' · ')}`}
+                              </p>
+                            )}
+                          </>
+                        );
+                      })()}
+
                       <div className={styles.shorthandFooter}>
                         <p className={styles.helperText}>
                           <PokerNotation>{t('recorder.shorthand.helper')}</PokerNotation>

@@ -142,7 +142,7 @@ export function SettingsAppearanceSection() {
         >
           <div className={styles.miniFeltRail}>
             <span className={styles.miniFeltLabel}>
-              {loc('Table felt & 4-card deck', 'Сукно и 4-карточная колода', 'שולחן ו-4 קלפים')}
+              {loc('Table felt & 4-color deck', 'Сукно и 4-цветная колода', 'שולחן וחפיסת 4 צבעים')}
             </span>
             <span className={styles.miniFeltChip}>
               <span>{t(`settings.cardFace.${prefs.cardFace}`)}</span>

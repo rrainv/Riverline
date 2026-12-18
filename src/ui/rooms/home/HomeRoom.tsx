@@ -980,11 +980,17 @@ export function HomeRoom({
                     {loc('Equity & runout matrix', 'Эквити и матрица ранаутов', 'אקוויטי ומטריצת ראנאאוטים')}
                   </span>
                   <span className={styles.modeMenuSub}>
-                    {loc(
-                      '45-card native Rust exact runouts and range heat',
-                      'Точный расчёт 45 ранаутов на Rust и теплокарта',
-                      'חישוב מדויק של 45 ראנאאוטים ב-Rust ומפת חום',
-                    )}
+                    {isTauriDesktop()
+                      ? loc(
+                          '45-card native Rust exact runouts and range heat',
+                          'Точный расчёт 45 ранаутов на Rust и теплокарта',
+                          'חישוב מדויק של 45 ראנאאוטים ב-Rust ומפת חום',
+                        )
+                      : loc(
+                          '45-card exact runout sweep and range heat map',
+                          'Точный расчёт 45 ранаутов и теплокарта диапазона',
+                          'סריקה מדויקת של 45 ראנאאוטים ומפת חום לטווח',
+                        )}
                   </span>
                 </span>
                 <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
