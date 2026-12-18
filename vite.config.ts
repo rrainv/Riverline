@@ -75,7 +75,7 @@ export default defineConfig({
           if (norm.includes('/src/domain/equity/')) {
             return 'store-equity';
           }
-          if (norm.includes('/src/domain/hand/')) {
+          if (norm.includes('/src/domain/hand/') || norm.includes('/src/domain/clipboard/')) {
             return 'store-hand';
           }
           if (norm.includes('/src/domain/review/')) {

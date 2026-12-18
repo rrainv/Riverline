@@ -984,7 +984,16 @@
   flex: 1 1 0;
   min-inline-size: 2px;
   border-radius: 2px 2px 0 0;
-  transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+  transform-origin: bottom center;
+  transition:
+    block-size var(--dur-3) var(--ease-spring),
+    opacity var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-spring-snappy);
+}
+
+.favorabilityTick:hover {
+  transform: scaleY(1.08);
+  filter: brightness(1.18);
 }
 
 .favorabilityTickOk {
