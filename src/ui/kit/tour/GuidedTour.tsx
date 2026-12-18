@@ -3,6 +3,7 @@ import { navigateTo, type RouteId } from '../../../domain/shellState';
 import { loc } from '../../../i18n';
 import { Button } from '../button/Button';
 import { Lamp, type LampMood } from '../lamp/Lamp';
+import { Portal } from '../overlay/Portal';
 import { cx } from '../state';
 import styles from './GuidedTour.module.css';
 
@@ -188,6 +189,7 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
   };
 
   return (
+    <Portal>
     <div
       className={styles.backdrop}
       role="dialog"
@@ -248,5 +250,6 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
         </div>
       </div>
     </div>
+    </Portal>
   );
 }

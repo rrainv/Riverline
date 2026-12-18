@@ -497,12 +497,10 @@
 
 @keyframes viewIn {
   from {
-    opacity: 1;
-    transform: translateY(4px);
+    opacity: 0.92;
   }
   to {
     opacity: 1;
-    transform: none;
   }
 }
 

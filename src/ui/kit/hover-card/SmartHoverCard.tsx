@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { loc } from '../../../i18n';
 import { cx } from '../state';
+import { Portal } from '../overlay/Portal';
 import type { BoardTextureTagId } from '../../../domain/equity/boardTexture';
 import { BOARD_TEXTURE_GLOSSARY, POKER_GLOSSARY, type PokerTermId } from './pokerGlossary';
 import styles from './SmartHoverCard.module.css';
@@ -73,7 +74,12 @@ export function SmartHoverCard({ trigger, title, tabs, align = 'start' }: SmartH
   useEffect(() => {
     if (!pinned) return;
     const onDocClick = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        wrapRef.current &&
+        !wrapRef.current.contains(target) &&
+        (!popRef.current || !popRef.current.contains(target))
+      ) {
         setPinned(false);
         setHovered(false);
       }
@@ -153,12 +159,15 @@ export function SmartHoverCard({ trigger, title, tabs, align = 'start' }: SmartH
       </span>
 
       {isOpen && activeTab && (
+        <Portal>
         <div
           ref={popRef}
           className={styles.popover}
           style={pos ? { left: `${pos.left}px`, top: `${pos.top}px` } : { visibility: 'hidden' }}
           role="dialog"
           aria-label={title}
+          onMouseEnter={handleEnter}
+          onMouseLeave={handleLeave}
           onClick={(e) => e.stopPropagation()}
         >
           <div className={styles.header}>
@@ -187,6 +196,7 @@ export function SmartHoverCard({ trigger, title, tabs, align = 'start' }: SmartH
           )}
           <p className={styles.body}>{activeTab.content}</p>
         </div>
+        </Portal>
       )}
     </span>
   );
