@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { REPLAY_FRAME_OPERATIONS, type HandCategory } from '../../../engine-api';
+import {
+  REPLAY_FRAME_OPERATIONS,
+  realizeHandStory,
+  type HandCategory,
+  type HandStoryFacts,
+} from '../../../engine-api';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
   appearanceSignal,
   askBeforeVerdictSignal,
+  langSignal,
   minimalCardsSignal,
   motionSignal,
   shortcutsSignal,
@@ -1871,6 +1877,50 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     }}
                   />
                 )}
+
+                {record.payload.heroCards.length === 2 && (() => {
+                  const ps = record.payload.pokerState;
+                  const heroPl = ps.players.find((p) => p.playerId === record.payload.heroPlayerId);
+                  const posByPlayer = new Map(ps.players.map((p) => [p.playerId, p.position]));
+                  const storyActions: HandStoryFacts['actions'][number][] = ps.actionHistory
+                    .filter((a) => {
+                      const k = a.submittedAction.type;
+                      return (
+                        k === 'fold' ||
+                        k === 'check' ||
+                        k === 'call' ||
+                        k === 'bet' ||
+                        k === 'raise' ||
+                        k === 'all_in'
+                      );
+                    })
+                    .map((a) => ({
+                      street: a.street,
+                      actor: posByPlayer.get(a.playerId) ?? a.playerId,
+                      isHero: a.playerId === record.payload.heroPlayerId,
+                      action: a.submittedAction.type as HandStoryFacts['actions'][number]['action'],
+                      amountBb:
+                        a.committedMilliBb > 0 ? a.committedMilliBb / 1000 : undefined,
+                    }));
+                  const story = realizeHandStory(
+                    {
+                      heroPosition: heroPl?.position ?? 'BTN',
+                      heroCards: [record.payload.heroCards[0]!, record.payload.heroCards[1]!],
+                      board: ps.board,
+                      actions: storyActions,
+                      potBb: Math.max(0, ps.potMilliBb / 1000),
+                    },
+                    langSignal.value,
+                  );
+                  return (
+                    <TeacherCallout
+                      surface="well"
+                      heading={loc('Hand story', 'История раздачи', 'סיפור היד')}
+                      text={story}
+                      mood="curious"
+                    />
+                  );
+                })()}
 
                 <div className={styles.luckBlock}>
                   <div className={styles.luckHeader}>

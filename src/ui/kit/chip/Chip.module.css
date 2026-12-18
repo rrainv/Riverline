@@ -77,9 +77,18 @@
 }
 
 .tierWrap:hover .tierTooltip,
+.tierWrapPinned .tierTooltip,
 .tierInteractive:focus-visible + .tierTooltip {
   opacity: 1;
   transform: translateY(0) scale(1);
+}
+
+.tierTooltipEyebrow {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+  color: var(--overlay-ink2);
 }
 
 .tierTooltipHeader {

@@ -130,6 +130,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
     y: number;
   } | null>(null);
   const [matrixMenuFeedback, setMatrixMenuFeedback] = useState<string | null>(null);
+  const [inRangeOnly, setInRangeOnly] = useState(false);
   const matrixMenuRef = useRef<HTMLDivElement | null>(null);
   const quizStore = useMemo(() => createSolverQuizStore(), []);
 
@@ -256,8 +257,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           if (!cell) {
             return {
               id: hc,
-              label: hc,
-              tone: 'neutral' as HeatTone,
+              label: inRangeOnly ? '' : hc,
+              tone: (inRangeOnly ? 'struck' : 'neutral') as HeatTone,
               ariaLabel: `${hc}: not in range`,
             };
           }
@@ -331,10 +332,14 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           const prevBet = prevBetMapRef.current.get(hc);
           const shifted = prevBet !== undefined && Math.abs(betFreq - prevBet) >= 0.15;
 
+          const dominantFreq =
+            cell.actionFrequencies[cell.dominantActionLabel] ??
+            Math.max(betFreq, checkCallFreq, foldFreq);
+
           return {
             id: hc,
             label: hc,
-            subLabel: `${Math.round((betFreq > 0 ? betFreq : checkCallFreq) * 100)}%${cell.isCloseCall ? ' ~' : ''}`,
+            subLabel: `${Math.round(dominantFreq * 100)}%${cell.isCloseCall ? ' ~' : ''}`,
             tone,
             mixSegments,
             shimmer: shifted,
@@ -375,9 +380,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
         mood: 'thinking' as const,
         accent: 'brass' as const,
         message: loc(
-          `Solving ${boardGlyphs} with DCFR (iteration ${iter}) — watch the range frequencies settle as exploitability drops.`,
-          `Считаю ${boardGlyphs} через DCFR (итерация ${iter}) — частоты стабилизируются по мере снижения эксплойтабельности.`,
-          `פותר ${boardGlyphs} עם DCFR (איטרציה ${iter}) — התדירויות מתייצבות ככל שהניצול יורד.`,
+          `Solving ${boardGlyphs} with DCFR (iteration ${iter}). Watch the range frequencies settle as exploitability drops.`,
+          `Считаю ${boardGlyphs} через DCFR (итерация ${iter}). Частоты стабилизируются по мере снижения эксплойтабельности.`,
+          `פותר ${boardGlyphs} עם DCFR (איטרציה ${iter}). התדירויות מתייצבות ככל שהניצול יורד.`,
         ),
         bullets: undefined as readonly TeacherBullet[] | undefined,
       };
@@ -392,9 +397,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
       const lockedNote =
         nodeLocks.length > 0
           ? loc(
-              ` (${nodeLocks.length} node-lock active — showing exploit counter-strategy)`,
-              ` (активен нод-локинг: ${nodeLocks.length} — показан эксплойт)`,
-              ` (${nodeLocks.length} נעילות פעילות — מוצגת אסטרטגיית אקספלויט)`,
+              ` (${nodeLocks.length} node-lock active, showing exploit counter-strategy)`,
+              ` (активен нод-локинг: ${nodeLocks.length}, показан эксплойт)`,
+              ` (${nodeLocks.length} נעילות פעילות, מוצגת אסטרטגיית אקספלויט)`,
             )
           : '';
 
@@ -1474,8 +1479,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     const nutNote =
                       hit && Math.abs(hit.oop.twoPairPlusPct - hit.ip.twoPairPlusPct) >= 4
                         ? hit.oop.twoPairPlusPct > hit.ip.twoPairPlusPct
-                          ? ` OOP leads strong hands (${formatNumber(hit.oop.twoPairPlusPct)}% vs ${formatNumber(hit.ip.twoPairPlusPct)}% 2P+).`
-                          : ` IP leads strong hands (${formatNumber(hit.ip.twoPairPlusPct)}% vs ${formatNumber(hit.oop.twoPairPlusPct)}% 2P+).`
+                          ? ` OOP holds more strong hands (${formatNumber(hit.oop.twoPairPlusPct)}% vs ${formatNumber(hit.ip.twoPairPlusPct)}% 2P+).`
+                          : ` IP holds more strong hands (${formatNumber(hit.ip.twoPairPlusPct)}% vs ${formatNumber(hit.oop.twoPairPlusPct)}% 2P+).`
                         : '';
                     const headline = top
                       ? top.frequency >= 0.65
@@ -1699,6 +1704,16 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                           {t(key)}
                         </ChipButton>
                       ))}
+                      <ChipButton
+                        selected={inRangeOnly}
+                        onToggle={() => setInRangeOnly((prev) => !prev)}
+                      >
+                        {loc(
+                          `In-range only (${cellMap.size})`,
+                          `Только в диапазоне (${cellMap.size})`,
+                          `בטווח בלבד (${cellMap.size})`,
+                        )}
+                      </ChipButton>
                     </div>
                     {canShowDiff && (
                       <SegmentedControl<SolverMatrixViewModeId>
@@ -1817,17 +1832,47 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       );
                     })()}
                     <div className={styles.colStack}>
-                      {selectedCellCombos.map((c) => (
-                        <div key={c.comboId} className={styles.rulesBar}>
-                          <PokerNotation>
-                            {`${c.cards.map(formatCardGlyph).join('')} · EV ${c.evBb}bb${c.isCloseCall ? ' (~)' : ''}`}
-                          </PokerNotation>
-                          {Object.entries(c.actionFrequencies)
+                      {(() => {
+                        const grouped = new Map<
+                          string,
+                          {
+                            readonly cardsList: string[];
+                            readonly evBb: number;
+                            readonly isCloseCall: boolean;
+                            readonly mixText: string;
+                          }
+                        >();
+                        for (const c of selectedCellCombos) {
+                          const mixText = Object.entries(c.actionFrequencies)
                             .filter(([, f]) => f > 0.01)
-                            .map(([lbl, f]) => `${localizeSolverLabel(lbl)} ${formatNumber(Math.round(f * 100))}%`)
-                            .join(' · ')}
-                        </div>
-                      ))}
+                            .map(
+                              ([lbl, f]) =>
+                                `${localizeSolverLabel(lbl)} ${formatNumber(Math.round(f * 100))}%`,
+                            )
+                            .join(' · ');
+                          const key = `${c.evBb.toFixed(2)}|${mixText}|${c.isCloseCall ? 1 : 0}`;
+                          const existing = grouped.get(key);
+                          const glyph = c.cards.map(formatCardGlyph).join('');
+                          if (existing) {
+                            existing.cardsList.push(glyph);
+                          } else {
+                            grouped.set(key, {
+                              cardsList: [glyph],
+                              evBb: c.evBb,
+                              isCloseCall: c.isCloseCall,
+                              mixText,
+                            });
+                          }
+                        }
+                        return [...grouped.entries()].map(([key, g]) => (
+                          <div key={key} className={styles.rulesBar}>
+                            <PokerNotation>
+                              {`${g.cardsList.join(' ')} · EV ${g.evBb}bb${g.isCloseCall ? ' (~)' : ''}`}
+                            </PokerNotation>
+                            {g.mixText}
+                          </div>
+                        ));
+                      })()}
                     </div>
                   </PanelSection>
                 )}
