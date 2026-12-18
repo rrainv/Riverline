@@ -19,7 +19,7 @@ export type EquityBarTone = 'accent' | 'over' | 'under' | 'brass';
 export interface EquityRowProps {
   id: string;
   who: string;
-  whoMeta?: string;
+  whoMeta?: ComponentChildren;
   isHero?: boolean;
   /** Exact two hole cards or face-down unknowns (`state: 'back'`). */
   cards?: EquityCardItem[];

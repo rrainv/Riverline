@@ -841,16 +841,91 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-inline-size: 48px;
-  min-block-size: 48px;
+  min-inline-size: 64px;
+  min-block-size: 36px;
   padding-inline: var(--sp-3);
   border-radius: var(--radius-pill);
   background: var(--seat-bg);
   border: 1px solid var(--seat-line);
   color: var(--seat-text);
   font-size: var(--fs-caption);
-  font-weight: var(--fw-bold);
+  font-weight: var(--fw-semibold);
   letter-spacing: var(--ls-label);
+  white-space: nowrap;
+}
+
+.solverActionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.rangeCompareStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.rangeCompareRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rangeCompareHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-caption);
+  color: var(--text2);
+}
+
+.rangeCompareTrack {
+  display: flex;
+  block-size: 8px;
+  inline-size: 100%;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--track);
+}
+
+.rangeSegStrong {
+  background: var(--accent);
+}
+
+.rangeSegMid {
+  background: var(--brass);
+}
+
+.rangeSegAir {
+  background: color-mix(in srgb, var(--line3) 55%, transparent);
+}
+
+.payoutBar {
+  display: flex;
+  block-size: 12px;
+  inline-size: 100%;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--track);
+  border: 1px solid var(--line);
+}
+
+.payoutFirst {
+  background: var(--brass);
+}
+
+.payoutSecond {
+  background: var(--ok);
+}
+
+.payoutThird {
+  background: var(--accent);
+}
+
+.payoutBubble {
+  background: color-mix(in srgb, var(--over) 45%, var(--well));
 }
 
 .solverSeatActive {
