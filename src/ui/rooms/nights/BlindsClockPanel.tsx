@@ -14,6 +14,7 @@ import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { SegmentedControl } from '../../kit/choice/Choice';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
+import { QrCodeSvg } from '../../kit/qr/QrCodeSvg';
 import { cx } from '../../kit/state';
 import styles from './BlindsClockPanel.module.css';
 
@@ -257,6 +258,15 @@ export function BlindsClockPanel({ store }: { readonly store?: NightsStore } = {
               {isTauriDesktop() ? (
                 lanInfo?.running ? (
                   <>
+                    <QrCodeSvg
+                      value={lanInfo.url}
+                      size={112}
+                      ariaLabel={loc(
+                        `Scan to open ${lanInfo.url}`,
+                        `Сканируйте QR для открытия ${lanInfo.url}`,
+                        `סרוק כדי לפתוח ${lanInfo.url}`,
+                      )}
+                    />
                     <Chip>
                       <PokerNotation>{lanInfo.url}</PokerNotation>
                     </Chip>
