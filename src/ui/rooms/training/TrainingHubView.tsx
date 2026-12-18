@@ -95,6 +95,12 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
           >
             {loc('Boss Rush · 5-stage campaign', 'Boss Rush · Кампания', 'Boss Rush · קמפיין 5 שלבים')}
           </Button>
+          <Button
+            variant="secondary"
+            onClick={() => store.setActiveView('pokerdle')}
+          >
+            {loc('Daily Pokerdle · 5-card puzzle', 'Pokerdle · Загадка дня', 'Pokerdle · חידה יומית')}
+          </Button>
         </div>
       </div>
 
