@@ -341,7 +341,7 @@ export function NightsRoom({
           onGoHands={() => store.setActiveTab('hands')}
         />
       )}
-      {activeTab === 'clock' && <BlindsClockPanel />}
+      {activeTab === 'clock' && <BlindsClockPanel store={store} />}
       {activeTab === 'past' && <NightsPastView store={store} />}
 
       <NightsCreateDialog store={store} />

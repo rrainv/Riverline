@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
+import {
+  isTauriDesktop,
+  startLanCompanion,
+  stopLanCompanion,
+  updateLanCompanion,
+  type LanCompanionInfo,
+} from '../../../domain/desktop/desktopBridge';
+import type { NightsStore } from '../../../domain/nights';
 import { loc } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
@@ -46,8 +54,10 @@ function formatClock(totalSeconds: number): string {
   return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 }
 
-export function BlindsClockPanel() {
+export function BlindsClockPanel({ store }: { readonly store?: NightsStore } = {}) {
   const [preset, setPreset] = useState<PresetId>('home_standard');
+  const [lanInfo, setLanInfo] = useState<LanCompanionInfo | null>(null);
+  const [lanMsg, setLanMsg] = useState<string | null>(null);
   const levels = buildLevels(preset);
   const [levelIndex, setLevelIndex] = useState(0);
   const current = levels[levelIndex] ?? levels[0]!;
@@ -104,6 +114,32 @@ export function BlindsClockPanel() {
 
   const totalSec = Math.max(1, current.minutes * 60);
   const pctRemaining = Math.max(0, Math.min(100, (secondsLeft / totalSec) * 100));
+
+  const buildLanSnapshotJson = (): string => {
+    const night = store?.activeNightSignal.value;
+    const acc = store?.activeAccountingSignal.value;
+    const divisor = night?.session.currency.minorUnit === 2 ? 100 : 1;
+    const payload = {
+      title: night?.session.title ?? 'Home Game Night',
+      stakes: current.isBreak
+        ? 'Break'
+        : `Blinds ${current.sb}/${current.bb} (Ante ${current.ante}) · ${formatClock(secondsLeft)}`,
+      status: night?.session.status ?? 'active',
+      unit: night?.session.currency.code ?? 'chips',
+      players: (acc?.participantResults ?? []).map((row) => ({
+        name: row.displayName,
+        buyIn: Math.round((row.totalInMinor / divisor) * 100) / 100,
+        cashOut: Math.round((row.totalOutMinor / divisor) * 100) / 100,
+        net: Math.round((row.netMinor / divisor) * 100) / 100,
+      })),
+    };
+    return JSON.stringify(payload);
+  };
+
+  useEffect(() => {
+    if (!lanInfo?.running) return;
+    void updateLanCompanion(buildLanSnapshotJson());
+  }, [lanInfo?.running, levelIndex, store?.activeAccountingSignal.value]);
 
   const face = (
     <div className={styles.clockFace}>
@@ -207,6 +243,64 @@ export function BlindsClockPanel() {
           </div>
 
           {face}
+
+          <PanelSection
+            label={loc(
+              'LAN Live Companion (Read-Only Wi-Fi Dashboard)',
+              'Локальный LAN-компаньон (Wi-Fi табло)',
+              'לוח שידור מקומי (Wi-Fi לקריאה בלבד)',
+            )}
+          >
+            <div className={styles.controls}>
+              {isTauriDesktop() ? (
+                lanInfo?.running ? (
+                  <>
+                    <Chip>
+                      <PokerNotation>{lanInfo.url}</PokerNotation>
+                    </Chip>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText?.(lanInfo.url);
+                        setLanMsg(loc('LAN URL copied', 'Ссылка скопирована', 'הקישור הועתק'));
+                        window.setTimeout(() => setLanMsg(null), 2400);
+                      }}
+                    >
+                      {lanMsg ?? loc('Copy Wi-Fi URL', 'Копировать ссылку', 'העתק כתובת')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        void stopLanCompanion().then(() => setLanInfo(null));
+                      }}
+                    >
+                      {loc('Stop LAN host', 'Остановить LAN', 'עצור שידור מקומי')}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      void startLanCompanion(buildLanSnapshotJson()).then((info) => {
+                        if (info) setLanInfo(info);
+                        else setLanMsg(loc('Could not start LAN host', 'Не удалось запустить LAN', 'לא ניתן להפעיל שידור מקומי'));
+                      });
+                    }}
+                  >
+                    {loc('Start read-only Wi-Fi page', 'Включить локальную Wi-Fi страницу', 'הפעל דף Wi-Fi מקומי')}
+                  </Button>
+                )
+              ) : (
+                <p className={styles.nextLine}>
+                  {loc(
+                    'Install the Riverline Desktop app to host a read-only local Wi-Fi ledger & clock page for phones at your table (zero cloud).',
+                    'Установите настольную версию Riverline, чтобы открыть локальную Wi-Fi страницу счёта и таймера для игроков за столом.',
+                    'התקן את אפליקציית שולחן העבודה של Riverline כדי לארח דף Wi-Fi מקומי לטלפונים סביב השולחן (ללא ענן).',
+                  )}
+                </p>
+              )}
+            </div>
+          </PanelSection>
 
           <PanelSection label={loc('Structure schedule (click to jump)', 'Структура уровней', 'לוח שלבים')}>
             <div className={styles.scheduleList}>

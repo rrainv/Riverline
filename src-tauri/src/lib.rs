@@ -1,9 +1,11 @@
+pub mod lan_companion;
 pub mod onnx_slot;
 pub mod request_guard;
 pub mod solver_commands;
 pub mod storage_commands;
 pub mod updater_commands;
 
+use lan_companion::LanCompanionState;
 use solver_commands::NativeSolverState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -14,7 +16,11 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(NativeSolverState::default())
+        .manage(LanCompanionState::default())
         .invoke_handler(tauri::generate_handler![
+            lan_companion::start_lan_companion,
+            lan_companion::update_lan_companion,
+            lan_companion::stop_lan_companion,
             solver_commands::get_native_capabilities,
             solver_commands::solve_river_native,
             solver_commands::inspect_native_river_node,
