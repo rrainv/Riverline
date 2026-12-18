@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useId } from 'preact/hooks';
+import { useId, useState } from 'preact/hooks';
 import { loc, t, tNodes } from '../../../i18n';
 import { cx } from '../state';
 import styles from './Chip.module.css';
@@ -34,9 +34,9 @@ function getTierExplanation(tier: Tier): string {
   switch (tier) {
     case 'exact':
       return loc(
-        'Exact exhaustive calculation — zero approximation error.',
-        'Точный полный расчёт — нулевая погрешность.',
-        'חישוב מדויק ומלא — ללא שגיאת קירוב.',
+        'Exact exhaustive calculation with zero approximation error.',
+        'Точный полный расчёт с нулевой погрешностью.',
+        'חישוב מדויק ומלא ללא שגיאת קירוב.',
       );
     case 'verified':
       return loc(
@@ -46,9 +46,9 @@ function getTierExplanation(tier: Tier): string {
       );
     case 'estimated':
       return loc(
-        'Iterative solver estimate — precision and method shown above.',
-        'Итеративная оценка солвера — точность и метод указаны выше.',
-        'אומדן איטרטיבי של הפותר — הדיוק והשיטה מוצגים למעלה.',
+        'Iterative or approximate estimate. Precision and method are shown above.',
+        'Итеративная или приближённая оценка. Точность и метод указаны выше.',
+        'אומדן איטרטיבי או מקורב. הדיוק והשיטה מוצגים למעלה.',
       );
     case 'unavailable':
       return loc(
@@ -62,10 +62,11 @@ function getTierExplanation(tier: Tier): string {
 /**
  * The tier badge. Neutral colours only: accent never reads as "correct".
  * Panels place it (once, inline-end of the header); rooms do not place it freely.
- * Hovering or focusing a qualified badge reveals a glass tooltip explaining source & confidence.
+ * Hovering, focusing, or clicking reveals a glass "Why this badge?" popover explaining source and confidence.
  */
 export function TierBadge({ tier, detail, source }: TierBadgeProps) {
   const tooltipId = useId();
+  const [pinned, setPinned] = useState(false);
   const tierWord = t(`tier.${tier}`);
   let content: ComponentChildren = tierWord;
   if (detail !== undefined && source !== undefined) {
@@ -76,22 +77,25 @@ export function TierBadge({ tier, detail, source }: TierBadgeProps) {
     content = tNodes('tier.withSource', { source, tier: tierWord });
   }
 
-  const hasTooltip = detail !== undefined || source !== undefined;
-  if (!hasTooltip) {
-    return (
-      <span className={cx(styles.chip, styles.tier, styles[`tier_${tier}`])} data-tier={tier}>
-        {content}
-      </span>
-    );
-  }
-
   return (
-    <span className={styles.tierWrap}>
+    <span className={cx(styles.tierWrap, pinned && styles.tierWrapPinned)}>
       <span
         className={cx(styles.chip, styles.tier, styles[`tier_${tier}`], styles.tierInteractive)}
         data-tier={tier}
         tabIndex={0}
         aria-describedby={tooltipId}
+        aria-expanded={pinned}
+        onClick={() => setPinned((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && pinned) {
+            e.stopPropagation();
+            setPinned(false);
+          } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setPinned((prev) => !prev);
+          }
+        }}
+        onBlur={() => setPinned(false)}
       >
         {content}
       </span>
@@ -100,6 +104,9 @@ export function TierBadge({ tier, detail, source }: TierBadgeProps) {
         role="tooltip"
         className={cx(styles.tierTooltip, styles[`tierTooltip_${tier}`])}
       >
+        <span className={styles.tierTooltipEyebrow}>
+          {loc('Why this badge?', 'Почему этот бейдж?', 'למה התג הזה?')}
+        </span>
         <span className={styles.tierTooltipHeader}>
           <span className={styles.tierTooltipPip} aria-hidden="true" />
           <span className={styles.tierTooltipTitle}>{content}</span>

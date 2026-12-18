@@ -205,6 +205,14 @@ export function buildDuelSizePresets(
       customAmounts[preset.id] !== undefined
         ? roundTenth(Math.max(minBb, Math.min(maxBb, customAmounts[preset.id]!)))
         : defaultBb;
+    // Deduplicate identical postflop bet sizes when a small pot clamps multiple presets to minBb (P7)
+    if (
+      customAmounts[preset.id] === undefined &&
+      state.street !== 'preflop' &&
+      options.some((prev) => prev.amountBb === amountBb)
+    ) {
+      continue;
+    }
     options.push({
       id: preset.id,
       pctLabel: state.street === 'preflop' && state.currentBetMilliBb <= state.game.bigBlindMilliBb

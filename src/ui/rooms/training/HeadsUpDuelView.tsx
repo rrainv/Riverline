@@ -586,11 +586,9 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
         .slice(0, 3)
     : [];
 
-  const inspectedHand = live.finishedMatch
-    ? (live.completedHands.find((h) => h.handNumber === inspectedHandNumber) ??
-      live.completedHands[0] ??
-      null)
-    : null;
+  const inspectedHand =
+    live.completedHands.find((h) => h.handNumber === inspectedHandNumber) ??
+    (live.finishedMatch ? (live.completedHands[0] ?? null) : null);
   const activeInspectedHandNumber = inspectedHand?.handNumber ?? null;
 
   return (
@@ -702,20 +700,20 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
               )
             : live.botStyle === 'loose_aggressive'
               ? loc(
-                  `Astra is in Pressure Reg mode (${live.pokerState.street}, pot ${potDisplay} bb) — expect wider 3-bets and turn barrels; trap strong hands and defend bluff-catchers.`,
-                  `Астра играет агрессивно (${live.pokerState.street}, банк ${potDisplay} bb) — ждите широкие 3-беты и баррели; чаще ловите блефы и слоуплейте сильные руки.`,
-                  `אסטרה במצב לחץ אגרסיבי (${live.pokerState.street}, קופה ${potDisplay} bb) — צפה ל-3-בטים רחבים וברלים; הגן על בלאף-קצ׳רים.`,
+                  `Astra is in Pressure Reg mode (${live.pokerState.street}, pot ${potDisplay} bb). Expect wider 3-bets and turn barrels; trap strong hands and defend bluff-catchers.`,
+                  `Астра играет агрессивно (${live.pokerState.street}, банк ${potDisplay} bb). Ждите широкие 3-беты и баррели; чаще ловите блефы и слоуплейте сильные руки.`,
+                  `אסטרה במצב לחץ אגרסיבי (${live.pokerState.street}, קופה ${potDisplay} bb). צפה ל-3-בטים רחבים וברלים; הגן על בלאף-קצ׳רים.`,
                 )
               : live.botStyle === 'tight_aggressive'
                 ? loc(
-                    `Astra is playing Tight (${live.pokerState.street}, pot ${potDisplay} bb) — steal blinds aggressively and respect big turn/river raises.`,
-                    `Астра играет тайтово (${live.pokerState.street}, банк ${potDisplay} bb) — чаще стилите блайнды и уважайте крупные рейзы на тёрне и ривере.`,
-                    `אסטרה משחקת הדוק (${live.pokerState.street}, קופה ${potDisplay} bb) — גנוב בליינדים בתדירות גבוהה וכבד רייזים גדולים בטרן ובריבר.`,
+                    `Astra is playing Tight (${live.pokerState.street}, pot ${potDisplay} bb). Steal blinds aggressively and respect big turn/river raises.`,
+                    `Астра играет тайтово (${live.pokerState.street}, банк ${potDisplay} bb). Чаще стилите блайнды и уважайте крупные рейзы на тёрне и ривере.`,
+                    `אסטרה משחקת הדוק (${live.pokerState.street}, קופה ${potDisplay} bb). גנוב בליינדים בתדירות גבוהה וכבד רייזים גדולים בטרן ובריבר.`,
                   )
                 : loc(
-                    `Hand ${live.handNumber} vs Balanced Astra (${live.pokerState.street}, pot ${potDisplay} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). Play your range cleanly — Astra only sees her own cards.`,
-                    `Раздача ${live.handNumber} против сбалансированной Астры (${live.pokerState.street}, банк ${potDisplay} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). Астра видит только свои карты.`,
-                    `יד ${live.handNumber} מול אסטרה מאוזנת (${live.pokerState.street}, קופה ${potDisplay} bb · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}). אסטרה רואה רק את הקלפים שלה.`,
+                    `Hand ${live.handNumber} vs Balanced Astra (${live.pokerState.street}, pot ${potDisplay} bb${live.pokerState.street !== 'preflop' ? ` · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}` : ''}). Play your range cleanly; Astra only sees her own cards.`,
+                    `Раздача ${live.handNumber} против сбалансированной Астры (${live.pokerState.street}, банк ${potDisplay} bb${live.pokerState.street !== 'preflop' ? ` · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}` : ''}). Астра видит только свои карты.`,
+                    `יד ${live.handNumber} מול אסטרה מאוזנת (${live.pokerState.street}, קופה ${potDisplay} bb${live.pokerState.street !== 'preflop' ? ` · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}` : ''}). אסטרה רואה רק את הקלפים שלה.`,
                   )
         }
         compact
@@ -1118,6 +1116,76 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
               ariaLabel={t('training.duel.historyHeading')}
             />
           </Panel>
+          {!live.finishedMatch && live.completedHands.length > 0 && (
+            <Panel title={t('training.duel.report.handStripHeading')}>
+              <div className={styles.handLogStrip}>
+                {live.completedHands.map((hand) => (
+                  <button
+                    key={hand.handId}
+                    type="button"
+                    className={
+                      activeInspectedHandNumber === hand.handNumber
+                        ? `${styles.handLogBtn} ${styles.handLogBtnActive}`
+                        : styles.handLogBtn
+                    }
+                    aria-pressed={activeInspectedHandNumber === hand.handNumber}
+                    onClick={() =>
+                      setInspectedHandNumber((prev) =>
+                        prev === hand.handNumber ? null : hand.handNumber,
+                      )
+                    }
+                  >
+                    <PokerNotation>#{hand.handNumber}</PokerNotation>
+                    <PokerNotation>{hand.heroCards.map(formatCardGlyph).join('')}</PokerNotation>
+                    <PokerNotation>
+                      {hand.netBb > 0 ? `+${hand.netBb}` : hand.netBb} bb
+                    </PokerNotation>
+                  </button>
+                ))}
+              </div>
+              {inspectedHand ? (
+                <div className={styles.inspectedHandCard}>
+                  <div className={styles.inspectedHeader}>
+                    <p className={styles.planTitle}>
+                      {tNodes('training.duel.report.inspectHeading', {
+                        hand: <PokerNotation>{inspectedHand.handNumber}</PokerNotation>,
+                      })}
+                    </p>
+                    <span className={styles.momentNetBadge}>
+                      <PokerNotation>
+                        {inspectedHand.netBb > 0 ? `+${inspectedHand.netBb}` : inspectedHand.netBb} bb
+                      </PokerNotation>
+                    </span>
+                  </div>
+                  <p className={styles.spotMeta}>
+                    {tNodes('training.duel.report.momentLine', {
+                      hand: <PokerNotation>{inspectedHand.handNumber}</PokerNotation>,
+                      street: t(`recorder.street.${inspectedHand.endedAtStreet}`),
+                      heroCards: (
+                        <PokerNotation>
+                          {inspectedHand.heroCards.map(formatCardGlyph).join(' ')}
+                        </PokerNotation>
+                      ),
+                      astraCards: (
+                        <PokerNotation>
+                          {inspectedHand.savedPayload.pokerState.terminal.reason === 'showdown'
+                            ? inspectedHand.astraCards.map(formatCardGlyph).join(' ')
+                            : '??'}
+                        </PokerNotation>
+                      ),
+                    })}
+                  </p>
+                  {inspectedHand.savedPayload.pokerState.board.length > 0 ? (
+                    <p className={styles.planBody}>
+                      <PokerNotation>
+                        {inspectedHand.savedPayload.pokerState.board.map(formatCardGlyph).join(' ')}
+                      </PokerNotation>
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </Panel>
+          )}
         </div>
       </div>
 
