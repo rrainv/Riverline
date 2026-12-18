@@ -1713,7 +1713,7 @@ export const he: MessageCatalogue = {
   'settings.about.rtaTitle': 'מדיניות נגד סיוע בזמן אמת',
   'settings.about.rtaBody': 'סגור את Riverline בזמן משחק חי בכסף או באונליין. שימוש בעזר בזמן יד פעילה אינו הוגן.',
   'settings.about.audioTitle': 'מצב צלילים',
-  'settings.about.audioBody': 'צלילי המשוב מושתקים כברירת מחדל. ניתן להפעיל צלילי ז׳יטונים, קלפים ואישור תחת הגדרות -> שולחן ותנועה.',
+  'settings.about.audioBody': 'צלילי המשוב מושתקים כברירת מחדל. כשמפעילים אותם תחת הגדרות -> שולחן ותנועה, Riverline משמיע הקלטות קצרות של קלפים, ז׳יטונים, נקישה ופעמון מחבילות Kenney Casino Audio ו-Impact Sounds ברישיון CC0. אין צלילים מסונתזים.',
   'settings.about.licencesTitle': 'רישיונות צד שלישי',
   'settings.about.licencesColPkg': 'חבילה',
   'settings.about.licencesColPurpose': 'ייעוד',

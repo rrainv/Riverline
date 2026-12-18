@@ -1725,7 +1725,7 @@ export const ru: MessageCatalogue = {
   'settings.about.rtaTitle': 'Запрет подсказок в реальном времени',
   'settings.about.rtaBody': 'Закрывай Riverline во время живой игры на деньги онлайн или в клубе. Подсказки во время раздачи нарушают правила честной игры.',
   'settings.about.audioTitle': 'Статус звука',
-  'settings.about.audioBody': 'Звуковые подсказки отключены по умолчанию. По желанию их можно включить в разделе Настройки -> Стол и движение.',
+  'settings.about.audioBody': 'Звуковые подсказки отключены по умолчанию. Если включить их в разделе Настройки -> Стол и движение, Riverline проигрывает короткие записи карт, фишек, стука и колокольчика из наборов Kenney Casino Audio и Impact Sounds (CC0). Синтезированных звуков нет.',
   'settings.about.licencesTitle': 'Сторонние лицензии',
   'settings.about.licencesColPkg': 'Пакет',
   'settings.about.licencesColPurpose': 'Назначение',

@@ -1,5 +1,42 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { playTableSound, resetTableAudioContextForTest, type TableSoundCue } from './tableAudio';
+import {
+  playTableSound,
+  preloadTableSounds,
+  resetTableAudioContextForTest,
+  TABLE_SOUND_CUES,
+} from './tableAudio';
+
+function stubAudio(available: ReadonlySet<string>) {
+  let ctxCreations = 0;
+  const started: number[] = [];
+  const makeParam = () => ({ setValueAtTime: vi.fn() });
+  class FakeAudioContext {
+    state = 'running';
+    currentTime = 0;
+    destination = {};
+    constructor() {
+      ctxCreations += 1;
+    }
+    createGain() {
+      return { gain: makeParam(), connect: vi.fn() };
+    }
+    createBufferSource() {
+      return { buffer: null, connect: vi.fn(), start: () => started.push(1) };
+    }
+    decodeAudioData(arr: ArrayBuffer) {
+      return Promise.resolve({ length: arr.byteLength });
+    }
+  }
+  const fetchMock = vi.fn((url: string) =>
+    Promise.resolve({
+      ok: available.has(url),
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
+    }),
+  );
+  vi.stubGlobal('AudioContext', FakeAudioContext);
+  vi.stubGlobal('fetch', fetchMock);
+  return { started, fetchMock, contexts: () => ctxCreations };
+}
 
 describe('tableAudio', () => {
   afterEach(() => {
@@ -7,48 +44,32 @@ describe('tableAudio', () => {
     vi.unstubAllGlobals();
   });
 
-  it('returns false safely when soundEffects is disabled or AudioContext is unavailable', () => {
+  it('stays silent when sound effects are off or no clip is loaded', () => {
     expect(playTableSound('chip')).toBe(false);
     expect(playTableSound('confirm', true)).toBe(false);
   });
 
-  it('reuses a shared AudioContext across all 5 tactile cues when forced/enabled', () => {
-    let ctxCreations = 0;
-    const makeParam = () => ({
-      setValueAtTime: vi.fn(),
-      linearRampToValueAtTime: vi.fn(),
-      exponentialRampToValueAtTime: vi.fn(),
-    });
-    class FakeAudioContext {
-      state = 'running';
-      currentTime = 0;
-      sampleRate = 44100;
-      destination = {};
-      constructor() {
-        ctxCreations += 1;
-      }
-      createOscillator() {
-        return { type: 'sine', frequency: makeParam(), connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
-      }
-      createGain() {
-        return { gain: makeParam(), connect: vi.fn() };
-      }
-      createBuffer() {
-        return { getChannelData: () => new Float32Array(512) };
-      }
-      createBufferSource() {
-        return { buffer: null, connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
-      }
-      createBiquadFilter() {
-        return { type: 'bandpass', Q: makeParam(), frequency: makeParam(), connect: vi.fn() };
-      }
-    }
-    vi.stubGlobal('AudioContext', FakeAudioContext);
+  it('plays every recorded cue from one shared context once the pack is preloaded', async () => {
+    const all = new Set(TABLE_SOUND_CUES.map((cue) => `/assets/audio/${cue}.ogg`));
+    const audio = stubAudio(all);
 
-    const cues: TableSoundCue[] = ['card', 'chip', 'check', 'fold', 'confirm'];
-    for (const cue of cues) {
+    expect(await preloadTableSounds()).toEqual(TABLE_SOUND_CUES.map(() => true));
+    await preloadTableSounds();
+    expect(audio.fetchMock).toHaveBeenCalledTimes(TABLE_SOUND_CUES.length);
+
+    for (const cue of TABLE_SOUND_CUES) {
       expect(playTableSound(cue, true)).toBe(true);
     }
-    expect(ctxCreations).toBe(1);
+    expect(audio.started).toHaveLength(TABLE_SOUND_CUES.length);
+    expect(audio.contexts()).toBe(1);
+  });
+
+  it('never synthesizes a stand-in for a clip that failed to load', async () => {
+    const audio = stubAudio(new Set(['/assets/audio/card.ogg']));
+    await preloadTableSounds();
+
+    expect(playTableSound('card', true)).toBe(true);
+    expect(playTableSound('win', true)).toBe(false);
+    expect(audio.started).toHaveLength(1);
   });
 });

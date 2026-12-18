@@ -30,7 +30,7 @@ import styles from './HomeRoom.module.css';
 export interface HomeRoomProps {
   readonly store: HomeStore;
   readonly onOpenTraining: (
-    mode: 'hub' | 'sandbox' | 'gauntlet' | 'solver_table' | 'quick_drill' | 'duel' | 'leak_lab',
+    mode: 'hub' | 'sandbox' | 'gauntlet' | 'solver_table' | 'quick_drill' | 'duel' | 'leak_lab' | 'pokerdle',
     leak?: { readonly position: string; readonly familyId: StrategyFamilyId },
   ) => void;
   readonly onOpenStrategy: (
@@ -803,6 +803,12 @@ export function HomeRoom({
                       }}
                     >
                       {loc('Next spot', 'Следующий спот', 'ספוט הבא')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => onOpenTraining('pokerdle')}
+                    >
+                      {loc('Daily Pokerdle', 'Pokerdle дня', 'Pokerdle יומי')}
                     </Button>
                     <Button
                       variant="primary"
