@@ -244,7 +244,9 @@ export function HomeRoom({
   const [fidgetCards, setFidgetCards] = useState<readonly [string, string]>(['Ah', 'Kh']);
   const [fidgetDealTick, setFidgetDealTick] = useState(0);
   const lastFidgetAtRef = useRef(0);
-  const [warmupIdx, setWarmupIdx] = useState(0);
+  const [warmupIdx, setWarmupIdx] = useState(
+    () => Math.floor(Date.now() / 86_400_000) % HOME_WARMUP_SPOTS.length,
+  );
   const [warmupChoice, setWarmupChoice] = useState<number | null>(null);
   const [nativeCaps, setNativeCaps] = useState<NativeCapabilities | null>(null);
   const isDesktop = isTauriDesktop();
@@ -748,7 +750,7 @@ export function HomeRoom({
           <div className={styles.bentoBottomRow}>
             <div className={styles.bentoWarmupTile}>
               <div className={styles.warmupTileHead}>
-                <span className={styles.eyebrow}>{loc('Quick warm-up', 'Быстрая разминка', 'חימום מהיר')}</span>
+                <span className={styles.eyebrow}>{loc('Daily spot', 'Ежедневный спот', 'ספוט יומי')}</span>
                 <span className={styles.warmupSpotPill} dir="ltr">
                   <PokerNotation>{activeWarmup.heroText}</PokerNotation>
                   <span className={styles.warmupDivider}>·</span>

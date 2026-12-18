@@ -18,8 +18,9 @@ import {
   type RangeWalkPriorFilter,
   type RangeWalkStreet,
 } from '../../../domain/strategy/rangeWalk';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
+import { useTweenedNumber } from '../../kit/motion/useTweenedNumber';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
@@ -160,6 +161,55 @@ export function RangeWalkView({ store }: RangeWalkViewProps) {
   }, [analysis, villainAnalysis]);
 
   const selectedCell = selectedClass ? analysis.cellsByClass[selectedClass] ?? null : null;
+  const tweenedKeptCombos = useTweenedNumber(analysis.keptCombos, { durationMs: 220, precision: 0 });
+  const tweenedTotalCombos = useTweenedNumber(analysis.liveCombos, { durationMs: 220, precision: 0 });
+
+  const rangeInWords = useMemo(() => {
+    if (analysis.isPreflop || analysis.liveCombos <= 0) {
+      return loc(
+        'Preflop starting range before board filtering.',
+        'Стартовый префлоп-диапазон до фильтрации бордом.',
+        'טווח פתיחה בפרפלופ לפני סינון הלוח.',
+      );
+    }
+    const tot = Math.max(1, analysis.liveCombos);
+    const strongPct = (analysis.bucketCounts.strong / tot) * 100;
+    const onePairPct = (analysis.bucketCounts.one_pair / tot) * 100;
+    const drawPct = (analysis.bucketCounts.draw / tot) * 100;
+    if (strongPct >= 22 && drawPct >= 18 && onePairPct < 35) {
+      return loc(
+        'Polarized range: heavy in two-pair+ and draws with fewer medium one-pair hands.',
+        'Поляризованный диапазон: много две пары+ и дро при меньшей доле средних пар.',
+        'טווח מקוטב: הרבה ידי שתי זוגות+ ודרו עם פחות זוגות בינוניים.',
+      );
+    }
+    if (onePairPct >= 42) {
+      return loc(
+        'Condensed range: anchored by one-pair bluff-catchers and medium showdown value.',
+        'Конденсированный диапазон: основан на одной паре и среднем шоудаун-велью.',
+        'טווח מרוכז: מבוסס בעיקר על זוג אחד וערך שואודאון בינוני.',
+      );
+    }
+    if (strongPct >= 28) {
+      return loc(
+        'Value-heavy range: high density of strong made hands supporting larger bets.',
+        'Велью-тяжёлый диапазон: высокая плотность сильных готовых рук под крупные ставки.',
+        'טווח עשיר בערך: צפיפות גבוהה של ידיים חזקות התומכת בהימורים גדולים.',
+      );
+    }
+    if (drawPct >= 25) {
+      return loc(
+        'Draw-heavy range: strong equity-shift potential across turn and river runouts.',
+        'Дро-насыщенный диапазон: высокий потенциал смены эквити на тёрне и ривере.',
+        'טווח עתיר דרו: פוטנציאל גבוה לשינויי אקוויטי בטרן ובריבר.',
+      );
+    }
+    return loc(
+      'Balanced range mix across made hands, draws, and air.',
+      'Сбалансированный состав из готовых рук, дро и блефов.',
+      'תמהיל מאוזן של ידיים מוכנות, דרו ואוויר.',
+    );
+  }, [analysis]);
 
   const matrixRows: HeatGridRow[] = useMemo(() => {
     return PREFLOP_MATRIX_RANKS.map((_, rowIdx) => ({
@@ -229,6 +279,14 @@ export function RangeWalkView({ store }: RangeWalkViewProps) {
         headingLevel="h2"
         tier={{ tier: 'exact', detail: t('tier.detail.knownCards') }}
       >
+        <div className={styles.rulesControls}>
+          <Chip>
+            <PokerNotation>
+              {`${Math.round(tweenedKeptCombos)} / ${Math.round(tweenedTotalCombos)} ${loc('combos', 'комбо', 'קומבואים')}`}
+            </PokerNotation>
+          </Chip>
+          <span className={styles.panelDesc}>{rangeInWords}</span>
+        </div>
         <p className={styles.sectionLead}>{t('strategy.rangeWalk.lead')}</p>
 
         <div className={styles.rangeWalkControls}>
