@@ -13,7 +13,12 @@ export type PokerTermId =
   | 'icm'
   | 'nut_advantage'
   | 'blockers'
-  | 'decisions_vs_luck';
+  | 'decisions_vs_luck'
+  | 'position_oop_ip'
+  | 'eqr'
+  | 'node_lock'
+  | 'counterfactual_range'
+  | 'gto_mix';
 
 export interface GlossaryTab {
   readonly id: 'meaning' | 'math' | 'table';
@@ -447,6 +452,181 @@ export const POKER_GLOSSARY: Readonly<Record<PokerTermId, PokerTermEntry>> = {
             'A +EV call can still lose a big pot to a bad river. Judge your decisions by EV, never by one outcome.',
             'Плюсовый колл может проиграть банк на плохом ривере. Оценивайте решения по EV, а не по одному исходу.',
             'השוואה רווחית יכולה להפסיד לקלף ריבר גרוע. שפוט את עצמך לפי EV ולא לפי תוצאה בודדת.',
+          ),
+      },
+    ],
+  },
+  position_oop_ip: {
+    title: () => loc('OOP vs IP (Acting Order)', 'OOP и IP (Позиция)', 'OOP מול IP (סדר פעולה)'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_MEANING,
+        body: () =>
+          loc(
+            'OOP (Out of Position) acts first on every postflop street (like BB). IP (In Position) acts last (like BTN) after seeing what the opponent does.',
+            'OOP (без позиции) ходит первым на всех улицах постфлопа (например BB). IP (в позиции) ходит последним (например BTN), видя действие соперника.',
+            'OOP (מחוץ למיקום) פועל ראשון אחרי הפלופ (כמו BB). IP (במיקום) פועל אחרון (כמו BTN) לאחר שראה מה היריב עשה.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_MATH,
+        body: () =>
+          loc(
+            'Acting last typically lets IP realize 10% to 20% more equity than OOP with the exact same hand strength.',
+            'Ход последним обычно позволяет IP реализовывать на 10-20% больше эквити, чем OOP с той же силой руки.',
+            'פעולה אחרונה מאפשרת ל-IP לממש בדרך כלל 10% עד 20% יותר אקוויטי מאשר OOP עם אותה יד.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_TABLE,
+        body: () =>
+          loc(
+            'Play tighter out of position and check more often; in position, control pot size and pressure capped ranges.',
+            'Без позиции играйте тайтовее и чаще чекайте; в позиции контролируйте банк и давите на капнутые диапазоны.',
+            'שחק הדוק יותר מחוץ למיקום ועשה יותר צ׳ק; במיקום שלוט בגודל הקופה והפעל לחץ.',
+          ),
+      },
+    ],
+  },
+  eqr: {
+    title: () => loc('EQR (Equity Realization)', 'EQR (Реализация эквити)', 'EQR (מימוש אקוויטי)'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_MEANING,
+        body: () =>
+          loc(
+            'Measures what share of your raw showdown equity you actually convert into real EV once postflop betting is factored in.',
+            'Показывает, какую долю своего сырого эквити рука реально превращает в EV с учётом ставок на постфлопе.',
+            'מודד איזה חלק מהאקוויטי הגולמי היד באמת ממירה ל-EV אמיתי כשמתחשבים בהימורים.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_MATH,
+        body: () =>
+          loc(
+            'EQR = Realized EV / (Raw Equity x Pot). Suited connectors in position often exceed 110% EQR; weak offsuit hands OOP drop under 75%.',
+            'EQR = Реализованное EV / (Эквити x Банк). Одномастные коннекторы в позиции часто > 110% EQR, а слабые разномастные OOP < 75%.',
+            'EQR = EV בפועל חלקי (אקוויטי x קופה). ידיים סוטד במיקום עוברות 110%; ידיים חלשות מחוץ למיקום יורדות מתחת ל-75%.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_TABLE,
+        body: () =>
+          loc(
+            'This is why suited hands and in-position calls outperform offsuit hands with identical preflop equity.',
+            'Именно поэтому одномастные руки и коллы в позиции приносят больше EV, чем разномастные с тем же эквити.',
+            'לכן ידיים סוטד והשוואות במיקום מרוויחות יותר מידיים לא-סוטד עם אותו אקוויטי.',
+          ),
+      },
+    ],
+  },
+  node_lock: {
+    title: () => loc('Node-Locking (Exploit Solver)', 'Нод-локинг (Поиск эксплойта)', 'נעילת צומת (אקספלויט)'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_MEANING,
+        body: () =>
+          loc(
+            'Freezes how a real opponent actually plays a decision (for example, over-folding or never bluffing), then re-solves your optimal counter-strategy.',
+            'Фиксирует реальную ошибку соперника (например оверфолд или отсутствие блефов) и пересчитывает ваш максимальный контр-эксплойт.',
+            'מקבע איך יריב אמיתי משחק בצומת (למשל מקפל יותר מדי או לא מבלף) ומחשב מחדש את האקספלויט הרווחי ביותר.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_MATH,
+        body: () =>
+          loc(
+            'Computes the exact Best Response against the locked frequencies while keeping downstream streets balanced.',
+            'Находит точный Best Response против зафиксированных частот при сохранении баланса на следующих улицах.',
+            'מחשב את תגובת הנגד האופטימלית (Best Response) מול התדירויות הנעולות.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_TABLE,
+        body: () =>
+          loc(
+            'Use Nit, Calling Station, or Maniac presets to see how much extra EV you print by deviating from baseline GTO.',
+            'Используйте пресеты Нит, Телефон или Маньяк, чтобы увидеть, сколько дополнительного EV даёт отклонение от GTO.',
+            'השתמש בפריסטים של Nit, Calling Station או Maniac כדי לראות כמה EV נוסף אפשר להרוויח.',
+          ),
+      },
+    ],
+  },
+  counterfactual_range: {
+    title: () => loc('Counterfactual Villain Range', 'Предполагаемый диапазон оппонента', 'טווח יריב משוער'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_MEANING,
+        body: () =>
+          loc(
+            'Tests your decision against realistic opponent archetypes (Nit 12%, TAG 22%, LAG 34%, 3-bet Polar) without peeking at their actual hole cards.',
+            'Проверяет ваше решение против реалистичных архетипов соперника (Nit 12%, TAG 22%, LAG 34%, 3-bet Polar) без подглядывания в его карты.',
+            'בודק את ההחלטה שלך מול טווחי יריב ריאליסטיים (Nit, TAG, LAG, 3-bet Polar) בלי להציץ בקלפים שלו.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_MATH,
+        body: () =>
+          loc(
+            'Changing the assumed range recalculates your exact equity against that range, never altering what villain actually held.',
+            'Смена диапазона пересчитывает точное эквити против этой модели и не меняет фактическую руку соперника.',
+            'שינוי הטווח מחשב מחדש את האקוויטי המדויק מול המודל הזה ואינו משנה את מה שהיריב החזיק.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_TABLE,
+        body: () =>
+          loc(
+            'If a call is +EV against both Tight and Standard ranges, it is a rock-solid continue; if it only works vs Loose, be cautious.',
+            'Если колл плюсовый и против Tight, и против Standard, это уверенный колл; если только против Loose, будьте осторожнее.',
+            'אם השוואה רווחית גם מול Tight וגם מול Standard, זו החלטה יציבה; אם רק מול Loose, היה זהיר.',
+          ),
+      },
+    ],
+  },
+  gto_mix: {
+    title: () => loc('GTO Mix & EV Loss', 'GTO-микс и потеря EV', 'מיקס GTO ואובדן EV'),
+    tabs: [
+      {
+        id: 'meaning',
+        label: TAB_MEANING,
+        body: () =>
+          loc(
+            'When two actions have nearly identical EV, a balanced strategy mixes between them so your opponent cannot read your hand.',
+            'Когда два действия дают почти одинаковое EV, сбалансированная стратегия миксует их, чтобы соперник не мог прочитать вашу руку.',
+            'כאשר לשתי פעולות יש EV כמעט זהה, אסטרטגיה מאוזנת מערבבת ביניהן כדי שהיריב לא יוכל לקרוא אותך.',
+          ),
+      },
+      {
+        id: 'math',
+        label: TAB_MATH,
+        body: () =>
+          loc(
+            'EV loss under 0.15 bb is effectively indifferent (both lines are fine). Large EV leaks (> 0.5 bb) are where real winrate is won or lost.',
+            'Потеря EV менее 0.15 bb почти безразлична (обе линии хороши). Крупные лики (> 0.5 bb) сильнее всего влияют на винрейт.',
+            'אובדן EV מתחת ל-0.15 bb הוא זניח. טעויות גדולות (> 0.5 bb) הן המקום שבו מרוויחים או מפסידים כסף.',
+          ),
+      },
+      {
+        id: 'table',
+        label: TAB_TABLE,
+        body: () =>
+          loc(
+            'Focus on eliminating big EV mistakes first rather than memorizing exact 63% vs 37% mixed frequencies.',
+            'Сначала устраняйте крупные ошибки по EV, а не пытайтесь заучить точные миксы 63% на 37%.',
+            'התמקד קודם בתיקון טעויות EV גדולות במקום לשנן אחוזי מיקס מדויקים.',
           ),
       },
     ],

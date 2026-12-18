@@ -16,6 +16,7 @@ import { Chip } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { FeltTable, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
+import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
 import { OptionTickets, type OptionTicketItem } from '../../kit/option-tickets/OptionTickets';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { TeacherStrip } from '../../kit/teacher-strip/TeacherStrip';
@@ -457,7 +458,9 @@ export function PlayableSolverTableView() {
               id: 'hero',
               name: t('training.duel.heroName'),
               stack: `${hand.stackBb} bb`,
-              styleLine: hand.actorLabel,
+              styleLine: heroIsIp
+                ? loc('Last (IP)', 'Последний (IP)', 'אחרון (IP)')
+                : loc('First (OOP)', 'Первый (OOP)', 'ראשון (OOP)'),
               emblem: 'hero',
               isHero: true,
               isDealer: heroIsIp,
@@ -468,7 +471,7 @@ export function PlayableSolverTableView() {
               id: 'solver',
               name: loc('Solver', 'Солвер', 'סולבר'),
               stack: `${hand.stackBb} bb`,
-              styleLine: `${heroIsIp ? 'OOP' : 'IP'} · ${opponentLabel}`,
+              styleLine: `${heroIsIp ? loc('First (OOP)', 'Первый (OOP)', 'ראשון (OOP)') : loc('Last (IP)', 'Последний (IP)', 'אחרון (IP)')} · ${opponentLabel}`,
               emblem: 'grid',
               isDealer: !heroIsIp,
               cards: [{ state: 'back' }, { state: 'back' }],
@@ -528,19 +531,19 @@ export function PlayableSolverTableView() {
                   ans
                     ? ans.isAligned
                       ? loc(
-                          `Clean GTO play with ${hand.handClass} — ${localizeAction(ans.chosenLabel)} matches the solver mix (EV loss ${evLossVal.toFixed(2)} bb).`,
-                          `Чистая GTO-игра с ${hand.handClass} — ${localizeAction(ans.chosenLabel)} попадает в микс солвера (потеря EV ${evLossVal.toFixed(2)} bb).`,
-                          `מהלך GTO נקי עם ${hand.handClass} — ${localizeAction(ans.chosenLabel)} תואם למיקס הסולבר (הפסד EV ${evLossVal.toFixed(2)} bb).`,
+                          `Clean GTO play with ${hand.handClass}. ${localizeAction(ans.chosenLabel)} matches the solver mix (EV loss ${evLossVal.toFixed(2)} bb).`,
+                          `Чистая GTO-игра с ${hand.handClass}. ${localizeAction(ans.chosenLabel)} попадает в микс солвера (потеря EV ${evLossVal.toFixed(2)} bb).`,
+                          `מהלך GTO נקי עם ${hand.handClass}. ${localizeAction(ans.chosenLabel)} תואם למיקס הסולבר (הפסד EV ${evLossVal.toFixed(2)} bb).`,
                         )
                       : loc(
-                          `${localizeAction(ans.chosenLabel)} leaks ${evLossVal.toFixed(2)} bb with ${hand.handClass} here — solver prefers ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
-                          `${localizeAction(ans.chosenLabel)} теряет ${evLossVal.toFixed(2)} bb с ${hand.handClass} — солвер предпочитает ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
-                          `${localizeAction(ans.chosenLabel)} מאבד ${evLossVal.toFixed(2)} bb עם ${hand.handClass} — הסולבר מעדיף ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
+                          `${localizeAction(ans.chosenLabel)} leaks ${evLossVal.toFixed(2)} bb with ${hand.handClass} here. Solver prefers ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
+                          `${localizeAction(ans.chosenLabel)} теряет ${evLossVal.toFixed(2)} bb с ${hand.handClass}. Солвер предпочитает ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
+                          `${localizeAction(ans.chosenLabel)} מאבד ${evLossVal.toFixed(2)} bb עם ${hand.handClass}. הסולבר מעדיף ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
                         )
                     : loc(
-                        `You hold ${hand.handClass} (${hand.actorLabel}) with ${hand.stackBb} bb behind into a ${hand.potBb} bb pot. Pick your line below to see exact DCFR frequencies.`,
-                        `У вас ${hand.handClass} (${hand.actorLabel}), стек ${hand.stackBb} bb в банк ${hand.potBb} bb. Выберите линию ниже, чтобы увидеть частоты DCFR.`,
-                        `יש לך ${hand.handClass} (${hand.actorLabel}), ערימה ${hand.stackBb} bb מול קופה ${hand.potBb} bb. בחר מהלך למטה כדי לראות תדירויות DCFR.`,
+                        `You hold ${hand.handClass} (${heroIsIp ? 'Last to act, IP' : 'First to act, OOP'}) with ${hand.stackBb} bb behind into a ${hand.potBb} bb pot. Pick your line below to see exact DCFR frequencies.`,
+                        `У вас ${hand.handClass} (${heroIsIp ? 'Последний ход, IP' : 'Первый ход, OOP'}), стек ${hand.stackBb} bb в банк ${hand.potBb} bb. Выберите линию ниже, чтобы увидеть частоты DCFR.`,
+                        `יש לך ${hand.handClass} (${heroIsIp ? 'אחרון לפעול, IP' : 'ראשון לפעול, OOP'}), ערימה ${hand.stackBb} bb מול קופה ${hand.potBb} bb. בחר מהלך למטה כדי לראות תדירויות DCFR.`,
                       )
                 }
                 compact
@@ -548,6 +551,7 @@ export function PlayableSolverTableView() {
               <div className={styles.mainGrid}>
               <div className={styles.column}>
                 <FeltTable
+                  compact
                   pot={hand.potBb}
                   activeSeatId={ans ? undefined : 'hero'}
                   board={boardSpecs}
@@ -584,11 +588,13 @@ export function PlayableSolverTableView() {
                 <Panel
                   fullHeight
                   title={
-                    coachMode === 'live_coach' && ans
-                      ? ans.isAligned
-                        ? t('strategy.solver.quiz.aligned')
-                        : t('strategy.solver.quiz.offMix')
-                      : loc('GTO Verdict & EV', 'GTO-вердикт и EV', 'פסק דין GTO ו-EV')
+                    coachMode === 'live_coach' && ans ? (
+                      ans.isAligned ? t('strategy.solver.quiz.aligned') : t('strategy.solver.quiz.offMix')
+                    ) : (
+                      <PokerTerm term="gto_mix">
+                        {loc('GTO Verdict & Spot Brief', 'GTO-вердикт и обзор спота', 'פסק דין GTO וסקירת מצב')}
+                      </PokerTerm>
+                    )
                   }
                   label={t('strategy.solver.quiz.progress', {
                     current: formatNumber(hand.index + 1),
@@ -666,13 +672,59 @@ export function PlayableSolverTableView() {
                       </div>
                     </>
                   ) : (
-                    <p className={styles.planBody}>
-                      {loc(
-                        'Choose your action below the table to reveal the DCFR frequency mix, EV loss, and takeaway.',
-                        'Выберите действие под столом, чтобы увидеть частоты DCFR, потерю EV и разбор.',
-                        'בחר פעולה מתחת לשולחן כדי לחשוף את תדירויות ה-DCFR, איבוד ה-EV והמסקנה.',
-                      )}
-                    </p>
+                    <div className={styles.spotSummary}>
+                      <FactTileRow columns={3}>
+                        <FactTile label={t('strategy.solver.potLabel')} value={hand.potBb} unit="bb" instant />
+                        <FactTile label={t('strategy.solver.stackLabel')} value={hand.stackBb} unit="bb" instant />
+                        <FactTile
+                          label={<PokerTerm term="spr">SPR</PokerTerm>}
+                          value={hand.stackBb / Math.max(1, hand.potBb)}
+                          decimals={1}
+                          instant
+                        />
+                      </FactTileRow>
+                      <PanelSection
+                        label={
+                          <PokerTerm term="mdf">
+                            {loc('Bet-size price & villain MDF', 'Цена ставок и MDF соперника', 'מחיר הימור ו-MDF יריב')}
+                          </PokerTerm>
+                        }
+                      >
+                        <div className={styles.chipRow}>
+                          {hand.options
+                            .filter((o) => o.kind === 'bet' || o.kind === 'all_in' || o.label.startsWith('Bet') || o.label.startsWith('All-in'))
+                            .map((opt) => {
+                              const pctMatch = opt.label.match(/(\d+(?:\.\d+)?)%/);
+                              const betBb = opt.label.startsWith('All-in')
+                                ? hand.stackBb
+                                : pctMatch
+                                  ? (hand.potBb * Number(pctMatch[1])) / 100
+                                  : hand.potBb * 0.5;
+                              const potOddsPct = (betBb / (hand.potBb + betBb * 2)) * 100;
+                              const mdfPct = (hand.potBb / (hand.potBb + betBb)) * 100;
+                              return (
+                                <Chip key={`preview-${opt.label}`}>
+                                  <PokerNotation>
+                                    {`${localizeAction(opt.label)} · Call ${potOddsPct.toFixed(0)}% · MDF ${mdfPct.toFixed(0)}%`}
+                                  </PokerNotation>
+                                </Chip>
+                              );
+                            })}
+                        </div>
+                      </PanelSection>
+                      <p className={styles.planBody}>
+                        <PokerTerm term="position_oop_ip">
+                          {heroIsIp
+                            ? loc('You act last (In Position).', 'Вы ходите последним (В позиции).', 'אתה פועל אחרון (במיקום).')
+                            : loc('You act first (Out of Position).', 'Вы ходите первым (Без позиции).', 'אתה פועל ראשון (מחוץ למיקום).')}
+                        </PokerTerm>{' '}
+                        {loc(
+                          'Pick an action below to reveal solver frequencies, EV loss, and takeaway.',
+                          'Выберите действие ниже, чтобы открыть частоты солвера, потерю EV и вывод.',
+                          'בחר פעולה למטה כדי לחשוף תדירויות סולבר, הפסד EV ומסקנה.',
+                        )}
+                      </p>
+                    </div>
                   )}
                 </Panel>
               </div>
