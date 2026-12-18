@@ -55,6 +55,14 @@ describe('reviewStore', () => {
       expect(store.decisionsVsLuckSignal.value.isLoading).toBe(false);
     });
 
+    // V1 anti-hindsight guarantee: defaults to 'standard' counterfactual range pre-showdown
+    expect(store.counterfactualRangeSignal.value).toBe('standard');
+    store.setCounterfactualRange('showed');
+    await vi.waitFor(() => {
+      expect(store.decisionEvaluationSignal.value.mode).toBe('showed');
+      expect(store.decisionEvaluationSignal.value.isLoading).toBe(false);
+    });
+
     const evalDec = store.decisionEvaluationSignal.value;
     expect(evalDec.tier).toBe('exact');
     expect(evalDec.requiredEquityPct).toBe(45);
@@ -173,11 +181,13 @@ describe('reviewStore', () => {
       expect(store.decisionEvaluationSignal.value.isLoading).toBe(false);
     });
 
-    // Decision 1 in Friday hand is Hero BTN calling BB 3-bet preflop (empty board -> C(48,5) > 100k -> sampled 10,000)
+    // Decision 1 in Friday hand is Hero BTN calling BB 3-bet preflop (opt into 'showed' hindsight to test known-card preflop evaluation)
+    store.setCounterfactualRange('showed');
     store.selectDecision(1);
     await vi.waitFor(
       () => {
         expect(store.decisionEvaluationSignal.value.decisionIndex).toBe(1);
+        expect(store.decisionEvaluationSignal.value.mode).toBe('showed');
         expect(store.decisionEvaluationSignal.value.isLoading).toBe(false);
         expect(store.decisionEvaluationSignal.value.heroEquityPct).not.toBeNull();
       },
@@ -281,8 +291,10 @@ describe('reviewStore', () => {
     });
 
     store.openSavedHand(savedPreflopAllIn);
+    store.setCounterfactualRange('showed');
     await vi.waitFor(
       () => {
+        expect(store.decisionEvaluationSignal.value.mode).toBe('showed');
         expect(store.decisionEvaluationSignal.value.isLoading).toBe(false);
         expect(store.decisionsVsLuckSignal.value.isLoading).toBe(false);
         expect(store.decisionsVsLuckSignal.value.isAvailable).toBe(true);

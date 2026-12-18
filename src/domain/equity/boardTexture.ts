@@ -52,7 +52,8 @@ export function classifyBoardTexture(board: readonly string[]): readonly BoardTe
     tags.push('monotone');
   } else if (maxSuit >= twoToneThreshold) {
     tags.push('two_tone');
-  } else {
+  } else if (maxSuit === 1) {
+    // Only tag rainbow when every board card has a distinct suit (never on a 5-card river where 2+ cards share a suit).
     tags.push('rainbow');
   }
 

@@ -130,6 +130,29 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
 
       const activeShortcuts = shortcutsSignal.value;
       if (!ex || grade || loading) return;
+
+      const availableOrder: Array<'fold' | 'call' | 'raise'> = [];
+      if (ex.legalSpec.fold.available) availableOrder.push('fold');
+      if (ex.legalSpec.call.available) availableOrder.push('call');
+      if (ex.legalSpec.raise.available) availableOrder.push('raise');
+
+      if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (store.drillSelectedTicketSignal.value) {
+          event.preventDefault();
+          void store.confirmDrillAnswer(confidence);
+        }
+        return;
+      }
+
+      if (/^[1-4]$/.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const picked = availableOrder[Number(event.key) - 1];
+        if (picked) {
+          event.preventDefault();
+          store.selectDrillTicket(picked);
+        }
+        return;
+      }
+
       if (matchesShortcutEvent(event, activeShortcuts.fold) && ex.legalSpec.fold.available) {
         event.preventDefault();
         store.selectDrillTicket('fold');
