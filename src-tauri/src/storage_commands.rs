@@ -6,6 +6,7 @@
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
+use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
 const BACKUP_FILE_NAME: &str = "riverline-backup.json";
@@ -20,6 +21,20 @@ pub struct DetectedOnnxModel {
     pub abstraction_id: Option<u32>,
     pub train_spots: Option<u64>,
     pub val_wmae_pct: Option<f64>,
+}
+
+#[tauri::command]
+pub fn get_default_models_dir(app: tauri::AppHandle) -> Result<String, String> {
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Could not resolve AppData directory: {e}"))?;
+    let models_dir = base.join("models");
+    if !models_dir.exists() {
+        fs::create_dir_all(&models_dir)
+            .map_err(|e| format!("Could not create models directory: {e}"))?;
+    }
+    Ok(models_dir.to_string_lossy().to_string())
 }
 
 #[tauri::command]

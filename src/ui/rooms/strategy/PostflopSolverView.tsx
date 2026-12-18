@@ -66,6 +66,7 @@ import { TeacherStrip, type TeacherBullet } from '../../kit/teacher-strip/Teache
 import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
+import { ModelBrowserModal } from './ModelBrowserModal';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { Stepper } from '../../kit/stepper/Stepper';
@@ -143,6 +144,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   } | null>(null);
   const [matrixMenuFeedback, setMatrixMenuFeedback] = useState<string | null>(null);
   const [inRangeOnly, setInRangeOnly] = useState(false);
+  const [modelBrowserOpen, setModelBrowserOpen] = useState(false);
   const [hoveredHandClass, setHoveredHandClass] = useState<string | null>(null);
   const matrixMenuRef = useRef<HTMLDivElement | null>(null);
   const quizStore = useMemo(() => createSolverQuizStore(), []);
@@ -547,6 +549,13 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   )
               : loc('Neural Flop: Standby', 'Нейро-флоп: Ожидание', 'פלופ נוירלי: המתנה')}
           </span>
+          <button
+            type="button"
+            className={styles.rlmToggleBtn}
+            onClick={() => setModelBrowserOpen(true)}
+          >
+            {loc('Model Library', 'Библиотека моделей', 'ספריית מודלים')}
+          </button>
           {isTauriDesktop() && (
             <button
               type="button"
@@ -2710,6 +2719,29 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           if (card) solver.addDeadCard(card);
           setDeadPickerOpen(false);
         }}
+      />
+      <ModelBrowserModal
+        open={modelBrowserOpen}
+        onClose={() => setModelBrowserOpen(false)}
+        activeModelPath={loadedOnnxPath}
+        onActivateLocalModel={async (path) => {
+          const res = await loadDesktopTurnModel(path);
+          if (res?.loadedModelPath) {
+            setLoadedOnnxPath(res.loadedModelPath);
+            setLoadedOnnxMeta(res.metadata ?? null);
+            saveLastModelPrefs(path, true);
+            setHasSavedModelPref(true);
+            setModelBrowserOpen(false);
+          }
+        }}
+        onPickCustomFile={
+          isTauriDesktop()
+            ? () => {
+                setModelBrowserOpen(false);
+                setRlmPanelOpen(true);
+              }
+            : undefined
+        }
       />
     </div>
   );

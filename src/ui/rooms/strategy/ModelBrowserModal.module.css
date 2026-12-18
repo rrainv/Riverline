@@ -1,0 +1,88 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.topBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.dirHint {
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--overlay-ink2);
+  word-break: break-all;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-block-size: 360px;
+  overflow-y: auto;
+  padding-inline-end: var(--sp-1);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--overlay-line);
+  background: color-mix(in srgb, var(--well) 70%, transparent);
+}
+
+.cardActive {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--well));
+}
+
+.cardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: var(--overlay-ink);
+}
+
+.cardMeta {
+  margin: 0;
+  font-size: var(--fs-micro);
+  color: var(--overlay-ink2);
+}
+
+.cardSummary {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-snug);
+  color: var(--overlay-ink2);
+}
+
+.tagsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.communityBox {
+  padding: var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px dashed var(--overlay-line);
+  background: color-mix(in srgb, var(--well) 45%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
