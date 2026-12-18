@@ -26,6 +26,17 @@ const SOLVER_TOOL_CARDS: readonly SolverToolCardSpec[] = [
     cta: ['Open Push / Fold & ICM', 'Открыть Пуш/Фолд и ICM', 'פתח פוש/פולד ו-ICM'],
   },
   {
+    view: 'multiwayPostflop',
+    badge: ['Exact · Multiway', 'Точно · Мультипот', 'מדויק · מרובה שחקנים'],
+    title: ['Honest Multiway Postflop', 'Честный постфлоп мультипот', 'פוסטפלופ מרובה שחקנים'],
+    description: [
+      'Exact 3 to 6 player card-removal equity, pot odds with prior callers, collective bluff break-even, and transparent per-opponent defense splits.',
+      'Точное эквити на 3-6 игроков с учётом блокеров, шансы банка, общий блеф-порог и честное распределение защиты оппонентов.',
+      'אקוויטי מדויק ל-3 עד 6 שחקנים עם הסרת קלפים, יחסי קופה, סף בלוף משותף וחלוקת הגנה שקופה.',
+    ],
+    cta: ['Open Multiway Math', 'Открыть мультипот', 'פתח מתמטיקת מולטיווי'],
+  },
+  {
     view: 'textureSubset',
     badge: ['Postflop Macro', 'Макро-постфлоп', 'מאקרו פוסטפלופ'],
     title: ['12-Flop Canonical Subset', 'Набор из 12 канонических флопов', 'תת-קבוצה של 12 פלופים'],
