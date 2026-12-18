@@ -862,15 +862,17 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 }
               >
                 <div className={styles.solverHeroSeats}>
-                  <span
-                    className={
-                      inspection?.player === 0
-                        ? `${styles.solverSeatPill} ${styles.solverSeatActive}`
-                        : styles.solverSeatPill
-                    }
-                  >
-                    OOP
-                  </span>
+                  <PokerTerm term="position_oop_ip">
+                    <span
+                      className={
+                        inspection?.player === 0
+                          ? `${styles.solverSeatPill} ${styles.solverSeatActive}`
+                          : styles.solverSeatPill
+                      }
+                    >
+                      {loc('First (OOP)', 'Первый (OOP)', 'ראשון (OOP)')}
+                    </span>
+                  </PokerTerm>
                   <div className={styles.solverHeroCenter}>
                     <div className={styles.solverHeroPotRow} dir="ltr">
                       <span className={styles.solverPotChip}>
@@ -901,22 +903,26 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       })}
                     </div>
                   </div>
-                  <span
-                    className={
-                      inspection?.player === 1
-                        ? `${styles.solverSeatPill} ${styles.solverSeatActive}`
-                        : styles.solverSeatPill
-                    }
-                  >
-                    IP
-                  </span>
+                  <PokerTerm term="position_oop_ip" align="end">
+                    <span
+                      className={
+                        inspection?.player === 1
+                          ? `${styles.solverSeatPill} ${styles.solverSeatActive}`
+                          : styles.solverSeatPill
+                      }
+                    >
+                      {loc('Last (IP)', 'Последний (IP)', 'אחרון (IP)')}
+                    </span>
+                  </PokerTerm>
                 </div>
               </div>
 
               <div className={styles.colStack}>
                 <div className={styles.rangeFieldGroup}>
                   <span className={styles.rangeFieldLabel}>
-                    {t('strategy.solver.oopRangeLabel')}
+                    <PokerTerm term="position_oop_ip">
+                      {t('strategy.solver.oopRangeLabel')}
+                    </PokerTerm>
                   </span>
                   <TextField
                     ariaLabel={t('strategy.solver.oopRangeLabel')}
@@ -930,7 +936,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 </div>
                 <div className={styles.rangeFieldGroup}>
                   <span className={styles.rangeFieldLabel}>
-                    {t('strategy.solver.ipRangeLabel')}
+                    <PokerTerm term="position_oop_ip">
+                      {t('strategy.solver.ipRangeLabel')}
+                    </PokerTerm>
                   </span>
                   <TextField
                     ariaLabel={t('strategy.solver.ipRangeLabel')}
@@ -948,25 +956,25 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     value={rangePresetTarget}
                     onChange={(v) => setRangePresetTarget(v)}
                     options={[
-                      { value: 'oop', label: 'OOP' },
-                      { value: 'ip', label: 'IP' },
+                      { value: 'oop', label: loc('First (OOP)', 'Первый (OOP)', 'ראשון (OOP)') },
+                      { value: 'ip', label: loc('Last (IP)', 'Последний (IP)', 'אחרון (IP)') },
                     ]}
                   />
                   {allVillainProfilesSignal.value.slice(0, 8).map((prof) => (
-                    <ChipButton
-                      key={prof.id}
-                      selected={false}
-                      onToggle={() => {
-                        playTableSound('confirm');
-                        if (rangePresetTarget === 'oop') {
-                          solver.oopRangeTextSignal.value = prof.rangeText;
-                        } else {
-                          solver.ipRangeTextSignal.value = prof.rangeText;
-                        }
-                      }}
-                    >
-                      {prof.name}
-                    </ChipButton>
+                      <ChipButton
+                        key={prof.id}
+                        selected={false}
+                        onToggle={() => {
+                          playTableSound('confirm');
+                          if (rangePresetTarget === 'oop') {
+                            solver.oopRangeTextSignal.value = prof.rangeText;
+                          } else {
+                            solver.ipRangeTextSignal.value = prof.rangeText;
+                          }
+                        }}
+                      >
+                        <PokerNotation>{prof.name}</PokerNotation>
+                      </ChipButton>
                   ))}
                   <ChipButton
                     selected={saveRangeOpen}
@@ -1012,7 +1020,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       <PokerTerm term="nut_advantage">
                         <Chip>
                           {t('strategy.solver.rangeHitSummary', {
-                            player: 'OOP',
+                            player: loc('First (OOP)', 'Первый (OOP)', 'ראשון (OOP)'),
                             twoPairPct: formatNumber(hit.oop.twoPairPlusPct),
                             onePairPct: formatNumber(hit.oop.onePairPct),
                           })}
@@ -1021,7 +1029,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       <PokerTerm term="nut_advantage">
                         <Chip>
                           {t('strategy.solver.rangeHitSummary', {
-                            player: 'IP',
+                            player: loc('Last (IP)', 'Последний (IP)', 'אחרון (IP)'),
                             twoPairPct: formatNumber(hit.ip.twoPairPlusPct),
                             onePairPct: formatNumber(hit.ip.onePairPct),
                           })}
@@ -1057,6 +1065,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   step={0.5}
                   unit="bb"
                 />
+              </div>
+              <div className={styles.solverActionRow}>
                 {status === 'running' ? (
                   <Button variant="secondary" onClick={() => solver.cancelSolve()}>
                     {t('strategy.solver.cancelBtn')}
@@ -1074,8 +1084,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 )}
                 <Button variant="secondary" onClick={() => setAdvancedOpen((prev) => !prev)}>
                   {advancedOpen
-                    ? loc('Hide options', 'Скрыть настройки', 'הסתר אפשרויות')
-                    : loc('More options', 'Ещё настройки', 'עוד אפשרויות')}
+                    ? loc('Hide options', 'Скрыть', 'הסתר')
+                    : loc('Options', 'Настройки', 'אפשרויות')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -1091,14 +1101,14 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       };
                       const code = `RL1:${btoa(unescape(encodeURIComponent(JSON.stringify(payload))))}`;
                       void navigator.clipboard?.writeText(code);
-                      setSpotShareMsg('Spot code copied');
+                      setSpotShareMsg(loc('Copied', 'Скопировано', 'הועתק'));
                       window.setTimeout(() => setSpotShareMsg(null), 2600);
                     } catch {
-                      setSpotShareMsg('Could not copy code');
+                      setSpotShareMsg(loc('Copy failed', 'Ошибка', 'שגיאה'));
                     }
                   }}
                 >
-                  {spotShareMsg ?? loc('Share spot', 'Поделиться спотом', 'שתף ספוט')}
+                  {spotShareMsg ?? loc('Share', 'Поделиться', 'שתף')}
                 </Button>
                 {inspection && (
                   <Button
@@ -1134,13 +1144,13 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         fileName: `riverline-spot-${board.join('') || 'board'}.png`,
                       }).then((ok) => {
                         if (ok) {
-                          setSpotShareMsg(loc('PNG exported', 'PNG сохранён', 'PNG נשמר'));
+                          setSpotShareMsg(loc('PNG saved', 'PNG сохранён', 'PNG נשמר'));
                           window.setTimeout(() => setSpotShareMsg(null), 2600);
                         }
                       });
                     }}
                   >
-                    {loc('Export PNG', 'Скачать PNG', 'ייצא PNG')}
+                    {loc('PNG', 'PNG', 'PNG')}
                   </Button>
                 )}
                 <Button
@@ -1152,7 +1162,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 >
                   {importCodeOpen
                     ? loc('Cancel', 'Отмена', 'ביטול')
-                    : loc('Load code', 'Загрузить код', 'טען קוד')}
+                    : loc('Load', 'Загрузить', 'טען')}
                 </Button>
               </div>
 
@@ -2159,7 +2169,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   {(() => {
                     const eqr = lookupPreflopEqrSpot(solver.rakePctSignal.value);
                     return (
-                      <PanelSection label={t('strategy.solver.eqrHeading')}>
+                      <PanelSection label={<PokerTerm term="eqr">{t('strategy.solver.eqrHeading')}</PokerTerm>}>
                         <p className={styles.panelDesc}>{eqr.label}</p>
                         <div className={styles.chipGroup}>
                           <Chip>
@@ -2173,6 +2183,63 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                       </PanelSection>
                     );
                   })()}
+                  {(() => {
+                    const hit = solver.getRangeHitComparison();
+                    const potVal = Math.max(1, solver.potBbSignal.value);
+                    const sprVal = solver.effectiveStackBbSignal.value / potVal;
+                    return (
+                      <PanelSection
+                        label={
+                          <PokerTerm term="nut_advantage">
+                            {loc('Pre-solve range & pot geometry', 'Геометрия диапазонов и банка', 'גיאומטריית טווחים וקופה')}
+                          </PokerTerm>
+                        }
+                      >
+                    <FactTileRow columns={2}>
+                      <FactTile label={t('strategy.solver.stackLabel')} value={solver.effectiveStackBbSignal.value} unit="bb" instant />
+                      <FactTile
+                        label={<PokerTerm term="spr">SPR</PokerTerm>}
+                        value={sprVal}
+                        decimals={1}
+                        instant
+                      />
+                    </FactTileRow>
+                        {hit && (
+                          <div className={styles.rangeCompareStack}>
+                            {[
+                              {
+                                label: loc('First (OOP)', 'Первый (OOP)', 'ראשון (OOP)'),
+                                strong: hit.oop.twoPairPlusPct,
+                                mid: hit.oop.onePairPct,
+                              },
+                              {
+                                label: loc('Last (IP)', 'Последний (IP)', 'אחרון (IP)'),
+                                strong: hit.ip.twoPairPlusPct,
+                                mid: hit.ip.onePairPct,
+                              },
+                            ].map((row) => {
+                              const air = Math.max(0, 100 - row.strong - row.mid);
+                              return (
+                                <div key={row.label} className={styles.rangeCompareRow}>
+                                  <div className={styles.rangeCompareHead}>
+                                    <span>{row.label}</span>
+                                    <PokerNotation>
+                                      {`2P+ ${Math.round(row.strong)}% · 1P ${Math.round(row.mid)}% · Air ${Math.round(air)}%`}
+                                    </PokerNotation>
+                                  </div>
+                                  <div className={styles.rangeCompareTrack} aria-hidden="true">
+                                    <span className={styles.rangeSegStrong} style={{ inlineSize: `${row.strong}%` }} />
+                                    <span className={styles.rangeSegMid} style={{ inlineSize: `${row.mid}%` }} />
+                                    <span className={styles.rangeSegAir} style={{ inlineSize: `${air}%` }} />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </PanelSection>
+                    );
+                  })()}
                 </Panel>
               )
             )}
@@ -2182,7 +2249,11 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
         <div className={styles.splitGrid}>
           <div className={styles.colStack}>
             <Panel
-              title="Exact River ICM Solver (Malmuth-Harville)"
+              title={
+                <PokerTerm term="icm">
+                  {loc('Exact River ICM Solver (Malmuth-Harville)', 'Точный ICM-солвер ривера', 'סולבר ICM מדויק לריבר')}
+                </PokerTerm>
+              }
               tier={{
                 tier: 'exact',
                 detail: icmResult
@@ -2193,9 +2264,41 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               <p className={styles.panelDesc}>
                 4-player bubble (payouts 50 / 30 / 20, other stacks 12 bb & 30 bb) on K♠ Q♦ 7♣ 2♥ 4♠
               </p>
+              <div className={styles.rangeCompareStack}>
+                <div className={styles.rangeCompareHead}>
+                  <span>{loc('Prize pool payout split', 'Распределение призовых', 'חלוקת פרסים')}</span>
+                  <PokerNotation>1st 50% · 2nd 30% · 3rd 20% · 4th 0%</PokerNotation>
+                </div>
+                <div className={styles.payoutBar} aria-hidden="true">
+                  <span className={styles.payoutFirst} style={{ inlineSize: '50%' }} />
+                  <span className={styles.payoutSecond} style={{ inlineSize: '30%' }} />
+                  <span className={styles.payoutThird} style={{ inlineSize: '20%' }} />
+                  <span className={styles.payoutBubble} style={{ inlineSize: '8%' }} />
+                </div>
+                {(() => {
+                  const totalChips = Math.max(1, icmStackOop + icmStackIp + 12 + 30);
+                  return (
+                    <div className={styles.chipGroup}>
+                      <Chip>
+                        <PokerNotation>
+                          {`${loc('First (OOP)', 'Первый (OOP)', 'ראשון (OOP)')}: ${Math.round((icmStackOop / totalChips) * 100)}% chips`}
+                        </PokerNotation>
+                      </Chip>
+                      <Chip>
+                        <PokerNotation>
+                          {`${loc('Last (IP)', 'Последний (IP)', 'אחרון (IP)')}: ${Math.round((icmStackIp / totalChips) * 100)}% chips`}
+                        </PokerNotation>
+                      </Chip>
+                      <Chip>
+                        <PokerNotation>{`Pot ${icmPotBb} bb · SPR ${(Math.min(icmStackOop, icmStackIp) / Math.max(1, icmPotBb)).toFixed(1)}`}</PokerNotation>
+                      </Chip>
+                    </div>
+                  );
+                })()}
+              </div>
               <div className={styles.rulesControls}>
                 <Stepper
-                  label="OOP stack"
+                  label={loc('First (OOP)', 'Первый (OOP)', 'ראשון (OOP)')}
                   ariaLabel="OOP stack"
                   value={icmStackOop}
                   onChange={setIcmStackOop}
@@ -2205,7 +2308,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   unit="bb"
                 />
                 <Stepper
-                  label="IP stack"
+                  label={loc('Last (IP)', 'Последний (IP)', 'אחרון (IP)')}
                   ariaLabel="IP stack"
                   value={icmStackIp}
                   onChange={setIcmStackIp}
@@ -2256,7 +2359,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
               {icmResult && (
                 <>
-                  <PanelSection label="OOP Root ICM Mix">
+                  <PanelSection label={loc('First (OOP) Root ICM Mix', 'Микс первого (OOP) по ICM', 'מיקס ראשון (OOP) לפי ICM')}>
                     <MixBar
                       wipeKey={Math.round(icmResult.oopEvPrize * 1000)}
                       segments={icmResult.rootActions
@@ -2277,8 +2380,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     />
                   </PanelSection>
                   <FactTileRow columns={3}>
-                    <FactTile label="OOP $EV" value={icmResult.oopEvPrize} decimals={2} unit="$" instant />
-                    <FactTile label="IP $EV" value={icmResult.ipEvPrize} decimals={2} unit="$" instant />
+                    <FactTile label={loc('First (OOP) $EV', 'Первый (OOP) $EV', 'ראשון (OOP) $EV')} value={icmResult.oopEvPrize} decimals={2} unit="$" instant />
+                    <FactTile label={loc('Last (IP) $EV', 'Последний (IP) $EV', 'אחרון (IP) $EV')} value={icmResult.ipEvPrize} decimals={2} unit="$" instant />
                     <FactTile
                       label="NashConv (% swing)"
                       value={icmResult.nashConvPctAllInSwing}
@@ -2304,7 +2407,11 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               });
               return (
                 <Panel
-                  title="Multiway Fixed-Response Best Response"
+                  title={
+                    <PokerTerm term="mdf">
+                      {loc('Multiway Fixed-Response Best Response', 'Мультипот: Best Response (MDF)', 'מולטי-וויי: תגובת נגד ו-MDF')}
+                    </PokerTerm>
+                  }
                   tier={{ tier: 'estimated', detail: 'One-street binomial BR (shared MDF)' }}
                 >
                   <div className={styles.rulesControls}>
@@ -2370,7 +2477,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     <FactTile label="EV(Bet)" value={mw.evBetBb} decimals={2} unit="bb" instant />
                     <FactTile label="EV(Check)" value={mw.evCheckBb} decimals={2} unit="bb" instant />
                     <FactTile
-                      label="Shared MDF"
+                      label={<PokerTerm term="mdf">{loc('Shared MDF', 'Общий MDF', 'MDF משותף')}</PokerTerm>}
                       value={mw.sharedMdfPerDefender * 100}
                       decimals={1}
                       unit="%"
@@ -2457,7 +2564,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
           <div className={styles.colStack}>
             <Panel
-              title={t('strategy.tester.heading')}
+              title={<PokerTerm term="node_lock">{t('strategy.tester.heading')}</PokerTerm>}
               tier={{
                 tier: 'estimated',
                 detail: testReport

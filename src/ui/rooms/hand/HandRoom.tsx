@@ -39,6 +39,7 @@ import {
   type OptionTicketItem,
 } from '../../kit/option-tickets/OptionTickets';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
+import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
 import { PopoverMenu } from '../../kit/overlay/PopoverMenu';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
@@ -856,9 +857,21 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
   const potText = formatAmountWithUnit(displayPotMilliBb, unit);
   const effStackText = formatAmountWithUnit(effectiveStackMilliBb, unit);
   const sprText =
-    effectiveSpr !== null ? formatNumber(effectiveSpr, { maximumFractionDigits: 1 }) : '—';
+    effectiveSpr !== null ? formatNumber(effectiveSpr, { maximumFractionDigits: 1 }) : null;
   const streetLabel = formatStreetLabel(state.street);
   const actionCount = snap.recordedActions.length;
+  const potSprSummary =
+    state.street !== 'preflop' && sprText !== null
+      ? `${streetLabel} · Pot ${potText} · SPR ${sprText}`
+      : `${streetLabel} · Pot ${potText} · ${effStackText} eff.`;
+  const potSprSummaryRu =
+    state.street !== 'preflop' && sprText !== null
+      ? `${streetLabel} · Банк ${potText} · SPR ${sprText}`
+      : `${streetLabel} · Банк ${potText} · ${effStackText} эфф.`;
+  const potSprSummaryHe =
+    state.street !== 'preflop' && sprText !== null
+      ? `${streetLabel} · קופה ${potText} · SPR ${sprText}`
+      : `${streetLabel} · קופה ${potText} · ${effStackText} אפקטיבי`;
 
   const loggerCoach: {
     mood: LampMood;
@@ -872,10 +885,15 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
         detail: `${streetLabel} · ${potText} (${actionCount} ${loc('logged', 'записано', 'תועדו')})`,
       },
       {
-        label: loc('Effective SPR', 'Эфф. SPR', 'יחס ערימה לקופה'),
+        label:
+          state.street !== 'preflop' && sprText !== null
+            ? loc('Effective SPR', 'Эфф. SPR', 'יחס ערימה לקופה')
+            : loc('Effective stack', 'Эфф. стек', 'ערימה אפקטיבית'),
         detail: state.terminal.isTerminal
           ? `${loc('Settled', 'Завершена', 'הושלמה')}${winnerLabels ? ` · ${winnerLabels}` : ''}`
-          : `SPR ${sprText} · ${effStackText} ${loc('eff.', 'эфф.', 'אפקטיבי')}`,
+          : state.street !== 'preflop' && sprText !== null
+            ? `SPR ${sprText} · ${effStackText} ${loc('eff.', 'эфф.', 'אפקטיבי')}`
+            : `${effStackText} ${loc('eff.', 'эфф.', 'אפקטיבי')}`,
       },
     ];
 
@@ -930,9 +948,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
         mood: 'speaking',
         accent: 'brass',
         message: loc(
-          `Pot ${potText} · SPR ${sprText}. Pick ${neededBoardCount} card${neededBoardCount === 1 ? '' : 's'} on the grid below (or tap Random) to advance the script.`,
-          `Банк ${potText} · SPR ${sprText}. Выберите ${neededBoardCount} карт(у) на сетке ниже, чтобы продолжить запись.`,
-          `קופה ${potText} · SPR ${sprText}. בחר ${neededBoardCount} קלפים ברשת למטה כדי להמשיך בתמליל.`,
+          `Pot ${potText}${sprText !== null ? ` · SPR ${sprText}` : ''}. Pick ${neededBoardCount} card${neededBoardCount === 1 ? '' : 's'} on the grid below (or tap Random) to advance the script.`,
+          `Банк ${potText}${sprText !== null ? ` · SPR ${sprText}` : ''}. Выберите ${neededBoardCount} карт(у) на сетке ниже, чтобы продолжить запись.`,
+          `קופה ${potText}${sprText !== null ? ` · SPR ${sprText}` : ''}. בחר ${neededBoardCount} קלפים ברשת למטה כדי להמשיך בתמליל.`,
         ),
         bullets: [
           ...baseBullets,
@@ -954,9 +972,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
         mood: 'speaking',
         accent: 'brass',
         message: loc(
-          `${streetLabel} · Pot ${potText} · SPR ${sprText}. Log ${actorPos}'s opening move below or type Fast Shorthand like "f f r2.5 c".`,
-          `${streetLabel} · Банк ${potText} · SPR ${sprText}. Запишите ход ${actorPos} ниже или введите быстрый шортхенд вроде «f f r2.5 c».`,
-          `${streetLabel} · קופה ${potText} · SPR ${sprText}. תעד את המהלך של ${actorPos} למטה או הקלד קיצור מהיר כמו "f f r2.5 c".`,
+          `${potSprSummary}. Log ${actorPos}'s opening move below or type Fast Shorthand like "f f r2.5 c".`,
+          `${potSprSummaryRu}. Запишите ход ${actorPos} ниже или введите быстрый шортхенд вроде «f f r2.5 c».`,
+          `${potSprSummaryHe}. תעד את המהלך של ${actorPos} למטה או הקלד קיצור מהיר כמו "f f r2.5 c".`,
         ),
         bullets: [
           ...baseBullets,
@@ -977,9 +995,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
         mood: 'speaking',
         accent: 'emerald',
         message: loc(
-          `${streetLabel} · Pot ${potText} · SPR ${sprText}. Hero (${currentActor.position}) to act — log your move or tag your reasoning in Notes.`,
-          `${streetLabel} · Банк ${potText} · SPR ${sprText}. Ход Hero (${currentActor.position}) — запишите решение или добавьте заметку.`,
-          `${streetLabel} · קופה ${potText} · SPR ${sprText}. תור Hero (${currentActor.position}) — תעד את ההחלטה או הוסף הערת חשיבה.`,
+          `${potSprSummary}. Hero (${currentActor.position}) to act. Log your move or tag your reasoning in Notes.`,
+          `${potSprSummaryRu}. Ход Hero (${currentActor.position}). Запишите решение или добавьте заметку.`,
+          `${potSprSummaryHe}. תור Hero (${currentActor.position}). תעד את ההחלטה או הוסף הערת חשיבה.`,
         ),
         bullets: [
           ...baseBullets,
@@ -1000,9 +1018,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
       mood: 'thinking',
       accent: 'brass',
       message: loc(
-        `${streetLabel} · Pot ${potText} · SPR ${sprText}. Next up: ${nextPos}. Tap their action below or enter Fast Shorthand to speed ahead.`,
-        `${streetLabel} · Банк ${potText} · SPR ${sprText}. Далее ходит ${nextPos}. Выберите действие или введите шортхенд.`,
-        `${streetLabel} · קופה ${potText} · SPR ${sprText}. הבא בתור: ${nextPos}. לחץ על הפעולה או הקלד קיצור מהיר.`,
+        `${potSprSummary}. Next up: ${nextPos}. Tap their action below or enter Fast Shorthand to speed ahead.`,
+        `${potSprSummaryRu}. Далее ходит ${nextPos}. Выберите действие или введите шортхенд.`,
+        `${potSprSummaryHe}. הבא בתור: ${nextPos}. לחץ על הפעולה או הקלד קיצור מהיר.`,
       ),
       bullets: [
         ...baseBullets,
@@ -1454,11 +1472,18 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                           </PokerNotation>
                         ),
                       })}
-                      {snap.callEconomics.requiredRawEquity !== null
-                        ? ` · ${t('recorder.table.requiredEquityReadout', {
-                            pct: formatPercent(snap.callEconomics.requiredRawEquity, 1),
-                          })}`
-                        : ''}
+                      {snap.callEconomics.requiredRawEquity !== null ? (
+                        <>
+                          {' · '}
+                          <PokerTerm term="pot_odds">
+                            {t('recorder.table.requiredEquityReadout', {
+                              pct: formatPercent(snap.callEconomics.requiredRawEquity, 1),
+                            })}
+                          </PokerTerm>
+                        </>
+                      ) : (
+                        ''
+                      )}
                     </span>
                   )}
                 </div>
