@@ -14,6 +14,7 @@ import { RouteIcon, SearchIcon } from '../icons/Icons';
 import shimmer from '../shimmer/shimmer.module.css';
 import { cx } from '../state';
 import { trapFocusKeyDown, useEscapeLayer, useModalFocus } from './Overlay';
+import { Portal } from './Portal';
 import styles from './CommandPalette.module.css';
 
 export type CommandPaletteGroup = 'rooms' | 'hands' | 'matchups' | 'concepts' | 'nights';
@@ -238,6 +239,7 @@ export function CommandPalette({
   };
 
   return (
+    <Portal disabled={inlinePreview}>
     <div
       className={cx(styles.backdrop, inlinePreview && styles.backdropInline)}
       role="dialog"
@@ -330,5 +332,6 @@ export function CommandPalette({
         </div>
       </div>
     </div>
+    </Portal>
   );
 }
