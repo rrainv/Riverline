@@ -82,7 +82,7 @@ def load_checkpoint(ckpt_path: Path):
         # Checkpoints written before the valid-opponent projection fix have no `zero_sum` key and
         # were trained with the legacy projection: keep reproducing them exactly.
         zero_sum = ckpt.get("zero_sum", meta.get("zero_sum", "legacy"))
-        info = {k: ckpt.get(k) for k in ("abstraction_id", "train_spots", "metrics")}
+        info = {k: ckpt.get(k) for k in ("abstraction_id", "train_spots", "metrics", "solver_version")}
         arch_cfg = {k: ckpt.get(k, meta.get(k, d)) for k, d in (("arch", "flat"), ("ds_width", 128), ("ds_rounds", 2))}
     else:
         state, width, blocks = ckpt, int(meta.get("width", 1024)), int(meta.get("blocks", 4))
@@ -267,6 +267,9 @@ def main() -> int:
     }
     if val_report:
         manifest["exportValidation"] = val_report
+    solver_version = meta.get("solver_version", info.get("solver_version"))
+    if solver_version is not None:
+        manifest["solverVersion"] = int(solver_version)
     manifest_path = out_path.with_suffix(".manifest.json")
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"Wrote model manifest -> {manifest_path}")

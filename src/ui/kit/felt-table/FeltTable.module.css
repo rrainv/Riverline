@@ -11,6 +11,26 @@
   height: 288px;
 }
 
+@media (max-height: 840px) {
+  .tableStage {
+    height: 268px;
+  }
+
+  .tableStage.compactStage {
+    height: 248px;
+  }
+
+  .feltOval {
+    top: 44px;
+    bottom: 54px;
+  }
+
+  .compactStage .feltOval {
+    top: 40px;
+    bottom: 50px;
+  }
+}
+
 .feltOval {
   position: absolute;
   top: 52px;

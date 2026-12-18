@@ -116,6 +116,17 @@ fn build_compact_ranges(board: [u8; 3]) -> (Vec<u8>, Vec<u8>, Vec<f64>, Vec<f64>
     (c0s, c1s, oop_w, ip_w)
 }
 
+fn abstraction_params(name: &str) -> (&'static [f64], &'static [f64], usize) {
+    match name {
+        "golden_v1" => (&[0.66], &[1.0], 1),
+        "golden_v2" => (&[0.33, 0.75, 1.25], &[1.0], 1),
+        other => {
+            eprintln!("Unknown --abstraction '{other}' (expected golden_v1 or golden_v2)");
+            std::process::exit(1);
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut model_path = String::new();
@@ -125,6 +136,7 @@ fn main() {
     let mut leaf_tol: f64 = 0.0;
     let mut disable_collapse = false;
     let mut out_path: Option<String> = None;
+    let mut abstraction = String::from("golden_v1");
 
     let mut i = 1;
     while i < args.len() {
@@ -149,6 +161,10 @@ fn main() {
                 i += 1;
                 leaf_tol = args[i].parse().expect("bad --leaf-tol");
             }
+            "--abstraction" => {
+                i += 1;
+                abstraction = args[i].clone();
+            }
             "--disable-collapse" => {
                 disable_collapse = true;
             }
@@ -165,9 +181,10 @@ fn main() {
     }
 
     if model_path.is_empty() {
-        eprintln!("Usage: bench_flop_ort --model <path.onnx|.rlm> [--flop 0..9] [--iters 150] [--leaf-tol 0.0] [--disable-collapse] [--out strat.txt]");
+        eprintln!("Usage: bench_flop_ort --model <path.onnx|.rlm> [--flop 0..9] [--iters 150] [--leaf-tol 0.0] [--abstraction golden_v1|golden_v2] [--disable-collapse] [--out strat.txt]");
         std::process::exit(1);
     }
+    let (bet_pcts, raise_pcts, raise_cap) = abstraction_params(&abstraction);
     let spec = &GOLDEN_FLOPS[flop_idx];
     let board = [
         parse_card(spec.board[0]),
@@ -180,8 +197,18 @@ fn main() {
         .expect("failed to load ONNX/RLM model via ORT");
     let load_ms = t_load.elapsed().as_secs_f64() * 1000.0;
 
+    if let Some(meta) = oracle.metadata() {
+        if meta.abstraction != abstraction {
+            eprintln!(
+                "Model metadata abstraction '{}' does not match --abstraction '{}'",
+                meta.abstraction, abstraction
+            );
+            std::process::exit(1);
+        }
+    }
+
     let (fc0, fc1, oop_p, ip_p) = build_compact_ranges(board);
-    let nodes = build_street_tree(spec.pot_bb, spec.eff_stack_bb, &[0.66], &[1.0], 1, true);
+    let nodes = build_street_tree(spec.pot_bb, spec.eff_stack_bb, bet_pcts, raise_pcts, raise_cap, true);
     let mut core = FlopNeuralSolverCore::new(
         board,
         spec.pot_bb,
@@ -221,7 +248,7 @@ fn main() {
         0.0
     };
     println!(
-        "bench_flop_ort | flop={flop_idx} ({}) pot={} eff={} | load={load_ms:.1}ms solve={solve_ms:.1}ms ({:.2}ms/iter) | unique_turns={} calls={} rows={} cache_hits={} oob={} max_ood={:.2} ood_rate={:.3} sym_fallbacks={}",
+        "bench_flop_ort | flop={flop_idx} ({}) abstraction={abstraction} pot={} eff={} | load={load_ms:.1}ms solve={solve_ms:.1}ms ({:.2}ms/iter) | unique_turns={} calls={} rows={} cache_hits={} oob={} max_ood={:.2} ood_rate={:.3} sym_fallbacks={}",
         spec.name,
         spec.pot_bb,
         spec.eff_stack_bb,
@@ -243,8 +270,8 @@ fn main() {
             }
         }
         let mut w = BufWriter::new(File::create(&path).expect("create strat file"));
-        writeln!(w, "# bench_flop_ort flop={} ({}) model={} iters={} leaf_tol={} collapse={}",
-            flop_idx, spec.name, model_path, iters, leaf_tol, !disable_collapse
+        writeln!(w, "# bench_flop_ort flop={} ({}) abstraction={} model={} iters={} leaf_tol={} collapse={}",
+            flop_idx, spec.name, abstraction, model_path, iters, leaf_tol, !disable_collapse
         ).unwrap();
         for (nid, node) in core.nodes.iter().enumerate() {
             if node.is_terminal {

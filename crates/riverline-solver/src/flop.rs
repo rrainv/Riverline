@@ -541,22 +541,23 @@ impl FlopNeuralSolverCore {
         }
         // Accumulate `2 * wins + ties` in u16 (max value = 2 * 990 = 1,980, fits easily in u16).
         let mut acc = vec![0u16; r * r];
-        let mut scores = vec![0u64; r];
-        let mut live = Vec::with_capacity(r);
+        let board = self.board;
+        let flop_card0 = &self.flop_card0;
+        let flop_card1 = &self.flop_card1;
+        let deck_ref = &deck;
 
-        for ti in 0..deck.len() {
-            let tc = deck[ti];
-            for ri in (ti + 1)..deck.len() {
-                let rc = deck[ri];
+        let process_ti = |ti: usize, local_acc: &mut [u16], scores: &mut [u64], live: &mut Vec<usize>| {
+            let tc = deck_ref[ti];
+            for &rc in &deck_ref[(ti + 1)..] {
                 live.clear();
                 for i in 0..r {
-                    let c0 = self.flop_card0[i];
-                    let c1 = self.flop_card1[i];
+                    let c0 = flop_card0[i];
+                    let c1 = flop_card1[i];
                     if c0 == tc || c1 == tc || c0 == rc || c1 == rc {
                         continue;
                     }
                     scores[i] = evaluate_seven_codes([
-                        c0, c1, self.board[0], self.board[1], self.board[2], tc, rc,
+                        c0, c1, board[0], board[1], board[2], tc, rc,
                     ]);
                     live.push(i);
                 }
@@ -572,7 +573,7 @@ impl FlopNeuralSolverCore {
                     // Every combo `i` in `cur..end` beats every combo `j` in `0..cur` (+2)
                     // and ties every combo `j` in `cur..end` (+1).
                     for &i in &live[cur..end] {
-                        let row = &mut acc[i * r..(i + 1) * r];
+                        let row = &mut local_acc[i * r..(i + 1) * r];
                         for &j in &live[..cur] {
                             row[j] += 2;
                         }
@@ -581,6 +582,50 @@ impl FlopNeuralSolverCore {
                         }
                     }
                     cur = end;
+                }
+            }
+        };
+
+        let n_threads = if cfg!(target_arch = "wasm32") || r < 32 {
+            1
+        } else {
+            std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1)
+                .min(deck.len())
+                .min(16)
+        };
+
+        if n_threads <= 1 {
+            let mut scores = vec![0u64; r];
+            let mut live = Vec::with_capacity(r);
+            for ti in 0..deck.len() {
+                process_ti(ti, &mut acc, &mut scores, &mut live);
+            }
+        } else {
+            let next_ti = std::sync::atomic::AtomicUsize::new(0);
+            let partials: Vec<Vec<u16>> = std::thread::scope(|s| {
+                let mut handles = Vec::with_capacity(n_threads);
+                for _ in 0..n_threads {
+                    handles.push(s.spawn(|| {
+                        let mut local_acc = vec![0u16; r * r];
+                        let mut scores = vec![0u64; r];
+                        let mut live = Vec::with_capacity(r);
+                        loop {
+                            let ti = next_ti.fetch_add(1, Ordering::Relaxed);
+                            if ti >= deck_ref.len() {
+                                break;
+                            }
+                            process_ti(ti, &mut local_acc, &mut scores, &mut live);
+                        }
+                        local_acc
+                    }));
+                }
+                handles.into_iter().map(|h| h.join().unwrap()).collect()
+            });
+            for p in partials {
+                for (dst, src) in acc.iter_mut().zip(p.iter()) {
+                    *dst += *src;
                 }
             }
         }
@@ -942,11 +987,7 @@ impl FlopNeuralSolverCore {
                 return Ok(());
             }
             let rem_stack = (self.eff_stack_bb - node.invest0).max(0.0);
-            let pot_at_turn = self.pot_bb + node.invest0 * 2.0;
-            let min_neural_spr = self.trained_box.map(|b| b.spr_min).unwrap_or(0.05);
-            if rem_stack <= 0.05
-                || (min_neural_spr > 0.0 && rem_stack / pot_at_turn.max(1e-6) < min_neural_spr)
-            {
+            if rem_stack <= 0.05 {
                 let opp = if traverser == 0 { ip_reach } else { oop_reach };
                 self.eval_all_in_leaf(&node, opp, out_cfv);
                 return Ok(());
@@ -1309,6 +1350,36 @@ mod tests {
         assert!(s.stats.max_ood >= 9.0);
         assert!(s.stats.ood_rows_over_threshold > 0);
         assert!(s.stats.out_of_box_refreshes > 0);
+    }
+
+    #[test]
+    fn sub_min_spr_non_allin_leaf_hits_oracle_and_increments_out_of_box() {
+        // Non-all-in leaf with rem_stack > 0.05 but SPR < trained_box.spr_min must still route
+        // through `refresh_leaf` so `out_of_box_refreshes` is incremented honestly (not hidden
+        // behind `eval_all_in_leaf`).
+        let board = [48u8, 28u8, 8u8];
+        let mut fc0 = Vec::new();
+        let mut fc1 = Vec::new();
+        for c0 in 44..52u8 {
+            if board.contains(&c0) { continue; }
+            for c1 in (c0 + 1)..52u8 {
+                if board.contains(&c1) { continue; }
+                fc0.push(c0);
+                fc1.push(c1);
+            }
+        }
+        let n = fc0.len();
+        let prior = vec![1.0 / (n as f64); n];
+        // pot = 100, eff_stack = 20 => check-check leaf has rem_stack = 20 > 0.05, SPR = 0.20 < spr_min (0.35)
+        let nodes = build_street_tree(100.0, 20.0, &[0.66], &[1.0], 1, true);
+        let mut s = FlopNeuralSolverCore::new(
+            board, 100.0, 20.0, 0.0, 0.0, fc0, fc1, prior.clone(), prior, nodes,
+        );
+        s.set_trained_box(Some(TrainedBox { pot_min: 4.0, pot_max: 200.0, spr_min: 0.35, spr_max: 10.0 }));
+        let o = CountingOracle::new();
+        s.step_iterations(1, &o).unwrap();
+        assert!(o.calls.load(Ordering::Relaxed) > 0, "sub-min-SPR non-all-in leaf must call oracle");
+        assert!(s.stats.out_of_box_refreshes > 0, "sub-min-SPR non-all-in leaf must record out_of_box_refreshes");
     }
 
     #[test]

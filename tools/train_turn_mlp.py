@@ -186,7 +186,7 @@ class TurnShardDataset(Dataset):
             offset = 0
             for mm in self.shards:
                 pot = np.maximum(mm["pot_bb"].astype(np.float32), 1e-6)
-                spr = mm["stack_bb"].astype(np.float32) / pot
+                spr = mm["eff_stack_bb"].astype(np.float32) / pot
                 mask = np.ones(len(mm), dtype=bool)
                 if spr_min is not None:
                     mask &= spr >= spr_min
@@ -210,13 +210,36 @@ class TurnShardDataset(Dataset):
     def trained_ranges(self) -> dict:
         """Pot (bb) and SPR ranges actually present in the selected spots (for the model manifest)."""
         pots, sprs = [], []
-        for mm in self.shards:
-            pot = mm["pot_bb"].astype(np.float64)
-            spr = mm["eff_stack_bb"].astype(np.float64) / np.maximum(pot, 1e-6)
+        rake_max = 0.0
+        cap_max = 0.0
+        for s_idx, mm in enumerate(self.shards):
+            start = self.cum_sizes[s_idx]
+            end = self.cum_sizes[s_idx + 1]
+            if self.filtered_indices is not None:
+                sel = self.filtered_indices[(self.filtered_indices >= start) & (self.filtered_indices < end)] - start
+                if len(sel) == 0:
+                    continue
+                pot = mm["pot_bb"][sel].astype(np.float64)
+                eff = mm["eff_stack_bb"][sel].astype(np.float64)
+                rp = mm["rake_pct"][sel]
+                rc = mm["rake_cap_bb"][sel]
+            else:
+                if start >= self.total_spots:
+                    break
+                take = min(end, self.total_spots) - start
+                if take <= 0:
+                    continue
+                pot = mm["pot_bb"][:take].astype(np.float64)
+                eff = mm["eff_stack_bb"][:take].astype(np.float64)
+                rp = mm["rake_pct"][:take]
+                rc = mm["rake_cap_bb"][:take]
+            spr = eff / np.maximum(pot, 1e-6)
             pots.append((float(pot.min()), float(pot.max())))
             sprs.append((float(spr.min()), float(spr.max())))
-        rake_max = max(float(mm["rake_pct"].max()) for mm in self.shards)
-        cap_max = max(float(mm["rake_cap_bb"].max()) for mm in self.shards)
+            rake_max = max(rake_max, float(rp.max()))
+            cap_max = max(cap_max, float(rc.max()))
+        if not pots:
+            raise ValueError("No spots selected in dataset (check spr_min/spr_max/max_spots filters)")
         return {
             "pot_min": min(a for a, _ in pots), "pot_max": max(b for _, b in pots),
             "spr_min": min(a for a, _ in sprs), "spr_max": max(b for _, b in sprs),
@@ -615,7 +638,9 @@ def evaluate_with_g_averaging(model: TurnCfvMlp, val_ds: TurnShardDataset, devic
 
 def fit_ood_detector(model, loader, val_ds, device, out_path: str, max_samples: int = 20000):
     """Fits the Ledoit-Wolf Mahalanobis OOD detector on the model's own penultimate embedding and
-    saves `<out>.ood.npz` (mean, precision). Returns (fitted detector, val distances, npz path)."""
+    saves `<out>.ood.npz` (mean, precision). Calibrates validation Mahalanobis distances on
+    single-frame (`g_perms[0]`) validation embeddings to match runtime inference.
+    Returns (fitted detector, val distances, npz path)."""
     embs = []
     with torch.no_grad():
         for x, oop_r, ip_r, _, _, unb in loader:
@@ -624,8 +649,32 @@ def fit_ood_detector(model, loader, val_ds, device, out_path: str, max_samples: 
             if sum(a.shape[0] for a in embs) >= max_samples:
                 break
     lw = LedoitWolf().fit(np.concatenate(embs, axis=0)[:max_samples])
-    val_ev = evaluate_with_g_averaging(model, val_ds, device)
-    val_mahal = np.sqrt(np.maximum(0.0, lw.mahalanobis(val_ev["embeddings"])))
+
+    # Single-frame (g_perms[0]) validation embeddings matching runtime ONNX inference
+    val_embs = []
+    batch_x, batch_oop, batch_ip, batch_unb = [], [], [], []
+    val_bs = 256
+    with torch.no_grad():
+        for idx in range(len(val_ds)):
+            rec = val_ds._get_rec(idx)
+            p_idx = board_canonical_and_stabilizer(rec["board"])[0]
+            x, oop_r, ip_r, _, _, unblocked = val_ds.encode_record(rec, p_idx)
+            batch_x.append(x)
+            batch_oop.append(oop_r)
+            batch_ip.append(ip_r)
+            batch_unb.append(unblocked)
+            if len(batch_x) == val_bs or idx == len(val_ds) - 1:
+                tx = torch.from_numpy(np.stack(batch_x, axis=0)).to(device)
+                toop = torch.from_numpy(np.stack(batch_oop, axis=0)).to(device)
+                tip = torch.from_numpy(np.stack(batch_ip, axis=0)).to(device)
+                tunb = torch.from_numpy(np.stack(batch_unb, axis=0)).to(device)
+                _, _, emb = model(tx, toop, tip, tunb, return_embedding=True)
+                val_embs.append(emb.float().cpu().numpy())
+                batch_x.clear()
+                batch_oop.clear()
+                batch_ip.clear()
+                batch_unb.clear()
+    val_mahal = np.sqrt(np.maximum(0.0, lw.mahalanobis(np.concatenate(val_embs, axis=0))))
     # Persist the detector. Without these arrays the OOD check cannot run anywhere after training.
     ood_path = os.path.splitext(out_path)[0] + ".ood.npz"
     np.savez(ood_path, mean=lw.location_.astype(np.float32), precision=lw.precision_.astype(np.float32))
@@ -687,6 +736,11 @@ def main():
     if train_ds.abstraction_id != val_ds.abstraction_id:
         raise ValueError(
             f"Train abstraction ({train_ds.abstraction_id}) != Val abstraction ({val_ds.abstraction_id})"
+        )
+    if train_ds.solver_version != val_ds.solver_version:
+        raise ValueError(
+            f"Train solver_version ({train_ds.solver_version}) != Val solver_version ({val_ds.solver_version}) "
+            f"(refusing to mix pre-F5 and post-F5 shards)"
         )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -771,6 +825,8 @@ def main():
                         "width": args.width,
                         "blocks": args.blocks,
                         "abstraction_id": train_ds.abstraction_id,
+                        "solver_version": train_ds.solver_version,
+                        "loss_norm": args.loss_norm,
                         "zero_sum": args.zero_sum,
                         "arch": args.arch,
                         "ds_width": args.ds_width,
@@ -797,6 +853,8 @@ def main():
     summary = {
         "abstraction_id": train_ds.abstraction_id,
         "abstraction": ABSTRACTION_NAMES.get(train_ds.abstraction_id, f"abstraction_{train_ds.abstraction_id}"),
+        "solver_version": train_ds.solver_version,
+        "loss_norm": args.loss_norm,
         "zero_sum": args.zero_sum,
         "arch": args.arch,
         "ds_width": args.ds_width,

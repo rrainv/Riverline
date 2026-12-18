@@ -199,9 +199,18 @@ pub fn inspect_native_river_node(
         .active_river
         .lock()
         .map_err(|_| "Native solver state lock poisoned".to_string())?;
-    Ok(guard
-        .as_ref()
-        .map(|core| core.avg_strategy_for_node(node_id)))
+    match guard.as_ref() {
+        None => Ok(None),
+        Some(core) => {
+            if node_id >= core.nodes.len() {
+                return Err(format!(
+                    "River node_id {node_id} is out of range (0..{})",
+                    core.nodes.len()
+                ));
+            }
+            Ok(Some(core.avg_strategy_for_node(node_id)))
+        }
+    }
 }
 
 #[tauri::command]
@@ -399,9 +408,18 @@ pub fn inspect_native_turn_node(
         .active_turn
         .lock()
         .map_err(|_| "Native solver state lock poisoned".to_string())?;
-    Ok(guard
-        .as_ref()
-        .map(|core| core.avg_turn_strategy_for_node(node_id)))
+    match guard.as_ref() {
+        None => Ok(None),
+        Some(core) => {
+            if node_id >= core.turn_nodes.len() {
+                return Err(format!(
+                    "Turn node_id {node_id} is out of range (0..{})",
+                    core.turn_nodes.len()
+                ));
+            }
+            Ok(Some(core.avg_turn_strategy_for_node(node_id)))
+        }
+    }
 }
 
 #[tauri::command]
@@ -741,11 +759,27 @@ pub async fn solve_flop_neural_native(
                     meta.trained_rake_pct_max * 100.0
                 ));
             }
+            if request.rake_pct > 0.0 && request.rake_cap_bb > meta.trained_rake_cap_bb_max + 1e-9 {
+                return Err(format!(
+                    "Rake cap {:.2} bb is above the model's trained maximum of {:.2} bb.",
+                    request.rake_cap_bb,
+                    meta.trained_rake_cap_bb_max
+                ));
+            }
         }
-        if let Some(requested) = &request.abstraction {
-            if requested != &meta.abstraction {
+        // Require the flop tree's abstraction to be explicitly declared and match the model's
+        // authenticated metadata so a mismatched bet tree is never silently scored.
+        match request.abstraction.as_deref() {
+            Some(requested) if requested == meta.abstraction => {}
+            Some(requested) => {
                 return Err(format!(
                     "Model was trained on abstraction '{}' but the flop tree uses '{requested}'.",
+                    meta.abstraction
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "Model declares abstraction '{}' but the flop solve request omitted 'abstraction'.",
                     meta.abstraction
                 ));
             }
@@ -846,5 +880,16 @@ pub fn inspect_native_flop_node(
         .active_flop
         .lock()
         .map_err(|_| "Native flop solver lock poisoned".to_string())?;
-    Ok(guard.as_ref().map(|core| core.avg_strategy_for_node(node_id)))
+    match guard.as_ref() {
+        None => Ok(None),
+        Some(core) => {
+            if node_id >= core.nodes.len() {
+                return Err(format!(
+                    "Flop node_id {node_id} is out of range (0..{})",
+                    core.nodes.len()
+                ));
+            }
+            Ok(Some(core.avg_strategy_for_node(node_id)))
+        }
+    }
 }

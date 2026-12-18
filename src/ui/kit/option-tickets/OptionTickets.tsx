@@ -192,7 +192,7 @@ export function OptionTickets({
       aria-label={ariaLabel ?? t('kit.tickets.ariaLabel')}
       onKeyDown={handleShortcutKey}
     >
-      <div className={styles.ticketGrid}>
+      <div className={cx(styles.ticketGrid, tickets.length === 4 && styles.ticketGridFour)}>
         {tickets.map((ticket, idx) => {
           const isChosen = ticket.id === selectedTicketId;
           const isOtherDimmed =

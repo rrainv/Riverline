@@ -43,6 +43,12 @@ def main() -> int:
                     help="Run only one student family (use 3 parallel Colab tabs to finish 3x faster)")
     ap.add_argument("--epochs", type=int, default=40)
     ap.add_argument("--batch-size", type=int, default=256)
+    ap.add_argument(
+        "--loss-norm",
+        choices=("pot", "pot_plus_stack"),
+        default="pot",
+        help="Loss normalization passed through to distill_turn_student.py",
+    )
     ap.add_argument("--out-dir", required=True)
     args = ap.parse_args()
 
@@ -68,6 +74,7 @@ def main() -> int:
                     "--train", *train_paths,
                     "--val", *val_paths,
                     "--synthetic-ratio", str(mult),
+                    "--loss-norm", args.loss_norm,
                     "--epochs", str(args.epochs),
                     "--batch-size", str(args.batch_size),
                     "--bf16",
@@ -82,23 +89,28 @@ def main() -> int:
             if meta_path.exists():
                 meta = json.loads(meta_path.read_text(encoding="utf-8"))
                 bm = meta.get("best_metrics") or meta.get("metrics") or {}
+                svt = bm.get("val_student_vs_teacher_wmae_pct")
+                if svt is None:
+                    svt = meta.get("val_student_vs_teacher_wmae_pct")
                 rows.append({
                     "run": run_name,
                     "arch": name,
                     "mult": mult,
                     "params": meta.get("params") or 0,
                     "val_wmae": bm.get("val_range_weighted_mae_pct_pot") or 0.0,
+                    "val_student_vs_teacher_wmae_pct": svt,
                     "worst10": bm.get("val_worst_decile_mae_pct_pot") or 0.0,
                     "r2": bm.get("val_range_ev_r2") or 0.0,
                 })
 
     print("\n## Distillation Learning Curve Results")
-    print("| Run | Params | Synth Mult | Val wMAE (% pot) | Worst 10% | R² |")
-    print("|---|---:|---:|---:|---:|---:|")
+    print("| Run | Params | Synth Mult | Val wMAE (% pot) | vs Teacher (% pot) | Worst 10% | R² |")
+    print("|---|---:|---:|---:|---:|---:|---:|")
     for r in rows:
+        svt_str = f"{r['val_student_vs_teacher_wmae_pct']:.3f}%" if r["val_student_vs_teacher_wmae_pct"] is not None else "n/a"
         print(
             f"| {r['run']} | {r['params']:,} | {r['mult']}x | "
-            f"{r['val_wmae']:.3f}% | {r['worst10']:.2f}% | {r['r2']:.4f} |"
+            f"{r['val_wmae']:.3f}% | {svt_str} | {r['worst10']:.2f}% | {r['r2']:.4f} |"
         )
     summary_path = out_dir / "curve_summary.json"
     summary_path.write_text(json.dumps(rows, indent=2), encoding="utf-8")

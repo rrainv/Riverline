@@ -406,7 +406,7 @@ Full table: `reference/GEMINI_TRIAGE_2026-11-13.md`. The review itself: `referen
 ## AF. Solver audit follow-up (2026-12-12)
 
 - **`AF-1` Zero-sum projection weights (not yet LOCKED; needs the re-baseline in `SOLVER_PLAN.md` step 1):** training and export use `--zero-sum valid_opp` by default. Labels satisfy the pot identity exactly only under valid-opponent weights; the legacy weights missed it by a mean 1.1% and max 6.9% of pot on 100 labels. Old checkpoints without a `zero_sum` field export as `legacy`.
-- **`AF-2` The turn oracle is rake-free:** `FlopNeuralSolverCore` returns an error for raked solves and the trainer rejects raked shards, instead of feeding unseen rake inputs to a model trained at rake 0.
+- **`AF-2` Per-model rake gating (`rakeFree`):** each `RLM2` model declares `rakeFree` (along with `trainedRakePctMax` and `trainedRakeCapBbMax`) in its authenticated metadata. Rake-free models (`rakeFree: true`, the default) fail closed on raked flop solves; raked models (`rakeFree: false`, trained on `--rake cash` shards) feed rake scalars only within their trained rake/cap bounds, and the trainer rejects raked shards unless `--allow-rake` is enabled.
 - **`AF-3` Models ship with a manifest:** `RLM2` carries authenticated metadata; `uncharacterized` models (plain `.onnx` or `RLM1`) are development only. The flop command's `trust` field gates the "Estimated" badge.
 - **`AF-4` Desktop solver safety:** requests are validated at the IPC boundary, caches compare full fingerprints, and the desktop release profile unwinds on panic instead of aborting.
 - **`AF-5` Open (owner):** what `.rlm` encryption is for (integrity vs licensing), and final model selection after distillation learning curve. See `docs/SOLVER_MASTER_PLAN_V2.md`.

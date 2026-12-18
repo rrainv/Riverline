@@ -17,7 +17,7 @@
   transition:
     border-color var(--dur-2) var(--ease-out),
     box-shadow var(--dur-2) var(--ease-out);
-  animation: panelRise var(--dur-3) var(--ease-spring) both;
+  animation: panelRise var(--dur-2) var(--ease-out) both;
 }
 
 .panel::before {
@@ -43,14 +43,6 @@
   border-color: color-mix(in srgb, var(--accent) 34%, var(--line2));
 }
 
-.panel:nth-child(2) {
-  animation-delay: var(--stagger-m);
-}
-
-.panel:nth-child(3) {
-  animation-delay: calc(var(--stagger-m) * 2);
-}
-
 .panelFullHeight {
   block-size: 100%;
   box-sizing: border-box;
@@ -58,8 +50,8 @@
 
 @keyframes panelRise {
   from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.992);
+    opacity: 1;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;

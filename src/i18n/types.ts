@@ -444,6 +444,7 @@ export interface MessageCatalogue {
   'equity.rail.saved': string;
   'equity.method.exact': string;
   'equity.method.estimated': string;
+  'equity.method.estimatedSamples': string;
   'equity.method.estimating': string;
   'equity.method.incompleteBoard': string;
   'equity.refine': string;
@@ -2337,6 +2338,7 @@ export interface MessageCatalogue {
   'strategy.explainer.blocker_jam': string;
   'strategy.explainer.suited_playability': string;
   'strategy.explainer.pocket_pair_equity': string;
+  'strategy.explainer.pocket_pair_postflop': string;
   'strategy.explainer.broadway_top_pair': string;
   'strategy.explainer.position_fold': string;
   'pinboard.pinBtn': string;

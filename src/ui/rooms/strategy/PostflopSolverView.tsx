@@ -1201,15 +1201,45 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 <p className={styles.panelDesc}>{solver.errorMessageSignal.value}</p>
               )}
 
-              {evSummary && (
-                <FactTileRow>
-                  <FactTile label={t('strategy.solver.oopEvLabel')} value={evSummary.oopEvBb} decimals={2} unit="bb" instant />
-                  <FactTile label={t('strategy.solver.ipEvLabel')} value={evSummary.ipEvBb} decimals={2} unit="bb" instant />
-                  {evSummary.riverCardsEvaluated ? (
-                    <FactTile label={t('strategy.solver.riversEvaluatedLabel')} value={evSummary.riverCardsEvaluated} instant />
-                  ) : null}
-                </FactTileRow>
-              )}
+              {evSummary && (() => {
+                const rootPotBb = solver.potBbSignal.value;
+                const expectedRakeBb = Math.max(
+                  0,
+                  Math.round((rootPotBb - (evSummary.oopEvBb + evSummary.ipEvBb)) * 100) / 100,
+                );
+                const showRakeTile = solver.rakePctSignal.value > 0 && expectedRakeBb > 0.005;
+                const tileCount =
+                  2 + (showRakeTile ? 1 : 1) + (evSummary.riverCardsEvaluated ? 1 : 0);
+                return (
+                  <FactTileRow columns={tileCount === 4 ? 4 : 3}>
+                    <FactTile label={t('strategy.solver.oopEvLabel')} value={evSummary.oopEvBb} decimals={2} unit="bb" instant />
+                    <FactTile label={t('strategy.solver.ipEvLabel')} value={evSummary.ipEvBb} decimals={2} unit="bb" instant />
+                    {showRakeTile ? (
+                      <FactTile
+                        label={loc('Expected rake', 'Ожидаемый рейк', 'רייק צפוי')}
+                        value={expectedRakeBb}
+                        decimals={2}
+                        unit="bb"
+                        note={`${formatNumber(solver.rakePctSignal.value)}% · ${formatNumber(solver.rakeCapBbSignal.value)} bb`}
+                        derivation={`Pot ${rootPotBb.toFixed(2)} bb = OOP ${evSummary.oopEvBb.toFixed(2)} bb + IP ${evSummary.ipEvBb.toFixed(2)} bb + Rake ${expectedRakeBb.toFixed(2)} bb`}
+                        instant
+                      />
+                    ) : (
+                      <FactTile
+                        label={t('strategy.solver.potLabel')}
+                        value={rootPotBb}
+                        decimals={2}
+                        unit="bb"
+                        derivation={`Pot ${rootPotBb.toFixed(2)} bb = OOP ${evSummary.oopEvBb.toFixed(2)} bb + IP ${evSummary.ipEvBb.toFixed(2)} bb`}
+                        instant
+                      />
+                    )}
+                    {evSummary.riverCardsEvaluated ? (
+                      <FactTile label={t('strategy.solver.riversEvaluatedLabel')} value={evSummary.riverCardsEvaluated} instant />
+                    ) : null}
+                  </FactTileRow>
+                );
+              })()}
             </Panel>
           </div>
 
@@ -1238,6 +1268,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   dominantAction: hand.bestActionLabel,
                   dominantPct: domFreq,
                   isCloseCall: hand.isCloseCall,
+                  street: board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop',
                 });
                 return (
                   <Panel
@@ -1695,6 +1726,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                             dominantAction: selectedCellSummary.dominantActionLabel,
                             dominantPct: domFreq,
                             isCloseCall: selectedCellSummary.isCloseCall,
+                            street: board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop',
                           });
                           addPinnedNote({
                             title: `${selectedCellSummary.handClass} · ${board.join(' ')}`,
@@ -1718,6 +1750,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         dominantAction: selectedCellSummary.dominantActionLabel,
                         dominantPct: domFreq,
                         isCloseCall: selectedCellSummary.isCloseCall,
+                        street: board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop',
                       });
                       return (
                         <p className={styles.panelDesc}>
@@ -1799,7 +1832,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     ))}
                   </div>
                   <p className={styles.panelDesc}>{activePilotSpot.abstractionLabel}</p>
-                  <FactTileRow>
+                  <FactTileRow columns={3}>
                     <FactTile label={t('strategy.solver.potLabel')} value={activePilotSpot.potBb} unit="bb" instant />
                     <FactTile label={t('strategy.solver.oopEvLabel')} value={activePilotSpot.oopEvBb} decimals={2} unit="bb" instant />
                     <FactTile label={t('strategy.solver.ipEvLabel')} value={activePilotSpot.ipEvBb} decimals={2} unit="bb" instant />
@@ -1924,7 +1957,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         }))}
                     />
                   </PanelSection>
-                  <FactTileRow>
+                  <FactTileRow columns={3}>
                     <FactTile label="OOP $EV" value={icmResult.oopEvPrize} decimals={2} unit="$" instant />
                     <FactTile label="IP $EV" value={icmResult.ipEvPrize} decimals={2} unit="$" instant />
                     <FactTile
@@ -2014,7 +2047,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         : `Checking beats betting by ${formatNumber(Math.abs(mw.evDeltaBb), { maximumFractionDigits: 2 })} bb (${formatNumber(Math.round(mw.foldAllProb * 100))}% fold-all against ${mwPlayers - 1} defenders).`}
                     </p>
                   </div>
-                  <FactTileRow>
+                  <FactTileRow columns={3}>
                     <FactTile label="EV(Bet)" value={mw.evBetBb} decimals={2} unit="bb" instant />
                     <FactTile label="EV(Check)" value={mw.evCheckBb} decimals={2} unit="bb" instant />
                     <FactTile
@@ -2271,6 +2304,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   dominantAction: menuCell.dominantActionLabel,
                   dominantPct: domFreq,
                   isCloseCall: menuCell.isCloseCall,
+                  street: board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop',
                 });
                 addPinnedNote({
                   title: `${menuCell.handClass} · ${board.join(' ')}`,

@@ -6,7 +6,7 @@
 //!
 //! Held-out 400-iter all-48-river evaluation set:
 //!   cargo run --release --manifest-path crates/riverline-solver/Cargo.toml --example datagen -- \
-//!     --out data/turn_val_400it.rtsd --spots 2000 --iters 400 --threads 14 --seed-offset 9000000 --abstraction golden_v1
+//!     --out data/turn_val_400it.rtsd --spots 2000 --iters 400 --threads 14 --seed-offset 9000000 --allow-val-seeds --abstraction golden_v1
 
 use riverline_solver::river::RiverNodeFlat;
 use riverline_solver::turn::{build_canonical_river_branches, build_street_tree, TurnSolverCore};
@@ -473,6 +473,7 @@ fn main() {
     let mut pot_min = 4.0f64;
     let mut pot_max = 40.0f64;
     let mut rake_mode: u8 = 0;
+    let mut allow_val_seeds = false;
 
     let mut i = 1;
     while i < args.len() {
@@ -489,6 +490,7 @@ fn main() {
             "--spr-max" => { i += 1; spr_max = args[i].parse().expect("invalid --spr-max"); }
             "--pot-min" => { i += 1; pot_min = args[i].parse().expect("invalid --pot-min"); }
             "--pot-max" => { i += 1; pot_max = args[i].parse().expect("invalid --pot-max"); }
+            "--allow-val-seeds" => { allow_val_seeds = true; }
             "--rake" => {
                 i += 1;
                 rake_mode = match args[i].as_str() {
@@ -503,6 +505,16 @@ fn main() {
             }
         }
         i += 1;
+    }
+
+    const VAL_SEED_START: usize = 9_000_000;
+    if !allow_val_seeds && seed_offset.saturating_add(spots) >= VAL_SEED_START {
+        eprintln!(
+            "Refusing seed range {}..{} because it reaches or overlaps held-out validation seeds (>= {VAL_SEED_START}). Pass --allow-val-seeds to override intentionally.",
+            seed_offset,
+            seed_offset.saturating_add(spots),
+        );
+        std::process::exit(1);
     }
 
     let abstraction_id: u32 = match abstraction_name.as_str() {
