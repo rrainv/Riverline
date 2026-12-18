@@ -1,10 +1,17 @@
 import { useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
 import { getNativeCapabilities, isTauriDesktop } from '../../../domain/desktop/desktopBridge';
+import {
+  getRecommendedThreadCount,
+  loadSolverThreadCap,
+  saveSolverThreadCap,
+  type SolverThreadMode,
+} from '../../../domain/solver/solverThreadPrefs';
 import { activeRouteSignal } from '../../../domain/shellState';
 import { loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
+import { SegmentedControl } from '../../kit/choice/Choice';
 import { Panel } from '../../kit/panel/Panel';
 import { GuidedTour } from '../../kit/tour/GuidedTour';
 import styles from '../SettingsRoom.module.css';
@@ -82,6 +89,9 @@ const THIRD_PARTY_LICENCES: readonly LicenceRow[] = [
 export function SettingsAboutSection() {
   const [diagStatus, setDiagStatus] = useState<string | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
+  const [threadCap, setThreadCap] = useState<SolverThreadMode>(() => loadSolverThreadCap());
+  const hwThreads = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+  const recommendedThreads = getRecommendedThreadCount(hwThreads);
 
   const handleCopyDiagnostics = async () => {
     const caps = isTauriDesktop() ? await getNativeCapabilities() : null;
@@ -137,6 +147,35 @@ export function SettingsAboutSection() {
           </Button>
           {diagStatus && <span className={styles.bodyText}>{diagStatus}</span>}
         </div>
+      </Panel>
+
+      <Panel
+        as="div"
+        title={loc('Solver Thread-Pool Cap', 'Лимит потоков солвера', 'מגבלת תהליכוני פותר')}
+      >
+        <p className={styles.bodyText}>
+          {loc(
+            `Keep UI motion smooth during heavy solves. Auto uses cores minus 2 (${recommendedThreads} of ${hwThreads} logical cores).`,
+            `Сохраняет плавность интерфейса при тяжёлых расчётах. Авто использует ядра − 2 (${recommendedThreads} из ${hwThreads}).`,
+            `שומר על ממשק חלק בזמן פתרון כבד. אוטומטי משתמש בליבות פחות 2 (${recommendedThreads} מתוך ${hwThreads}).`,
+          )}
+        </p>
+        <SegmentedControl<string>
+          ariaLabel={loc('Solver thread cap', 'Лимит потоков солвера', 'מגבלת תהליכונים')}
+          value={String(threadCap)}
+          onChange={(val) => {
+            const next: SolverThreadMode = val === 'auto' ? 'auto' : Number.parseInt(val, 10);
+            setThreadCap(next);
+            saveSolverThreadCap(next);
+          }}
+          options={[
+            { value: 'auto', label: loc(`Auto (${recommendedThreads})`, `Авто (${recommendedThreads})`, `אוטומטי (${recommendedThreads})`) },
+            { value: '2', label: '2' },
+            { value: '4', label: '4' },
+            { value: '8', label: '8' },
+            { value: String(hwThreads), label: loc(`Max (${hwThreads})`, `Макс (${hwThreads})`, `מקס (${hwThreads})`) },
+          ]}
+        />
       </Panel>
       <GuidedTour open={tourOpen} onClose={() => setTourOpen(false)} />
 
