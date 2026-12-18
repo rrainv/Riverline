@@ -39,8 +39,8 @@
 
 @media (min-width: 1600px) {
   .workspace {
-    max-inline-size: 1620px;
-    padding-inline: 40px;
+    max-inline-size: min(1760px, 95vw);
+    padding-inline: 36px;
   }
 }
 
