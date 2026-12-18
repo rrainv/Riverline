@@ -7,7 +7,8 @@ import {
   ROUTE_PATHS,
   type RouteId,
 } from '../../../domain/shellState';
-import { CATALOGUES, t } from '../../../i18n';
+import { CATALOGUES, loc, t } from '../../../i18n';
+import { parseSpotFromText } from '../../../engine-api';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { RouteIcon, SearchIcon } from '../icons/Icons';
 import shimmer from '../shimmer/shimmer.module.css';
@@ -98,9 +99,60 @@ export function CommandPalette({
       ? items.filter((item) => item.searchIndex.toLowerCase().includes(q))
       : items;
 
+    const spotIntent = q ? parseSpotFromText(query) : null;
+    const spotItems: CommandPaletteItem[] = [];
+    if (spotIntent) {
+      if (spotIntent.kind === 'pushfold_spot') {
+        spotItems.push({
+          id: `spot-intent-pf-${spotIntent.stackBb}`,
+          group: 'rooms',
+          label: loc(
+            `Open Push / Fold & ICM (${spotIntent.stackBb} bb${spotIntent.position ? ` ${spotIntent.position}` : ''})`,
+            `Открыть Пуш/Фолд и ICM (${spotIntent.stackBb} bb${spotIntent.position ? ` ${spotIntent.position}` : ''})`,
+            `פתח פוש/פולד ו-ICM (${spotIntent.stackBb} bb${spotIntent.position ? ` ${spotIntent.position}` : ''})`,
+          ),
+          hint: spotIntent.hand ?? undefined,
+          searchIndex: q,
+          iconRoute: 'strategy',
+          onSelect: () => navigateTo('strategy'),
+        });
+      } else if (spotIntent.kind === 'multiway_spot') {
+        spotItems.push({
+          id: 'spot-intent-mw',
+          group: 'matchups',
+          label: loc(
+            `Open Multiway Postflop: ${spotIntent.hero} vs ${spotIntent.opponents.join(' vs ')}`,
+            `Открыть мультипот: ${spotIntent.hero} vs ${spotIntent.opponents.join(' vs ')}`,
+            `פתח מולטיווי: ${spotIntent.hero} מול ${spotIntent.opponents.join(' מול ')}`,
+          ),
+          hint: spotIntent.board.join(' '),
+          searchIndex: q,
+          iconRoute: 'strategy',
+          onSelect: () => navigateTo('strategy'),
+        });
+      } else {
+        spotItems.push({
+          id: 'spot-intent-eq',
+          group: 'matchups',
+          label: loc(
+            `Open Equity: ${spotIntent.hero} vs ${spotIntent.villains.join(' vs ')}`,
+            `Открыть эквити: ${spotIntent.hero} vs ${spotIntent.villains.join(' vs ')}`,
+            `פתח אקוויטי: ${spotIntent.hero} מול ${spotIntent.villains.join(' מול ')}`,
+          ),
+          hint: spotIntent.board.length > 0 ? spotIntent.board.join(' ') : undefined,
+          searchIndex: q,
+          iconRoute: 'equity',
+          onSelect: () => navigateTo('equity'),
+        });
+      }
+    }
+
     const byGroup = new Map<CommandPaletteGroup, CommandPaletteItem[]>();
     for (const group of GROUP_ORDER) {
       byGroup.set(group, []);
+    }
+    for (const item of spotItems) {
+      byGroup.get(item.group)?.push(item);
     }
     for (const item of matched) {
       byGroup.get(item.group)?.push(item);
