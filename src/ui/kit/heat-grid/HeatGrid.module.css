@@ -189,13 +189,16 @@
 /* ---- Hover / Pressed / Focus / Active ring */
 .cell:not([aria-disabled='true']):hover,
 .cell[data-force-state='hover'] {
-  border-color: var(--line3);
-  transform: translateY(-1px);
+  position: relative;
+  z-index: 2;
+  border-color: var(--accent);
+  transform: translateY(-1px) scale(1.06);
+  box-shadow: var(--elev-2);
 }
 
 .cell:not([aria-disabled='true']):active,
 .cell[data-force-state='pressed'] {
-  transform: scale(0.97);
+  transform: scale(0.95);
 }
 
 .cell:focus-visible,
