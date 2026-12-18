@@ -12,6 +12,7 @@ import { loc } from '../../../i18n';
 import { Button } from '../button/Button';
 import { SegmentedControl } from '../choice/Choice';
 import { Lamp } from '../lamp/Lamp';
+import { Portal } from '../overlay/Portal';
 import { cx } from '../state';
 import styles from './WelcomeModal.module.css';
 
@@ -32,6 +33,7 @@ export function WelcomeModal({ open, onFinish }: WelcomeModalProps) {
   };
 
   return (
+    <Portal>
     <div
       className={styles.backdrop}
       role="dialog"
@@ -147,5 +149,6 @@ export function WelcomeModal({ open, onFinish }: WelcomeModalProps) {
         </div>
       </div>
     </div>
+    </Portal>
   );
 }
