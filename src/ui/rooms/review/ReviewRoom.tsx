@@ -28,6 +28,7 @@ import type { EquityStreet, SavedObjectTagId, ThinkingReasonId } from '../../../
 import { formatLocaleFixed, formatNumber, formatPercent, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { AskTeacherMenu } from '../../kit/explanation-card/AskTeacherMenu';
+import { exportSpotSnapshotPng } from '../../kit/snapshot-card/exportSpotPng';
 import { Button } from '../../kit/button/Button';
 import { Chip, Kbd, TierBadge, type TierBadgeProps } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl, type SegmentOption } from '../../kit/choice/Choice';
@@ -2304,6 +2305,38 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                             }}
                           >
                             {t('review.share.download')}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              const ps = record.payload.pokerState;
+                              void exportSpotSnapshotPng({
+                                title: loc('Hand Review Snapshot', 'Снимок разбора раздачи', 'צילום סקירת יד'),
+                                subtitle: sharePositions
+                                  ? `${ps.board.length > 0 ? ps.board.join(' ') : 'Preflop'} · Pot ${(ps.potMilliBb / 1000).toFixed(1)} bb`
+                                  : `Pot ${(ps.potMilliBb / 1000).toFixed(1)} bb`,
+                                tierLabel:
+                                  evalData.tier === 'exact'
+                                    ? 'Exact'
+                                    : evalData.tier === 'estimated'
+                                      ? 'Estimated'
+                                      : 'Verified',
+                                board: ps.board,
+                                heroHand:
+                                  record.payload.heroCards.length === 2
+                                    ? record.payload.heroCards.join(' ')
+                                    : undefined,
+                                potLabel: `Pot ${(ps.potMilliBb / 1000).toFixed(1)} bb`,
+                                caption:
+                                  evalData.heroEquityPct !== null
+                                    ? `Hero equity ${evalData.heroEquityPct.toFixed(1)}%${evalData.requiredEquityPct !== null ? ` vs ${evalData.requiredEquityPct.toFixed(1)}% required` : ''}.`
+                                    : loc('Saved hand review snapshot', 'Снимок разбора раздачи', 'צילום סקירת יד'),
+                                hideAmounts: !shareAmounts,
+                                fileName: `riverline-hand-${record.objectId.slice(0, 8)}.png`,
+                              });
+                            }}
+                          >
+                            {loc('Export PNG', 'Скачать PNG', 'ייצא PNG')}
                           </Button>
                         </div>
                         {importHandOpen && (
