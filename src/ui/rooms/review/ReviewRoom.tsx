@@ -38,6 +38,7 @@ import { Chip, Kbd, TierBadge, type TierBadgeProps } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl, type SegmentOption } from '../../kit/choice/Choice';
 import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
+import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
 import {
   FeltTable,
   type SeatEmblem,
@@ -1997,7 +1998,9 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
 
                 <div className={styles.luckBlock}>
                   <div className={styles.luckHeader}>
-                    <span className={styles.microLabel}>{t('review.luck.heading')}</span>
+                    <span className={styles.microLabel}>
+                      <PokerTerm term="decisions_vs_luck">{t('review.luck.heading')}</PokerTerm>
+                    </span>
                     <TierBadge {...luckTier} />
                   </div>
                   {!luck.isAvailable ? (

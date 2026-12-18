@@ -12,6 +12,7 @@ import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { SegmentedControl } from '../../kit/choice/Choice';
 import { HeatGrid } from '../../kit/heat-grid/HeatGrid';
+import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import {
   buildRunoutHeatGridRows,
@@ -231,7 +232,9 @@ export function RunoutExplorerPanel({ store }: { store: EquityStore }) {
                 role="group"
                 aria-label={t('equity.volatility.heading')}
               >
-                <span className={styles.volatilityLabel}>{t('equity.volatility.heading')}</span>
+                <span className={styles.volatilityLabel}>
+                  <PokerTerm term="runout_volatility">{t('equity.volatility.heading')}</PokerTerm>
+                </span>
                 <div className={styles.volatilityChips}>
                   <Chip>{t('equity.volatility.upgrades', { count: upgrades })}</Chip>
                   <Chip>{t('equity.volatility.bricks', { count: bricks })}</Chip>

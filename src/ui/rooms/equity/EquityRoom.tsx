@@ -36,6 +36,7 @@ import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { TextField } from '../../kit/input/TextField';
+import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
 import { Panel } from '../../kit/panel/Panel';
 import { TeacherStrip, type TeacherBullet } from '../../kit/teacher-strip/TeacherStrip';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
@@ -427,7 +428,9 @@ export function EquityRoom({
 
         <div className={styles.headerControls}>
           <TierBadge tier={methodTier} detail={methodDetail} />
-          <p className={styles.notEv}>{t('equity.notEv')}</p>
+          <p className={styles.notEv}>
+            <PokerTerm term="equity">{t('equity.notEv')}</PokerTerm>
+          </p>
           <div className={styles.headerActions}>
             {returnLabel && onReturnToOrigin && (
               <Button variant="secondary" onClick={onReturnToOrigin}>
@@ -574,20 +577,20 @@ export function EquityRoom({
                   )
                 : isAhead
                   ? loc(
-                      `Hero is ahead at ${heroEqPct.toFixed(1)}% equity${winOutsCount > 0 ? ` with ${winOutsCount} clean outs` : ''} — check the Runouts matrix on the right to spot scare cards that flip equity.`,
-                      `Герой впереди (${heroEqPct.toFixed(1)}% эквити)${winOutsCount > 0 ? ` и имеет ${winOutsCount} чистых аутов` : ''} — проверьте матрицу ранаутов справа, чтобы видеть опасные карты.`,
-                      `הירו ביתרון עם ${heroEqPct.toFixed(1)}% אקוויטי${winOutsCount > 0 ? ` ו-${winOutsCount} אאוטים נקיים` : ''} — בדוק במטריצת הראנאאוטים אילו קלפים הופכים את המצב.`,
+                      `Hero is ahead at ${heroEqPct.toFixed(1)}% equity${winOutsCount > 0 ? ` with ${winOutsCount} clean outs` : ''}. Check the Runouts matrix on the right to spot scare cards that flip equity.`,
+                      `Герой впереди (${heroEqPct.toFixed(1)}% эквити)${winOutsCount > 0 ? ` и имеет ${winOutsCount} чистых аутов` : ''}. Проверьте матрицу ранаутов справа, чтобы видеть опасные карты.`,
+                      `הירו ביתרון עם ${heroEqPct.toFixed(1)}% אקוויטי${winOutsCount > 0 ? ` ו-${winOutsCount} אאוטים נקיים` : ''}. בדוק במטריצת הראנאאוטים אילו קלפים הופכים את המצב.`,
                     )
                   : isBehind
                     ? loc(
-                        `Hero trails at ${heroEqPct.toFixed(1)}% equity${winOutsCount > 0 ? ` with ${winOutsCount} clean outs` : ''} — use Pot Price & EV to check whether implied odds or fold equity justify continuing.`,
-                        `Герой позади (${heroEqPct.toFixed(1)}% эквити)${winOutsCount > 0 ? `, есть ${winOutsCount} чистых аутов` : ''} — откройте «Цена банка и EV», чтобы проверить имплайды и фолд-эквити.`,
-                        `הירו בפיגור עם ${heroEqPct.toFixed(1)}% אקוויטי${winOutsCount > 0 ? ` ו-${winOutsCount} אאוטים נקיים` : ''} — בדוק ב-Pot Price & EV האם מחיר הקופה מצדיק המשך.`,
+                        `Hero trails at ${heroEqPct.toFixed(1)}% equity${winOutsCount > 0 ? ` with ${winOutsCount} clean outs` : ''}. Use Pot Price & EV to check whether implied odds or fold equity justify continuing.`,
+                        `Герой позади (${heroEqPct.toFixed(1)}% эквити)${winOutsCount > 0 ? `, есть ${winOutsCount} чистых аутов` : ''}. Откройте «Цена банка и EV», чтобы проверить имплайды и фолд-эквити.`,
+                        `הירו בפיגור עם ${heroEqPct.toFixed(1)}% אקוויטי${winOutsCount > 0 ? ` ו-${winOutsCount} אאוטים נקיים` : ''}. בדוק ב-Pot Price & EV האם מחיר הקופה מצדיק המשך.`,
                       )
                     : loc(
-                        `Near coin-flip at ${heroEqPct.toFixed(1)}% equity — position, fold equity, and next-card volatility decide who captures the pot.`,
-                        `Почти коинфлип (${heroEqPct.toFixed(1)}% эквити) — позиция, фолд-эквити и волатильность следующей карты решают исход банка.`,
-                        `כמעט קוינפליפ ב-${heroEqPct.toFixed(1)}% אקוויטי — פוזיציה, פולד-אקוויטי ותנודתיות הקלף הבא יכריעו.`,
+                        `Near coin-flip at ${heroEqPct.toFixed(1)}% equity. Position, fold equity, and next-card volatility decide who captures the pot.`,
+                        `Почти коинфлип (${heroEqPct.toFixed(1)}% эквити). Позиция, фолд-эквити и волатильность следующей карты решают исход банка.`,
+                        `כמעט קוינפליפ ב-${heroEqPct.toFixed(1)}% אקוויטי. פוזיציה, פולד-אקוויטי ותנודתיות הקלף הבא יכריעו.`,
                       );
 
             const bullets: TeacherBullet[] = [
@@ -1515,7 +1518,7 @@ export function EquityRoom({
             {inspectorTab === 'price_ev' && (
               <>
                 <Panel
-                  title={t('equity.callStrip.heading')}
+                  title={<PokerTerm term="pot_odds">{t('equity.callStrip.heading')}</PokerTerm>}
                   tier={
                     equitySnap.status === 'ready' && heroComputed
                       ? { tier: 'estimated', detail: t('equity.callStrip.estimatedEvNote') }
@@ -1828,7 +1831,7 @@ export function EquityRoom({
 
             {inspectorTab === 'outs' && outsAnalysis && (
               <Panel
-                title={t('equity.outs.heading')}
+                title={<PokerTerm term="clean_outs">{t('equity.outs.heading')}</PokerTerm>}
                 tier={
                   outsAnalysis.exactMatchupAvailable
                     ? { tier: 'exact', detail: t('equity.outs.exactDetail') }

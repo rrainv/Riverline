@@ -92,14 +92,14 @@ export function useModalFocus(
         initialFocusRef?.current ??
         containerRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ??
         containerRef.current;
-      target?.focus();
+      target?.focus({ preventScroll: true });
     });
   } else if (!open && wasOpenRef.current) {
     wasOpenRef.current = false;
     const target = returnFocusTo ?? previousActiveRef.current;
     queueMicrotask(() => {
       if (target && target.isConnected) {
-        target.focus();
+        target.focus({ preventScroll: true });
       }
     });
   }
@@ -110,7 +110,7 @@ export function useModalFocus(
         wasOpenRef.current = false;
         const target = returnFocusRef.current ?? previousActiveRef.current;
         if (target && target.isConnected) {
-          target.focus();
+          target.focus({ preventScroll: true });
         }
       }
     };
