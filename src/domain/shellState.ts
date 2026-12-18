@@ -144,22 +144,7 @@ export function navigateTo(
     activeRouteSignal.value = route;
     paletteOpenSignal.value = false;
   };
-  const isDifferentRoute = activeRouteSignal.value !== route;
-  if (
-    isDifferentRoute &&
-    typeof document !== 'undefined' &&
-    typeof document.startViewTransition === 'function' &&
-    document.documentElement.dataset.motion !== 'reduced' &&
-    document.documentElement.dataset.pace !== 'instant'
-  ) {
-    try {
-      document.startViewTransition(apply);
-    } catch {
-      apply();
-    }
-  } else {
-    apply();
-  }
+  apply();
   if (
     options.pushHistory !== false &&
     typeof window !== 'undefined' &&
