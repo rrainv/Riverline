@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { langSignal, THEME_IDS, updateAppearance } from './domain/appearance';
 import { detectSmartPaste, type SmartPasteDetection } from './domain/clipboard/smartPaste';
 import { recordDiagnostic, startFrameStallMonitor } from './domain/diagnostics/flightRecorder';
+import { saveOnboardingState, shouldAutoOpenWelcome } from './domain/onboarding/onboardingPrefs';
 import {
   activeGameSettingsSignal,
   isTournamentGameSettings,
@@ -52,8 +53,10 @@ import {
 } from './engine-api';
 import { CATALOGUES, formatNumber, loc, t } from './i18n';
 import { RoomErrorBoundary } from './ui/kit/error-boundary/RoomErrorBoundary';
+import { WelcomeModal } from './ui/kit/onboarding/WelcomeModal';
 import type { CommandPaletteItem } from './ui/kit/overlay/CommandPalette';
 import { Toast } from './ui/kit/overlay/Overlay';
+import { GuidedTour } from './ui/kit/tour/GuidedTour';
 import { AppShell } from './ui/kit/shell/AppShell';
 import shellStyles from './ui/kit/shell/AppShell.module.css';
 import type { SideRailSectionItem } from './ui/kit/shell/SideRail';
@@ -94,6 +97,8 @@ export function App() {
   void langSignal.value;
   void lazyStoreVersionSignal.value;
   const [pasteHint, setPasteHint] = useState<SmartPasteDetection | null>(null);
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => shouldAutoOpenWelcome());
+  const [tourOpen, setTourOpen] = useState<boolean>(false);
 
   useEffect(() => {
     const stopFrameMonitor = startFrameStallMonitor();
@@ -1383,6 +1388,26 @@ export function App() {
           }
         }}
         onDismiss={() => setPasteHint(null)}
+      />
+      <WelcomeModal
+        open={welcomeOpen}
+        onFinish={({ goal, startTour }) => {
+          setWelcomeOpen(false);
+          if (startTour) {
+            setTourOpen(true);
+            return;
+          }
+          if (goal === 'nights') navigateTo('nights');
+          else if (goal === 'solver') navigateTo('strategy');
+          else if (goal === 'study') navigateTo('training');
+        }}
+      />
+      <GuidedTour
+        open={tourOpen}
+        onClose={() => {
+          saveOnboardingState({ tourCompleted: true });
+          setTourOpen(false);
+        }}
       />
     </AppShell>
   );
