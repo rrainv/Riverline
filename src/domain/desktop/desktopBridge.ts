@@ -195,3 +195,68 @@ export async function loadDesktopTurnModel(
     hexKey: hexKey ?? null,
   });
 }
+
+export interface NativePushFoldRequest {
+  readonly stacksBb: readonly number[];
+  readonly payouts?: readonly number[];
+  readonly sbBb?: number;
+  readonly bbBb?: number;
+  readonly anteBb?: number;
+  readonly bbAnteBb?: number;
+  readonly maxCallers?: 1 | 2;
+  readonly iters?: number;
+}
+
+export interface NativePushFoldCallSpot {
+  readonly pusher: number;
+  readonly caller: number;
+  readonly callFreq: readonly number[];
+  readonly callEv: readonly number[];
+  readonly callPct: number;
+}
+
+export interface NativePushFoldOvercall {
+  readonly pusher: number;
+  readonly caller1: number;
+  readonly caller2: number;
+  readonly overcallPct: number;
+}
+
+export interface NativePushFoldResponse {
+  readonly numPlayers: number;
+  readonly isIcm: boolean;
+  readonly maxCallers: number;
+  readonly seatLabels: readonly string[];
+  readonly handClasses: readonly string[];
+  readonly pushFreq: readonly (readonly number[])[];
+  readonly pushEvDiff: readonly (readonly number[])[];
+  readonly pushPct: readonly number[];
+  readonly callSpots: readonly NativePushFoldCallSpot[];
+  readonly overcallSummaries: readonly NativePushFoldOvercall[];
+  readonly foldEquities: readonly number[];
+  readonly bubbleFactors: readonly (readonly number[])[];
+  readonly exploitability: number;
+  readonly exploitabilityUnit: string;
+  readonly iterations: number;
+  readonly elapsedMs: number;
+  readonly modelTier: string;
+  readonly assumptions: readonly string[];
+}
+
+export async function solvePushFoldNative(
+  request: NativePushFoldRequest,
+): Promise<NativePushFoldResponse | null> {
+  if (!isTauriDesktop()) return null;
+  return tauriInvoke<NativePushFoldResponse>('solve_pushfold_native', {
+    request: {
+      stacksBb: [...request.stacksBb],
+      payouts: [...(request.payouts ?? [])],
+      sbBb: request.sbBb ?? 0.5,
+      bbBb: request.bbBb ?? 1.0,
+      anteBb: request.anteBb ?? 0.0,
+      bbAnteBb: request.bbAnteBb ?? 0.0,
+      maxCallers: request.maxCallers ?? 2,
+      iters: request.iters ?? (request.stacksBb.length === 2 ? 1000 : 200),
+    },
+  });
+}
