@@ -21,6 +21,7 @@ import type { ExternalSolverSpotInput } from '../../../domain/solver';
 import type { EquityStreet, SavedObjectTagId, ThinkingReasonId } from '../../../domain/storage';
 import { formatLocaleFixed, formatNumber, formatPercent, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
+import { AskTeacherMenu } from '../../kit/explanation-card/AskTeacherMenu';
 import { Button } from '../../kit/button/Button';
 import { Chip, Kbd, TierBadge, type TierBadgeProps } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl, type SegmentOption } from '../../kit/choice/Choice';
@@ -1847,6 +1848,29 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                   text={coachText}
                   mood={coachMood}
                 />
+
+                {currentDecision && evalData.heroEquityPct !== null && (
+                  <AskTeacherMenu
+                    facts={{
+                      street: currentDecision.street,
+                      heroHand:
+                        record.payload.heroCards.length === 2
+                          ? record.payload.heroCards.join(' ')
+                          : 'Hero',
+                      potBb: Math.max(
+                        1,
+                        currentDecision.callEconomics.actorContestablePotAfterCallMilliBb / 1000,
+                      ),
+                      chosenAction: currentDecision.actionMeta.type,
+                      bestAction: currentDecision.actionMeta.type,
+                      evGapBb: 0,
+                      measuredErrorBb: 0.05,
+                      tier: evalData.tier === 'exact' ? 'exact' : 'estimated',
+                      heroEquityPct: evalData.heroEquityPct,
+                      requiredEquityPct: evalData.requiredEquityPct ?? undefined,
+                    }}
+                  />
+                )}
 
                 <div className={styles.luckBlock}>
                   <div className={styles.luckHeader}>
