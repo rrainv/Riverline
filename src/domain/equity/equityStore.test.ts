@@ -170,5 +170,14 @@ describe('src/domain/equity store & cancellation', () => {
     expect(store.streetSignal.value).toBe('turn');
     expect(store.effectiveBoardSignal.value.length).toBe(4);
     expect(store.effectiveBoardSignal.value[3]).toBe('Js');
+
+    // Clear board then undo -> restores turn state; redo -> clears again
+    store.clearBoard();
+    expect(store.effectiveBoardSignal.value.length).toBe(0);
+    expect(store.undo()).toBe(true);
+    expect(store.effectiveBoardSignal.value.length).toBe(4);
+    expect(store.turnCardSignal.value).toBe('Js');
+    expect(store.redo()).toBe(true);
+    expect(store.effectiveBoardSignal.value.length).toBe(0);
   });
 });

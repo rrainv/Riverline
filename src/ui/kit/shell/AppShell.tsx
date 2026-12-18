@@ -99,7 +99,24 @@ export interface AppShellProps {
 }
 
 export function AppShell({ children, sideSections, paletteItems, railPocket }: AppShellProps) {
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const routeScrollTopRef = useRef<Partial<Record<RouteId, number>>>({});
   const activeRoute = activeRouteSignal.value;
+
+  useEffect(() => {
+    const el = mainScrollRef.current;
+    if (!el) return;
+    const saved = routeScrollTopRef.current[activeRoute] ?? 0;
+    el.scrollTop = saved;
+    const onScroll = () => {
+      routeScrollTopRef.current[activeRoute] = el.scrollTop;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      routeScrollTopRef.current[activeRoute] = el.scrollTop;
+      el.removeEventListener('scroll', onScroll);
+    };
+  }, [activeRoute]);
   const railCollapsed = railCollapsedSignal.value;
   const focusMode = focusModeSignal.value;
   const paletteOpen = paletteOpenSignal.value;
@@ -375,7 +392,12 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
           </div>
         )}
 
-        <main key={getDockRoomId(activeRoute) ?? activeRoute} className={styles.main} tabindex={-1}>
+        <main
+          ref={mainScrollRef}
+          key={getDockRoomId(activeRoute) ?? activeRoute}
+          className={styles.main}
+          tabindex={-1}
+        >
           {!focusMode && railCollapsed && hasMultipleSections && sideSections && (
             <div className={styles.subNavWrap}>
               <nav className={styles.subNavBar} aria-label={t('rail.title')}>

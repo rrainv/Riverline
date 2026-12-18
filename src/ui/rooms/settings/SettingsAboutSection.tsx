@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
+import { getDiagnosticEvents } from '../../../domain/diagnostics/flightRecorder';
 import { getNativeCapabilities, isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import {
   getRecommendedThreadCount,
@@ -120,6 +121,7 @@ export function SettingsAboutSection() {
       motion: app.motion,
       viewport:
         typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : 'unknown',
+      flightRecorderEvents: getDiagnosticEvents().slice(-60),
       timestampUtc: new Date().toISOString(),
     };
     const text = JSON.stringify(bundle, null, 2);
