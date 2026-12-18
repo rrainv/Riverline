@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { appearanceSignal } from '../../../domain/appearance';
+import { appearanceSignal, teacherVoiceSignal } from '../../../domain/appearance';
 import { focusModeSignal } from '../../../domain/shellState';
 import { loc } from '../../../i18n';
 import { Button } from '../button/Button';
@@ -37,8 +37,10 @@ export function TeacherStrip({
   className,
 }: TeacherStripProps) {
   const showLamp = appearanceSignal.value.showLamp;
+  const teacherVoice = teacherVoiceSignal.value;
+  const teacherDepth = appearanceSignal.value.teacherDepth;
   const inFocus = focusModeSignal.value;
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => teacherDepth === 'deep');
   const [collapsed, setCollapsed] = useState(false);
 
   const hasBullets = Boolean(bullets && bullets.length > 0);
@@ -79,6 +81,8 @@ export function TeacherStrip({
         className,
       )}
       aria-label={label}
+      data-teacher-voice={teacherVoice}
+      data-teacher-depth={teacherDepth}
       onPointerMove={handlePointerMove}
     >
       <div className={styles.mainRow}>

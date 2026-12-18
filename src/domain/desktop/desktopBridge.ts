@@ -260,3 +260,27 @@ export async function solvePushFoldNative(
     },
   });
 }
+
+export interface LanCompanionInfo {
+  readonly running: boolean;
+  readonly url: string;
+  readonly port: number;
+  readonly lanIp: string;
+}
+
+export async function startLanCompanion(snapshotJson: string): Promise<LanCompanionInfo | null> {
+  if (!isTauriDesktop()) return null;
+  return tauriInvoke<LanCompanionInfo>('start_lan_companion', { snapshotJson });
+}
+
+export async function updateLanCompanion(snapshotJson: string): Promise<boolean> {
+  if (!isTauriDesktop()) return false;
+  const res = await tauriInvoke<boolean>('update_lan_companion', { snapshotJson });
+  return Boolean(res);
+}
+
+export async function stopLanCompanion(): Promise<boolean> {
+  if (!isTauriDesktop()) return false;
+  const res = await tauriInvoke<boolean>('stop_lan_companion');
+  return Boolean(res);
+}
