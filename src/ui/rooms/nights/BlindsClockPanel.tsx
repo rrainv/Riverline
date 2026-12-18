@@ -31,19 +31,21 @@ type PresetId = 'home_turbo' | 'home_standard' | 'deep_stack';
 
 function buildLevels(preset: PresetId): readonly BlindLevel[] {
   const mins = preset === 'home_turbo' ? 12 : preset === 'home_standard' ? 15 : 20;
+  const lvl = (n: number) => loc(`Level ${n}`, `Уровень ${n}`, `רמה ${n}`);
+  const brk = () => loc('Break', 'Перерыв', 'הפסקה');
   return [
-    { id: 'l1', label: 'Level 1', sb: 100, bb: 200, ante: 200, minutes: mins },
-    { id: 'l2', label: 'Level 2', sb: 150, bb: 300, ante: 300, minutes: mins },
-    { id: 'l3', label: 'Level 3', sb: 200, bb: 400, ante: 400, minutes: mins },
-    { id: 'l4', label: 'Level 4', sb: 300, bb: 600, ante: 600, minutes: mins },
-    { id: 'b1', label: 'Break', sb: 0, bb: 0, ante: 0, isBreak: true, minutes: 10 },
-    { id: 'l5', label: 'Level 5', sb: 400, bb: 800, ante: 800, minutes: mins },
-    { id: 'l6', label: 'Level 6', sb: 500, bb: 1000, ante: 1000, minutes: mins },
-    { id: 'l7', label: 'Level 7', sb: 800, bb: 1600, ante: 1600, minutes: mins },
-    { id: 'l8', label: 'Level 8', sb: 1000, bb: 2000, ante: 2000, minutes: mins },
-    { id: 'b2', label: 'Break', sb: 0, bb: 0, ante: 0, isBreak: true, minutes: 10 },
-    { id: 'l9', label: 'Level 9', sb: 1500, bb: 3000, ante: 3000, minutes: mins },
-    { id: 'l10', label: 'Level 10', sb: 2000, bb: 4000, ante: 4000, minutes: mins },
+    { id: 'l1', label: lvl(1), sb: 100, bb: 200, ante: 200, minutes: mins },
+    { id: 'l2', label: lvl(2), sb: 150, bb: 300, ante: 300, minutes: mins },
+    { id: 'l3', label: lvl(3), sb: 200, bb: 400, ante: 400, minutes: mins },
+    { id: 'l4', label: lvl(4), sb: 300, bb: 600, ante: 600, minutes: mins },
+    { id: 'b1', label: brk(), sb: 0, bb: 0, ante: 0, isBreak: true, minutes: 10 },
+    { id: 'l5', label: lvl(5), sb: 400, bb: 800, ante: 800, minutes: mins },
+    { id: 'l6', label: lvl(6), sb: 500, bb: 1000, ante: 1000, minutes: mins },
+    { id: 'l7', label: lvl(7), sb: 800, bb: 1600, ante: 1600, minutes: mins },
+    { id: 'l8', label: lvl(8), sb: 1000, bb: 2000, ante: 2000, minutes: mins },
+    { id: 'b2', label: brk(), sb: 0, bb: 0, ante: 0, isBreak: true, minutes: 10 },
+    { id: 'l9', label: lvl(9), sb: 1500, bb: 3000, ante: 3000, minutes: mins },
+    { id: 'l10', label: lvl(10), sb: 2000, bb: 4000, ante: 4000, minutes: mins },
   ];
 }
 

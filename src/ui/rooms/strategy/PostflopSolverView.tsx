@@ -991,7 +991,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         }
                       }}
                     >
-                      Save preset
+                      {loc('Save preset', 'Сохранить', 'שמור')}
                     </Button>
                   </div>
                 )}
@@ -1000,20 +1000,24 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   if (!hit) return null;
                   return (
                     <div className={styles.chipGroup}>
-                      <Chip>
-                        {t('strategy.solver.rangeHitSummary', {
-                          player: 'OOP',
-                          twoPairPct: formatNumber(hit.oop.twoPairPlusPct),
-                          onePairPct: formatNumber(hit.oop.onePairPct),
-                        })}
-                      </Chip>
-                      <Chip>
-                        {t('strategy.solver.rangeHitSummary', {
-                          player: 'IP',
-                          twoPairPct: formatNumber(hit.ip.twoPairPlusPct),
-                          onePairPct: formatNumber(hit.ip.onePairPct),
-                        })}
-                      </Chip>
+                      <PokerTerm term="nut_advantage">
+                        <Chip>
+                          {t('strategy.solver.rangeHitSummary', {
+                            player: 'OOP',
+                            twoPairPct: formatNumber(hit.oop.twoPairPlusPct),
+                            onePairPct: formatNumber(hit.oop.onePairPct),
+                          })}
+                        </Chip>
+                      </PokerTerm>
+                      <PokerTerm term="nut_advantage">
+                        <Chip>
+                          {t('strategy.solver.rangeHitSummary', {
+                            player: 'IP',
+                            twoPairPct: formatNumber(hit.ip.twoPairPlusPct),
+                            onePairPct: formatNumber(hit.ip.onePairPct),
+                          })}
+                        </Chip>
+                      </PokerTerm>
                     </div>
                   );
                 })()}

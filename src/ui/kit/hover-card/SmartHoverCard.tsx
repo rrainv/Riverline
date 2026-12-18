@@ -2,7 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { loc } from '../../../i18n';
 import { cx } from '../state';
-import { POKER_GLOSSARY, type PokerTermId } from './pokerGlossary';
+import type { BoardTextureTagId } from '../../../domain/equity/boardTexture';
+import { BOARD_TEXTURE_GLOSSARY, POKER_GLOSSARY, type PokerTermId } from './pokerGlossary';
 import styles from './SmartHoverCard.module.css';
 
 export interface SmartHoverTab {
@@ -164,6 +165,31 @@ export function PokerTerm({
   readonly align?: 'start' | 'end';
 }) {
   const entry = POKER_GLOSSARY[term];
+  return (
+    <SmartHoverCard
+      trigger={children}
+      title={entry.title()}
+      align={align}
+      tabs={entry.tabs.map((tb) => ({
+        id: tb.id,
+        label: tb.label(),
+        content: tb.body(),
+      }))}
+    />
+  );
+}
+
+/** Convenience inline wrapper for any board texture tag chip. */
+export function BoardTextureTerm({
+  tag,
+  children,
+  align = 'start',
+}: {
+  readonly tag: BoardTextureTagId;
+  readonly children: ComponentChildren;
+  readonly align?: 'start' | 'end';
+}) {
+  const entry = BOARD_TEXTURE_GLOSSARY[tag];
   return (
     <SmartHoverCard
       trigger={children}
