@@ -6,7 +6,7 @@ import {
   type EquityStore,
 } from '../../../domain/equity';
 import type { EquityStreet } from '../../../domain/storage';
-import { formatNumber, formatPercent, t, tNodes } from '../../../i18n';
+import { formatNumber, formatPercent, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
@@ -266,6 +266,13 @@ export function RunoutExplorerPanel({ store }: { store: EquityStore }) {
                     </PokerNotation>
                   </span>
                 </div>
+                <p className={styles.runoutHoverBar}>
+                  {loc(
+                    'Each bar is one next card (worst to best): green ≥ 50% equity, coral < 50%.',
+                    'Каждый столбец: следующая карта (от худшей к лучшей), зелёный ≥ 50% эквити, коралл < 50%.',
+                    'כל עמודה היא הקלף הבא (מהגרוע לטוב): ירוק ≥ 50% אקוויטי, קורל < 50%.',
+                  )}
+                </p>
                 <div
                   className={styles.favorabilityCurve}
                   role="img"
@@ -340,17 +347,27 @@ export function RunoutExplorerPanel({ store }: { store: EquityStore }) {
                 }}
                 legend={[
                   {
-                    key: 'helps',
+                    key: 'helpsStrong',
                     label: invertDelta
-                      ? t('equity.runouts.legendHelpsVillain')
-                      : t('kit.heat.legendHelps'),
+                      ? `${t('equity.runouts.legendHelpsVillain')} (+8%+)`
+                      : `${t('kit.heat.legendHelps')} (+8%+)`,
                     tone: 'okHigh',
                   },
                   {
-                    key: 'hurts',
+                    key: 'helpsMild',
+                    label: '+2%..+8%',
+                    tone: 'okLow',
+                  },
+                  {
+                    key: 'hurtsMild',
+                    label: '−2%..−8%',
+                    tone: 'overLow',
+                  },
+                  {
+                    key: 'hurtsStrong',
                     label: invertDelta
-                      ? t('equity.runouts.legendHurtsVillain')
-                      : t('kit.heat.legendHurts'),
+                      ? `${t('equity.runouts.legendHurtsVillain')} (−8%+)`
+                      : `${t('kit.heat.legendHurts')} (−8%+)`,
                     tone: 'overHigh',
                   },
                   { key: 'neutral', label: t('kit.heat.cardNeutral', { card: '' }).replace('·', '').trim(), tone: 'neutral' },
