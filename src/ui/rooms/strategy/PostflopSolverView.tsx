@@ -1997,6 +1997,32 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   </PanelSection>
                 )}
 
+                {board.length === 4 && (
+                  <PanelSection
+                    label={loc(
+                      'River explorer ribbon (click any card to solve river)',
+                      'Лента риверов (нажмите на карту для расчёта)',
+                      'סרט ריברים (לחץ על קלף לפתרון ריבר)',
+                    )}
+                  >
+                    <div className={styles.chipGroup} dir="ltr">
+                      {RANKS_DESC.flatMap((r) =>
+                        (['s', 'h', 'd', 'c'] as const).map((s) => `${r}${s}`),
+                      )
+                        .filter((c) => !deadCards.includes(c))
+                        .map((card) => (
+                          <ChipButton
+                            key={`ribbon-${card}`}
+                            selected={false}
+                            onToggle={() => solver.openRiverRunout(card)}
+                          >
+                            <PokerNotation>{formatCardGlyph(card)}</PokerNotation>
+                          </ChipButton>
+                        ))}
+                    </div>
+                  </PanelSection>
+                )}
+
                 {evSummary?.riverRunouts && evSummary.riverRunouts.length > 0 && (
                   <PanelSection label={t('strategy.solver.runoutImpactHeading')}>
                     <div className={styles.colStack}>
