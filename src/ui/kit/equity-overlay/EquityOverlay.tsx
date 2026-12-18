@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useId } from 'preact/hooks';
-import { t, tNodes } from '../../../i18n';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../button/Button';
 import { TierBadge, type TierBadgeProps } from '../chip/Chip';
@@ -8,8 +8,12 @@ import { ChipButton } from '../choice/Choice';
 import { EquityList, EquityRow, type EquityRowProps } from '../equity-row/EquityRow';
 import { HeatGrid, type HeatGridRow } from '../heat-grid/HeatGrid';
 import { useEscapeLayer } from '../overlay/Overlay';
+import { Portal } from '../overlay/Portal';
 import { PlayingCard } from '../playing-card/PlayingCard';
 import styles from './EquityOverlay.module.css';
+
+// Remember the user's dragged overlay coordinates across opens in this session.
+let rememberedOverlayPos: { x: number; y: number } | null = null;
 
 export interface EquityOverlaySourceOption {
   readonly id: string;
@@ -86,23 +90,78 @@ export function EquityOverlay({
   onOpenInEquity,
 }: EquityOverlayProps) {
   const titleId = useId();
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(() => rememberedOverlayPos);
+  const [dragging, setDragging] = useState(false);
+  const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
   useEscapeLayer(open, onClose);
+
+  useEffect(() => {
+    if (!dragging) return;
+    const onMove = (e: PointerEvent) => {
+      const off = dragOffsetRef.current;
+      const el = drawerRef.current;
+      if (!off || !el) return;
+      const w = el.offsetWidth || 440;
+      const h = el.offsetHeight || 360;
+      const margin = 12;
+      const x = Math.max(margin, Math.min(e.clientX - off.dx, window.innerWidth - w - margin));
+      const y = Math.max(margin, Math.min(e.clientY - off.dy, window.innerHeight - h - margin));
+      rememberedOverlayPos = { x, y };
+      setPos({ x, y });
+    };
+    const onUp = () => {
+      dragOffsetRef.current = null;
+      setDragging(false);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [dragging]);
 
   if (!open) return null;
 
   const isLocked = Boolean(lockedMessage);
   const rowKeys = [heroRow?.id, villainRow?.id].filter((id): id is string => Boolean(id));
 
+  const startDrag = (e: PointerEvent) => {
+    if ((e.target as HTMLElement)?.closest('button')) return;
+    const el = drawerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    dragOffsetRef.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+    setPos({ x: rect.left, y: rect.top });
+    setDragging(true);
+  };
+
   return (
+    <Portal>
     <aside
+      ref={drawerRef}
       data-equity-overlay="true"
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}
       className={styles.drawer}
+      style={
+        pos
+          ? { left: `${pos.x}px`, top: `${pos.y}px`, right: 'auto', insetInlineEnd: 'auto', insetBlockStart: 'auto' }
+          : undefined
+      }
     >
-      <header className={styles.header}>
+      <header
+        className={styles.header}
+        data-dragging={dragging ? 'true' : undefined}
+        title={loc('Drag to move', 'Перетащите для перемещения', 'גרור להזזה')}
+        onPointerDown={startDrag}
+      >
         <div className={styles.titleGroup}>
+          <span className={styles.dragGrip} aria-hidden="true">⋮⋮</span>
           <h3 id={titleId} className={styles.title}>
             {title ?? t('equityOverlay.title')}
           </h3>
@@ -269,5 +328,6 @@ export function EquityOverlay({
         )}
       </div>
     </aside>
+    </Portal>
   );
 }
