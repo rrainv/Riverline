@@ -95,6 +95,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
   const [setupStyle, setSetupStyle] = useState<DuelBotStyleId>('balanced');
   const [equityOverlayOpen, setEquityOverlayOpen] = useState(false);
   const [inspectedHandNumber, setInspectedHandNumber] = useState<number | null>(null);
+  const [tiltDismissedAtHand, setTiltDismissedAtHand] = useState<number | null>(null);
   const motionRef = useRef<DuelMotionTracker>({
     lastSig: null,
     prev: null,
@@ -591,8 +592,30 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
     (live.finishedMatch ? (live.completedHands[0] ?? null) : null);
   const activeInspectedHandNumber = inspectedHand?.handNumber ?? null;
 
+  const recentThreeLost =
+    live.completedHands.length >= 3 &&
+    live.completedHands.slice(-3).every((h) => h.netBb < 0) &&
+    tiltDismissedAtHand !== live.completedHands.length;
+
   return (
     <div className={styles.column}>
+      {recentThreeLost && !live.finishedMatch && (
+        <TeacherStrip
+          mood="curious"
+          accent="coral"
+          eyebrow={loc('Tilt Guard', 'Контроль тильта', 'שומר טילט')}
+          message={loc(
+            '3 tough hands in a row. Take a breath or inspect one of the hands on the right before dealing the next.',
+            '3 тяжёлые раздачи подряд. Сделайте паузу или посмотрите раздачи справа перед следующей.',
+            '3 ידיים קשות ברצף. קח נשימה או בדוק יד קודמת מימין לפני היד הבאה.',
+          )}
+          action={{
+            label: loc('Got it', 'Понятно', 'הבנתי'),
+            onClick: () => setTiltDismissedAtHand(live.completedHands.length),
+          }}
+          compact
+        />
+      )}
       <div className={styles.duelTopRow}>
         <div className={styles.duelBadges}>
           <Chip>
