@@ -313,51 +313,53 @@ export function SettingsAppearanceSection() {
       </Panel>
 
       <Panel as="div">
-        <div className={styles.sectionFirst}>
-          <div className={styles.sectionLabel}>{t('settings.cardFace.label')}</div>
-          <div className={styles.chipRow} role="group" aria-label={t('settings.cardFace.label')}>
-            {CARD_FACE_IDS.map((cardFace) => (
-              <ChipButton
-                key={cardFace}
-                selected={prefs.cardFace === cardFace}
-                onToggle={() => updateAppearance({ cardFace })}
-              >
-                {t(`settings.cardFace.${cardFace}`)}
-              </ChipButton>
-            ))}
+        <div className={styles.cardOptionsGrid}>
+          <div className={styles.cardOptionsCell}>
+            <div className={styles.sectionLabel}>{t('settings.cardFace.label')}</div>
+            <div className={styles.chipRow} role="group" aria-label={t('settings.cardFace.label')}>
+              {CARD_FACE_IDS.map((cardFace) => (
+                <ChipButton
+                  key={cardFace}
+                  selected={prefs.cardFace === cardFace}
+                  onToggle={() => updateAppearance({ cardFace })}
+                >
+                  {t(`settings.cardFace.${cardFace}`)}
+                </ChipButton>
+              ))}
+            </div>
           </div>
-        </div>
 
-        <div className={styles.section}>
-          <div className={styles.sectionLabel}>{t('settings.cardBack.label')}</div>
-          <div className={styles.chipRow} role="group" aria-label={t('settings.cardBack.label')}>
-            {CARD_BACK_IDS.map((cardBack) => (
-              <ChipButton
-                key={cardBack}
-                selected={prefs.cardBack === cardBack}
-                onToggle={() => updateAppearance({ cardBack })}
-              >
-                {t(`settings.cardBack.${cardBack}`)}
-              </ChipButton>
-            ))}
+          <div className={styles.cardOptionsCell}>
+            <div className={styles.sectionLabel}>{t('settings.cardBack.label')}</div>
+            <div className={styles.chipRow} role="group" aria-label={t('settings.cardBack.label')}>
+              {CARD_BACK_IDS.map((cardBack) => (
+                <ChipButton
+                  key={cardBack}
+                  selected={prefs.cardBack === cardBack}
+                  onToggle={() => updateAppearance({ cardBack })}
+                >
+                  {t(`settings.cardBack.${cardBack}`)}
+                </ChipButton>
+              ))}
+            </div>
           </div>
-        </div>
 
-        <div className={styles.section}>
-          <div className={styles.sectionLabel}>{t('settings.deckColors.label')}</div>
-          <div className={styles.chipRow} role="group" aria-label={t('settings.deckColors.label')}>
-            <ChipButton
-              selected={!prefs.fourColorDeck}
-              onToggle={() => updateAppearance({ fourColorDeck: false })}
-            >
-              {t('settings.deckColors.two')}
-            </ChipButton>
-            <ChipButton
-              selected={prefs.fourColorDeck}
-              onToggle={() => updateAppearance({ fourColorDeck: true })}
-            >
-              {t('settings.deckColors.four')}
-            </ChipButton>
+          <div className={styles.cardOptionsCell}>
+            <div className={styles.sectionLabel}>{t('settings.deckColors.label')}</div>
+            <div className={styles.chipRow} role="group" aria-label={t('settings.deckColors.label')}>
+              <ChipButton
+                selected={!prefs.fourColorDeck}
+                onToggle={() => updateAppearance({ fourColorDeck: false })}
+              >
+                {t('settings.deckColors.two')}
+              </ChipButton>
+              <ChipButton
+                selected={prefs.fourColorDeck}
+                onToggle={() => updateAppearance({ fourColorDeck: true })}
+              >
+                {t('settings.deckColors.four')}
+              </ChipButton>
+            </div>
           </div>
         </div>
 

@@ -1578,7 +1578,9 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                 )}
 
                 <div className={styles.counterfactualBar}>
-                  <span className={styles.microLabel}>{t('review.decision.rangeAria')}</span>
+                  <span className={styles.microLabel}>
+                    <PokerTerm term="counterfactual_range">{t('review.decision.rangeAria')}</PokerTerm>
+                  </span>
                   <SegmentedControl
                     ariaLabel={t('review.decision.rangeAria')}
                     options={counterfactualOptions}
@@ -1609,7 +1611,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                           setSelectedPresetProfileId((prev) => (prev === prof.id ? null : prof.id));
                         }}
                       >
-                        {prof.name}
+                        <PokerNotation>{prof.name}</PokerNotation>
                       </ChipButton>
                     ))}
                   </div>
@@ -1666,7 +1668,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       id="required-equity"
                       density="dense"
                       who={t('review.decision.neededRow')}
-                      whoMeta={t('review.decision.neededMeta')}
+                      whoMeta={<PokerTerm term="pot_odds">{t('review.decision.neededMeta')}</PokerTerm>}
                       hideCards
                       barTone="brass"
                       equityPct={evalData.requiredEquityPct}

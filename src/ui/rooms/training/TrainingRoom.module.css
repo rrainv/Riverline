@@ -214,6 +214,20 @@
   gap: var(--sp-2);
 }
 
+.spotSummary :global([class*="tile"]) {
+  padding: var(--sp-2) var(--sp-3);
+  min-block-size: 0;
+}
+
+.spotSummary :global([class*="value"]) {
+  font-size: clamp(1rem, 1.35vw, 1.35rem);
+  white-space: nowrap;
+}
+
+.spotSummary :global([class*="unit"]) {
+  white-space: nowrap;
+}
+
 .spotTopRow {
   display: flex;
   flex-wrap: wrap;
