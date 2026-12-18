@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { formatNumber, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { PlayingCard, type CardSize, type CardState } from '../playing-card/PlayingCard';
+import { useTweenedNumber } from '../motion/useTweenedNumber';
 import { cx, motionIsInstant, type ForcedState } from '../state';
 import styles from './EquityRow.module.css';
 
@@ -106,10 +107,11 @@ export function EquityRow({
 }: EquityRowProps) {
   const cardSize = DENSITY_CARD_SIZE[density];
   const clampedEquity = Math.max(0, Math.min(100, equityPct));
+  const tweenedEquity = useTweenedNumber(clampedEquity, { durationMs: 220, precision: 1 });
   const clampedPrev =
     previousEquityPct !== undefined ? Math.max(0, Math.min(100, previousEquityPct)) : undefined;
 
-  const formattedPct = `${formatNumber(clampedEquity, {
+  const formattedPct = `${formatNumber(tweenedEquity, {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   })}%`;
