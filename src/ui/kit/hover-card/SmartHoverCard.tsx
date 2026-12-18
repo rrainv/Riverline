@@ -1,0 +1,179 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { loc } from '../../../i18n';
+import { cx } from '../state';
+import { POKER_GLOSSARY, type PokerTermId } from './pokerGlossary';
+import styles from './SmartHoverCard.module.css';
+
+export interface SmartHoverTab {
+  readonly id: string;
+  readonly label: string;
+  readonly content: ComponentChildren;
+}
+
+export interface SmartHoverCardProps {
+  readonly trigger: ComponentChildren;
+  readonly title: string;
+  readonly tabs: readonly SmartHoverTab[];
+  readonly align?: 'start' | 'end';
+}
+
+/**
+ * Multi-tab inline hover & click-to-pin glass popover.
+ * Hover-intent delay prevents accidental flicker; hovering the popout keeps it open
+ * so users can switch tabs (Meaning / Math & Confidence / At the Table) effortlessly.
+ */
+export function SmartHoverCard({ trigger, title, tabs, align = 'start' }: SmartHoverCardProps) {
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [activeTabId, setActiveTabId] = useState<string>(tabs[0]?.id ?? '');
+  const openTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const wrapRef = useRef<HTMLSpanElement | null>(null);
+
+  const isOpen = hovered || pinned;
+
+  useEffect(() => {
+    if (!pinned) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setPinned(false);
+        setHovered(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPinned(false);
+        setHovered(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [pinned]);
+
+  useEffect(() => {
+    return () => {
+      if (openTimerRef.current) window.clearTimeout(openTimerRef.current);
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  const handleEnter = () => {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (!hovered) {
+      openTimerRef.current = window.setTimeout(() => setHovered(true), 120);
+    }
+  };
+
+  const handleLeave = () => {
+    if (openTimerRef.current) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    closeTimerRef.current = window.setTimeout(() => setHovered(false), 180);
+  };
+
+  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+
+  return (
+    <span
+      ref={wrapRef}
+      className={styles.anchor}
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
+    >
+      <span
+        className={styles.trigger}
+        tabIndex={0}
+        role="button"
+        aria-expanded={isOpen}
+        onClick={(e) => {
+          e.stopPropagation();
+          setPinned((p) => !p);
+        }}
+        onFocus={() => setHovered(true)}
+        onBlur={() => {
+          if (!pinned) setHovered(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setPinned((p) => !p);
+          } else if (e.key === 'Escape') {
+            setPinned(false);
+            setHovered(false);
+          }
+        }}
+      >
+        {trigger}
+      </span>
+
+      {isOpen && activeTab && (
+        <div
+          className={cx(styles.popover, align === 'end' && styles.popoverEnd)}
+          role="dialog"
+          aria-label={title}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className={styles.header}>
+            <span className={styles.title}>{title}</span>
+            <span className={styles.pinHint}>
+              {pinned
+                ? loc('Pinned · Esc', 'Закреплено', 'נעוץ · Esc')
+                : loc('Click to pin', 'Клик: закрепить', 'לחץ לנעיצה')}
+            </span>
+          </div>
+          {tabs.length > 1 && (
+            <div className={styles.tabBar} role="tablist">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab.id === activeTab.id}
+                  className={cx(styles.tabBtn, tab.id === activeTab.id && styles.tabBtnActive)}
+                  onClick={() => setActiveTabId(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className={styles.body}>{activeTab.content}</p>
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** Convenience inline wrapper for any glossary poker term. */
+export function PokerTerm({
+  term,
+  children,
+  align = 'start',
+}: {
+  readonly term: PokerTermId;
+  readonly children: ComponentChildren;
+  readonly align?: 'start' | 'end';
+}) {
+  const entry = POKER_GLOSSARY[term];
+  return (
+    <SmartHoverCard
+      trigger={children}
+      title={entry.title()}
+      align={align}
+      tabs={entry.tabs.map((tb) => ({
+        id: tb.id,
+        label: tb.label(),
+        content: tb.body(),
+      }))}
+    />
+  );
+}
