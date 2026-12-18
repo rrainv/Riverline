@@ -6,7 +6,7 @@ import {
   TEACHER_TYPING_SPEEDS,
   updateAppearance,
 } from '../../../domain/appearance';
-import { playTableSound } from '../../../domain/audio/tableAudio';
+import { playTableSound, preloadTableSounds } from '../../../domain/audio/tableAudio';
 import { loc, t } from '../../../i18n';
 import { Button } from '../../kit/button/Button';
 import { ChipButton } from '../../kit/choice/Choice';
@@ -88,8 +88,10 @@ export function SettingsMotionSection() {
             <Button
               variant="secondary"
               onClick={() => {
-                playTableSound('card', true);
-                window.setTimeout(() => playTableSound('chip', true), 120);
+                void preloadTableSounds().then(() => {
+                  playTableSound('card', true);
+                  window.setTimeout(() => playTableSound('chip', true), 120);
+                });
               }}
             >
               {t('settings.sound.testBtn')}

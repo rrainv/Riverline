@@ -84,6 +84,18 @@ const THIRD_PARTY_LICENCES: readonly LicenceRow[] = [
     purpose: 'Headless Chromium runner for layout and theme audits',
     licence: 'Apache-2.0',
   },
+  {
+    pkg: 'Kenney Casino Audio (kenney.nl/assets/casino-audio)',
+    version: '1.1',
+    purpose: 'Recorded card, chip, fold and confirm sounds',
+    licence: 'CC0-1.0',
+  },
+  {
+    pkg: 'Kenney Impact Sounds (kenney.nl/assets/impact-sounds)',
+    version: '1.0',
+    purpose: 'Recorded check knock, warning thump and bell sounds',
+    licence: 'CC0-1.0',
+  },
 ];
 
 export function SettingsAboutSection() {
