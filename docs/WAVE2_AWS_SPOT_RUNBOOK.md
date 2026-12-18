@@ -1,0 +1,76 @@
+# Wave 2 — AWS Spot `golden_v2` Datagen Runbook
+
+> **Goal:** Generate `~300k–400k` clean post-`F5` (`solver_version=2`) `golden_v2` turn spots (`SPR 0.3–25`, `pot 4–120`, `--rake cash`, `--iters 150 --target-expl 0.35`) for `~$30–$80`, sync every 5,000-spot shard to S3 automatically, and train `DeepSets W=192, r=3` teacher + `flat_1536x6` (`m8+`) student on your free **742 Colab CUs**.
+
+---
+
+## Step 0: One-Time AWS Safety Setup (~5 min in AWS Console)
+
+1. **Billing Alarm ($100 hard alert):**
+   - AWS Console → **Billing and Cost Management → Budgets → Create budget** → Zero-spend / Cost budget → `$100` monthly with email alerts at `50%` and `80%`.
+2. **S3 Bucket (same region as EC2, e.g. `us-east-1` or `us-east-2`):**
+   - **S3 → Create bucket** → Name: `riverline-datagen-<yourname>` (Block all public access ON).
+3. **EC2 Instance Profile (zero static keys on VMs!):**
+   - **IAM → Roles → Create role** → Trusted entity: **AWS service → EC2**.
+   - Attach inline policy allowing `s3:ListBucket`, `s3:GetObject`, `s3:PutObject` ONLY on `arn:aws:s3:::riverline-datagen-<yourname>` and `arn:aws:s3:::riverline-datagen-<yourname>/*`.
+   - Name it `riverline-datagen-spot-role`.
+
+---
+
+## Step 1: 20-Minute Bake-Off (~$2–$3 total) — `c7g.16xlarge` vs `c7a.16xlarge`
+
+Launch **two** EC2 Spot instances simultaneously (Ubuntu 24.04 LTS, **64 vCPUs**, `30 GB` gp3 EBS, IAM Role = `riverline-datagen-spot-role`, **Instance interruption behavior = Terminate**):
+
+- **Box A (ARM64 Graviton3):** `c7g.16xlarge` (select **Ubuntu 24.04 ARM64** AMI). Paste in **Advanced details → User data**:
+  ```bash
+  #!/usr/bin/env bash
+  export MODE=bakeoff S3_BUCKET=riverline-datagen-<yourname> NODE_ID=c7g-bakeoff SEED_OFFSET=500000
+  curl -fsSL https://raw.githubusercontent.com/rrainv/Riverline/main/tools/aws_spot_worker.sh | bash
+  ```
+- **Box B (x86_64 AMD EPYC Genoa):** `c7a.16xlarge` (select **Ubuntu 24.04 x86_64** AMI). Paste in **Advanced details → User data**:
+  ```bash
+  #!/usr/bin/env bash
+  export MODE=bakeoff S3_BUCKET=riverline-datagen-<yourname> NODE_ID=c7a-bakeoff SEED_OFFSET=510000
+  curl -fsSL https://raw.githubusercontent.com/rrainv/Riverline/main/tools/aws_spot_worker.sh | bash
+  ```
+
+Both boxes compile with `-C target-cpu=native`, solve **2,000 `golden_v2` spots**, upload `bakeoff.rtsd` + `worker.log` to S3, and **auto-shutdown** (`$0` idle waste).
+
+**Pick the winner by `spots per dollar`:**
+```text
+spots_per_dollar = (2000 / elapsed_seconds * 3600) / spot_price_per_hour
+```
+
+---
+
+## Step 2: 48-Hour `golden_v2` Production Burst (4 Spot Boxes = `400k` Spots)
+
+Launch **4 Spot instances** of the winning type (`c7g.16xlarge` or `c7a.16xlarge`) with **disjoint seed offsets** (all strictly `< 9,000,000`, because `9,000,000` is reserved for your permanent `turn_val_v2_400it.rtsd` validation set!):
+
+| Box | `NODE_ID` | `SEED_OFFSET` | `SPOTS` | Seed Range |
+|---|---|---|---|---|
+| 1 | `node1` | `1000000` | `100000` | `1,000,000 .. 1,099,999` |
+| 2 | `node2` | `2000000` | `100000` | `2,000,000 .. 2,099,999` |
+| 3 | `node3` | `3000000` | `100000` | `3,000,000 .. 3,099,999` |
+| 4 | `node4` | `4000000` | `100000` | `4,000,000 .. 4,099,999` |
+
+**User data template (change `NODE_ID` and `SEED_OFFSET` per box):**
+```bash
+#!/usr/bin/env bash
+export MODE=burst S3_BUCKET=riverline-datagen-<yourname> NODE_ID=node1 SEED_OFFSET=1000000 SPOTS=100000
+curl -fsSL https://raw.githubusercontent.com/rrainv/Riverline/main/tools/aws_spot_worker.sh | bash
+```
+
+- Every finished 5,000-spot shard (`~105 MB`) syncs to `s3://<bucket>/golden_v2/nodeN/` every 60s AND immediately if AWS issues a 2-minute Spot interruption notice.
+- If a box gets reclaimed, re-launching with the same `NODE_ID` + `SEED_OFFSET` automatically pulls finished shards from S3 and resumes where it left off!
+- Each box **auto-shuts down** the second its 100,000 spots finish.
+
+---
+
+## Step 3: Train Final Teacher + Student on Free Colab CUs (~100–150 CUs)
+
+1. Sync `s3://<bucket>/golden_v2/` + your Desktop PC's `turn_val_v2_400it.rtsd` into Google Drive (`/MyDrive/Riverline/data_v2/`). *(Never mix old pre-`F5` `golden_v1` shards into `data_v2/`!)*
+2. Train **`DeepSets W=192, r=3`** teacher on Colab A100/L4 with `--loss-norm pot_plus_stack --bf16 --ema 0.999` (uses `turn_val_v2_400it.rtsd`).
+3. Distill into **`flat_1536x6`** (`--synthetic-ratio 8 --loss-norm pot_plus_stack --bf16`).
+4. Export `keep_edges` INT8 ONNX + single-frame OOD re-calibration → pack `RLM2` (`abstraction: "golden_v2"`).
+5. Run Rust `bench_flop_ort --abstraction golden_v2` against `golden_flop` ship gate (**target: median ≤ 1.0% pot, worst ≤ 3.0% pot**).
