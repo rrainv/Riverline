@@ -1695,7 +1695,7 @@ export const en: MessageCatalogue = {
   'settings.about.rtaTitle': 'Real-time assistance policy',
   'settings.about.rtaBody': 'Close Riverline while playing live online or casino hands for money. Real-time assistance undermines fair play.',
   'settings.about.audioTitle': 'Sound effects status',
-  'settings.about.audioBody': 'Sound cues are muted by default. Optional synthesized chip, card, and confirmation cues can be enabled under Settings -> Table & motion.',
+  'settings.about.audioBody': 'Sound cues are muted by default. When enabled under Settings -> Table & motion, Riverline plays short recordings of cards, chips, a knock and a bell from Kenney\'s CC0 Casino Audio and Impact Sounds packs. Nothing is synthesized.',
   'settings.about.licencesTitle': 'Third-party licences',
   'settings.about.licencesColPkg': 'Package',
   'settings.about.licencesColPurpose': 'Purpose',

@@ -318,6 +318,11 @@ export function createPlayableSolverTableStore() {
   }
 
   function newRun() {
+    if (!customInspectionSignal.value && PLAYABLE_TABLE_SCENARIOS.length > 1) {
+      const curIdx = PLAYABLE_TABLE_SCENARIOS.findIndex((s) => s.id === scenarioIdSignal.value);
+      const nextScenario = PLAYABLE_TABLE_SCENARIOS[(curIdx + 1) % PLAYABLE_TABLE_SCENARIOS.length]!;
+      scenarioIdSignal.value = nextScenario.id;
+    }
     dealSession(seedSignal.value + 1);
   }
 

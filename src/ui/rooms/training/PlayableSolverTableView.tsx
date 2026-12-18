@@ -462,6 +462,7 @@ export function PlayableSolverTableView() {
               isHero: true,
               isDealer: heroIsIp,
               cards: [{ card: hand.cards[0] }, { card: hand.cards[1] }],
+              actionBubble: ans ? localizeAction(ans.chosenLabel) : undefined,
             },
             {
               id: 'solver',
@@ -471,6 +472,11 @@ export function PlayableSolverTableView() {
               emblem: 'grid',
               isDealer: !heroIsIp,
               cards: [{ state: 'back' }, { state: 'back' }],
+              actionBubble: ans
+                ? ans.chosenLabel === 'Check'
+                  ? loc('Checks / probes mix', 'Чек / проб-бет микс', 'צ׳ק / הימור מיקס')
+                  : loc('Defends vs bet', 'Защищается на бет', 'מגן מול ההימור')
+                : undefined,
             },
           ];
 
