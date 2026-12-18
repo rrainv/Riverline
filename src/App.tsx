@@ -944,6 +944,7 @@ export function App() {
   })();
 
   return (
+    <>
     <AppShell sideSections={sideSections} paletteItems={paletteItems} railPocket={railPocket}>
       {storageHealth === 'degraded' && (
         <div role="status" className="storage-degraded-banner">
@@ -1332,7 +1333,8 @@ export function App() {
         <section aria-busy="true" />
       )}
       </RoomErrorBoundary>
-      <Toast
+    </AppShell>
+    <Toast
         open={pasteHint !== null}
         message={
           pasteHint?.kind === 'hand_history'
@@ -1401,6 +1403,11 @@ export function App() {
           else if (goal === 'solver') navigateTo('strategy');
           else if (goal === 'study') navigateTo('training');
         }}
+        onCustomizeTheme={() => {
+          setWelcomeOpen(false);
+          settingsSectionSignal.value = 'appearance';
+          navigateTo('settings');
+        }}
       />
       <GuidedTour
         open={tourOpen}
@@ -1409,6 +1416,6 @@ export function App() {
           setTourOpen(false);
         }}
       />
-    </AppShell>
+    </>
   );
 }

@@ -881,7 +881,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
   } = (() => {
     const baseBullets: TeacherBullet[] = [
       {
-        label: loc('Street & Pot', 'Улица и банк', 'רחוב וקופה'),
+        label: loc('Street & Pot', 'Стрит и банк', 'רחוב וקופה'),
         detail: `${streetLabel} · ${potText} (${actionCount} ${loc('logged', 'записано', 'תועדו')})`,
       },
       {

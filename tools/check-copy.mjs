@@ -91,6 +91,25 @@ for (const full of walkFiles(path.join(ROOT, 'src/ui/rooms'), '.tsx')) {
   });
 }
 
+// Permanent authentic Russian poker terminology guard: never translate "street" literally as "улица"
+for (const full of [
+  path.join(ROOT, 'src/i18n/locales/ru.ts'),
+  ...walkFiles(path.join(ROOT, 'src/ui'), '.tsx'),
+  ...walkFiles(path.join(ROOT, 'src/ui'), '.ts'),
+]) {
+  if (full.endsWith('.test.tsx') || full.endsWith('.test.ts')) continue;
+  const rel = path.relative(ROOT, full).replace(/\\/g, '/');
+  const src = fs.readFileSync(full, 'utf8');
+  const lines = src.split(/\r?\n/);
+  lines.forEach((line, idx) => {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('//') || trimmed.startsWith('*')) return;
+    if (/улиц/i.test(line)) {
+      errors.push(`${rel}:${idx + 1} uses literal "улица" for poker street (use declined "стрит")`);
+    }
+  });
+}
+
 if (errors.length > 0) {
   console.error(`check-copy: ${errors.length} violation(s):`);
   for (const e of errors) console.error(`  ${e}`);

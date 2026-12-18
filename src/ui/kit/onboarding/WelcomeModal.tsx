@@ -10,7 +10,6 @@ import {
 } from '../../../domain/onboarding/onboardingPrefs';
 import { loc } from '../../../i18n';
 import { Button } from '../button/Button';
-import { SegmentedControl } from '../choice/Choice';
 import { Lamp } from '../lamp/Lamp';
 import { Portal } from '../overlay/Portal';
 import { cx } from '../state';
@@ -19,9 +18,52 @@ import styles from './WelcomeModal.module.css';
 export interface WelcomeModalProps {
   readonly open: boolean;
   readonly onFinish: (opts: { readonly goal: OnboardingGoal; readonly startTour: boolean }) => void;
+  readonly onCustomizeTheme?: () => void;
 }
 
-export function WelcomeModal({ open, onFinish }: WelcomeModalProps) {
+const WELCOME_THEMES: readonly {
+  readonly id: ThemeId;
+  readonly mode: 'dark' | 'light';
+}[] = [
+  { id: 'midnight', mode: 'dark' },
+  { id: 'slate', mode: 'dark' },
+  { id: 'daylight', mode: 'light' },
+  { id: 'paper', mode: 'light' },
+];
+
+function LanguageFlag({ lang }: { readonly lang: 'en' | 'ru' | 'he' }) {
+  if (lang === 'en') {
+    return (
+      <svg className={styles.flagIcon} viewBox="0 0 18 12" aria-hidden="true">
+        <rect width="18" height="12" fill="#012169" /> {/* raw-ok: flag icon */}
+        <path d="M0 0L18 12M18 0L0 12" stroke="#FFFFFF" strokeWidth="2.2" /> {/* raw-ok: flag icon */}
+        <path d="M0 0L18 12M18 0L0 12" stroke="#C8102E" strokeWidth="1" /> {/* raw-ok: flag icon */}
+        <path d="M9 0V12M0 6H18" stroke="#FFFFFF" strokeWidth="3.6" /> {/* raw-ok: flag icon */}
+        <path d="M9 0V12M0 6H18" stroke="#C8102E" strokeWidth="2" /> {/* raw-ok: flag icon */}
+      </svg>
+    );
+  }
+  if (lang === 'ru') {
+    return (
+      <svg className={styles.flagIcon} viewBox="0 0 18 12" aria-hidden="true">
+        <rect width="18" height="4" y="0" fill="#FFFFFF" /> {/* raw-ok: flag icon */}
+        <rect width="18" height="4" y="4" fill="#0039A6" /> {/* raw-ok: flag icon */}
+        <rect width="18" height="4" y="8" fill="#D52B1E" /> {/* raw-ok: flag icon */}
+      </svg>
+    );
+  }
+  return (
+    <svg className={styles.flagIcon} viewBox="0 0 18 12" aria-hidden="true">
+      <rect width="18" height="12" fill="#FFFFFF" /> {/* raw-ok: flag icon */}
+      <rect width="18" height="2" y="1.4" fill="#0038B8" /> {/* raw-ok: flag icon */}
+      <rect width="18" height="2" y="8.6" fill="#0038B8" /> {/* raw-ok: flag icon */}
+      <polygon points="9,3.5 11.1,7.1 6.9,7.1" fill="none" stroke="#0038B8" strokeWidth="0.7" /> {/* raw-ok: flag icon */}
+      <polygon points="9,8.5 11.1,4.9 6.9,4.9" fill="none" stroke="#0038B8" strokeWidth="0.7" /> {/* raw-ok: flag icon */}
+    </svg>
+  );
+}
+
+export function WelcomeModal({ open, onFinish, onCustomizeTheme }: WelcomeModalProps) {
   const [goal, setGoal] = useState<OnboardingGoal>('study');
   const prefs = appearanceSignal.value;
 
@@ -30,6 +72,28 @@ export function WelcomeModal({ open, onFinish }: WelcomeModalProps) {
   const complete = (startTour: boolean) => {
     saveOnboardingState({ welcomeCompleted: true, goal });
     onFinish({ goal, startTour });
+  };
+
+  const handleCustomizeTheme = () => {
+    saveOnboardingState({ welcomeCompleted: true, goal });
+    updateAppearance({
+      customTheme: {
+        ...prefs.customTheme,
+        enabled: true,
+      },
+    });
+    if (onCustomizeTheme) {
+      onCustomizeTheme();
+    } else {
+      onFinish({ goal, startTour: false });
+    }
+  };
+
+  const themeName = (id: ThemeId) => {
+    if (id === 'midnight') return loc('Midnight', 'Полночь', 'חצות');
+    if (id === 'slate') return loc('Slate', 'Сланец', 'צפחה');
+    if (id === 'daylight') return loc('Daylight', 'День', 'יום');
+    return loc('Paper', 'Бумага', 'נייר');
   };
 
   return (
@@ -70,27 +134,76 @@ export function WelcomeModal({ open, onFinish }: WelcomeModalProps) {
           <span className={styles.label}>
             {loc('Language & table felt', 'Язык и тема стола', 'שפה וערכת עיצוב')}
           </span>
-          <SegmentedControl<'en' | 'ru' | 'he'>
-            ariaLabel={loc('Language', 'Язык', 'שפה')}
-            value={prefs.lang}
-            onChange={(lang) => updateAppearance({ lang })}
-            options={[
-              { value: 'en', label: 'English' },
-              { value: 'ru', label: 'Русский' },
-              { value: 'he', label: 'עברית' },
-            ]}
-          />
-          <SegmentedControl<ThemeId>
-            ariaLabel={loc('Theme', 'Тема', 'ערכת נושא')}
-            value={prefs.theme}
-            onChange={(theme) => updateAppearance({ theme })}
-            options={[
-              { value: 'midnight', label: loc('Midnight', 'Полночь', 'חצות') },
-              { value: 'slate', label: loc('Slate', 'Сланец', 'צפחה') },
-              { value: 'daylight', label: loc('Daylight', 'День', 'יום') },
-              { value: 'paper', label: loc('Paper', 'Бумага', 'נייר') },
-            ]}
-          />
+          <div className={styles.langRow} role="group" aria-label={loc('Language', 'Язык', 'שפה')}>
+            {(
+              [
+                { id: 'en', label: 'English' },
+                { id: 'ru', label: 'Русский' },
+                { id: 'he', label: 'עברית' },
+              ] as const
+            ).map((opt) => {
+              const active = prefs.lang === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  className={cx(styles.langBtn, active && styles.langBtnActive)}
+                  onClick={() => updateAppearance({ lang: opt.id })}
+                >
+                  <LanguageFlag lang={opt.id} />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className={styles.themeGrid} role="group" aria-label={loc('Theme', 'Тема', 'ערכת נושא')}>
+            {WELCOME_THEMES.map((item) => {
+              const active = prefs.theme === item.id;
+              const modeLabel =
+                item.mode === 'dark'
+                  ? loc('Dark', 'Тёмная', 'כהה')
+                  : loc('Light', 'Светлая', 'בהירה');
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  className={cx(styles.themeTile, active && styles.themeTileActive)}
+                  onClick={() => updateAppearance({ theme: item.id })}
+                >
+                  <span
+                    className={styles.swatchBar}
+                    data-theme={item.id}
+                    data-audit-allow="theme-swatch"
+                    aria-hidden="true"
+                  >
+                    <span className={styles.swatchBg} />
+                    <span className={styles.swatchPanel} />
+                    <span className={styles.swatchAccent} />
+                  </span>
+                  <span className={styles.themeMeta}>
+                    <span className={styles.themeName}>{themeName(item.id)}</span>
+                    <span className={styles.themeMode}>{modeLabel}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            className={styles.customThemeLink}
+            onClick={handleCustomizeTheme}
+          >
+            <span>
+              {loc(
+                'Want your own colours? Create a custom theme',
+                'Хотите свои цвета? Создать свою тему',
+                'רוצה צבעים משלך? צור ערכת עיצוב אישית',
+              )}
+            </span>
+            <span aria-hidden="true">{'→'}</span>
+          </button>
         </div>
 
         <div className={styles.section}>

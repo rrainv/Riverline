@@ -41,9 +41,9 @@
   width: 100%;
   box-sizing: border-box;
   padding: 7px 10px;
-  border-radius: var(--r-sm);
+  border-radius: var(--radius-s);
   border: 1px solid var(--line);
-  background: var(--surface2);
+  background: var(--well);
   color: var(--text);
   font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
@@ -57,9 +57,9 @@
 
 .metricCard {
   padding: 12px;
-  border-radius: var(--r-sm);
+  border-radius: var(--radius-s);
   border: 1px solid var(--line);
-  background: var(--surface2);
+  background: var(--well);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -107,7 +107,7 @@
 .barTrack {
   height: 8px;
   border-radius: 999px;
-  background: var(--surface2);
+  background: var(--well);
   border: 1px solid var(--line);
   overflow: hidden;
 }
@@ -120,7 +120,7 @@
 
 .barFillOpp {
   height: 100%;
-  background: var(--gold);
+  background: var(--brass);
   opacity: 0.72;
   transition: width var(--dur-2) var(--ease-spring-soft);
 }
@@ -139,7 +139,7 @@
 .errorText {
   margin: 0;
   font-size: var(--fs-small);
-  color: var(--bad);
+  color: var(--danger);
 }
 
 @media (max-width: 980px) {
