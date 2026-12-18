@@ -57,25 +57,28 @@ def main() -> int:
         for mult in args.mults:
             run_name = f"{name}_m{mult}"
             out_pt = out_dir / f"{run_name}.pt"
-            cmd = [
-                sys.executable,
-                str(Path(__file__).with_name("distill_turn_student.py")),
-                "--teacher", args.teacher,
-                "--train", *train_paths,
-                "--val", *val_paths,
-                "--synthetic-ratio", str(mult),
-                "--epochs", str(args.epochs),
-                "--batch-size", str(args.batch_size),
-                "--bf16",
-                *arch_flags,
-                "--out", str(out_pt),
-            ]
-            print(f"\n=== [{run_name}] {' '.join(cmd)} ===")
-            res = subprocess.run(cmd)
-            if res.returncode != 0:
-                print(f"[warn] {run_name} exited with {res.returncode}")
-                continue
             meta_path = out_pt.with_suffix(".meta.json")
+            if meta_path.exists() and out_pt.exists():
+                print(f"\n=== [{run_name}] already complete, skipping ===")
+            else:
+                cmd = [
+                    sys.executable,
+                    str(Path(__file__).with_name("distill_turn_student.py")),
+                    "--teacher", args.teacher,
+                    "--train", *train_paths,
+                    "--val", *val_paths,
+                    "--synthetic-ratio", str(mult),
+                    "--epochs", str(args.epochs),
+                    "--batch-size", str(args.batch_size),
+                    "--bf16",
+                    *arch_flags,
+                    "--out", str(out_pt),
+                ]
+                print(f"\n=== [{run_name}] {' '.join(cmd)} ===")
+                res = subprocess.run(cmd)
+                if res.returncode != 0:
+                    print(f"[warn] {run_name} exited with {res.returncode}")
+                    continue
             if meta_path.exists():
                 meta = json.loads(meta_path.read_text(encoding="utf-8"))
                 bm = meta.get("best_metrics") or meta.get("metrics") or {}
