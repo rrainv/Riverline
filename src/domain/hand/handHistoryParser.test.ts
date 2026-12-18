@@ -68,4 +68,38 @@ describe('parseHandHistoryText', () => {
     const res = parseHandHistoryText('   ');
     expect(res.ok).toBe(false);
   });
+
+  it('parses Ignition/Bovada and ClubGG hand histories with site tagging', () => {
+    const ignition = `Ignition Hand #44123456: HOLDEM No Limit ($0.50/$1.00)
+Seat 1: Small Blind ($100 in chips)
+Seat 2: Big Blind ($100 in chips)
+Seat 3: UTG ($100 in chips)
+Seat 4: Dealer [ME] ($100 in chips)
+*** HOLE CARDS ***
+Dealer [ME] : Card dealt to a spot [Ah Kd]
+UTG : Folds
+Dealer [ME] : Raises $2.50 to $2.50
+Small Blind : Folds
+Big Blind : Calls $1.50
+*** FLOP *** [Qh 7c 2h]
+Big Blind : Checks
+Dealer [ME] : Bets $2.00
+Big Blind : Folds
+*** SUMMARY ***`;
+
+    const res = parseHandHistoryText(ignition);
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error(res.message);
+    expect(res.site).toBe('ignition');
+    expect(res.heroPositionLabel).toBe('BTN');
+    expect(res.heroCards).toEqual(['Ah', 'Kd']);
+    expect(res.tokens).toEqual(['f', 'r2.5', 'f', 'c', '/', 'Qh7c2h', 'x', 'b2', 'f']);
+
+    const clubgg = SAMPLE_POKERSTARS_HH.replace('PokerStars Hand #123456', 'ClubGG Hand #998877');
+    const cgRes = parseHandHistoryText(clubgg);
+    expect(cgRes.ok).toBe(true);
+    if (cgRes.ok) {
+      expect(cgRes.site).toBe('clubgg');
+    }
+  });
 });
