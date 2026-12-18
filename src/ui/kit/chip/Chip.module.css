@@ -8,9 +8,9 @@
   border-radius: var(--radius-pill);
   border: 1px solid var(--line2);
   font-size: var(--fs-caption);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   line-height: var(--lh-tight);
-  color: var(--text);
+  color: var(--text2);
   white-space: nowrap;
   font-variant-numeric: var(--num);
 }

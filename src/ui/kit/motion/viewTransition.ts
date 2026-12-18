@@ -1,21 +1,7 @@
-import { motionIsInstant } from '../state';
-
 /**
- * Runs a DOM/signal route update inside the native View Transitions API when supported
- * and motion is enabled; falls back cleanly to an immediate synchronous update otherwise.
+ * Runs a route update cleanly without trapping position:fixed modals or flashing above the dock.
+ * Room entrance choreography is handled via CSS keyframes on `.main`.
  */
 export function runViewTransition(update: () => void): void {
-  if (typeof document === 'undefined' || motionIsInstant()) {
-    update();
-    return;
-  }
-  if (typeof document.startViewTransition !== 'function') {
-    update();
-    return;
-  }
-  try {
-    document.startViewTransition(update);
-  } catch {
-    update();
-  }
+  update();
 }

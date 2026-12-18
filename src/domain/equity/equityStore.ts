@@ -1110,15 +1110,34 @@ export function createEquityStore(options: {
     if (slotIndex < 0 || slotIndex > 4) return;
     const current = [...boardSignal.value];
     if (card === null) {
-      if (slotIndex <= 2) {
-        current.splice(slotIndex, 1);
-      } else if (slotIndex === 3) {
+      if (slotIndex === 4) {
+        // Clearing the river card must preserve the turn card!
+        if (riverCardSignal.value !== null) {
+          riverCardSignal.value = null;
+          streetSignal.value = turnCardSignal.value !== null || current.length >= 4 ? 'turn' : 'flop';
+          void recompute();
+          return;
+        }
+        if (current.length >= 5) {
+          current.splice(4);
+          setBoardCards(current);
+          return;
+        }
+        return;
+      }
+      if (slotIndex === 3) {
+        if (current.length <= 3 && (turnCardSignal.value !== null || riverCardSignal.value !== null)) {
+          turnCardSignal.value = null;
+          riverCardSignal.value = null;
+          streetSignal.value = current.length >= 3 ? 'flop' : 'preflop';
+          void recompute();
+          return;
+        }
         current.splice(3);
         turnCardSignal.value = null;
         riverCardSignal.value = null;
       } else {
-        current.splice(4);
-        riverCardSignal.value = null;
+        current.splice(slotIndex, 1);
       }
       setBoardCards(current);
       return;
