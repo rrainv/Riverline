@@ -996,7 +996,7 @@
 .feltClickHint {
   position: absolute;
   inset-block-end: var(--sp-5);
-  inset-inline-start: 50%;
+  left: 50%;
   transform: translateX(-50%);
   padding: var(--sp-2) var(--sp-4);
   border-radius: var(--radius-pill);

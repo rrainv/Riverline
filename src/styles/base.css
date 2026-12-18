@@ -47,35 +47,32 @@ a {
   color: var(--accent-text);
 }
 
-/* Native View Transitions choreography for room switches (WebView2 & Chromium) */
-@keyframes rlStageOut {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.994);
-  }
+/* Custom theme-tokenized scrollbars (replaces harsh native OS grey bars) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line3) 75%, transparent) transparent;
 }
 
-@keyframes rlStageIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.996);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
 }
 
-::view-transition-old(riverline-stage) {
-  animation: rlStageOut var(--dur-1) var(--ease-spring-soft) both;
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-::view-transition-new(riverline-stage) {
-  animation: rlStageIn var(--dur-2) var(--ease-spring-soft) both;
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--line3) 70%, transparent);
+  border-radius: var(--radius-pill);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent) 65%, var(--line3));
+  border: 1px solid transparent;
+  background-clip: content-box;
 }
 
 /* G15: Lock & dim the floating dock whenever any modal dialog is open */

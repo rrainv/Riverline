@@ -37,6 +37,13 @@
     padding-block-end var(--dur-3) var(--ease-out);
 }
 
+@media (min-width: 1600px) {
+  .workspace {
+    max-inline-size: 1620px;
+    padding-inline: 40px;
+  }
+}
+
 .workspaceCollapsed {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
@@ -69,7 +76,6 @@
   flex: 1 0 auto;
   justify-content: flex-start;
   min-inline-size: 0;
-  view-transition-name: riverline-stage;
 }
 
 .subNavWrap {
