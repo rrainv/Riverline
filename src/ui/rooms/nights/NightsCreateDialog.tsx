@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { HOME_GAME_CURRENCY_PRESETS, minorToMajorNumber, type HomeGameUnitPresetId } from '../../../engine-api';
-import { t } from '../../../i18n';
+import { loc, t } from '../../../i18n';
 import type { NightsStore } from '../../../domain/nights';
 import { Button } from '../../kit/button/Button';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
@@ -60,14 +60,26 @@ export function NightsCreateDialog({ store }: NightsCreateDialogProps) {
     const cleanName = row.displayName.trim();
     const isDuplicate = Boolean(cleanName && (nameCounts.get(cleanName.toLowerCase()) ?? 0) > 1);
     const trimmedBuyIn = row.initialBuyInInput.trim();
-    let buyInInvalid = false;
+    let buyInError: string | undefined;
     if (trimmedBuyIn) {
-      const parsed = store.engine.sync.parseHomeGameAmount(trimmedBuyIn, currency.minorUnit);
-      buyInInvalid = !parsed.ok || parsed.data < 0 || parsed.data > maxMinor;
+      const hasDecimal = /[.,]/.test(trimmedBuyIn);
+      if (currency.minorUnit === 0 && hasDecimal) {
+        buyInError = loc(
+          'Whole chips only in Chips mode. Switch to currency mode for decimals.',
+          'В режиме фишек доступны только целые числа. Для дробей переключитесь на валюту.',
+          'במצב צ׳יפים יש להזין מספרים שלמים בלבד. לעשרוניים עברו למצב מטבע.',
+        );
+      } else {
+        const parsed = store.engine.sync.parseHomeGameAmount(trimmedBuyIn, currency.minorUnit);
+        const buyInInvalid = !parsed.ok || parsed.data < 0 || parsed.data > maxMinor;
+        if (buyInInvalid) {
+          buyInError = t('nights.err.amountInvalid');
+        }
+      }
     }
     return {
       nameError: isDuplicate ? t('nights.err.duplicatePlayer', { name: cleanName }) : undefined,
-      buyInError: buyInInvalid ? t('nights.err.amountInvalid') : undefined,
+      buyInError,
     };
   });
 

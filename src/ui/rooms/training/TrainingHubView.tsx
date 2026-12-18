@@ -1,3 +1,4 @@
+import { isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import { SPOT_COLLECTIONS } from '../../../engine-api';
 import type { TrainingStore } from '../../../domain/training';
 import { formatNumber, loc, t } from '../../../i18n';
@@ -69,11 +70,17 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
             </span>
             <h2 className={styles.lobbyHeroTitle}>{t('training.rail.solverTable')}</h2>
             <p className={styles.lobbyHeroBody}>
-              {loc(
-                'Play live postflop spots directly against our multi-threaded Rust DCFR solver with instant EV feedback.',
-                'Играйте постфлоп-споты напрямую против многопоточного Rust DCFR-солвера с мгновенной оценкой EV.',
-                'שחק ספוטים חיים בפוסטפלופ ישירות מול סולבר ה-DCFR המהיר שלנו ב-Rust עם משוב EV מיידי.',
-              )}
+              {isTauriDesktop()
+                ? loc(
+                    'Play live postflop spots directly against our native multi-threaded solver with instant EV feedback.',
+                    'Играйте постфлоп-споты напрямую против многопоточного нативного солвера с мгновенной оценкой EV.',
+                    'שחק ספוטים חיים בפוסטפלופ ישירות מול הפותר המקומי המהיר שלנו עם משוב EV מיידי.',
+                  )
+                : loc(
+                    'Play live postflop spots directly against our in-browser solver worker with instant EV feedback.',
+                    'Играйте постфлоп-споты напрямую против встроенного браузерного солвера с мгновенной оценкой EV.',
+                    'שחק ספוטים חיים בפוסטפלופ ישירות מול הפותר המובנה בדפדפן עם משוב EV מיידי.',
+                  )}
             </p>
           </div>
           <div className={styles.lobbyCardFooter}>

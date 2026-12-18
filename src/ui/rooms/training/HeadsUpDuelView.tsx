@@ -174,7 +174,46 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
       }
       if (document.querySelector('[role="dialog"]')) return;
       const activeShortcuts = shortcutsSignal.value;
-      if (matchesShortcutEvent(event, activeShortcuts.allIn) && legalSpec.allIn.available) {
+      const availableOrder: Array<'fold' | 'check' | 'call' | 'bet' | 'raise' | 'all_in'> = [];
+      if (legalSpec.fold.available) availableOrder.push('fold');
+      if (legalSpec.check.available) availableOrder.push('check');
+      if (legalSpec.call.available) availableOrder.push('call');
+      if (legalSpec.bet.available) availableOrder.push('bet');
+      if (legalSpec.raise.available) availableOrder.push('raise');
+      if (!legalSpec.bet.available && !legalSpec.raise.available && legalSpec.allIn.available) {
+        availableOrder.push('all_in');
+      }
+
+      if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const curSel = store.duelSelectedTicketSignal.value;
+        if (curSel) {
+          event.preventDefault();
+          playTableSound(curSel === 'fold' ? 'fold' : curSel === 'check' ? 'check' : 'chip');
+          void store.confirmDuelAction();
+        }
+        return;
+      }
+
+      if (/^[1-4]$/.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const idx = Number(event.key) - 1;
+        const picked = availableOrder[idx];
+        if (picked) {
+          event.preventDefault();
+          store.selectDuelTicket(picked);
+        }
+        return;
+      }
+
+      if (matchesShortcutEvent(event, activeShortcuts.fold) && legalSpec.fold.available) {
+        event.preventDefault();
+        store.selectDuelTicket('fold');
+      } else if (matchesShortcutEvent(event, activeShortcuts.call) && (legalSpec.call.available || legalSpec.check.available)) {
+        event.preventDefault();
+        store.selectDuelTicket(legalSpec.call.available ? 'call' : 'check');
+      } else if (matchesShortcutEvent(event, activeShortcuts.raise) && (legalSpec.raise.available || legalSpec.bet.available)) {
+        event.preventDefault();
+        store.selectDuelTicket(legalSpec.raise.available ? 'raise' : 'bet');
+      } else if (matchesShortcutEvent(event, activeShortcuts.allIn) && legalSpec.allIn.available) {
         event.preventDefault();
         if (legalSpec.bet.available || legalSpec.raise.available) {
           store.selectDuelTicket(legalSpec.bet.available ? 'bet' : 'raise');

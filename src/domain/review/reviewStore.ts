@@ -86,7 +86,7 @@ export function createReviewStore(options: CreateReviewStoreOptions = {}): Revie
   const replayBaseRecordSignal = signal<SavedHandRecord>(starterFriday);
   const frameIndexSignal = signal<number>(0);
   const selectedDecisionIndexSignal = signal<number>(0);
-  const counterfactualRangeSignal = signal<CounterfactualRangeId>('showed');
+  const counterfactualRangeSignal = signal<CounterfactualRangeId>('standard');
   const feltExpandedSignal = signal<boolean>(
     typeof window !== 'undefined' && window.innerWidth >= 1280,
   );
@@ -808,8 +808,8 @@ export function createReviewStore(options: CreateReviewStoreOptions = {}): Revie
     const targetFrame =
       snap.decisions[defaultDecision]?.actionFrameIndex ?? snap.frames.length - 1;
     frameIndexSignal.value = targetFrame;
-    counterfactualRangeSignal.value =
-      snap.revealedVillainIds.length > 0 ? 'showed' : 'standard';
+    // Default to counterfactual range ('standard') so pre-showdown decisions never leak hidden-card hindsight equity by default (V1).
+    counterfactualRangeSignal.value = 'standard';
     activeSideTabSignal.value = 'review';
   }
 
