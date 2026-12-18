@@ -90,6 +90,7 @@
   background: var(--accent);
   opacity: 0.42;
   pointer-events: none;
+  transition: height var(--dur-2) var(--ease-spring-soft), background-color var(--dur-1) var(--ease-out);
 }
 
 .cellFillCall {

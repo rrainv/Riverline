@@ -65,6 +65,7 @@ export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
       )}
 
       <div
+        data-floating-dock="true"
         className={
           focusMode && focusRevealed
             ? `${styles.dockHost} ${styles.dockHostRevealed}`

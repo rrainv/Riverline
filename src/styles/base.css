@@ -46,3 +46,42 @@ button {
 a {
   color: var(--accent-text);
 }
+
+/* Native View Transitions choreography for room switches (WebView2 & Chromium) */
+@keyframes rlStageOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.994);
+  }
+}
+
+@keyframes rlStageIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.996);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+::view-transition-old(riverline-stage) {
+  animation: rlStageOut var(--dur-1) var(--ease-spring-soft) both;
+}
+
+::view-transition-new(riverline-stage) {
+  animation: rlStageIn var(--dur-2) var(--ease-spring-soft) both;
+}
+
+/* G15: Lock & dim the floating dock whenever any modal dialog is open */
+body:has([role='dialog']) [data-floating-dock='true'] {
+  opacity: 0.28;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(8px);
+  transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-2) var(--ease-spring-soft);
+}
