@@ -1016,11 +1016,47 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
       ? `${pack.session.sessionId}-imp-${nextId('np')}`
       : pack.session.sessionId;
 
+    // Remap every transaction id, then let the engine check the whole ledger
+    // (amounts, ownership, correction rules) before anything is written, so a
+    // bad pack never leaves a half-imported night behind.
+    const txIdMap = new Map<string, string>();
+    for (const tx of pack.transactions) {
+      txIdMap.set(tx.transactionId, nextId('tx'));
+    }
+    const mappedTransactions: HomeGameTransaction[] = pack.transactions.map((tx) => ({
+      ...tx,
+      sessionId,
+      transactionId: txIdMap.get(tx.transactionId)!,
+      note: tx.note ?? null,
+      correctionOfTransactionId: tx.correctionOfTransactionId
+        ? txIdMap.get(tx.correctionOfTransactionId) ?? null
+        : null,
+      replacementOfTransactionId: tx.replacementOfTransactionId
+        ? txIdMap.get(tx.replacementOfTransactionId) ?? null
+        : null,
+    }));
+    const currency =
+      HOME_GAME_CURRENCY_PRESETS[pack.session.currency.unitPreset] ?? HOME_GAME_CURRENCY_PRESETS.chips;
+    const participants = pack.session.participants.map((p) => ({
+      playerId: p.playerId,
+      displayName: p.displayName.trim(),
+      seatNumber: p.seatNumber,
+      status: p.status,
+    }));
+    const ledgerCheck = engine.sync.validateHomeGameLedger(
+      { ...pack.session, sessionId, currency, participants },
+      mappedTransactions,
+    );
+    if (!ledgerCheck.ok) {
+      errorMessageSignal.value = t('nights.pack.importError');
+      return false;
+    }
+
     const created = await repository.createNightSession({
       sessionId,
-      title: pack.session.title,
-      currency: pack.session.currency,
-      participants: pack.session.participants.map((p) => ({ ...p })),
+      title: pack.session.title.trim() || pack.session.sessionId,
+      currency,
+      participants,
     });
 
     if (pack.sessionNote) {
@@ -1029,25 +1065,8 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
       });
     }
 
-    const txIdMap = new Map<string, string>();
-    for (const tx of pack.transactions) {
-      txIdMap.set(tx.transactionId, nextId('tx'));
-    }
-    for (const tx of pack.transactions) {
-      const mappedId = txIdMap.get(tx.transactionId) ?? nextId('tx');
-      const mappedCorrection = tx.correctionOfTransactionId
-        ? txIdMap.get(tx.correctionOfTransactionId) ?? tx.correctionOfTransactionId
-        : null;
-      const mappedReplacement = tx.replacementOfTransactionId
-        ? txIdMap.get(tx.replacementOfTransactionId) ?? tx.replacementOfTransactionId
-        : null;
-      await repository.appendNightTransaction({
-        ...tx,
-        sessionId: created.session.sessionId,
-        transactionId: mappedId,
-        correctionOfTransactionId: mappedCorrection,
-        replacementOfTransactionId: mappedReplacement,
-      });
+    for (const tx of mappedTransactions) {
+      await repository.appendNightTransaction({ ...tx, sessionId: created.session.sessionId });
     }
 
     let importedHands = 0;

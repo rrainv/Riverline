@@ -54,6 +54,7 @@ import {
 } from '../../../domain/profiles/villainProfiles';
 import { formatNumber, loc, seatRoleLabel, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
+import { decodeSpotCode, encodeSpotCode } from '../../../domain/solver/spotCode';
 import { AskTeacherMenu } from '../../kit/explanation-card/AskTeacherMenu';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
@@ -1097,15 +1098,14 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   variant="secondary"
                   onClick={() => {
                     try {
-                      const payload = {
-                        s: solver.streetSignal.value,
-                        b: solver.boardSignal.value,
-                        p: solver.potBbSignal.value,
-                        k: solver.effectiveStackBbSignal.value,
-                        o: solver.oopRangeTextSignal.value,
-                        i: solver.ipRangeTextSignal.value,
-                      };
-                      const code = `RL1:${btoa(unescape(encodeURIComponent(JSON.stringify(payload))))}`;
+                      const code = encodeSpotCode({
+                        street: solver.streetSignal.value,
+                        board: solver.boardSignal.value,
+                        potBb: solver.potBbSignal.value,
+                        effectiveStackBb: solver.effectiveStackBbSignal.value,
+                        oopRange: solver.oopRangeTextSignal.value,
+                        ipRange: solver.ipRangeTextSignal.value,
+                      });
                       void navigator.clipboard?.writeText(code);
                       setSpotShareMsg(loc('Copied', 'Скопировано', 'הועתק'));
                       window.setTimeout(() => setSpotShareMsg(null), 2600);
@@ -1175,59 +1175,42 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               {importCodeOpen && (
                 <div className={styles.solverShareRow}>
                   <TextField
-                    ariaLabel="Paste RL1 spot code"
+                    ariaLabel={loc('Paste a spot code', 'Вставьте код спота', 'הדביקו קוד ספוט')}
                     value={importCodeDraft}
-                    placeholder="Paste RL1:... spot code from a friend"
+                    placeholder={loc('Paste an RL1: spot code from a friend', 'Вставьте код RL1: от друга', 'הדביקו קוד RL1: מחבר')}
                     ltrInput
                     onValueChange={setImportCodeDraft}
                   />
                   <Button
                     variant="primary"
                     onClick={() => {
-                      const raw = importCodeDraft.trim();
-                      if (!raw.startsWith('RL1:')) {
-                        setSpotShareMsg('Invalid spot code');
+                      const decoded = decodeSpotCode(importCodeDraft);
+                      if (!decoded.ok) {
+                        setSpotShareMsg(
+                          decoded.error === 'bad_board'
+                            ? loc('That code has an invalid board', 'В коде неверный борд', 'בקוד יש לוח לא תקין')
+                            : decoded.error === 'bad_numbers'
+                              ? loc('Pot or stack is out of range', 'Банк или стек вне диапазона', 'הקופה או הסטאק מחוץ לטווח')
+                              : decoded.error === 'bad_ranges'
+                                ? loc('That code has an empty or oversized range', 'В коде пустой или слишком длинный диапазон', 'בקוד יש טווח ריק או ארוך מדי')
+                                : loc('Not a spot code', 'Это не код спота', 'זה לא קוד ספוט'),
+                        );
                         return;
                       }
-                      try {
-                        const parsed = JSON.parse(
-                          decodeURIComponent(escape(atob(raw.slice(4)))),
-                        ) as {
-                          s?: 'flop' | 'turn' | 'river';
-                          b?: string[];
-                          p?: number;
-                          k?: number;
-                          o?: string;
-                          i?: string;
-                        };
-                        if (parsed.s === 'flop' || parsed.s === 'turn' || parsed.s === 'river') {
-                          solver.streetSignal.value = parsed.s;
-                        }
-                        if (Array.isArray(parsed.b) && parsed.b.length >= 3) {
-                          solver.boardSignal.value = parsed.b.slice(0, 5);
-                        }
-                        if (typeof parsed.p === 'number' && parsed.p >= 1) {
-                          solver.potBbSignal.value = parsed.p;
-                        }
-                        if (typeof parsed.k === 'number' && parsed.k >= 1) {
-                          solver.effectiveStackBbSignal.value = parsed.k;
-                        }
-                        if (typeof parsed.o === 'string' && parsed.o.trim()) {
-                          solver.oopRangeTextSignal.value = parsed.o;
-                        }
-                        if (typeof parsed.i === 'string' && parsed.i.trim()) {
-                          solver.ipRangeTextSignal.value = parsed.i;
-                        }
-                        setImportCodeOpen(false);
-                        setImportCodeDraft('');
-                        setSpotShareMsg('Spot loaded');
-                        window.setTimeout(() => setSpotShareMsg(null), 2600);
-                      } catch {
-                        setSpotShareMsg('Invalid spot code');
-                      }
+                      const { spot } = decoded;
+                      solver.streetSignal.value = spot.street;
+                      solver.boardSignal.value = [...spot.board];
+                      solver.potBbSignal.value = spot.potBb;
+                      solver.effectiveStackBbSignal.value = spot.effectiveStackBb;
+                      solver.oopRangeTextSignal.value = spot.oopRange;
+                      solver.ipRangeTextSignal.value = spot.ipRange;
+                      setImportCodeOpen(false);
+                      setImportCodeDraft('');
+                      setSpotShareMsg(loc('Spot loaded', 'Спот загружен', 'הספוט נטען'));
+                      window.setTimeout(() => setSpotShareMsg(null), 2600);
                     }}
                   >
-                    Load
+                    {loc('Load', 'Загрузить', 'טען')}
                   </Button>
                 </div>
               )}

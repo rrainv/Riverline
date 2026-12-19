@@ -48,14 +48,13 @@ export function encodeGauntletChallenge(seed: number, score?: number): string {
 }
 
 export function decodeGauntletChallenge(raw: string): GauntletChallengeMeta | null {
-  const trimmed = raw.trim().toUpperCase();
-  if (!trimmed.startsWith('RLG1:')) return null;
-  const parts = trimmed.slice(5).split(':');
-  const seed = Number.parseInt(parts[0] ?? '', 10);
-  if (!Number.isFinite(seed) || seed < 1) return null;
-  const scoreRaw = parts[1] !== undefined ? Number.parseInt(parts[1], 10) : NaN;
-  const challengerScore =
-    Number.isFinite(scoreRaw) && scoreRaw >= 0 && scoreRaw <= 5 ? scoreRaw : null;
+  // Exact shape only: a positive seed of at most 9 digits and an optional 0-5 score.
+  const match = /^RLG1:([0-9]{1,9})(?::([0-9]{1,2}))?$/.exec(raw.trim().toUpperCase());
+  if (!match) return null;
+  const seed = Number(match[1]);
+  if (seed < 1) return null;
+  const scoreRaw = match[2] !== undefined ? Number(match[2]) : NaN;
+  const challengerScore = Number.isInteger(scoreRaw) && scoreRaw >= 0 && scoreRaw <= 5 ? scoreRaw : null;
   return { seed, challengerScore, totalSpots: 5 };
 }
 

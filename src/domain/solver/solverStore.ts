@@ -18,6 +18,8 @@ import {
   HOLDEM_DECK,
 } from '../../engine-api';
 import { parsePlayerHandInput } from '../shorthand';
+import { loc } from '../../i18n';
+import { isValidBoard } from './spotCode';
 
 export type SolverBetMenuPresetId = 'lean' | 'standard' | 'rich';
 export type SolverMatrixFilterId = 'all' | 'bet_raise' | 'check_call' | 'fold' | 'close_calls';
@@ -105,6 +107,16 @@ function parseRangeToComboWeights(rawInput: string, blockedCards: ReadonlySet<st
     if ('weight' in entry && entry.weight > 0) out[entry.comboId] = entry.weight;
   }
   return out;
+}
+
+function boardErrorText(street: 'flop' | 'turn' | 'river'): string {
+  if (street === 'flop') {
+    return loc('The flop needs 3 different cards.', 'Для флопа нужны 3 разные карты.', 'לפלופ צריך 3 קלפים שונים.');
+  }
+  if (street === 'turn') {
+    return loc('The turn needs 4 different cards.', 'Для тёрна нужны 4 разные карты.', 'לטרן צריך 4 קלפים שונים.');
+  }
+  return loc('The river needs 5 different cards.', 'Для ривера нужны 5 разных карт.', 'לריבר צריך 5 קלפים שונים.');
 }
 
 export function createSolverStore(client: SolverClient = getSharedSolverClient()) {
@@ -206,6 +218,11 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     pendingConfirmationSignal.value = null;
     const board = boardSignal.value;
     const dead = deadCardsSignal.value;
+    if (!isValidBoard(board, streetSignal.value)) {
+      statusSignal.value = 'error';
+      errorMessageSignal.value = boardErrorText(streetSignal.value);
+      return;
+    }
     const blocked = new Set([...board, ...dead]);
     const useConditionedOverride =
       streetSignal.value === 'river' &&
@@ -225,7 +242,11 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
 
     if (Object.keys(oopMap).length === 0 || Object.keys(ipMap).length === 0) {
       statusSignal.value = 'error';
-      errorMessageSignal.value = 'Enter valid non-empty OOP and IP ranges.';
+      errorMessageSignal.value = loc(
+        'Enter a valid range for both players.',
+        'Введите корректный диапазон для обоих игроков.',
+        'הזינו טווח תקין לשני השחקנים.',
+      );
       return;
     }
 
@@ -241,7 +262,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       if (streetSignal.value === 'flop') {
         if (board.length !== 3) {
           statusSignal.value = 'error';
-          errorMessageSignal.value = 'Flop solve requires 3 board cards.';
+          errorMessageSignal.value = boardErrorText('flop');
           return;
         }
         const flopIters = 120;
@@ -305,7 +326,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       } else if (streetSignal.value === 'river') {
         if (board.length !== 5) {
           statusSignal.value = 'error';
-          errorMessageSignal.value = 'River solve requires 5 board cards.';
+          errorMessageSignal.value = boardErrorText('river');
           return;
         }
         const res = await client.startRiverSolve(
@@ -366,7 +387,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       } else {
         if (board.length !== 4) {
           statusSignal.value = 'error';
-          errorMessageSignal.value = 'Turn solve requires 4 board cards.';
+          errorMessageSignal.value = boardErrorText('turn');
           return;
         }
         const turnIters = turnAccuracySignal.value === 'exact' ? 80 : 60;
