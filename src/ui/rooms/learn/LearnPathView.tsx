@@ -976,195 +976,197 @@ export function LearnPathView({
               </div>
 
               {showTrainer ? (
-                <PanelSection>
-                  <div className={styles.trainerToggleRow}>
-                    <span className={styles.microLabel}>{t('learn.trainer.heading')}</span>
-                    <Button
-                      variant="secondary"
-                      onClick={() => setTrainerOpen((v) => !v)}
-                    >
-                      {trainerOpen
-                        ? loc('Hide practice', 'Скрыть тренажёр', 'הסתר תרגול')
-                        : loc('Test yourself', 'Проверить себя', 'בחן את עצמך')}
-                    </Button>
-                  </div>
-                  {trainerOpen && (
-                  <div className={styles.trainerStack}>
-                    <div className={styles.trainerToolbar}>
-                      <SegmentedControl<LearnTrainerMode | 'equity_guess'>
-                        options={[
-                          { value: 'pot_odds', label: t('learn.trainer.modePotOdds') },
-                          { value: 'outs', label: t('learn.trainer.modeOuts') },
-                          { value: 'equity_guess', label: t('learn.trainer.modeEquityGuess') },
-                        ]}
-                        value={activeUiMode}
-                        onChange={(nextMode) => {
-                          if (nextMode === 'equity_guess') {
-                            setEquityGuessActive(true);
-                          } else {
-                            setEquityGuessActive(false);
-                            store.setTrainerMode(nextMode);
-                          }
-                        }}
-                        ariaLabel={t('learn.trainer.ariaMode')}
-                      />
-                      <div className={styles.progressDots} aria-hidden="true">
-                        {activeRoundResults.map((res, idx) => (
-                          <span
-                            key={idx}
-                            className={cx(
-                              styles.progressDot,
-                              res === true && styles.progressDotHit,
-                              res === false && styles.progressDotMiss,
-                              res === null && idx === activeSpotIndex && styles.progressDotCurrent,
-                            )}
-                          />
-                        ))}
-                      </div>
+                <div className={styles.trainerSlot}>
+                  <PanelSection>
+                    <div className={styles.trainerToggleRow}>
+                      <span className={styles.microLabel}>{t('learn.trainer.heading')}</span>
+                      <Button
+                        variant="secondary"
+                        onClick={() => setTrainerOpen((v) => !v)}
+                      >
+                        {trainerOpen
+                          ? loc('Hide practice', 'Скрыть тренажёр', 'הסתר תרגול')
+                          : loc('Test yourself', 'Проверить себя', 'בחן את עצמך')}
+                      </Button>
                     </div>
-
-                    {equityGuessActive ? (
-                      <div className={styles.cardsStrip} dir="ltr">
-                        <div className={styles.cardGroup}>
-                          {equitySpot.heroCards.map((code) => (
-                            <PlayingCard key={`eh-${code}`} card={code} size="small" />
-                          ))}
-                        </div>
-                        <div className={styles.cardGroup}>
-                          {equitySpot.villainCards.map((code) => (
-                            <PlayingCard key={`ev-${code}`} card={code} size="small" />
-                          ))}
-                        </div>
-                        <div className={styles.cardGroup}>
-                          {equitySpot.board.map((code) => (
-                            <PlayingCard key={`eb-${code}`} card={code} size="small" />
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      trainerRound.mode === 'outs' &&
-                      trainerRound.heroCards &&
-                      trainerRound.board && (
-                        <div className={styles.cardsStrip} dir="ltr">
-                          <div className={styles.cardGroup}>
-                            {trainerRound.heroCards.map((code) => (
-                              <PlayingCard key={`th-${code}`} card={code} size="small" />
-                            ))}
-                          </div>
-                          <div className={styles.cardGroup}>
-                            {trainerRound.board.map((code) => (
-                              <PlayingCard key={`tb-${code}`} card={code} size="small" />
-                            ))}
-                          </div>
-                        </div>
-                      )
-                    )}
-
-                    <p className={styles.trainerPrompt}>
-                      {equityGuessActive
-                        ? tNodes('learn.trainer.equityGuessPrompt', {
-                            hero: <PokerNotation>{formatCardsInline(equitySpot.heroCards)}</PokerNotation>,
-                            villain: <PokerNotation>{formatCardsInline(equitySpot.villainCards)}</PokerNotation>,
-                            board: <PokerNotation>{formatCardsInline(equitySpot.board)}</PokerNotation>,
-                          })
-                        : trainerRound.mode === 'pot_odds'
-                          ? tNodes('learn.trainer.potOddsPrompt', {
-                              pot: <PokerNotation>{formatNumber(trainerRound.potBeforeBetBb ?? 0)}</PokerNotation>,
-                              bet: <PokerNotation>{formatNumber(trainerRound.betBb ?? 0)}</PokerNotation>,
-                            })
-                          : tNodes('learn.trainer.outsPrompt', {
-                              board: <PokerNotation>{formatCardsInline(trainerRound.board)}</PokerNotation>,
-                              hero: <PokerNotation>{formatCardsInline(trainerRound.heroCards)}</PokerNotation>,
-                            })}
-                    </p>
-
-                    <OptionTickets
-                      tickets={tickets}
-                      selectedTicketId={
-                        equityGuessActive
-                          ? equityChosenBucket !== null
-                            ? `opt-${equityChosenBucket}`
-                            : undefined
-                          : trainerChosen !== null
-                            ? `opt-${trainerChosen}`
-                            : undefined
-                      }
-                      onSelectTicket={(ticketId) => {
-                        const idx = Number(ticketId.replace('opt-', ''));
-                        if (!Number.isInteger(idx)) return;
-                        if (equityGuessActive) {
-                          if (equityChosenBucket !== null) return;
-                          const isCorrect = idx === equitySpot.correctBucketIndex;
-                          setEquityChosenBucket(idx);
-                          setEquitySessionTotal((n) => n + 1);
-                          if (isCorrect) setEquitySessionCorrect((n) => n + 1);
-                          setEquityResults((prev) => {
-                            const next = [...prev];
-                            next[equitySpotIdx] = isCorrect;
-                            return next;
-                          });
-                          void store.recordEquityIntuitionAttempt(equitySpot.id, isCorrect);
-                        } else {
-                          void store.pickTrainerOption(idx);
-                        }
-                      }}
-                      showConfirm={false}
-                      ariaLabel={t('learn.trainer.heading')}
-                    />
-
-                    <div className={styles.trainerFeedbackRow} aria-live="polite">
-                      <p className={styles.trainerFeedbackText}>{trainerFeedback}</p>
-                      {(equityGuessActive ? equityChosenBucket !== null : trainerGrade !== null) && (
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            if (equityGuessActive) {
-                              const nextIdx = (equitySpotIdx + 1) % EQUITY_INTUITION_SPOTS.length;
-                              setEquitySpotIdx(nextIdx);
-                              setEquityChosenBucket(null);
-                              if (nextIdx === 0) {
-                                setEquityResults(
-                                  Array.from({ length: EQUITY_INTUITION_SPOTS.length }, () => null),
-                                );
-                              }
+                    {trainerOpen && (
+                    <div className={styles.trainerStack}>
+                      <div className={styles.trainerToolbar}>
+                        <SegmentedControl<LearnTrainerMode | 'equity_guess'>
+                          options={[
+                            { value: 'pot_odds', label: t('learn.trainer.modePotOdds') },
+                            { value: 'outs', label: t('learn.trainer.modeOuts') },
+                            { value: 'equity_guess', label: t('learn.trainer.modeEquityGuess') },
+                          ]}
+                          value={activeUiMode}
+                          onChange={(nextMode) => {
+                            if (nextMode === 'equity_guess') {
+                              setEquityGuessActive(true);
                             } else {
-                              store.nextTrainerSpot();
+                              setEquityGuessActive(false);
+                              store.setTrainerMode(nextMode);
                             }
                           }}
-                        >
-                          {isLastSpot
-                            ? t('learn.trainer.startOver')
-                            : t('learn.trainer.nextSpot')}
-                        </Button>
-                      )}
-                    </div>
+                          ariaLabel={t('learn.trainer.ariaMode')}
+                        />
+                        <div className={styles.progressDots} aria-hidden="true">
+                          {activeRoundResults.map((res, idx) => (
+                            <span
+                              key={idx}
+                              className={cx(
+                                styles.progressDot,
+                                res === true && styles.progressDotHit,
+                                res === false && styles.progressDotMiss,
+                                res === null && idx === activeSpotIndex && styles.progressDotCurrent,
+                              )}
+                            />
+                          ))}
+                        </div>
+                      </div>
 
-                    <p className={styles.trainerRecordLine}>
-                      {equityGuessActive
-                        ? `${t('learn.trainer.recordEquityGuess', {
-                            correct: formatNumber(equitySessionCorrect),
-                            total: formatNumber(equitySessionTotal),
-                          })}${
-                            recordSummary.equityGuessTotal > equitySessionTotal
-                              ? ` · ${t('learn.trainer.equityGuessAllTime', {
-                                  correct: formatNumber(recordSummary.equityGuessCorrect),
-                                  total: formatNumber(recordSummary.equityGuessTotal),
-                                })}`
-                              : ''
-                          }`
-                        : trainerMode === 'pot_odds'
-                          ? t('learn.trainer.recordPotOdds', {
-                              correct: formatNumber(recordSummary.potOddsCorrect),
-                              total: formatNumber(recordSummary.potOddsTotal),
+                      {equityGuessActive ? (
+                        <div className={styles.cardsStrip} dir="ltr">
+                          <div className={styles.cardGroup}>
+                            {equitySpot.heroCards.map((code) => (
+                              <PlayingCard key={`eh-${code}`} card={code} size="small" />
+                            ))}
+                          </div>
+                          <div className={styles.cardGroup}>
+                            {equitySpot.villainCards.map((code) => (
+                              <PlayingCard key={`ev-${code}`} card={code} size="small" />
+                            ))}
+                          </div>
+                          <div className={styles.cardGroup}>
+                            {equitySpot.board.map((code) => (
+                              <PlayingCard key={`eb-${code}`} card={code} size="small" />
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        trainerRound.mode === 'outs' &&
+                        trainerRound.heroCards &&
+                        trainerRound.board && (
+                          <div className={styles.cardsStrip} dir="ltr">
+                            <div className={styles.cardGroup}>
+                              {trainerRound.heroCards.map((code) => (
+                                <PlayingCard key={`th-${code}`} card={code} size="small" />
+                              ))}
+                            </div>
+                            <div className={styles.cardGroup}>
+                              {trainerRound.board.map((code) => (
+                                <PlayingCard key={`tb-${code}`} card={code} size="small" />
+                              ))}
+                            </div>
+                          </div>
+                        )
+                      )}
+
+                      <p className={styles.trainerPrompt}>
+                        {equityGuessActive
+                          ? tNodes('learn.trainer.equityGuessPrompt', {
+                              hero: <PokerNotation>{formatCardsInline(equitySpot.heroCards)}</PokerNotation>,
+                              villain: <PokerNotation>{formatCardsInline(equitySpot.villainCards)}</PokerNotation>,
+                              board: <PokerNotation>{formatCardsInline(equitySpot.board)}</PokerNotation>,
                             })
-                          : t('learn.trainer.recordOuts', {
-                              correct: formatNumber(recordSummary.outsCorrect),
-                              total: formatNumber(recordSummary.outsTotal),
-                            })}
-                    </p>
-                  </div>
-                  )}
-                </PanelSection>
+                          : trainerRound.mode === 'pot_odds'
+                            ? tNodes('learn.trainer.potOddsPrompt', {
+                                pot: <PokerNotation>{formatNumber(trainerRound.potBeforeBetBb ?? 0)}</PokerNotation>,
+                                bet: <PokerNotation>{formatNumber(trainerRound.betBb ?? 0)}</PokerNotation>,
+                              })
+                            : tNodes('learn.trainer.outsPrompt', {
+                                board: <PokerNotation>{formatCardsInline(trainerRound.board)}</PokerNotation>,
+                                hero: <PokerNotation>{formatCardsInline(trainerRound.heroCards)}</PokerNotation>,
+                              })}
+                      </p>
+
+                      <OptionTickets
+                        tickets={tickets}
+                        selectedTicketId={
+                          equityGuessActive
+                            ? equityChosenBucket !== null
+                              ? `opt-${equityChosenBucket}`
+                              : undefined
+                            : trainerChosen !== null
+                              ? `opt-${trainerChosen}`
+                              : undefined
+                        }
+                        onSelectTicket={(ticketId) => {
+                          const idx = Number(ticketId.replace('opt-', ''));
+                          if (!Number.isInteger(idx)) return;
+                          if (equityGuessActive) {
+                            if (equityChosenBucket !== null) return;
+                            const isCorrect = idx === equitySpot.correctBucketIndex;
+                            setEquityChosenBucket(idx);
+                            setEquitySessionTotal((n) => n + 1);
+                            if (isCorrect) setEquitySessionCorrect((n) => n + 1);
+                            setEquityResults((prev) => {
+                              const next = [...prev];
+                              next[equitySpotIdx] = isCorrect;
+                              return next;
+                            });
+                            void store.recordEquityIntuitionAttempt(equitySpot.id, isCorrect);
+                          } else {
+                            void store.pickTrainerOption(idx);
+                          }
+                        }}
+                        showConfirm={false}
+                        ariaLabel={t('learn.trainer.heading')}
+                      />
+
+                      <div className={styles.trainerFeedbackRow} aria-live="polite">
+                        <p className={styles.trainerFeedbackText}>{trainerFeedback}</p>
+                        {(equityGuessActive ? equityChosenBucket !== null : trainerGrade !== null) && (
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              if (equityGuessActive) {
+                                const nextIdx = (equitySpotIdx + 1) % EQUITY_INTUITION_SPOTS.length;
+                                setEquitySpotIdx(nextIdx);
+                                setEquityChosenBucket(null);
+                                if (nextIdx === 0) {
+                                  setEquityResults(
+                                    Array.from({ length: EQUITY_INTUITION_SPOTS.length }, () => null),
+                                  );
+                                }
+                              } else {
+                                store.nextTrainerSpot();
+                              }
+                            }}
+                          >
+                            {isLastSpot
+                              ? t('learn.trainer.startOver')
+                              : t('learn.trainer.nextSpot')}
+                          </Button>
+                        )}
+                      </div>
+
+                      <p className={styles.trainerRecordLine}>
+                        {equityGuessActive
+                          ? `${t('learn.trainer.recordEquityGuess', {
+                              correct: formatNumber(equitySessionCorrect),
+                              total: formatNumber(equitySessionTotal),
+                            })}${
+                              recordSummary.equityGuessTotal > equitySessionTotal
+                                ? ` · ${t('learn.trainer.equityGuessAllTime', {
+                                    correct: formatNumber(recordSummary.equityGuessCorrect),
+                                    total: formatNumber(recordSummary.equityGuessTotal),
+                                  })}`
+                                : ''
+                            }`
+                          : trainerMode === 'pot_odds'
+                            ? t('learn.trainer.recordPotOdds', {
+                                correct: formatNumber(recordSummary.potOddsCorrect),
+                                total: formatNumber(recordSummary.potOddsTotal),
+                              })
+                            : t('learn.trainer.recordOuts', {
+                                correct: formatNumber(recordSummary.outsCorrect),
+                                total: formatNumber(recordSummary.outsTotal),
+                              })}
+                      </p>
+                    </div>
+                    )}
+                  </PanelSection>
+                </div>
               ) : null}
 
               <div className={styles.bridgeBar}>

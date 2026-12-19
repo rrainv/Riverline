@@ -1,10 +1,6 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
-import {
-  getNativeCapabilities,
-  isTauriDesktop,
-  type NativeCapabilities,
-} from '../../../domain/desktop/desktopBridge';
+import { isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import type {
   HomeNextStepAction,
   HomeNextStepItem,
@@ -25,6 +21,7 @@ import {
 import { Lamp, type LampMood } from '../../kit/lamp/Lamp';
 import { Panel } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
+import { cx } from '../../kit/state';
 import styles from './HomeRoom.module.css';
 
 export interface HomeRoomProps {
@@ -261,19 +258,6 @@ export function HomeRoom({
     () => Math.floor(Date.now() / 86_400_000) % HOME_WARMUP_SPOTS.length,
   );
   const [warmupChoice, setWarmupChoice] = useState<number | null>(null);
-  const [nativeCaps, setNativeCaps] = useState<NativeCapabilities | null>(null);
-  const isDesktop = isTauriDesktop();
-
-  useEffect(() => {
-    if (!isDesktop) return;
-    let alive = true;
-    void getNativeCapabilities().then((caps) => {
-      if (alive) setNativeCaps(caps);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [isDesktop]);
 
   const triggerCardFidget = () => {
     const now = Date.now();
@@ -301,6 +285,7 @@ export function HomeRoom({
   const momentum = store.studyMomentumSignal.value;
   const leakMap = store.leakMapSignal.value;
   const topLeak = store.topLeakSignal.value;
+  const showProgressWing = loading || topLeak !== null || weekly.hasAnyActivity;
   const nextSteps = store.nextStepsSignal.value;
   const nightCard = store.nightCardSignal.value;
   const offers = store.offersSignal.value;
@@ -515,48 +500,11 @@ export function HomeRoom({
     <div className={styles.room}>
 
       {/* Symmetrical 3-Column Card Room Stage (matches C · Card Room mockup) */}
-      <div className={styles.cardRoomStage}>
-        {/* Left Wing: Extra Tools & Study Context (Leak Map + Night & This Week) */}
+      <div className={cx(styles.cardRoomStage, !showProgressWing && styles.cardRoomStageNoWing)}>
+        {/* Left wing: leak map and this week. With nothing recorded yet the hero
+            already says so, so the wing steps aside and the table gets the room. */}
+        {showProgressWing && (
         <div className={styles.wingCol}>
-          <Panel as="section">
-            <div className={styles.engineStatusCard}>
-              <svg
-                className={styles.panelWatermark}
-                viewBox="0 0 120 44"
-                aria-hidden="true"
-              >
-                <path
-                  d="M2 36 C 22 34, 34 14, 54 18 C 72 22, 86 8, 118 6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                <circle cx="54" cy="18" r="2.5" fill="currentColor" />
-                <circle cx="118" cy="6" r="2.5" fill="currentColor" />
-              </svg>
-              <div className={styles.leakHeader}>
-                <span className={styles.eyebrow}>{loc('Solver Engine', 'Движок солвера', 'מנוע הסולבר')}</span>
-                <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
-                  {loc('Open Solver', 'Открыть солвер', 'פתח סולבר')}
-                </Button>
-              </div>
-              <div className={styles.engineBadgeRow}>
-                <span className={styles.engineBadgeAccent} dir="ltr">
-                  <span className={styles.engineDotLive} aria-hidden="true" />
-                  {isDesktop && nativeCaps
-                    ? `Rust Native · ${nativeCaps.cpuThreads}T`
-                    : loc('Web DCFR Core', 'Web DCFR ядро', 'ליבת Web DCFR')}
-                </span>
-                <span className={styles.engineBadge}>
-                  {nativeCaps?.loadedOnnxModel
-                    ? `${loc('Neural', 'Нейросеть', 'מודל עצבי')}: ${nativeCaps.loadedOnnxModel}`
-                    : loc('Neural Flop: Standby', 'Нейро-флоп: ожидание', 'פלופ עצבי: המתנה')}
-                </span>
-              </div>
-            </div>
-          </Panel>
-
           <Panel
             as="section"
             tier={
@@ -705,6 +653,7 @@ export function HomeRoom({
             )}
           </Panel>
         </div>
+        )}
 
         {/* Center Mosaic: Hero Tile + 2-Tile Bottom Bento Row wrapping underneath */}
         <div className={styles.bentoCenterCol}>

@@ -24,6 +24,10 @@
     max-block-size: 920px;
     overflow: hidden;
   }
+
+  .cardRoomStageNoWing {
+    grid-template-columns: minmax(0, 1fr) minmax(268px, 360px);
+  }
 }
 
 .wingCol {
@@ -41,14 +45,10 @@
 }
 
 .wingCol > :nth-child(1) {
-  flex: 0.78 1 0;
-}
-
-.wingCol > :nth-child(2) {
   flex: 0.95 1 0;
 }
 
-.wingCol > :nth-child(3) {
+.wingCol > :nth-child(2) {
   flex: 1.4 1 0;
 }
 
@@ -896,63 +896,6 @@
 :global([data-motion='reduced']) .offerTile:hover,
 :global([data-motion='reduced']) .offerTile:active {
   transform: none;
-}
-
-.engineStatusCard {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  overflow: hidden;
-}
-
-.panelWatermark {
-  position: absolute;
-  inset-inline-end: -6px;
-  inset-block-end: -6px;
-  inline-size: 112px;
-  block-size: 42px;
-  color: var(--accent);
-  opacity: 0.14;
-  pointer-events: none;
-}
-
-.engineBadgeRow {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-2);
-}
-
-.engineBadge,
-.engineBadgeAccent {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line2);
-  background: var(--tint);
-  font-family: var(--font-num);
-  font-size: var(--fs-caption);
-  line-height: 1.1;
-  color: var(--text2);
-}
-
-.engineBadgeAccent {
-  border-color: var(--accent);
-  background: var(--sel-bg);
-  color: var(--accent-text);
-  font-weight: var(--fw-semibold);
-}
-
-.engineDotLive {
-  inline-size: 7px;
-  block-size: 7px;
-  border-radius: var(--radius-pill);
-  background: var(--ok);
-  box-shadow: 0 0 8px var(--ok);
-  flex: none;
 }
 
 .leakWatermark {

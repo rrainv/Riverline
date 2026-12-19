@@ -147,6 +147,7 @@
   /* ---- Space scale */
   --sp-1: 2px; --sp-2: 4px; --sp-3: 6px; --sp-4: 8px; --sp-5: 12px; --sp-6: 16px; --sp-7: 18px; --sp-8: 24px; --sp-9: 32px;
   --gutter: var(--sp-7);       /* between panels */
+  --room-max: 1760px;          /* widest a room's content grows; wider screens centre it */
   --panel-pad: var(--sp-7);    /* inside panels */
 
   /* ---- Radius */
