@@ -14,7 +14,10 @@ import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { SegmentedControl } from '../../kit/choice/Choice';
 import { Panel } from '../../kit/panel/Panel';
-import { GuidedTour } from '../../kit/tour/GuidedTour';
+import {
+  openBeginnerWalkthrough,
+  openWelcomeSetup,
+} from '../../../domain/onboarding/onboardingPrefs';
 import styles from '../SettingsRoom.module.css';
 
 interface LicenceRow {
@@ -101,7 +104,6 @@ const THIRD_PARTY_LICENCES: readonly LicenceRow[] = [
 
 export function SettingsAboutSection() {
   const [diagStatus, setDiagStatus] = useState<string | null>(null);
-  const [tourOpen, setTourOpen] = useState(false);
   const [threadCap, setThreadCap] = useState<SolverThreadMode>(() => loadSolverThreadCap());
   const hwThreads = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
   const recommendedThreads = getRecommendedThreadCount(hwThreads);
@@ -156,8 +158,11 @@ export function SettingsAboutSection() {
           <Button variant="secondary" onClick={() => void handleCopyDiagnostics()}>
             {loc('Copy diagnostics bundle', 'Скопировать отчёт', 'העתק דוח אבחון')}
           </Button>
-          <Button variant="secondary" onClick={() => setTourOpen(true)}>
-            {loc('60-second guided tour', 'Тур за 60 секунд', 'סיור מודרך (60 שניות)')}
+          <Button variant="primary" onClick={() => openBeginnerWalkthrough()}>
+            {loc('Start beginner walkthrough', 'Запустить обучающий тур', 'התחל סיור למתחילים')}
+          </Button>
+          <Button variant="secondary" onClick={() => openWelcomeSetup()}>
+            {loc('Reopen welcome setup', 'Открыть экран приветствия', 'פתח שוב את מסך הפתיחה')}
           </Button>
           {diagStatus && <span className={styles.bodyText}>{diagStatus}</span>}
         </div>
@@ -191,7 +196,6 @@ export function SettingsAboutSection() {
           ]}
         />
       </Panel>
-      <GuidedTour open={tourOpen} onClose={() => setTourOpen(false)} />
 
       <div className={styles.grid}>
         <Panel as="div" title={t('settings.about.studyTitle')}>

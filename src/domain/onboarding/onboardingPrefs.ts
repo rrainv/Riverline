@@ -1,3 +1,5 @@
+import { signal } from '@preact/signals';
+
 export type OnboardingGoal = 'nights' | 'study' | 'solver';
 
 export interface OnboardingState {
@@ -62,4 +64,27 @@ export function shouldAutoOpenWelcome(): boolean {
     return false;
   }
   return !loadOnboardingState().welcomeCompleted;
+}
+
+/** Top-level reactive triggers so Settings, TopBar, or Command Palette can launch onboarding anytime. */
+export const welcomeOpenSignal = signal<boolean>(shouldAutoOpenWelcome());
+export const tourOpenSignal = signal<boolean>(false);
+
+export function openWelcomeSetup(): void {
+  tourOpenSignal.value = false;
+  welcomeOpenSignal.value = true;
+}
+
+export function openBeginnerWalkthrough(): void {
+  welcomeOpenSignal.value = false;
+  tourOpenSignal.value = true;
+}
+
+export function closeWelcomeSetup(): void {
+  welcomeOpenSignal.value = false;
+}
+
+export function closeBeginnerWalkthrough(): void {
+  saveOnboardingState({ tourCompleted: true });
+  tourOpenSignal.value = false;
 }
