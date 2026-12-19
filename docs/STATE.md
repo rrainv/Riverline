@@ -20,7 +20,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 | Gate | Result |
 |---|---|
 | `npm run typecheck` | exit 0 |
-| `npm test` | 110 files, 406 tests passed (before the health pass; focused re-runs after it pass) |
+| `npm test` | 110 files, 406 tests passed (after the health pass) |
 | `npm run golden` | 2 files, 5 tests passed |
 | `npm run check:raw`, `npm run check:copy` | ok |
 | `npm run audit:layout` (full) | exit 1: 150 failures, all in kit specimen sheets (`kit_button` long Russian label, `kit_choice`); 812 before Wave AC |
