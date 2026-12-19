@@ -16,6 +16,9 @@ const NARRATIVE_FILES = [
 const COPY_DASH_FILES = [
   'src/ui/kit/hover-card/pokerGlossary.ts',
   'src/ui/kit/hover-card/SmartHoverCard.tsx',
+  'src/ui/rooms/nights/NightsRoom.tsx',
+  'src/ui/rooms/learn/LearnPathView.tsx',
+  'src/domain/learn/gtoConcepts.ts',
 ];
 const LOCALE_FILES = [
   'src/i18n/locales/en.ts',

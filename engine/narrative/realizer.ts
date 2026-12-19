@@ -250,7 +250,9 @@ export function realizeHandStory(facts: HandStoryFacts, locale: NarrativeLocale)
       ? `Вы на ${bidiLtr(facts.heroPosition)} с ${heroCardsStr}.`
       : locale === 'he'
         ? `אתה בעמדת ${bidiLtr(facts.heroPosition)} עם ${heroCardsStr}.`
-        : `You held ${heroCardsStr} in ${bidiLtr(facts.heroPosition)}.`;
+        : facts.heroPosition === 'BTN'
+          ? `You held ${heroCardsStr} on the ${bidiLtr(facts.heroPosition)}.`
+          : `You held ${heroCardsStr} in ${bidiLtr(facts.heroPosition)}.`;
 
   const actionVerb = (
     a: HandStoryFacts['actions'][number]['action'],
@@ -261,18 +263,18 @@ export function realizeHandStory(facts: HandStoryFacts, locale: NarrativeLocale)
     if (locale === 'ru') {
       if (a === 'fold') return isHero ? 'сфолдили' : 'сфолдил';
       if (a === 'check') return isHero ? 'чекнули' : 'чекнул';
-      if (a === 'call') return isHero ? `заколлировали${amtStr}` : `заколлировал${amtStr}`;
+      if (a === 'call') return isHero ? `заколлили${amtStr}` : `заколлил${amtStr}`;
       if (a === 'bet') return isHero ? `поставили${amtStr}` : `поставил${amtStr}`;
       if (a === 'raise') return isHero ? `сделали рейз${amtStr}` : `сделал рейз${amtStr}`;
       return isHero ? `пошли в олл-ин${amtStr}` : `пошёл в олл-ин${amtStr}`;
     }
     if (locale === 'he') {
-      if (a === 'fold') return 'קיפל';
-      if (a === 'check') return 'צ׳ק';
-      if (a === 'call') return `השווה${amtStr}`;
-      if (a === 'bet') return `הימר${amtStr}`;
-      if (a === 'raise') return `העלה${amtStr}`;
-      return `אול-אין${amtStr}`;
+      if (a === 'fold') return isHero ? 'קיפלת' : 'קיפל';
+      if (a === 'check') return isHero ? 'עשית צ׳ק' : 'צ׳ק';
+      if (a === 'call') return isHero ? `השווית${amtStr}` : `השווה${amtStr}`;
+      if (a === 'bet') return isHero ? `הימרת${amtStr}` : `הימר${amtStr}`;
+      if (a === 'raise') return isHero ? `העלית${amtStr}` : `העלה${amtStr}`;
+      return isHero ? `הלכת אול-אין${amtStr}` : `הלך אול-אין${amtStr}`;
     }
     if (a === 'fold') return 'folded';
     if (a === 'check') return 'checked';
@@ -289,13 +291,15 @@ export function realizeHandStory(facts: HandStoryFacts, locale: NarrativeLocale)
     const stActs = facts.actions.filter((a) => a.street === st);
     if (stActs.length === 0) continue;
     const summary = stActs
-      .map((a) => {
+      .map((a, idx) => {
         const who = a.isHero
           ? locale === 'ru'
             ? 'Вы'
             : locale === 'he'
               ? 'אתה'
-              : 'You'
+              : st === 'preflop' && idx === 0
+                ? 'You'
+                : 'you'
           : bidiLtr(a.actor);
         return `${who} ${actionVerb(a.action, a.isHero, a.amountBb)}`;
       })

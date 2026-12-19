@@ -465,11 +465,11 @@
   color: var(--card-red);
 }
 
-:global([data-four-color='true']) .miniCardDiamond {
+:global([data-deck-colors='four']) .miniCardDiamond {
   color: var(--card-blue);
 }
 
-:global([data-four-color='true']) .miniCardClub {
+:global([data-deck-colors='four']) .miniCardClub {
   color: var(--card-green);
 }
 

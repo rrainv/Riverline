@@ -623,7 +623,7 @@ export const he: MessageCatalogue = {
   'recorder.tier.knownCardsDetail': 'התשלומים והידיים הגלויות חושבו לפי כללי השואודאון המדויקים.',
   'recorder.preset.label': 'חוקי שולחן',
   'recorder.preset.sixMax': '6-max · 100 bb · 0.5/1 bb',
-  'recorder.preset.homeGame': 'ערב פוקר · 50 bb · ₪0.5/₪1',
+  'recorder.preset.homeGame': 'ערב פוקר · \u206650 bb · ₪0.5/₪1\u2069',
   'recorder.seats.label': 'מושבים',
   'recorder.seats.six': '6 מושבים',
   'recorder.seats.eight': '8 מושבים',

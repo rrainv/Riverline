@@ -99,28 +99,36 @@ export function NightsRoom({
         ? ('coral' as const)
         : ('brass' as const);
 
+    const ruPlural = (n: number, one: string, few: string, many: string) => {
+      const m10 = n % 10;
+      const m100 = n % 100;
+      if (m10 === 1 && m100 !== 11) return one;
+      if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+      return many;
+    };
+    const handsHe = handsCount === 1 ? 'יד אחת מתועדת' : `${handsCount} ידיים מתועדות`;
     const message = isSettled
       ? loc(
           `${night.session.title} is settled with ${playerCount} players and ${totalInText} total in (${handsCount} ${handsCount === 1 ? 'hand' : 'hands'} logged).`,
           `${night.session.title} закрыт: ${playerCount} игроков, всего в игре ${totalInText} (записано раздач: ${handsCount}).`,
-          `${night.session.title} סגור ומאוזן עם ${playerCount} שחקנים וסה"כ ${totalInText} בשולחן (${handsCount} ידיים מתועדות).`,
+          `${night.session.title} סגור ומאוזן עם ${playerCount} שחקנים וסה"כ ${totalInText} בשולחן (${handsHe}).`,
         )
       : readiness?.ok
         ? loc(
-            `Ledger balanced at ${totalInText} across ${playerCount} players — ready to settle in ${transferCount} transfer${transferCount === 1 ? '' : 's'}.`,
-            `Баланс сошёлся на ${totalInText} (${playerCount} игроков) — готово к расчёту за ${transferCount} перевод(а).`,
-            `המאזן סגור על ${totalInText} בין ${playerCount} שחקנים — מוכן להתחשבנות ב-${transferCount} העברות.`,
+            `Ledger balanced at ${totalInText} across ${playerCount} players. Ready to settle in ${transferCount} transfer${transferCount === 1 ? '' : 's'}.`,
+            `Баланс сошёлся на ${totalInText} (${playerCount} игроков). Готово к расчёту за ${transferCount} ${ruPlural(transferCount, 'перевод', 'перевода', 'переводов')}.`,
+            `המאזן סגור על ${totalInText} בין ${playerCount} שחקנים. מוכן להתחשבנות ב-${transferCount === 1 ? 'העברה אחת' : `${transferCount} העברות`}.`,
           )
         : isImbalanced
           ? loc(
-              `Ledger is off by ${onTableText} (${totalInText} in vs ${totalOutText} out) — check stacks or reconcile in Settle.`,
-              `Расхождение в балансе ${onTableText} (вход ${totalInText}, выход ${totalOutText}) — проверьте стеки или выровняйте в расчёте.`,
-              `יש הפרש של ${onTableText} במאזן (נכנס ${totalInText} מול יצא ${totalOutText}) — בדקו ספירה או אזנו בהתחשבנות.`,
+              `Ledger is off by ${onTableText} (${totalInText} in vs ${totalOutText} out). Check stacks or reconcile in Settle.`,
+              `Расхождение в балансе ${onTableText} (вход ${totalInText}, выход ${totalOutText}). Проверьте стеки или выровняйте в расчёте.`,
+              `יש הפרש של ${onTableText} במאזן (נכנס ${totalInText} מול יצא ${totalOutText}). בדקו ספירה או אזנו בהתחשבנות.`,
             )
           : loc(
-              `${night.session.title}: ${playerCount} players, ${totalInText} in (${totalBuyIns} buy-ins), ${playingCount} still playing — log standout hands while fresh.`,
-              `${night.session.title}: ${playerCount} игроков, ${totalInText} в банке (${totalBuyIns} бай-ин.), ещё играют ${playingCount} — запишите ключевые раздачи по горячим следам.`,
-              `${night.session.title}: ${playerCount} שחקנים, ${totalInText} בקופה (${totalBuyIns} כניסות), ${playingCount} עדיין משחקים — תעדו ידיים מרכזיות בזמן אמת.`,
+              `${night.session.title}: ${playerCount} players, ${totalInText} in (${totalBuyIns} buy-in${totalBuyIns === 1 ? '' : 's'}), ${playingCount} still playing. Log standout hands while fresh.`,
+              `${night.session.title}: ${playerCount} игроков, ${totalInText} в банке (${totalBuyIns} ${ruPlural(totalBuyIns, 'бай-ин', 'бай-ина', 'бай-инов')}), ещё играют ${playingCount}. Запишите ключевые раздачи по горячим следам.`,
+              `${night.session.title}: ${playerCount} שחקנים, ${totalInText} בקופה (${totalBuyIns === 1 ? 'כניסה אחת' : `${totalBuyIns} כניסות`}), ${playingCount} עדיין משחקים. תעדו ידיים מרכזיות בזמן אמת.`,
             );
 
     const bullets: TeacherBullet[] = [
@@ -142,9 +150,9 @@ export function NightsRoom({
             )
           : isImbalanced
             ? loc(
-                `Discrepancy of ${onTableText} remains — open Settle to assign or split it.`,
-                `Остаётся расхождение ${onTableText} — откройте «Расчёт» для выравнивания.`,
-                `נשאר הפרש של ${onTableText} — פתחו התחשבנות כדי לשייך או לחלק.`,
+                `Discrepancy of ${onTableText} remains. Open Settle to assign or split it.`,
+                `Остаётся расхождение ${onTableText}. Откройте «Расчёт» для выравнивания.`,
+                `נשאר הפרש של ${onTableText}. פתחו התחשבנות כדי לשייך או לחלק.`,
               )
             : loc(
                 `${cashedOutCount}/${playerCount} cashed out · ${onTableText} still on the felt.`,
@@ -157,14 +165,14 @@ export function NightsRoom({
         detail:
           handsCount > 0
             ? loc(
-                `${handsCount} hand${handsCount === 1 ? '' : 's'} linked to this night — ready for morning-after Review.`,
-                `Привязано раздач: ${handsCount} — готовы к разбору на следующий день.`,
-                `${handsCount} ידיים מקושרות לערב זה — מוכנות לניתוח ב-Review.`,
+                `${handsCount} hand${handsCount === 1 ? '' : 's'} linked to this night. Ready for morning-after Review.`,
+                `Привязано раздач: ${handsCount}. Готовы к разбору на следующий день.`,
+                `${handsCount === 1 ? 'יד אחת מקושרת לערב זה. מוכנה לניתוח בסקירה.' : `${handsCount} ידיים מקושרות לערב זה. מוכנות לניתוח בסקירה.`}`,
               )
             : loc(
-                'No hands logged yet — jot down big pots in shorthand for morning-after study.',
-                'Раздач пока нет — запишите крупные банки шортхэндом для разбора.',
-                'עדיין לא תועדו ידיים — רשמו קופות גדולות בקיצור ללימוד למחרת.',
+                'No hands logged yet. Jot down big pots in shorthand for morning-after study.',
+                'Раздач пока нет. Запишите крупные банки шортхэндом для разбора.',
+                'עדיין לא תועדו ידיים. רשמו קופות גדולות בקיצור ללימוד למחרת.',
               ),
       },
     ];

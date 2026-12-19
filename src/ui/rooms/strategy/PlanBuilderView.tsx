@@ -343,11 +343,11 @@ export function PlanBuilderView({ store, onDrillSpot }: PlanBuilderViewProps) {
         </Panel>
 
         <Panel label={t('strategy.builder.openSummaryTitle')}>
-          <div className={styles.openBigStat}>
-            <PokerNotation>
-              {projection.openCombos > 0 ? `${projection.openPct}%` : '—'}
-            </PokerNotation>
-          </div>
+          {projection.openCombos > 0 && (
+            <div className={styles.openBigStat}>
+              <PokerNotation>{`${projection.openPct}%`}</PokerNotation>
+            </div>
+          )}
           <p className={styles.bodyText}>
             {projection.openCombos > 0
               ? tNodes('strategy.builder.openSummaryText', {
