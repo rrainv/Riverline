@@ -691,7 +691,7 @@
 
 .lobbyCardWatermark {
   position: absolute;
-  inset-inline-end: -8px;
+  inset-inline-end: 0;
   inset-block-start: 8px;
   inline-size: 168px;
   block-size: 76px;

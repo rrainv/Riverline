@@ -617,7 +617,7 @@
 
 .labSlider {
   inline-size: 100%;
-  min-block-size: var(--sp-8);
+  min-block-size: var(--h-chip);
   accent-color: var(--accent);
   cursor: pointer;
 }

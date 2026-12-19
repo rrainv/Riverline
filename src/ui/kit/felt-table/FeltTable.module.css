@@ -208,10 +208,14 @@
   color: var(--on-felt2);
 }
 
-/* Pure transform-based travelling action ring */
+/* Pure transform-based travelling action ring. The mover is a full-size box
+   translated across the felt; clipping here (with room for the ring at an edge
+   seat) stops that box from widening every container around the table. */
 .ringLayer {
   position: absolute;
   inset: 0;
+  overflow: clip;
+  overflow-clip-margin: var(--sp-9);
   pointer-events: none;
   z-index: var(--z-table);
 }
