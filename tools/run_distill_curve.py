@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Wave 1A Distillation Learning Curve (Q1 from SOLVER_SECOND_OPINION_V2.md).
+Wave 1A Distillation Learning Curve (Q1 from docs/archive/solver/SOLVER_SECOND_OPINION_V2.md).
 
 Separates data-bound vs architecture-bound distillation error by sweeping synthetic
 row multipliers (1x, 3x, 6x, 12x) across three student architectures:
