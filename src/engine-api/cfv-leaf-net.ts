@@ -36,12 +36,24 @@ export interface CfvLeafPrediction {
 let cachedModel: CfvLeafNetModel | null = null;
 let loadingPromise: Promise<CfvLeafNetModel | null> | null = null;
 
+const MAX_CFV_INPUT_DIM = 4096;
+const MAX_CFV_HIDDEN_DIM = 4096;
+const MAX_CFV_OUTPUT_DIM = 1024;
+
+export function resetCfvLeafNetCache(): void {
+  cachedModel = null;
+  loadingPromise = null;
+}
+
 /**
  * Parses Riverline's compact "RCFV" v1 int8-quantized binary format.
  * Layout: "RCFV" (4B) | version u32 | inDim u32 | h1Dim u32 | h2Dim u32 | outDim u32
  * followed by 3 layers: [scale f32 | bias f32[out] | weights int8[in * out]].
  */
 export function parseCfvLeafNetBinary(buffer: ArrayBuffer): CfvLeafNetModel {
+  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 24) {
+    throw new Error('CFV leaf model buffer truncated (< 24 bytes)');
+  }
   const view = new DataView(buffer);
   const magic =
     String.fromCharCode(view.getUint8(0)) +
@@ -59,23 +71,49 @@ export function parseCfvLeafNetBinary(buffer: ArrayBuffer): CfvLeafNetModel {
   const h1Dim = view.getUint32(12, true);
   const h2Dim = view.getUint32(16, true);
   const outDim = view.getUint32(20, true);
-  if (inDim !== CFV_FEATURE_DIM || outDim !== CFV_OUTPUT_DIM) {
-    throw new Error(`Unexpected CFV model dims: ${inDim} -> ${outDim}`);
+  if (inDim < 1 || inDim > MAX_CFV_INPUT_DIM || inDim !== CFV_FEATURE_DIM) {
+    throw new Error(`Invalid CFV input dim: ${inDim}`);
+  }
+  if (h1Dim < 1 || h1Dim > MAX_CFV_HIDDEN_DIM) {
+    throw new Error(`Invalid CFV hidden dim: ${h1Dim}`);
+  }
+  if (h2Dim !== h1Dim) {
+    throw new Error(`CFV residual hidden dims mismatch: ${h1Dim} !== ${h2Dim}`);
+  }
+  if (outDim < 1 || outDim > MAX_CFV_OUTPUT_DIM || outDim !== CFV_OUTPUT_DIM) {
+    throw new Error(`Invalid CFV output dim: ${outDim}`);
+  }
+  const layerBytes = (iDim: number, oDim: number): number => 4 + oDim * 4 + iDim * oDim;
+  const expectedBytes =
+    24 + layerBytes(inDim, h1Dim) + layerBytes(h1Dim, h2Dim) + layerBytes(h2Dim, outDim);
+  if (buffer.byteLength !== expectedBytes) {
+    throw new Error(`Invalid CFV model byte length: ${buffer.byteLength} !== ${expectedBytes}`);
   }
 
   let offset = 24;
   const readLayer = (iDim: number, oDim: number): CfvLeafNetLayer => {
     const scale = view.getFloat32(offset, true);
+    if (!Number.isFinite(scale)) {
+      throw new Error('Non-finite CFV layer scale');
+    }
     offset += 4;
     const bias = new Float32Array(oDim);
     for (let o = 0; o < oDim; o += 1) {
-      bias[o] = view.getFloat32(offset, true);
+      const b = view.getFloat32(offset, true);
+      if (!Number.isFinite(b)) {
+        throw new Error('Non-finite CFV layer bias');
+      }
+      bias[o] = b;
       offset += 4;
     }
     const wLen = iDim * oDim;
     const weights = new Float32Array(wLen);
     for (let k = 0; k < wLen; k += 1) {
-      weights[k] = view.getInt8(offset + k) * scale;
+      const w = view.getInt8(offset + k) * scale;
+      if (!Number.isFinite(w)) {
+        throw new Error('Non-finite CFV layer weight');
+      }
+      weights[k] = w;
     }
     offset += wLen;
     return { inDim: iDim, outDim: oDim, weights, bias };
@@ -96,17 +134,25 @@ export async function loadCfvLeafNet(
   if (cachedModel) return cachedModel;
   if (loadingPromise) return loadingPromise;
   if (typeof fetch !== 'function') return null;
-  loadingPromise = (async () => {
+  let pending: Promise<CfvLeafNetModel | null> | null = null;
+  pending = (async () => {
     try {
       const resp = await fetch(url);
-      if (!resp.ok) return null;
+      if (!resp.ok) {
+        if (loadingPromise === pending) loadingPromise = null;
+        return null;
+      }
       const buf = await resp.arrayBuffer();
       return parseCfvLeafNetBinary(buf);
     } catch {
+      if (loadingPromise === pending) loadingPromise = null;
       return null;
     }
   })();
-  return loadingPromise;
+  if (!cachedModel) {
+    loadingPromise = pending;
+  }
+  return pending;
 }
 
 export function getCachedCfvLeafNet(): CfvLeafNetModel | null {

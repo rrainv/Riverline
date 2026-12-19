@@ -703,4 +703,55 @@ describe('ReviewRoom integration', () => {
     store.dispose();
     engine.dispose();
   });
+
+  it('steps decisions with ArrowRight/ArrowLeft in LTR and inverts ArrowLeft/ArrowRight in RTL', async () => {
+    const engine = createEngineClient({ mode: 'inline' });
+    const repo = createStudyRepository(createMemoryStudyBackend());
+    const store = createReviewStore({
+      engine,
+      repository: repo,
+      autoLoadSaved: false,
+    });
+
+    render(<ReviewRoom store={store} />, host);
+    await waitUntil(() => !store.decisionEvaluationSignal.value.isLoading);
+
+    // Ensure at least 2 decisions exist on starter hand and start at decision 0
+    expect(store.replaySnapshotSignal.value.decisions.length).toBeGreaterThanOrEqual(2);
+    store.selectDecision(0);
+    await waitUntil(() => store.selectedDecisionIndexSignal.value === 0);
+
+    // LTR: ArrowRight steps forward (0 -> 1), ArrowLeft steps backward (1 -> 0)
+    document.documentElement.dir = 'ltr';
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await waitUntil(() => store.selectedDecisionIndexSignal.value === 1);
+    expect(store.selectedDecisionIndexSignal.value).toBe(1);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await waitUntil(() => store.selectedDecisionIndexSignal.value === 0);
+    expect(store.selectedDecisionIndexSignal.value).toBe(0);
+
+    // RTL: ArrowLeft steps forward (0 -> 1), ArrowRight steps backward (1 -> 0)
+    document.documentElement.dir = 'rtl';
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await waitUntil(() => store.selectedDecisionIndexSignal.value === 1);
+    expect(store.selectedDecisionIndexSignal.value).toBe(1);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await waitUntil(() => store.selectedDecisionIndexSignal.value === 0);
+    expect(store.selectedDecisionIndexSignal.value).toBe(0);
+
+    // j / k stay forward / backward in RTL too
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+    await waitUntil(() => store.selectedDecisionIndexSignal.value === 1);
+    expect(store.selectedDecisionIndexSignal.value).toBe(1);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
+    await waitUntil(() => store.selectedDecisionIndexSignal.value === 0);
+    expect(store.selectedDecisionIndexSignal.value).toBe(0);
+
+    document.documentElement.dir = 'ltr';
+    store.dispose();
+    engine.dispose();
+  });
 });

@@ -6,7 +6,8 @@
 //! byte-for-byte equality of every field that influences the solve.
 
 use crate::solver_commands::{
-    NativeFlopNeuralSolveRequest, NativeRiverNodeInput, NativeRiverSolveRequest, NativeTurnSolveRequest,
+    NativeFlopNeuralSolveRequest, NativePushFoldRequest, NativeRiverNodeInput,
+    NativeRiverSolveRequest, NativeRunoutRequest, NativeTurnSolveRequest,
 };
 
 /// Largest iteration count a request may ask for (guards against runaway solves).
@@ -75,10 +76,30 @@ fn valid_buckets(starts: &[usize], ends: &[usize], n: usize, what: &str) -> Resu
     if starts.len() != ends.len() {
         return Err(format!("{what}: bucket_starts and bucket_ends lengths differ"));
     }
-    for (s, e) in starts.iter().zip(ends.iter()) {
-        if s > e || *e > n {
+    if starts.is_empty() {
+        return Err(format!("{what}: buckets cannot be empty"));
+    }
+    if starts[0] != 0 {
+        return Err(format!("{what}: bucket_starts[0] must be 0, got {}", starts[0]));
+    }
+    for i in 0..starts.len() {
+        let s = starts[i];
+        let e = ends[i];
+        if s > e || e > n {
             return Err(format!("{what}: bucket range {s}..{e} is outside 0..{n}"));
         }
+        if i > 0 && s != ends[i - 1] {
+            return Err(format!(
+                "{what}: bucket {i} starts at {s}, expected {} (contiguous partition)",
+                ends[i - 1]
+            ));
+        }
+    }
+    if ends[ends.len() - 1] != n {
+        return Err(format!(
+            "{what}: final bucket ends at {}, expected {n}",
+            ends[ends.len() - 1]
+        ));
     }
     Ok(())
 }
@@ -97,6 +118,12 @@ pub fn validate_nodes(nodes: &[NativeRiverNodeInput], what: &str) -> Result<(), 
         }
         if !n.invest0.is_finite() || !n.invest1.is_finite() || n.invest0 < 0.0 || n.invest1 < 0.0 {
             return Err(format!("{what}: node {i} has an invalid investment"));
+        }
+        if n.is_terminal && n.terminal_reason > 1 {
+            return Err(format!(
+                "{what}: terminal node {i} has terminal_reason {} (expected 0 or 1)",
+                n.terminal_reason
+            ));
         }
         if !n.is_terminal {
             if n.action_next.is_empty() {
@@ -162,9 +189,7 @@ pub fn validate_river(req: &NativeRiverSolveRequest) -> Result<(), String> {
     valid_dcfr(req.alpha, req.beta, req.gamma)?;
     valid_iterations(req.max_iterations)?;
     finite_nonneg(req.target_exploitability_pct, "target_exploitability_pct")?;
-    if !req.normalization_z.is_finite() {
-        return Err("normalization_z is not finite".to_string());
-    }
+    finite_pos(req.normalization_z, "normalization_z")?;
     valid_cards(&req.card0, &req.card1, "river")?;
     let n = req.card0.len();
     if req.scores.len() != n {
@@ -240,6 +265,12 @@ pub fn validate_turn(req: &NativeTurnSolveRequest) -> Result<(), String> {
     }
     for (i, tpl) in req.river_templates.iter().enumerate() {
         if let Some(t) = tpl {
+            let tn = &req.turn_nodes[i];
+            if !tn.is_terminal || tn.terminal_reason == 0 {
+                return Err(format!(
+                    "river template {i} provided for non-terminal or fold turn node"
+                ));
+            }
             finite_pos(t.pot_at_river, "template pot_at_river")?;
             finite_nonneg(t.commit, "template commit")?;
             validate_nodes(&t.nodes, &format!("river template {i}"))?;
@@ -273,6 +304,124 @@ pub fn validate_flop(req: &NativeFlopNeuralSolveRequest) -> Result<(), String> {
         if !t.is_finite() || !(0.0..=1.0).contains(&t) {
             return Err("leaf_refresh_tolerance must be within 0..=1".to_string());
         }
+    }
+    Ok(())
+}
+
+pub fn validate_runouts_request(req: &NativeRunoutRequest) -> Result<(), String> {
+    if req.board.len() != 3 && req.board.len() != 4 {
+        return Err(format!(
+            "runouts: board length {} must be 3 (flop) or 4 (turn)",
+            req.board.len()
+        ));
+    }
+    if req.villains.is_empty() || req.villains.len() > 8 {
+        return Err(format!(
+            "runouts: villain count {} must be within 1..=8",
+            req.villains.len()
+        ));
+    }
+    if req.dead.len() > 47 {
+        return Err(format!(
+            "runouts: dead card count {} exceeds 47",
+            req.dead.len()
+        ));
+    }
+
+    let mut used = [false; NUM_CARDS as usize];
+    let mut mark_used = |c: u8, who: &str| -> Result<(), String> {
+        if c >= NUM_CARDS {
+            return Err(format!("runouts: invalid card code {c} in {who}"));
+        }
+        let idx = c as usize;
+        if used[idx] {
+            return Err(format!("runouts: duplicate card code {c} in {who}"));
+        }
+        used[idx] = true;
+        Ok(())
+    };
+
+    mark_used(req.hero[0], "hero")?;
+    mark_used(req.hero[1], "hero")?;
+    for &c in &req.board {
+        mark_used(c, "board")?;
+    }
+    for &c in &req.dead {
+        mark_used(c, "dead")?;
+    }
+
+    for (vi, v) in req.villains.iter().enumerate() {
+        if v[0] >= NUM_CARDS || v[1] >= NUM_CARDS {
+            return Err(format!(
+                "runouts: villain {vi} has invalid card ({}, {})",
+                v[0], v[1]
+            ));
+        }
+        if v[0] == v[1] {
+            return Err(format!(
+                "runouts: villain {vi} has duplicate card {}",
+                v[0]
+            ));
+        }
+        if used[v[0] as usize] || used[v[1] as usize] {
+            return Err(format!(
+                "runouts: villain {vi} overlaps hero, board, or dead cards"
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+pub fn validate_pushfold_request(req: &NativePushFoldRequest) -> Result<(), String> {
+    let n = req.stacks_bb.len();
+    if !(2..=9).contains(&n) {
+        return Err(format!(
+            "pushfold: stacks_bb length {n} must be within 2..=9"
+        ));
+    }
+    for (i, &s) in req.stacks_bb.iter().enumerate() {
+        if !s.is_finite() || s <= 0.0 || s > 250.0 {
+            return Err(format!(
+                "pushfold: stacks_bb[{i}] must be finite in (0.0, 250.0], got {s}"
+            ));
+        }
+    }
+    finite_pos(req.bb_bb, "pushfold bb_bb")?;
+    finite_nonneg(req.sb_bb, "pushfold sb_bb")?;
+    finite_nonneg(req.ante_bb, "pushfold ante_bb")?;
+    finite_nonneg(req.bb_ante_bb, "pushfold bb_ante_bb")?;
+    if !req.payouts.is_empty() {
+        if req.payouts.len() > n {
+            return Err(format!(
+                "pushfold: payouts length {} exceeds stacks_bb length {n}",
+                req.payouts.len()
+            ));
+        }
+        let mut sum = 0.0f64;
+        for (i, &p) in req.payouts.iter().enumerate() {
+            if !p.is_finite() || p < 0.0 {
+                return Err(format!(
+                    "pushfold: payouts[{i}] must be finite >= 0, got {p}"
+                ));
+            }
+            sum += p;
+        }
+        if sum <= 0.0 {
+            return Err("pushfold: payouts sum must be > 0 when payouts are provided".to_string());
+        }
+    }
+    if !(1..=2).contains(&req.max_callers) {
+        return Err(format!(
+            "pushfold: max_callers {} must be 1 or 2",
+            req.max_callers
+        ));
+    }
+    if !(1..=5_000).contains(&req.iters) {
+        return Err(format!(
+            "pushfold: iters {} must be within 1..=5000",
+            req.iters
+        ));
     }
     Ok(())
 }
@@ -581,5 +730,240 @@ mod tests {
         let mut c = river_req();
         c.gamma = 3.0;
         assert_ne!(fingerprint_river(&a), fingerprint_river(&c));
+    }
+
+    #[test]
+    fn buckets_require_contiguous_partition_and_terminal_reason_bounds() {
+        // Gap between buckets
+        let mut r = river_req();
+        r.bucket_starts = vec![0, 3];
+        r.bucket_ends = vec![2, 4];
+        assert!(validate_river(&r).is_err());
+
+        // Overlap / non-contiguous
+        let mut r = river_req();
+        r.bucket_starts = vec![0, 0];
+        r.bucket_ends = vec![1, 2];
+        assert!(validate_river(&r).is_err());
+
+        // Does not start at 0
+        let mut r = river_req();
+        r.bucket_starts = vec![1];
+        r.bucket_ends = vec![2];
+        assert!(validate_river(&r).is_err());
+
+        // Does not end at n
+        let mut r = river_req();
+        r.bucket_starts = vec![0];
+        r.bucket_ends = vec![1];
+        assert!(validate_river(&r).is_err());
+
+        // Empty buckets
+        let mut r = river_req();
+        r.bucket_starts = vec![];
+        r.bucket_ends = vec![];
+        assert!(validate_river(&r).is_err());
+
+        // Valid 2-bucket partition
+        let mut r = river_req();
+        r.bucket_starts = vec![0, 1];
+        r.bucket_ends = vec![1, 2];
+        assert!(validate_river(&r).is_ok());
+
+        // Invalid terminal_reason = 99
+        let mut r = river_req();
+        r.nodes[1].terminal_reason = 99;
+        assert!(validate_river(&r).unwrap_err().contains("terminal_reason"));
+    }
+
+    #[test]
+    fn turn_rejects_river_template_on_non_terminal_or_fold_node() {
+        let valid_tpl = NativeTurnRiverTemplateInput {
+            pot_at_river: 10.0,
+            commit: 0.0,
+            nodes: tree(),
+        };
+
+        // Non-terminal node 0 cannot have a river template
+        let mut r = turn_req();
+        r.river_templates[0] = Some(valid_tpl.clone());
+        assert!(validate_turn(&r).unwrap_err().contains("non-terminal or fold"));
+
+        // Fold terminal node (terminal_reason == 0) cannot have a river template
+        let mut r = turn_req();
+        r.turn_nodes[1].terminal_reason = 0;
+        r.river_templates[1] = Some(valid_tpl.clone());
+        assert!(validate_turn(&r).unwrap_err().contains("non-terminal or fold"));
+
+        // Showdown terminal node (terminal_reason == 1) accepts a valid river template
+        let mut r = turn_req();
+        r.river_templates[2] = Some(valid_tpl);
+        assert!(validate_turn(&r).is_ok());
+    }
+
+    #[test]
+    fn runouts_validation_guards_bounds_and_duplicates() {
+        let valid = NativeRunoutRequest {
+            hero: [51, 50],
+            villains: vec![[47, 46]],
+            board: vec![0, 17, 38],
+            dead: vec![],
+        };
+        assert!(validate_runouts_request(&valid).is_ok());
+
+        let mut bad = valid.clone();
+        bad.hero = [52, 50];
+        assert!(validate_runouts_request(&bad).is_err());
+
+        let mut bad = valid.clone();
+        bad.dead = vec![255];
+        assert!(validate_runouts_request(&bad).is_err());
+
+        let mut bad = valid.clone();
+        bad.board = vec![0, 17];
+        assert!(validate_runouts_request(&bad).is_err());
+
+        let mut bad = valid.clone();
+        bad.board = vec![0, 17, 38, 31, 12];
+        assert!(validate_runouts_request(&bad).is_err());
+
+        let mut bad = valid.clone();
+        bad.villains = vec![];
+        assert!(validate_runouts_request(&bad).is_err());
+
+        let mut bad = valid.clone();
+        bad.villains = vec![[47, 47]];
+        assert!(validate_runouts_request(&bad).is_err());
+
+        let mut bad = valid.clone();
+        bad.board = vec![51, 17, 38];
+        assert!(validate_runouts_request(&bad).is_err());
+
+        let mut bad = valid.clone();
+        bad.villains = vec![[0, 46]];
+        assert!(validate_runouts_request(&bad).is_err());
+    }
+
+    #[test]
+    fn pushfold_validation_guards_bounds_and_preserves_chipev_and_hu() {
+        let chipev_hu = NativePushFoldRequest {
+            stacks_bb: vec![10.0, 10.0],
+            payouts: vec![],
+            sb_bb: 0.5,
+            bb_bb: 1.0,
+            ante_bb: 0.0,
+            bb_ante_bb: 0.0,
+            max_callers: 1,
+            iters: 1000,
+        };
+        assert!(validate_pushfold_request(&chipev_hu).is_ok());
+
+        // HU with default max_callers = 2 is also valid (pushfold.rs clamps to 1)
+        let mut hu_mc2 = NativePushFoldRequest {
+            max_callers: 2,
+            ..NativePushFoldRequest {
+                stacks_bb: vec![10.0, 10.0],
+                payouts: vec![],
+                sb_bb: 0.5,
+                bb_bb: 1.0,
+                ante_bb: 0.0,
+                bb_ante_bb: 0.0,
+                max_callers: 2,
+                iters: 1000,
+            }
+        };
+        assert!(validate_pushfold_request(&hu_mc2).is_ok());
+
+        hu_mc2.max_callers = 0;
+        assert!(validate_pushfold_request(&hu_mc2).is_err());
+        hu_mc2.max_callers = 3;
+        assert!(validate_pushfold_request(&hu_mc2).is_err());
+
+        let bad_nan = NativePushFoldRequest {
+            stacks_bb: vec![f64::NAN, 10.0],
+            payouts: vec![],
+            sb_bb: 0.5,
+            bb_bb: 1.0,
+            ante_bb: 0.0,
+            bb_ante_bb: 0.0,
+            max_callers: 1,
+            iters: 200,
+        };
+        assert!(validate_pushfold_request(&bad_nan).is_err());
+
+        let bad_deep = NativePushFoldRequest {
+            stacks_bb: vec![300.0, 10.0],
+            payouts: vec![],
+            sb_bb: 0.5,
+            bb_bb: 1.0,
+            ante_bb: 0.0,
+            bb_ante_bb: 0.0,
+            max_callers: 1,
+            iters: 200,
+        };
+        assert!(validate_pushfold_request(&bad_deep).is_err());
+
+        let bad_payouts = NativePushFoldRequest {
+            stacks_bb: vec![10.0, 10.0, 10.0],
+            payouts: vec![0.0, 0.0],
+            sb_bb: 0.5,
+            bb_bb: 1.0,
+            ante_bb: 0.0,
+            bb_ante_bb: 0.0,
+            max_callers: 2,
+            iters: 200,
+        };
+        assert!(validate_pushfold_request(&bad_payouts).is_err());
+
+        let bad_neg_payout = NativePushFoldRequest {
+            stacks_bb: vec![10.0, 10.0, 10.0],
+            payouts: vec![50.0, -10.0],
+            sb_bb: 0.5,
+            bb_bb: 1.0,
+            ante_bb: 0.0,
+            bb_ante_bb: 0.0,
+            max_callers: 2,
+            iters: 200,
+        };
+        assert!(validate_pushfold_request(&bad_neg_payout).is_err());
+
+        let bad_bb = NativePushFoldRequest {
+            stacks_bb: vec![10.0, 10.0],
+            payouts: vec![],
+            sb_bb: 0.5,
+            bb_bb: 0.0,
+            ante_bb: 0.0,
+            bb_ante_bb: 0.0,
+            max_callers: 1,
+            iters: 200,
+        };
+        assert!(validate_pushfold_request(&bad_bb).is_err());
+
+        let bad_iters = NativePushFoldRequest {
+            stacks_bb: vec![10.0, 10.0],
+            payouts: vec![],
+            sb_bb: 0.5,
+            bb_bb: 1.0,
+            ante_bb: 0.0,
+            bb_ante_bb: 0.0,
+            max_callers: 1,
+            iters: 0,
+        };
+        assert!(validate_pushfold_request(&bad_iters).is_err());
+    }
+
+    #[test]
+    fn river_rejects_non_positive_normalization_z() {
+        let mut r = river_req();
+        r.normalization_z = 0.0;
+        assert!(validate_river(&r).unwrap_err().contains("normalization_z"));
+
+        let mut r = river_req();
+        r.normalization_z = -1.0;
+        assert!(validate_river(&r).unwrap_err().contains("normalization_z"));
+
+        let mut r = river_req();
+        r.normalization_z = f64::NAN;
+        assert!(validate_river(&r).unwrap_err().contains("normalization_z"));
     }
 }

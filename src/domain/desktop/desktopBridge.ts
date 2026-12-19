@@ -264,7 +264,7 @@ export async function solvePushFoldNative(
       bbBb: request.bbBb ?? 1.0,
       anteBb: request.anteBb ?? 0.0,
       bbAnteBb: request.bbAnteBb ?? 0.0,
-      maxCallers: request.maxCallers ?? 2,
+      maxCallers: request.maxCallers ?? (request.stacksBb.length === 2 ? 1 : 2),
       iters: request.iters ?? (request.stacksBb.length === 2 ? 1000 : 200),
     },
   });

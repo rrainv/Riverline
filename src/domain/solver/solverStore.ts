@@ -143,6 +143,14 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     readonly ipMap: Readonly<Record<string, number>>;
     readonly lineSummary: string;
   } | null = null;
+  let activeSolveSeq = 0;
+
+  type RangeHitSummary = {
+    readonly oop: { readonly twoPairPlusPct: number; readonly onePairPct: number; readonly drawsPct: number };
+    readonly ip: { readonly twoPairPlusPct: number; readonly onePairPct: number; readonly drawsPct: number };
+  };
+  let cachedRangeHitKey: string | null = null;
+  let cachedRangeHitValue: RangeHitSummary | null = null;
 
   function setBoardCard(slotIndex: number, card: string | null) {
     const next = [...boardSignal.value];
@@ -222,6 +230,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     }
 
     const menuCfg = BET_MENUS[betMenuPresetSignal.value];
+    const mySeq = ++activeSolveSeq;
     statusSignal.value = 'running';
     errorMessageSignal.value = null;
     progressSignal.value = { iteration: 0, maxIterations: streetSignal.value === 'river' ? 280 : 60, elapsedMs: 0, exploitabilityPctPot: null };
@@ -255,6 +264,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             params: { iterations: flopIters },
             targetExploitabilityPct: 0.5,
             onProgress(p) {
+              if (mySeq !== activeSolveSeq) return;
               progressSignal.value = {
                 iteration: p.iteration,
                 maxIterations: p.maxIterations,
@@ -265,6 +275,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             },
           },
         );
+        if (mySeq !== activeSolveSeq) return;
         statusSignal.value = res.stopReason === 'cancelled' ? 'cancelled' : 'solved';
         progressSignal.value = {
           iteration: res.iteration,
@@ -315,6 +326,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             params: { iterations: 280 },
             targetExploitabilityPct: 0.3,
             onProgress(p) {
+              if (mySeq !== activeSolveSeq) return;
               progressSignal.value = {
                 iteration: p.iteration,
                 maxIterations: p.maxIterations,
@@ -325,6 +337,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             },
           },
         );
+        if (mySeq !== activeSolveSeq) return;
         statusSignal.value = res.stopReason === 'cancelled' ? 'cancelled' : 'solved';
         progressSignal.value = {
           iteration: res.iteration,
@@ -378,6 +391,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             params: { iterations: turnIters },
             targetExploitabilityPct: 0.6,
             onProgress(p) {
+              if (mySeq !== activeSolveSeq) return;
               progressSignal.value = {
                 iteration: p.iteration,
                 maxIterations: p.maxIterations,
@@ -387,6 +401,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             },
           },
         );
+        if (mySeq !== activeSolveSeq) return;
         statusSignal.value = res.stopReason === 'cancelled' ? 'cancelled' : 'solved';
         progressSignal.value = {
           iteration: res.iteration,
@@ -423,6 +438,11 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
         }
       }
     } catch (err) {
+      if (mySeq !== activeSolveSeq) return;
+      if (err instanceof Error && err.message === 'Solve cancelled') {
+        statusSignal.value = 'cancelled';
+        return;
+      }
       statusSignal.value = 'error';
       errorMessageSignal.value = err instanceof Error ? err.message : String(err);
     }
@@ -482,12 +502,21 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     await confirmAndSolve();
   }
 
-  function getRangeHitComparison() {
-    const board = boardSignal.value;
+  function getRangeHitComparison(
+    board: readonly string[] = boardSignal.value,
+    deadCards: readonly string[] = deadCardsSignal.value,
+    oopRangeText: string = oopRangeTextSignal.value,
+    ipRangeText: string = ipRangeTextSignal.value,
+  ): RangeHitSummary | null {
     if (board.length < 3) return null;
-    const blocked = new Set<string>([...board, ...deadCardsSignal.value]);
-    const oopMap = parseRangeToComboWeights(oopRangeTextSignal.value, blocked);
-    const ipMap = parseRangeToComboWeights(ipRangeTextSignal.value, blocked);
+    const cacheKey = `${board.join(',')}|${deadCards.join(',')}|${oopRangeText}|${ipRangeText}`;
+    if (cacheKey === cachedRangeHitKey && cachedRangeHitValue !== null) {
+      return cachedRangeHitValue;
+    }
+
+    const blocked = new Set<string>([...board, ...deadCards]);
+    const oopMap = parseRangeToComboWeights(oopRangeText, blocked);
+    const ipMap = parseRangeToComboWeights(ipRangeText, blocked);
 
     const summarize = (map: Readonly<Record<string, number>>) => {
       let total = 0;
@@ -511,10 +540,13 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       };
     };
 
-    return {
+    const summary: RangeHitSummary = {
       oop: summarize(oopMap),
       ip: summarize(ipMap),
     };
+    cachedRangeHitKey = cacheKey;
+    cachedRangeHitValue = summary;
+    return summary;
   }
 
   async function setCustomNodeLock(

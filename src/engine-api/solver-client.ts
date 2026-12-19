@@ -86,27 +86,49 @@ function createWebSolverClient(): SolverClient {
   let activeResolve: ((res: SolverCompletionResult) => void) | null = null;
   let activeReject: ((err: Error) => void) | null = null;
   let activeProgressCb: ((p: SolverProgressSnapshot) => void) | undefined;
-  const inspectResolvers = new Map<string, (ins: SolvedNodeInspection | null) => void>();
+  const inspectResolvers = new Map<
+    string,
+    { resolve: (ins: SolvedNodeInspection | null) => void; reject: (err: Error) => void }
+  >();
   const conditionedRiverResolvers = new Map<
     string,
-    (spot: TurnConditionedRiverSpot | null) => void
+    { resolve: (spot: TurnConditionedRiverSpot | null) => void; reject: (err: Error) => void }
   >();
+
+  function rejectAllPending(err: Error): void {
+    const rejectActive = activeReject;
+    activeRunId = null;
+    activeResolve = null;
+    activeReject = null;
+    activeProgressCb = undefined;
+    rejectActive?.(err);
+
+    for (const entry of inspectResolvers.values()) {
+      entry.reject(err);
+    }
+    inspectResolvers.clear();
+
+    for (const entry of conditionedRiverResolvers.values()) {
+      entry.reject(err);
+    }
+    conditionedRiverResolvers.clear();
+  }
 
   function onMessage(msg: SolverWorkerResponse): void {
     if (msg.type === 'solver/inspect_result') {
-      const res = inspectResolvers.get(msg.requestId);
-      if (res) {
+      const entry = inspectResolvers.get(msg.requestId);
+      if (entry) {
         inspectResolvers.delete(msg.requestId);
-        res(msg.inspection);
+        entry.resolve(msg.inspection);
       }
       return;
     }
 
     if (msg.type === 'solver/conditioned_river_result') {
-      const res = conditionedRiverResolvers.get(msg.requestId);
-      if (res) {
+      const entry = conditionedRiverResolvers.get(msg.requestId);
+      if (entry) {
         conditionedRiverResolvers.delete(msg.requestId);
-        res(msg.spot);
+        entry.resolve(msg.spot);
       }
       return;
     }
@@ -164,6 +186,17 @@ function createWebSolverClient(): SolverClient {
       if (!worker) {
         worker = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' });
         worker.onmessage = (event: MessageEvent<SolverWorkerResponse>) => onMessage(event.data);
+        worker.onerror = (event: ErrorEvent) => {
+          const msg = event?.message ? `Solver worker error: ${event.message}` : 'Solver worker error';
+          if (worker) {
+            worker.terminate();
+            worker = null;
+          }
+          rejectAllPending(new Error(msg));
+        };
+        worker.onmessageerror = () => {
+          rejectAllPending(new Error('Solver worker message error'));
+        };
       }
       worker.postMessage(req);
       return;
@@ -182,7 +215,14 @@ function createWebSolverClient(): SolverClient {
     onProgress?: (progress: SolverProgressSnapshot) => void,
   ): Promise<SolverCompletionResult> {
     if (activeRunId) {
-      dispatch({ type: 'solver/cancel', requestId: activeRunId });
+      const priorRunId = activeRunId;
+      const priorReject = activeReject;
+      activeRunId = null;
+      activeResolve = null;
+      activeReject = null;
+      activeProgressCb = undefined;
+      dispatch({ type: 'solver/cancel', requestId: priorRunId });
+      priorReject?.(new Error('Solve cancelled'));
     }
     seq += 1;
     const requestId = `solve-${seq}`;
@@ -235,22 +275,29 @@ function createWebSolverClient(): SolverClient {
     inspectNode(nodeId) {
       seq += 1;
       const requestId = `inspect-${seq}`;
-      return new Promise<SolvedNodeInspection | null>((resolve) => {
-        inspectResolvers.set(requestId, resolve);
+      return new Promise<SolvedNodeInspection | null>((resolve, reject) => {
+        inspectResolvers.set(requestId, { resolve, reject });
         dispatch({ type: 'solver/inspect', requestId, nodeId });
       });
     },
     getConditionedRiverSpot(nodeId, riverCard) {
       seq += 1;
       const requestId = `cond-river-${seq}`;
-      return new Promise<TurnConditionedRiverSpot | null>((resolve) => {
-        conditionedRiverResolvers.set(requestId, resolve);
+      return new Promise<TurnConditionedRiverSpot | null>((resolve, reject) => {
+        conditionedRiverResolvers.set(requestId, { resolve, reject });
         dispatch({ type: 'solver/conditioned_river', requestId, nodeId, riverCard });
       });
     },
     cancel() {
       if (activeRunId) {
-        dispatch({ type: 'solver/cancel', requestId: activeRunId });
+        const priorRunId = activeRunId;
+        const priorReject = activeReject;
+        activeRunId = null;
+        activeResolve = null;
+        activeReject = null;
+        activeProgressCb = undefined;
+        dispatch({ type: 'solver/cancel', requestId: priorRunId });
+        priorReject?.(new Error('Solve cancelled'));
       }
     },
     terminate() {
@@ -258,9 +305,7 @@ function createWebSolverClient(): SolverClient {
         worker.terminate();
         worker = null;
       }
-      activeRunId = null;
-      activeResolve = null;
-      activeReject = null;
+      rejectAllPending(new Error('Solver terminated'));
     },
   };
 }

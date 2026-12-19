@@ -86,10 +86,16 @@
 }
 
 .progressFill {
+  inline-size: 100%;
   block-size: 100%;
   background: var(--accent);
   border-radius: var(--radius-pill);
-  transition: width var(--dur-2) var(--ease-out);
+  transform-origin: left center;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+:global([dir='rtl']) .progressFill {
+  transform-origin: right center;
 }
 
 .controls {

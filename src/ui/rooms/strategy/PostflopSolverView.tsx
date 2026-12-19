@@ -202,9 +202,15 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'SELECT') return;
+      if (e.defaultPrevented || e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'button, a, input, textarea, select, [role="button"], [role="gridcell"], [contenteditable]',
+        )
+      ) {
+        return;
+      }
       if (document.querySelector('[role="dialog"]')) return;
       if (subTab !== 'workbench') return;
       e.preventDefault();
@@ -1073,7 +1079,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   </Button>
                 ) : (
                   <Button
-                    variant="primary"
+                    variant={status === 'solved' ? 'secondary' : 'primary'}
                     onClick={() => {
                       playTableSound('card');
                       void solver.confirmAndSolve();
@@ -1615,56 +1621,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 </div>
 
                 <PanelSection label={t('strategy.solver.actionsHeading')}>
-                  {(() => {
-                    const sorted = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
-                    const top = sorted[0];
-                    const second = sorted[1];
-                    const actor = seatRoleLabel(inspection.player === 0 ? 'oop' : 'ip');
-                    const hit = solver.getRangeHitComparison();
-                    const nutNote =
-                      hit && Math.abs(hit.oop.twoPairPlusPct - hit.ip.twoPairPlusPct) >= 4
-                        ? hit.oop.twoPairPlusPct > hit.ip.twoPairPlusPct
-                          ? loc(
-                              ` ${seatRoleLabel('oop')} holds more strong hands (${formatNumber(hit.oop.twoPairPlusPct)}% vs ${formatNumber(hit.ip.twoPairPlusPct)}% 2P+).`,
-                              ` ${seatRoleLabel('oop')} имеет больше сильных рук (${formatNumber(hit.oop.twoPairPlusPct)}% против ${formatNumber(hit.ip.twoPairPlusPct)}% 2П+).`,
-                              ` ל-${seatRoleLabel('oop')} יש יותר ידיים חזקות (${formatNumber(hit.oop.twoPairPlusPct)}% לעומת ${formatNumber(hit.ip.twoPairPlusPct)}% 2P+).`,
-                            )
-                          : loc(
-                              ` ${seatRoleLabel('ip')} holds more strong hands (${formatNumber(hit.ip.twoPairPlusPct)}% vs ${formatNumber(hit.oop.twoPairPlusPct)}% 2P+).`,
-                              ` ${seatRoleLabel('ip')} имеет больше сильных рук (${formatNumber(hit.ip.twoPairPlusPct)}% против ${formatNumber(hit.oop.twoPairPlusPct)}% 2П+).`,
-                              ` ל-${seatRoleLabel('ip')} יש יותר ידיים חזקות (${formatNumber(hit.ip.twoPairPlusPct)}% לעומת ${formatNumber(hit.oop.twoPairPlusPct)}% 2P+).`,
-                            )
-                        : '';
-                    const topLabel = localizeSolverLabel(top?.label ?? '');
-                    const topPctStr = formatNumber(Math.round((top?.frequency ?? 0) * 100));
-                    const secondLabel = localizeSolverLabel(second?.label ?? '');
-                    const secondPctStr = formatNumber(Math.round((second?.frequency ?? 0) * 100));
-                    const headline = top
-                      ? top.frequency >= 0.65
-                        ? loc(
-                            `${actor} leans heavily on ${topLabel} (${topPctStr}%).${nutNote}`,
-                            `${actor} в основном выбирает ${topLabel} (${topPctStr}%).${nutNote}`,
-                            `${actor} נוטה חזק ל-${topLabel} (${topPctStr}%).${nutNote}`,
-                          )
-                        : second && second.frequency >= 0.15
-                          ? loc(
-                              `${actor} mixes ${topLabel} (${topPctStr}%) and ${secondLabel} (${secondPctStr}%).${nutNote}`,
-                              `${actor} миксует ${topLabel} (${topPctStr}%) и ${secondLabel} (${secondPctStr}%).${nutNote}`,
-                              `${actor} מערבב ${topLabel} (${topPctStr}%) ו-${secondLabel} (${secondPctStr}%).${nutNote}`,
-                            )
-                          : loc(
-                              `${actor} favors ${topLabel} (${topPctStr}%).${nutNote}`,
-                              `${actor} чаще выбирает ${topLabel} (${topPctStr}%).${nutNote}`,
-                              `${actor} מעדיף ${topLabel} (${topPctStr}%).${nutNote}`,
-                            )
-                      : '';
-                    return headline ? (
-                      <div className={styles.solverCoachBanner}>
-                        <Lamp size={28} mood="speaking" />
-                        <p className={styles.solverCoachText}>{headline}</p>
-                      </div>
-                    ) : null;
-                  })()}
                   <MixBar
                     wipeKey={inspection.nodeId}
                     segments={inspection.actions
@@ -1949,6 +1905,24 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         setMatrixMenu(null);
                       }}
                     />
+                  </div>
+                  <div className={styles.matrixColorKey} role="note" aria-label={t('strategy.solver.matrixHeading')}>
+                    <span className={styles.matrixColorKeyItem}>
+                      <span className={`${styles.matrixColorSwatch} ${styles.swatchBetRaise}`} aria-hidden="true" />
+                      <span>{loc('Bet / Raise', 'Бет / Рейз', 'הימור / העלאה')}</span>
+                    </span>
+                    <span className={styles.matrixColorKeyItem}>
+                      <span className={`${styles.matrixColorSwatch} ${styles.swatchCheckCall}`} aria-hidden="true" />
+                      <span>{loc('Check / Call', 'Чек / Колл', 'צ׳ק / השוואה')}</span>
+                    </span>
+                    <span className={styles.matrixColorKeyItem}>
+                      <span className={`${styles.matrixColorSwatch} ${styles.swatchFold}`} aria-hidden="true" />
+                      <span>{loc('Fold', 'Фолд', 'קיפול')}</span>
+                    </span>
+                    <span className={styles.matrixColorKeyItem}>
+                      <span className={`${styles.matrixColorSwatch} ${styles.swatchClose}`} aria-hidden="true" />
+                      <span>{loc('Close ~', 'Близко ~', 'קרוב ~')}</span>
+                    </span>
                   </div>
                   {hoveredHandClass && (() => {
                     const hCell = cellMap.get(hoveredHandClass);

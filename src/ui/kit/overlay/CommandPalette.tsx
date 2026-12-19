@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
 import {
   ALL_ROUTE_IDS,
@@ -8,7 +9,7 @@ import {
   type RouteId,
 } from '../../../domain/shellState';
 import { CATALOGUES, loc, t } from '../../../i18n';
-import { parseSpotFromText } from '../../../engine-api';
+import { parseSpotFromText, type ParsedSpotIntent } from '../../../engine-api';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { RouteIcon, SearchIcon } from '../icons/Icons';
 import shimmer from '../shimmer/shimmer.module.css';
@@ -17,7 +18,14 @@ import { trapFocusKeyDown, useEscapeLayer, useModalFocus } from './Overlay';
 import { Portal } from './Portal';
 import styles from './CommandPalette.module.css';
 
-export type CommandPaletteGroup = 'spot' | 'rooms' | 'hands' | 'matchups' | 'concepts' | 'nights';
+export type CommandPaletteGroup =
+  | 'recent'
+  | 'spot'
+  | 'rooms'
+  | 'hands'
+  | 'matchups'
+  | 'concepts'
+  | 'nights';
 
 export interface CommandPaletteItem {
   readonly id: string;
@@ -29,7 +37,43 @@ export interface CommandPaletteItem {
   readonly onSelect: () => void;
 }
 
-const GROUP_ORDER: readonly CommandPaletteGroup[] = ['spot', 'rooms', 'hands', 'matchups', 'concepts', 'nights'];
+const GROUP_ORDER: readonly CommandPaletteGroup[] = [
+  'spot',
+  'recent',
+  'rooms',
+  'hands',
+  'matchups',
+  'concepts',
+  'nights',
+];
+
+function renderHighlightedLabel(label: string, rawQuery: string): ComponentChildren {
+  const q = rawQuery.trim();
+  if (!q) return label;
+  const lowerLabel = label.toLowerCase();
+  const lowerQ = q.toLowerCase();
+  const idx = lowerLabel.indexOf(lowerQ);
+  if (idx === -1) return label;
+  const parts: ComponentChildren[] = [];
+  let cursor = 0;
+  let pos = idx;
+  while (pos !== -1) {
+    if (pos > cursor) {
+      parts.push(label.slice(cursor, pos));
+    }
+    parts.push(
+      <mark key={pos} className={styles.matchMark}>
+        {label.slice(pos, pos + q.length)}
+      </mark>,
+    );
+    cursor = pos + q.length;
+    pos = lowerLabel.indexOf(lowerQ, cursor);
+  }
+  if (cursor < label.length) {
+    parts.push(label.slice(cursor));
+  }
+  return parts;
+}
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -39,6 +83,7 @@ export interface CommandPaletteProps {
   inlinePreview?: boolean;
   initialQuery?: string;
   extraItems?: readonly CommandPaletteItem[];
+  onSelectSpotIntent?: (intent: ParsedSpotIntent) => void;
 }
 
 export function CommandPalette({
@@ -49,11 +94,15 @@ export function CommandPalette({
   inlinePreview = false,
   initialQuery = '',
   extraItems,
+  onSelectSpotIntent,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState(initialQuery);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [recentIds, setRecentIds] = useState<readonly string[]>([]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
+  const prevInitialQueryRef = useRef(initialQuery);
   const listId = useId();
   const lang = appearanceSignal.value.lang;
 
@@ -103,6 +152,13 @@ export function CommandPalette({
     const spotIntent = q ? parseSpotFromText(query) : null;
     const spotItems: CommandPaletteItem[] = [];
     if (spotIntent) {
+      const dispatchIntent = () => {
+        if (onSelectSpotIntent) {
+          onSelectSpotIntent(spotIntent);
+        } else {
+          navigateTo(spotIntent.kind === 'equity_matchup' ? 'equity' : 'strategy');
+        }
+      };
       if (spotIntent.kind === 'solver_spot') {
         spotItems.push({
           id: `spot-intent-solver-${spotIntent.board.join('')}`,
@@ -111,11 +167,12 @@ export function CommandPalette({
             `Open DCFR Solver: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
             `Открыть DCFR солвер: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
             `פתח סולבר DCFR: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
+            lang,
           ),
           hint: [spotIntent.ipPos, spotIntent.oopPos].filter(Boolean).join(' vs ') || undefined,
           searchIndex: q,
           iconRoute: 'strategy',
-          onSelect: () => navigateTo('strategy'),
+          onSelect: dispatchIntent,
         });
       } else if (spotIntent.kind === 'pushfold_spot') {
         spotItems.push({
@@ -125,11 +182,12 @@ export function CommandPalette({
             `Open Push / Fold & ICM (${spotIntent.stackBb} bb${spotIntent.position ? ` ${spotIntent.position}` : ''})`,
             `Открыть Пуш/Фолд и ICM (${spotIntent.stackBb} bb${spotIntent.position ? ` ${spotIntent.position}` : ''})`,
             `פתח פוש/פולד ו-ICM (${spotIntent.stackBb} bb${spotIntent.position ? ` ${spotIntent.position}` : ''})`,
+            lang,
           ),
           hint: spotIntent.hand ?? undefined,
           searchIndex: q,
           iconRoute: 'strategy',
-          onSelect: () => navigateTo('strategy'),
+          onSelect: dispatchIntent,
         });
       } else if (spotIntent.kind === 'multiway_spot') {
         spotItems.push({
@@ -139,11 +197,12 @@ export function CommandPalette({
             `Open Multiway Postflop: ${spotIntent.hero} vs ${spotIntent.opponents.join(' vs ')}`,
             `Открыть мультипот: ${spotIntent.hero} vs ${spotIntent.opponents.join(' vs ')}`,
             `פתח מולטיווי: ${spotIntent.hero} מול ${spotIntent.opponents.join(' מול ')}`,
+            lang,
           ),
           hint: spotIntent.board.join(' '),
           searchIndex: q,
           iconRoute: 'strategy',
-          onSelect: () => navigateTo('strategy'),
+          onSelect: dispatchIntent,
         });
       } else {
         spotItems.push({
@@ -153,11 +212,12 @@ export function CommandPalette({
             `Open Equity: ${spotIntent.hero} vs ${spotIntent.villains.join(' vs ')}`,
             `Открыть эквити: ${spotIntent.hero} vs ${spotIntent.villains.join(' vs ')}`,
             `פתח אקוויטי: ${spotIntent.hero} מול ${spotIntent.villains.join(' מול ')}`,
+            lang,
           ),
           hint: spotIntent.board.length > 0 ? spotIntent.board.join(' ') : undefined,
           searchIndex: q,
           iconRoute: 'equity',
-          onSelect: () => navigateTo('equity'),
+          onSelect: dispatchIntent,
         });
       }
     }
@@ -169,7 +229,18 @@ export function CommandPalette({
     for (const item of spotItems) {
       byGroup.get(item.group)?.push(item);
     }
+    const recentIdSet = new Set(recentIds);
+    if (recentIds.length > 0) {
+      const matchedById = new Map(matched.map((item) => [item.id, item]));
+      for (const rid of recentIds) {
+        const found = matchedById.get(rid);
+        if (found) {
+          byGroup.get('recent')?.push(found);
+        }
+      }
+    }
     for (const item of matched) {
+      if (recentIdSet.has(item.id)) continue;
       byGroup.get(item.group)?.push(item);
     }
 
@@ -188,33 +259,37 @@ export function CommandPalette({
     }
 
     return { sections: grouped, filtered: flat };
-  }, [items, query]);
+  }, [items, query, recentIds, onSelectSpotIntent, lang]);
 
   useLayoutEffect(() => {
-    if (open && !inlinePreview) {
-      inputRef.current?.focus({ preventScroll: true });
-    }
-  }, [open, inlinePreview]);
-
-  useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
+      wasOpenRef.current = true;
+      prevInitialQueryRef.current = initialQuery;
       setQuery(initialQuery);
       setSelectedIndex(0);
+      if (!inlinePreview) {
+        inputRef.current?.focus({ preventScroll: true });
+      }
+    } else if (open && prevInitialQueryRef.current !== initialQuery) {
+      prevInitialQueryRef.current = initialQuery;
+      setQuery(initialQuery);
+      setSelectedIndex(0);
+    } else if (!open && wasOpenRef.current) {
+      wasOpenRef.current = false;
     }
-  }, [open, initialQuery]);
+  }, [open, initialQuery, inlinePreview]);
 
   useEscapeLayer(open && !inlinePreview, closePalette);
   useModalFocus(open && !inlinePreview, dialogRef, inputRef, returnFocusTo);
 
-  useEffect(() => {
-    if (selectedIndex >= filtered.length) {
-      setSelectedIndex(0);
-    }
-  }, [filtered.length, selectedIndex]);
-
   if (!open) return null;
 
+  const activeIndex = selectedIndex >= filtered.length ? 0 : selectedIndex;
+
   const selectItem = (item: CommandPaletteItem) => {
+    if (item.group !== 'spot') {
+      setRecentIds((prev) => [item.id, ...prev.filter((id) => id !== item.id)].slice(0, 3));
+    }
     item.onSelect();
     if (!inlinePreview) {
       closePalette();
@@ -228,15 +303,17 @@ export function CommandPalette({
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       if (filtered.length > 0) {
-        setSelectedIndex((prev) => (prev + 1) % filtered.length);
+        setSelectedIndex((prev) => ((prev >= filtered.length ? 0 : prev) + 1) % filtered.length);
       }
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       if (filtered.length > 0) {
-        setSelectedIndex((prev) => (prev - 1 + filtered.length) % filtered.length);
+        setSelectedIndex(
+          (prev) => ((prev >= filtered.length ? 0 : prev) - 1 + filtered.length) % filtered.length,
+        );
       }
     } else if (event.key === 'Enter') {
-      const target = filtered[selectedIndex];
+      const target = filtered[activeIndex];
       if (target) {
         event.preventDefault();
         selectItem(target);
@@ -277,7 +354,7 @@ export function CommandPalette({
             placeholder={t('palette.placeholder')}
             aria-label={t('palette.inputLabel')}
           />
-          <span className={styles.countChip}>
+          <span className={styles.countChip} aria-live="polite">
             {t('palette.resultCount', { count: filtered.length })}
           </span>
           <PokerNotation className={styles.kbd}>Esc</PokerNotation>
@@ -304,12 +381,14 @@ export function CommandPalette({
                 >
                   <div id={headingId} className={styles.groupLabel}>
                     {section.group === 'spot'
-                      ? loc('Open spot', 'Открыть спот', 'פתח ספוט')
-                      : t(`palette.group.${section.group}`, undefined, lang)}
+                      ? loc('Open spot', 'Открыть спот', 'פתח ספוט', lang)
+                      : section.group === 'recent'
+                        ? loc('Recent', 'Недавние', 'אחרונים', lang)
+                        : t(`palette.group.${section.group}`, undefined, lang)}
                   </div>
                   {section.items.map((item, localIdx) => {
                     const idx = section.startIndex + localIdx;
-                    const isSelected = idx === selectedIndex;
+                    const isSelected = idx === activeIndex;
                     return (
                       <button
                         key={`${item.group}:${item.id}`}
@@ -325,7 +404,9 @@ export function CommandPalette({
                           {item.iconRoute && (
                             <RouteIcon route={item.iconRoute} size={18} className={styles.resultIcon} />
                           )}
-                          <span className={styles.resultLabel}>{item.label}</span>
+                          <span className={styles.resultLabel}>
+                            {renderHighlightedLabel(item.label, query)}
+                          </span>
                         </span>
                         {item.hint && (
                           <PokerNotation className={styles.resultHint}>{item.hint}</PokerNotation>
@@ -337,6 +418,21 @@ export function CommandPalette({
               );
             })
           )}
+        </div>
+
+        <div className={styles.footer} aria-hidden="true">
+          <span className={styles.footerItem}>
+            <PokerNotation className={styles.kbd}>↑↓</PokerNotation>
+            <span>{loc('Navigate', 'Выбор', 'ניווט', lang)}</span>
+          </span>
+          <span className={styles.footerItem}>
+            <PokerNotation className={styles.kbd}>↵</PokerNotation>
+            <span>{loc('Open', 'Открыть', 'פתח', lang)}</span>
+          </span>
+          <span className={styles.footerItem}>
+            <PokerNotation className={styles.kbd}>Esc</PokerNotation>
+            <span>{loc('Close', 'Закрыть', 'סגור', lang)}</span>
+          </span>
         </div>
       </div>
     </div>
