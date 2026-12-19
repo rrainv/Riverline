@@ -415,3 +415,11 @@ Full table: `reference/GEMINI_TRIAGE_2026-11-13.md`. The review itself: `referen
 ## AG. Acoustic foley (2026-12-18)
 
 - **`AG-1` Recorded CC0 foley replaces the synthesized cues (`B11`):** Owner approved downloading Kenney Casino Audio 1.1 and Impact Sounds 1.0 (both CC0 1.0, kenney.nl, `License.txt` in each zip). Seven clips in `public/assets/audio/`: `card` = `card-place-2`, `chip` = `chips-collide-2`, `fold` = `card-shove-3`, `confirm` = `chip-lay-1`, `check` = `impactWood_light_000` + `_002` as a double tap, `win` = `impactBell_heavy_002`, `warn` = `impactSoft_heavy_003`. Trimmed at the transient, mono 44.1 kHz Vorbis, peak at or below -1.2 dBFS, 4 to 6.5 KB each. The WebAudio synthesis fallback in `tableAudio.ts` is removed: a cue with no loaded clip is silent. Kenney Interface Sounds was downloaded but not used, because its clips could not be shown to be recordings.
+
+## AH. Whole-app hands-on fixes (2026-12-19)
+
+- **`AH-1` Scope exception:** the owner chose to run the whole hands-on fix list (safety, layout, navigation, copy) in one session instead of one slice per session. One-off; the one-slice rule stands.
+- **`AH-2` "Solver baseline" replaces "GTO" authority wording (B2):** labels like "Check GTO", "GTO review", "EV loss vs GTO" become "Solver check", "solver review", "EV vs solver baseline", and solver EV figures say "within the bet menu". "GTO" stays only where it names the theory being taught (Learn topics, glossary) or in an honest disclaimer. RU "база солвера" / HE "בסיס הסולבר", from the Baseline term in `TERMINOLOGY.md`.
+- **`AH-3` Shared imports are untrusted:** night packs, spot codes and gauntlet codes are fully validated before anything is written. A night pack's ledger is checked by the engine's `validateHomeGameLedger` after id remapping; a correction may only reference an entry inside the same pack.
+- **`AH-4` One navigation level per room:** the Postflop Lab's Solver / Playbook / ICM parts are tabs in the Solver room strip (state in `strategyStore.postflopLabTabSignal`), not an inner switch.
+- **`AH-5` Room width:** Play and Learn grow to `--room-max` (1760px) instead of a fixed 1120px cap. Settings keeps 1120px: it is a form, and widening it broke tab centring.

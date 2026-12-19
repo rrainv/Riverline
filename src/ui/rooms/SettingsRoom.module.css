@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: var(--sp-4);
   inline-size: 100%;
-  max-inline-size: var(--room-max);
+  max-inline-size: 1120px;
   margin-inline: auto;
   padding-block-end: var(--sp-2);
   min-inline-size: 0;
