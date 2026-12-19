@@ -708,7 +708,7 @@ export function HomeRoom({
 
         {/* Center Mosaic: Hero Tile + 2-Tile Bottom Bento Row wrapping underneath */}
         <div className={styles.bentoCenterCol}>
-          <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading">
+          <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading" data-tour="home-hero">
             {prefs.showLamp && (
               <div className={styles.lampStage}>
                 <Lamp
@@ -732,6 +732,7 @@ export function HomeRoom({
             <button
               type="button"
               className={styles.heroFeltOval}
+              data-tour="home-felt"
               onClick={() => onOpenTraining('solver_table')}
               onFocus={triggerCardFidget}
               onMouseEnter={triggerCardFidget}
@@ -763,6 +764,7 @@ export function HomeRoom({
           <div className={styles.bentoBottomRow}>
             <div
               className={styles.bentoWarmupTile}
+              data-tour="home-warmup"
               onPointerMove={(e) => {
                 const el = e.currentTarget;
                 const rect = el.getBoundingClientRect();

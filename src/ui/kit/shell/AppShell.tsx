@@ -410,7 +410,7 @@ export function AppShell({
         >
           {!focusMode && railCollapsed && hasMultipleSections && sideSections && (
             <div className={styles.subNavWrap}>
-              <nav className={styles.subNavBar} aria-label={t('rail.title')}>
+              <nav className={styles.subNavBar} aria-label={t('rail.title')} data-tour="subnav">
                 <div className={styles.subNavTabs}>
                   {subNavPill.visible && (
                     <span

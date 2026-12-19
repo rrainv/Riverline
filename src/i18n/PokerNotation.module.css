@@ -4,3 +4,21 @@
   font-family: var(--font-num);
   font-variant-numeric: var(--num);
 }
+
+.cardToken {
+  white-space: nowrap;
+  font-weight: var(--fw-medium);
+}
+
+.suitHeart,
+.suitDiamond {
+  color: var(--suit-red-text);
+}
+
+:global([data-deck-colors='four']) .suitDiamond {
+  color: var(--suit-blue-text);
+}
+
+:global([data-deck-colors='four']) .suitClub {
+  color: var(--suit-green-text);
+}

@@ -104,6 +104,7 @@ export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
         <nav
           className={dockVisible ? styles.dock : `${styles.dock} ${styles.dockHidden}`}
           aria-label={t('dock.ariaLabel')}
+          data-tour="dock"
           aria-hidden={!dockVisible || undefined}
         >
           <span

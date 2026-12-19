@@ -346,7 +346,7 @@ export function SettingsAppearanceSection() {
 
           <div className={styles.cardOptionsCell}>
             <div className={styles.sectionLabel}>{t('settings.deckColors.label')}</div>
-            <div className={styles.chipRow} role="group" aria-label={t('settings.deckColors.label')}>
+            <div className={styles.chipRow} role="group" aria-label={t('settings.deckColors.label')} data-tour="settings-deck">
               <ChipButton
                 selected={!prefs.fourColorDeck}
                 onToggle={() => updateAppearance({ fourColorDeck: false })}

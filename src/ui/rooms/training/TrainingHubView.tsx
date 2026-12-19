@@ -105,7 +105,7 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
       </div>
 
       {/* 2 Flagship Visual Hero Cards */}
-      <div className={styles.lobbyHeroGrid}>
+      <div className={styles.lobbyHeroGrid} data-tour="play-lobby">
         <div className={`${styles.lobbyHeroCard} ${styles.lobbyHeroCardAccent}`}>
           <svg className={styles.lobbyCardWatermark} viewBox="0 0 180 80" aria-hidden="true">
             <rect x="16" y="14" width="148" height="54" rx="27" fill="none" stroke="currentColor" strokeWidth="2.2" />

@@ -746,7 +746,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               }}
             >
               <PanelSection label={t('strategy.solver.templatesLabel')}>
-                <div className={styles.chipGroup}>
+                <div className={styles.chipGroup} data-tour="solver-templates">
                   <ChipButton
                     selected={false}
                     onToggle={() => {
@@ -1072,7 +1072,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   unit="bb"
                 />
               </div>
-              <div className={styles.solverActionRow}>
+              <div className={styles.solverActionRow} data-tour="solver-solve">
                 {status === 'running' ? (
                   <Button variant="secondary" onClick={() => solver.cancelSolve()}>
                     {t('strategy.solver.cancelBtn')}
@@ -2221,9 +2221,18 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                                 <div key={row.label} className={styles.rangeCompareRow}>
                                   <div className={styles.rangeCompareHead}>
                                     <span>{row.label}</span>
-                                    <PokerNotation>
-                                      {`2P+ ${Math.round(row.strong)}% · 1P ${Math.round(row.mid)}% · Air ${Math.round(air)}%`}
-                                    </PokerNotation>
+                                    <span className={styles.rangeCompareLegend}>
+                                      {[
+                                        { cls: styles.rangeSegStrong, name: loc('2P+', '2П+', '2P+'), pct: row.strong },
+                                        { cls: styles.rangeSegMid, name: loc('1P', '1П', '1P'), pct: row.mid },
+                                        { cls: styles.rangeSegAir, name: loc('Air', 'Воздух', 'אוויר'), pct: air },
+                                      ].map((seg) => (
+                                        <span key={seg.name} className={styles.rangeLegendItem}>
+                                          <span className={`${styles.rangeLegendDot} ${seg.cls}`} aria-hidden="true" />
+                                          <PokerNotation>{`${seg.name} ${Math.round(seg.pct)}%`}</PokerNotation>
+                                        </span>
+                                      ))}
+                                    </span>
                                   </div>
                                   <div className={styles.rangeCompareTrack} aria-hidden="true">
                                     <span className={styles.rangeSegStrong} style={{ inlineSize: `${row.strong}%` }} />

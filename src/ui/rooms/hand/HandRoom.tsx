@@ -24,7 +24,7 @@ import { formatCompiledShorthandError } from '../../../domain/hand/shorthandComp
 import { validateActionShorthandToken } from '../../../domain/shorthand';
 import type { SavedHandRecord, ThinkingReasonId } from '../../../domain/storage';
 import { formatNumber, formatPercent, loc, t, tNodes } from '../../../i18n';
-import { PokerNotation } from '../../../i18n/PokerNotation';
+import { PokerNotation, renderColorizedCards } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Kbd } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl, type SegmentOption } from '../../kit/choice/Choice';
@@ -73,8 +73,13 @@ function formatCardGlyph(code: string): string {
   return `${r}${s}`;
 }
 
-function isRedSuit(code: string): boolean {
-  return code.length === 2 && (code[1] === 'h' || code[1] === 'd');
+/** Card-face suit colour classes for the hero mini cards (deck-aware via CSS). */
+function heroCardSuitClasses(code: string): string | false | undefined {
+  const suit = code.length === 2 ? code[1] : '';
+  if (suit === 'h') return styles.studioHeroCardRed;
+  if (suit === 'd') return cx(styles.studioHeroCardRed, styles.studioHeroCardDiamond);
+  if (suit === 'c') return styles.studioHeroCardClub;
+  return false;
 }
 
 const SCRIPT_STREETS = ['preflop', 'flop', 'turn', 'river'] as const;
@@ -1089,7 +1094,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                 <span
                   className={cx(
                     styles.studioHeroCard,
-                    isRedSuit(heroCards[0]) && styles.studioHeroCardRed,
+                    heroCardSuitClasses(heroCards[0]),
                   )}
                 >
                   {formatCardGlyph(heroCards[0])}
@@ -1097,7 +1102,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                 <span
                   className={cx(
                     styles.studioHeroCard,
-                    isRedSuit(heroCards[1]) && styles.studioHeroCardRed,
+                    heroCardSuitClasses(heroCards[1]),
                   )}
                 >
                   {formatCardGlyph(heroCards[1])}
@@ -1606,12 +1611,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                           {seg.boardCards.map((c) => (
                             <span
                               key={c}
-                              className={cx(
-                                styles.scriptCardGlyph,
-                                isRedSuit(c) ? styles.suitRed : styles.suitInk,
-                              )}
+                              className={styles.scriptCardGlyph}
                             >
-                              {formatCardGlyph(c)}
+                              {renderColorizedCards(formatCardGlyph(c))}
                             </span>
                           ))}
                         </span>

@@ -159,6 +159,14 @@
   color: var(--card-red);
 }
 
+:global([data-deck-colors='four']) .studioHeroCardDiamond {
+  color: var(--card-blue);
+}
+
+:global([data-deck-colors='four']) .studioHeroCardClub {
+  color: var(--card-green);
+}
+
 .titleRow {
   display: flex;
   flex-wrap: wrap;
@@ -482,13 +490,6 @@
   align-items: center;
   padding-inline: var(--sp-1);
   line-height: var(--lh-tight);
-}
-
-.suitRed {
-  color: var(--act-bet-md-text);
-}
-
-.suitInk {
   color: var(--text);
 }
 

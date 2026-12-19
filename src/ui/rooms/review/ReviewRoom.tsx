@@ -1230,7 +1230,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
               )}
             </div>
 
-            <div className={styles.tableBox}>
+            <div className={styles.tableBox} data-tour="review-table">
               <FeltTable
                 mode="hand"
                 seats={feltSeats}
