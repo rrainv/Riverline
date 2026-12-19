@@ -22,6 +22,10 @@ import {
   type RouteId,
 } from '../../../domain/shellState';
 import { getStudyStorageHealth } from '../../../domain/storage';
+import {
+  openBeginnerWalkthrough,
+  openWelcomeSetup,
+} from '../../../domain/onboarding/onboardingPrefs';
 import { loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { SearchIcon, SettingsIcon } from '../icons/Icons';
@@ -341,6 +345,33 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
                   {confidenceOn ? loc('On', 'Вкл', 'פעיל') : loc('Hover', 'Наведение', 'ריחוף')}
                 </button>
               </div>
+
+              <div className={styles.accountDivider} />
+
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.accountActionRow}
+                onClick={() => {
+                  setAccountOpen(false);
+                  openBeginnerWalkthrough();
+                }}
+              >
+                <span>{loc('Beginner walkthrough (6 chapters)', 'Обучающий тур (6 глав)', 'סיור מודרך למתחילים (6 פרקים)')}</span>
+                <span className={styles.accountArrow} aria-hidden="true">›</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.accountActionRow}
+                onClick={() => {
+                  setAccountOpen(false);
+                  openWelcomeSetup();
+                }}
+              >
+                <span>{loc('Reopen welcome setup', 'Открыть экран приветствия', 'פתח שוב את מסך הפתיחה')}</span>
+                <span className={styles.accountArrow} aria-hidden="true">›</span>
+              </button>
 
               <div className={styles.accountDivider} />
 

@@ -2,7 +2,13 @@ import { useEffect, useState } from 'preact/hooks';
 import { langSignal, THEME_IDS, updateAppearance } from './domain/appearance';
 import { detectSmartPaste, type SmartPasteDetection } from './domain/clipboard/smartPaste';
 import { recordDiagnostic, startFrameStallMonitor } from './domain/diagnostics/flightRecorder';
-import { saveOnboardingState, shouldAutoOpenWelcome } from './domain/onboarding/onboardingPrefs';
+import {
+  closeBeginnerWalkthrough,
+  closeWelcomeSetup,
+  openBeginnerWalkthrough,
+  tourOpenSignal,
+  welcomeOpenSignal,
+} from './domain/onboarding/onboardingPrefs';
 import {
   activeGameSettingsSignal,
   isTournamentGameSettings,
@@ -98,8 +104,8 @@ export function App() {
   void langSignal.value;
   void lazyStoreVersionSignal.value;
   const [pasteHint, setPasteHint] = useState<SmartPasteDetection | null>(null);
-  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => shouldAutoOpenWelcome());
-  const [tourOpen, setTourOpen] = useState<boolean>(false);
+  const welcomeOpen = welcomeOpenSignal.value;
+  const tourOpen = tourOpenSignal.value;
 
   useEffect(() => {
     const stopFrameMonitor = startFrameStallMonitor();
@@ -1383,9 +1389,9 @@ export function App() {
       <WelcomeModal
         open={welcomeOpen}
         onFinish={({ goal, startTour }) => {
-          setWelcomeOpen(false);
+          closeWelcomeSetup();
           if (startTour) {
-            setTourOpen(true);
+            openBeginnerWalkthrough();
             return;
           }
           if (goal === 'nights') navigateTo('nights');
@@ -1393,7 +1399,7 @@ export function App() {
           else if (goal === 'study') navigateTo('training');
         }}
         onCustomizeTheme={() => {
-          setWelcomeOpen(false);
+          closeWelcomeSetup();
           settingsSectionSignal.value = 'appearance';
           navigateTo('settings');
         }}
@@ -1401,8 +1407,7 @@ export function App() {
       <GuidedTour
         open={tourOpen}
         onClose={() => {
-          saveOnboardingState({ tourCompleted: true });
-          setTourOpen(false);
+          closeBeginnerWalkthrough();
         }}
       />
     </>
