@@ -230,6 +230,19 @@ function formatSignedDelta(delta: number): string {
   return delta > 0 ? `+${delta}` : String(delta);
 }
 
+function formatNightMoneyDisplay(raw: string): string {
+  return raw.replace(/\d+(?:\.\d+)?/, (numStr) => {
+    const num = Number(numStr);
+    if (!Number.isFinite(num)) return numStr;
+    const dotIdx = numStr.indexOf('.');
+    const decimals = dotIdx >= 0 ? numStr.length - dotIdx - 1 : 0;
+    return formatNumber(num, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+  });
+}
+
 export function HomeRoom({
   store,
   onOpenTraining,
@@ -835,7 +848,7 @@ export function HomeRoom({
                   <div className={styles.bentoNightTitleRow}>
                     <span className={styles.bentoNightTitle}>{nightCard.title}</span>
                     <span className={styles.bentoNightTotal} dir="ltr">
-                      <PokerNotation>{nightCard.totalInDisplay}</PokerNotation>
+                      <PokerNotation>{formatNightMoneyDisplay(nightCard.totalInDisplay)}</PokerNotation>
                     </span>
                   </div>
                   <div className={styles.bentoNightActions}>

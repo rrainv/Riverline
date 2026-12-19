@@ -5,6 +5,24 @@
   min-inline-size: 0;
 }
 
+.playersScrollBox {
+  max-block-size: 380px;
+  overflow-y: auto;
+  min-inline-size: 0;
+}
+
+@media (max-height: 860px) {
+  .room {
+    gap: var(--sp-1);
+  }
+  .playersScrollBox {
+    max-block-size: 260px;
+  }
+  .roomSubtitle {
+    display: none;
+  }
+}
+
 .roomHeader {
   display: flex;
   flex-wrap: wrap;
