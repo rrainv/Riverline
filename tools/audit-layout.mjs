@@ -164,6 +164,8 @@ const auditFn = () => {
   // 3. Tab text off-centre
   document.querySelectorAll('[role="tab"], [class*="tab"]').forEach((b) => {
     if (!vis(b)) return;
+    // Vertical tab lists (Settings sidebar) are start-aligned by design.
+    if (b.closest('[role="tablist"][aria-orientation="vertical"]')) return;
     if (activeDialog && !activeDialog.contains(b)) return;
     const rg = document.createRange();
     rg.selectNodeContents(b);
@@ -183,6 +185,9 @@ const auditFn = () => {
       if (!vis(b)) return;
       if (activeDialog && !activeDialog.contains(b)) return;
       if (b.getAttribute('tabindex') === '-1' && b.getBoundingClientRect().width >= vw * 0.9) return;
+      // Inline glossary terms inside text: WCAG 2.5.8 inline exception; the
+      // definition also opens on keyboard focus.
+      if (b.hasAttribute('data-inline-term')) return;
       const r = b.getBoundingClientRect();
       if (r.height < minTarget || r.width < minTarget) {
         out.push({
@@ -195,10 +200,25 @@ const auditFn = () => {
     });
 
   // 5. Text covered by an unrelated element on top of it (scoped to active layer)
+  // Only the part of a leaf that its clipping ancestors actually show can be
+  // covered; content scrolled out of an outer scroller is not on screen.
+  const visibleBand = (el) => {
+    let top = 0;
+    let bottom = vh;
+    let a = el.parentElement;
+    while (a && a !== document.body) {
+      const cs = getComputedStyle(a);
+      if (cs.overflowY !== 'visible') {
+        const ar = a.getBoundingClientRect();
+        top = Math.max(top, ar.top);
+        bottom = Math.min(bottom, ar.bottom);
+      }
+      a = a.parentElement;
+    }
+    return [top, bottom];
+  };
   for (const L of activeLeaves) {
-    const sr = L.vScroll ? L.vScroll.getBoundingClientRect() : null;
-    const minY = sr ? Math.max(0, sr.top) : 0;
-    const maxY = sr ? Math.min(vh, sr.bottom) : vh;
+    const [minY, maxY] = visibleBand(L.el);
     const pts = [
       [(L.r.left + L.r.right) / 2, (L.r.top + L.r.bottom) / 2],
       [L.r.left + 3, (L.r.top + L.r.bottom) / 2],

@@ -135,6 +135,7 @@ export function SmartHoverCard({ trigger, title, tabs, align = 'start' }: SmartH
     >
       <span
         className={styles.trigger}
+        data-inline-term=""
         tabIndex={0}
         role="button"
         aria-expanded={isOpen}
