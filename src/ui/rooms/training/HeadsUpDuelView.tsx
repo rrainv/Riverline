@@ -1210,10 +1210,36 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
 
         <div className={styles.column}>
           <Panel title={t('training.duel.historyHeading')}>
-            <HistoryRail
-              groups={historyGroups}
-              ariaLabel={t('training.duel.historyHeading')}
-            />
+            {historyGroups.length > 0 ? (
+              <HistoryRail
+                groups={historyGroups}
+                ariaLabel={t('training.duel.historyHeading')}
+              />
+            ) : (
+              <div className={styles.colStack}>
+                <p className={styles.planBody}>
+                  {loc(
+                    `Hand ${live.handNumber} of ${live.totalHands} · 100 bb effective · Blinds 0.5 / 1 bb. Actions appear here as soon as you or Astra act.`,
+                    `Раздача ${live.handNumber} из ${live.totalHands} · стек 100 bb · блайнды 0.5 / 1 bb. Действия появятся здесь после первого хода.`,
+                    `יד ${live.handNumber} מתוך ${live.totalHands} · ערימה 100 bb · בליינדים 0.5 / 1 bb. מהלכים יופיעו כאן מיד לאחר הפעולה הראשונה.`,
+                  )}
+                </p>
+                <div className={styles.duelBadges}>
+                  <Chip>
+                    <Kbd>{shortcuts.fold}</Kbd> {t('training.duel.fold')}
+                  </Chip>
+                  <Chip>
+                    <Kbd>{shortcuts.call}</Kbd> {t('training.duel.call')}
+                  </Chip>
+                  <Chip>
+                    <Kbd>{shortcuts.raise}</Kbd> {t('training.duel.raiseTo')}
+                  </Chip>
+                  <Chip>
+                    <Kbd>{shortcuts.inlineEquity}</Kbd> {t('equityOverlay.trigger')}
+                  </Chip>
+                </div>
+              </div>
+            )}
           </Panel>
           {!live.finishedMatch && live.completedHands.length > 0 && (
             <Panel title={t('training.duel.report.handStripHeading')}>

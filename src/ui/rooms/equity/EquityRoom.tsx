@@ -629,7 +629,8 @@ export function EquityRoom({
           <div className={styles.mainGrid}>
           <div className={styles.column}>
             <Panel>
-              <EquityList rowKeys={players.map((p) => p.id)}>
+              <div className={styles.playersScrollBox}>
+                <EquityList rowKeys={players.map((p) => p.id)}>
                 {players.map((entry) => {
                   if (!entry.isHero) villainCounter += 1;
                   const computed = equitySnap.players[entry.id];
@@ -957,7 +958,8 @@ export function EquityRoom({
                     />
                   );
                 })}
-              </EquityList>
+                </EquityList>
+              </div>
 
               <div className={styles.addPlayerBox}>
                 <TextField
