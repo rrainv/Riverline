@@ -65,6 +65,11 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
     : t('topbar.breadcrumb', { room: roomTitle, section: sectionLabel });
   const isSettings = activeRoute === 'settings';
   const isDesktop = isTauriDesktop();
+
+  // The window and tab title follow the room, so history and the taskbar read clearly.
+  useEffect(() => {
+    if (typeof document !== 'undefined') document.title = `${breadcrumb} · Riverline`;
+  }, [breadcrumb]);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
