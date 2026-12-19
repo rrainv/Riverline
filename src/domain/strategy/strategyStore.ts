@@ -37,6 +37,9 @@ export interface RangeWalkSeed {
   readonly flop: readonly [string, string, string];
 }
 
+/** Which part of the Postflop Lab is open; each is its own tab in the room strip. */
+export type PostflopLabTabId = 'workbench' | 'playbook' | 'icm_mw';
+
 export type StrategyViewId =
   | 'playbook'
   | 'pushFoldIcm'
@@ -63,6 +66,7 @@ export interface StrategyStoreOptions {
 
 export interface StrategyStore {
   readonly activeViewSignal: Signal<StrategyViewId>;
+  readonly postflopLabTabSignal: Signal<PostflopLabTabId>;
   readonly tableSizeSignal: Signal<StrategyTableSize>;
   readonly stackDepthBbSignal: Signal<StrategyStackDepthBb>;
   readonly selectedSpotSignal: Signal<SelectedStrategySpot>;
@@ -135,6 +139,7 @@ export function createStrategyStore(options: StrategyStoreOptions = {}): Strateg
   );
 
   const activeViewSignal = signal<StrategyViewId>('postflopLab');
+  const postflopLabTabSignal = signal<PostflopLabTabId>('workbench');
   const tableSizeSignal = signal<StrategyTableSize>(initialTableSize);
   const stackDepthBbSignal = signal<StrategyStackDepthBb>(initialStackDepth);
   const selectedSpotSignal = signal<SelectedStrategySpot>({
@@ -223,6 +228,7 @@ export function createStrategyStore(options: StrategyStoreOptions = {}): Strateg
 
   return {
     activeViewSignal,
+    postflopLabTabSignal,
     tableSizeSignal,
     stackDepthBbSignal,
     selectedSpotSignal,

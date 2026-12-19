@@ -97,7 +97,7 @@ function localizeSolverLabel(raw: string): string {
 export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverViewProps) {
   void store;
   const solver = getSharedSolverStore();
-  const [subTab, setSubTab] = useState<'workbench' | 'playbook' | 'icm_mw'>('workbench');
+  const subTab = store.postflopLabTabSignal.value;
   const [icmStackOop, setIcmStackOop] = useState(20);
   const [icmStackIp, setIcmStackIp] = useState(45);
   const [icmPotBb, setIcmPotBb] = useState(10);
@@ -529,6 +529,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
   return (
     <div className={styles.colStack}>
+      {subTab === 'workbench' && (
       <div className={styles.solverTopStrip}>
         <div className={styles.solverEngineStatus}>
           <span className={styles.engineDotLive} aria-hidden="true" />
@@ -576,20 +577,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           )}
         </div>
 
-        <SegmentedControl<'workbench' | 'playbook' | 'icm_mw'>
-          ariaLabel={t('strategy.side.postflopLab')}
-          value={subTab}
-          onChange={(v) => {
-            setSubTab(v);
-            setMatrixMenu(null);
-          }}
-          options={[
-            { value: 'workbench', label: loc('Solver', 'Солвер', 'סולבר') },
-            { value: 'playbook', label: loc('Playbook', 'Плейбук', 'ספר משחק') },
-            { value: 'icm_mw', label: 'ICM & MW' },
-          ]}
-        />
       </div>
+      )}
 
       {rlmPanelOpen && isTauriDesktop() && (
         <Panel

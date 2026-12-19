@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { langSignal, THEME_IDS, updateAppearance } from './domain/appearance';
 import { detectSmartPaste, type SmartPasteDetection } from './domain/clipboard/smartPaste';
 import { recordDiagnostic, startFrameStallMonitor } from './domain/diagnostics/flightRecorder';
+import type { PostflopLabTabId } from './domain/strategy';
 import {
   closeBeginnerWalkthrough,
   closeWelcomeSetup,
@@ -544,16 +545,32 @@ export function App() {
       })()
     : undefined;
 
-  const buildSolverSections = (onEquity: boolean): readonly SideRailSectionItem[] => [
-    {
-      id: 'postflopLab',
-      label: t('strategy.side.postflopLab'),
-      active: !onEquity && strategyStore?.activeViewSignal.value === 'postflopLab',
-      onSelect: () => {
-        if (onEquity) navigateTo('strategy');
-        void loadStrategyStore().then((st) => st.setActiveView('postflopLab'));
-      },
+  // The Postflop Lab's three parts are tabs in this one strip, so the room has a
+  // single navigation level instead of a strip plus an inner switch.
+  const labTab = (
+    id: PostflopLabTabId,
+    label: string,
+    onEquity: boolean,
+  ): SideRailSectionItem => ({
+    id: `postflopLab_${id}`,
+    label,
+    active:
+      !onEquity &&
+      strategyStore?.activeViewSignal.value === 'postflopLab' &&
+      strategyStore.postflopLabTabSignal.value === id,
+    onSelect: () => {
+      if (onEquity) navigateTo('strategy');
+      void loadStrategyStore().then((st) => {
+        st.postflopLabTabSignal.value = id;
+        st.setActiveView('postflopLab');
+      });
     },
+  });
+
+  const buildSolverSections = (onEquity: boolean): readonly SideRailSectionItem[] => [
+    labTab('workbench', t('strategy.side.postflopLab'), onEquity),
+    labTab('playbook', loc('Postflop playbook', 'Постфлоп-плейбук', 'ספר משחק פוסטפלופ'), onEquity),
+    labTab('icm_mw', loc('ICM & multiway', 'ICM и мультивей', 'ICM ומולטיוויי'), onEquity),
     {
       id: 'equity_matchup',
       label: t('rooms.equity.nav'),
