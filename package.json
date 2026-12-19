@@ -20,17 +20,17 @@
     "audit:theme": "node tools/audit-theme.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.2.8",
-    "@fontsource-variable/rubik": "^5.2.8",
-    "@preact/signals": "^2.0.0",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/rubik": "^5.3.1",
+    "@preact/signals": "^2.12.0",
     "preact": "^10.25.4"
   },
   "devDependencies": {
-    "@preact/preset-vite": "^2.9.0",
-    "jsdom": "^26.1.0",
-    "playwright": "^1.65.1",
+    "@preact/preset-vite": "^2.10.6",
+    "jsdom": "^31.3.0",
+    "playwright": "^1.66.1",
     "typescript": "^5.8.2",
-    "vite": "^6.2.0",
-    "vitest": "^3.0.8"
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }
