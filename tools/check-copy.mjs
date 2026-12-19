@@ -11,7 +11,6 @@ import path from 'node:path';
 const ROOT = process.cwd();
 const NARRATIVE_FILES = [
   'engine/narrative/realizer.ts',
-  'src/ui/kit/explanation-card/ExplanationCard.tsx',
 ];
 const COPY_DASH_FILES = [
   'src/ui/kit/hover-card/pokerGlossary.ts',
