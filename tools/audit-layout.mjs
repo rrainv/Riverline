@@ -166,6 +166,8 @@ const auditFn = () => {
     if (!vis(b)) return;
     // Vertical tab lists (Settings sidebar) are start-aligned by design.
     if (b.closest('[role="tablist"][aria-orientation="vertical"]')) return;
+    // [class*="tab"] also matches "table…" (poker table boxes), which are not tabs.
+    if (b.getAttribute('role') !== 'tab' && !/tab(?!le)/i.test(String(b.className))) return;
     if (activeDialog && !activeDialog.contains(b)) return;
     const rg = document.createRange();
     rg.selectNodeContents(b);
