@@ -49,13 +49,14 @@ export function SmartHoverCard({ trigger, title, tabs, align = 'start' }: SmartH
       const popW = popRef.current?.offsetWidth || Math.min(320, window.innerWidth * 0.86);
       const popH = popRef.current?.offsetHeight || 168;
       const margin = 12;
-      const gap = 8;
+      const dockClearance = 88;
+      const gap = 10;
 
       let left = align === 'end' ? rect.right - popW : rect.left;
       left = Math.max(margin, Math.min(left, window.innerWidth - popW - margin));
 
       let top = rect.bottom + gap;
-      if (top + popH > window.innerHeight - margin && rect.top - gap - popH >= margin) {
+      if (top + popH > window.innerHeight - dockClearance && rect.top - gap - popH >= margin) {
         top = rect.top - gap - popH;
       } else {
         top = Math.max(margin, Math.min(top, window.innerHeight - popH - margin));

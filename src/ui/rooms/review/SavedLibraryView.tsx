@@ -12,7 +12,7 @@ import type {
   SavedObjectTagId,
   ThinkingReasonId,
 } from '../../../domain/storage';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
@@ -266,6 +266,11 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(
     () => items[0]?.record.objectId ?? null,
   );
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const activeAdvancedCount =
+    (seatFilter !== 'all' ? 1 : 0) +
+    (streetFilter !== 'all' ? 1 : 0) +
+    (potTypeFilter !== 'all' ? 1 : 0);
 
   useEffect(() => {
     if (items.length === 0) {
@@ -400,6 +405,18 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
                     {opt.label}
                   </ChipButton>
                 ))}
+                <ChipButton
+                  selected={showAdvancedFilters || activeAdvancedCount > 0}
+                  onToggle={() => setShowAdvancedFilters((v) => !v)}
+                >
+                  {activeAdvancedCount > 0
+                    ? loc(
+                        `Filters (${activeAdvancedCount})`,
+                        `Фильтры (${activeAdvancedCount})`,
+                        `סינון (${activeAdvancedCount})`,
+                      )
+                    : loc('Filters', 'Фильтры', 'סינון')}
+                </ChipButton>
               </div>
 
               <SegmentedControl
@@ -410,71 +427,75 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
               />
             </div>
 
-            <div className={styles.filterRow}>
-              <div className={styles.chipGroup}>
-                <ChipButton
-                  selected={seatFilter === 'all'}
-                  onToggle={() => store.setSavedSeatFilter('all')}
-                >
-                  {t('savedLibrary.seatAll')}
-                </ChipButton>
-                {seatOptions.map((seat) => (
-                  <ChipButton
-                    key={seat}
-                    selected={seatFilter === seat}
-                    onToggle={() => store.setSavedSeatFilter(seat)}
-                  >
-                    <PokerNotation>{seat}</PokerNotation>
-                  </ChipButton>
-                ))}
-              </div>
-            </div>
+            {showAdvancedFilters && (
+              <>
+                <div className={styles.filterRow}>
+                  <div className={styles.chipGroup}>
+                    <ChipButton
+                      selected={seatFilter === 'all'}
+                      onToggle={() => store.setSavedSeatFilter('all')}
+                    >
+                      {t('savedLibrary.seatAll')}
+                    </ChipButton>
+                    {seatOptions.map((seat) => (
+                      <ChipButton
+                        key={seat}
+                        selected={seatFilter === seat}
+                        onToggle={() => store.setSavedSeatFilter(seat)}
+                      >
+                        <PokerNotation>{seat}</PokerNotation>
+                      </ChipButton>
+                    ))}
+                  </div>
+                </div>
 
-            <div className={styles.filterRow}>
-              <div className={styles.chipGroup}>
-                <ChipButton
-                  selected={streetFilter === 'all'}
-                  onToggle={() => setStreetFilter('all')}
-                >
-                  {t('savedLibrary.streetFilter.all')}
-                </ChipButton>
-                {(['preflop', 'flop', 'turn', 'river'] as const).map((st) => (
-                  <ChipButton
-                    key={st}
-                    selected={streetFilter === st}
-                    onToggle={() => setStreetFilter((curr) => (curr === st ? 'all' : st))}
-                  >
-                    {formatStreetName(st)}
-                  </ChipButton>
-                ))}
-              </div>
-            </div>
+                <div className={styles.filterRow}>
+                  <div className={styles.chipGroup}>
+                    <ChipButton
+                      selected={streetFilter === 'all'}
+                      onToggle={() => setStreetFilter('all')}
+                    >
+                      {t('savedLibrary.streetFilter.all')}
+                    </ChipButton>
+                    {(['preflop', 'flop', 'turn', 'river'] as const).map((st) => (
+                      <ChipButton
+                        key={st}
+                        selected={streetFilter === st}
+                        onToggle={() => setStreetFilter((curr) => (curr === st ? 'all' : st))}
+                      >
+                        {formatStreetName(st)}
+                      </ChipButton>
+                    ))}
+                  </div>
+                </div>
 
-            <div className={styles.filterRow}>
-              <div className={styles.chipGroup}>
-                <ChipButton
-                  selected={potTypeFilter === 'all'}
-                  onToggle={() => setPotTypeFilter('all')}
-                >
-                  {t('savedLibrary.potFilter.all')}
-                </ChipButton>
-                {(
-                  [
-                    ['srp', 'savedLibrary.potFilter.srp'],
-                    ['threeBet', 'savedLibrary.potFilter.threeBet'],
-                    ['allIn', 'savedLibrary.potFilter.allIn'],
-                  ] as const
-                ).map(([potKind, key]) => (
-                  <ChipButton
-                    key={potKind}
-                    selected={potTypeFilter === potKind}
-                    onToggle={() => setPotTypeFilter((curr) => (curr === potKind ? 'all' : potKind))}
-                  >
-                    {t(key)}
-                  </ChipButton>
-                ))}
-              </div>
-            </div>
+                <div className={styles.filterRow}>
+                  <div className={styles.chipGroup}>
+                    <ChipButton
+                      selected={potTypeFilter === 'all'}
+                      onToggle={() => setPotTypeFilter('all')}
+                    >
+                      {t('savedLibrary.potFilter.all')}
+                    </ChipButton>
+                    {(
+                      [
+                        ['srp', 'savedLibrary.potFilter.srp'],
+                        ['threeBet', 'savedLibrary.potFilter.threeBet'],
+                        ['allIn', 'savedLibrary.potFilter.allIn'],
+                      ] as const
+                    ).map(([potKind, key]) => (
+                      <ChipButton
+                        key={potKind}
+                        selected={potTypeFilter === potKind}
+                        onToggle={() => setPotTypeFilter((curr) => (curr === potKind ? 'all' : potKind))}
+                      >
+                        {t(key)}
+                      </ChipButton>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
 
             <TextField
               value={search}

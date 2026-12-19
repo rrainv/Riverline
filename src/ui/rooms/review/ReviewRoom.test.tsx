@@ -619,7 +619,15 @@ describe('ReviewRoom integration', () => {
     await waitUntil(() => host.querySelectorAll('article').length === 2);
     expect(host.querySelectorAll('article')).toHaveLength(2);
 
-    // Filter by final street and pot type chips
+    // Expand secondary filters and filter by final street and pot type chips
+    const filtersToggle = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Filters',
+    );
+    expect(filtersToggle).toBeTruthy();
+    filtersToggle!.click();
+    await waitUntil(() =>
+      Array.from(host.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Preflop'),
+    );
     const preflopChip = Array.from(host.querySelectorAll('button')).find(
       (b) => b.textContent?.trim() === 'Preflop',
     );

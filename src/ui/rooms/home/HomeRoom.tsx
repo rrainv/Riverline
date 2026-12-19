@@ -761,7 +761,15 @@ export function HomeRoom({
           </section>
 
           <div className={styles.bentoBottomRow}>
-            <div className={styles.bentoWarmupTile}>
+            <div
+              className={styles.bentoWarmupTile}
+              onPointerMove={(e) => {
+                const el = e.currentTarget;
+                const rect = el.getBoundingClientRect();
+                el.style.setProperty('--px', `${Math.round(e.clientX - rect.left)}px`);
+                el.style.setProperty('--py', `${Math.round(e.clientY - rect.top)}px`);
+              }}
+            >
               <div className={styles.warmupTileHead}>
                 <span className={styles.eyebrow}>{loc('Daily spot', 'Ежедневный спот', 'ספוט יומי')}</span>
                 <span className={styles.warmupSpotPill} dir="ltr">
