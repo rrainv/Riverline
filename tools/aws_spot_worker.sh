@@ -15,6 +15,7 @@
 #   - Validation seeds live at 9,000,000; training seeds must stay strictly below 9,000,000.
 
 set -euo pipefail
+export HOME="${HOME:-/root}"
 
 MODE="${MODE:-bakeoff}"
 S3_BUCKET="${S3_BUCKET:?Set S3_BUCKET (e.g. riverline-datagen-viktor)}"
@@ -137,7 +138,7 @@ if [ "${MODE}" = "bakeoff" ]; then
     --target-expl "${TARGET_EXPL}" \
     --abstraction golden_v2 \
     --rake cash \
-    --spr-min 0.3 --spr-max 25 \
+    --spr-min 0.1 --spr-max 25 \
     --pot-min 4 --pot-max 120 \
     --seed-offset "${SEED_OFFSET}" \
     --threads "$(nproc)"
@@ -151,7 +152,7 @@ else
     --target-expl "${TARGET_EXPL}" \
     --abstraction golden_v2 \
     --rake cash \
-    --spr-min 0.3 --spr-max 25 \
+    --spr-min 0.1 --spr-max 25 \
     --pot-min 4 --pot-max 120 \
     --seed-offset "${SEED_OFFSET}" \
     --threads "$(nproc)"
