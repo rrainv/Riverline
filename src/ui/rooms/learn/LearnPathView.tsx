@@ -269,7 +269,7 @@ export function LearnPathView({
   const gtoDoneCount = GTO_CONCEPT_IDS.filter((id) => gtoUnderstood[id]).length;
   const totalConcepts = LEARN_CONCEPT_IDS.length + GTO_CONCEPT_IDS.length;
   const totalDoneCount = foundationDoneCount + gtoDoneCount;
-  const masteryPct = Math.round((totalDoneCount / totalConcepts) * 100);
+  const understoodPct = Math.round((totalDoneCount / totalConcepts) * 100);
   const nextConceptId = store.getSuggestedNextConcept();
 
   const toggleGtoUnderstood = (id: GtoConceptId) => {
@@ -585,15 +585,15 @@ export function LearnPathView({
           <div className={styles.pathMetaRow}>
             <span>
               {loc(
-                `${formatNumber(totalDoneCount)} of ${formatNumber(totalConcepts)} mastered`,
-                `Освоено ${formatNumber(totalDoneCount)} из ${formatNumber(totalConcepts)}`,
-                `הושלמו ${formatNumber(totalDoneCount)} מתוך ${formatNumber(totalConcepts)}`,
+                `${formatNumber(totalDoneCount)} of ${formatNumber(totalConcepts)} marked understood`,
+                `Отмечено как понятое: ${formatNumber(totalDoneCount)} из ${formatNumber(totalConcepts)}`,
+                `סומנו כמובנים: ${formatNumber(totalDoneCount)} מתוך ${formatNumber(totalConcepts)}`,
               )}
             </span>
-            <PokerNotation>{`${masteryPct}%`}</PokerNotation>
+            <PokerNotation>{`${understoodPct}%`}</PokerNotation>
           </div>
           <div className={styles.masteryTrack} aria-hidden="true">
-            <div className={styles.masteryFill} style={{ width: `${masteryPct}%` }} />
+            <div className={styles.masteryFill} style={{ width: `${understoodPct}%` }} />
           </div>
 
           <div className={styles.trackFilterRow} role="group" aria-label={loc('Filter concept tracks', 'Фильтр разделов', 'סינון מסלולים')}>
@@ -801,9 +801,9 @@ export function LearnPathView({
             {
               label: loc('Progress', 'Прогресс', 'התקדמות'),
               detail: loc(
-                `${totalDoneCount} of ${totalConcepts} concepts mastered (${masteryPct}%)`,
-                `Освоено ${totalDoneCount} из ${totalConcepts} тем (${masteryPct}%)`,
-                `הושלמו ${totalDoneCount} מתוך ${totalConcepts} מושגים (${masteryPct}%)`,
+                `${totalDoneCount} of ${totalConcepts} concepts marked understood`,
+                `Отмечено как понятое: ${totalDoneCount} из ${totalConcepts} тем`,
+                `סומנו כמובנים: ${totalDoneCount} מתוך ${totalConcepts} מושגים`,
               ),
             },
             {
