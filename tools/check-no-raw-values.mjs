@@ -75,7 +75,7 @@ function walk(dir) {
         if (line.includes('raw-ok:')) return;
         const trimmed = line.trim();
         if (trimmed.startsWith('//') || (trimmed.startsWith('/*') && trimmed.endsWith('*/'))) return;
-        if (extname(name) === '.css') {
+        if (extname(name) === '.css' || (extname(name) === '.tsx' && /var\(--/.test(line))) {
           for (const m of line.matchAll(/var\(\s*(--[a-zA-Z0-9-]+)\s*\)/g)) {
             if (!definedCssVars.has(m[1])) {
               problems.push(`${rel}:${i + 1}  undefined CSS var: ${m[1]}   ${trimmed.slice(0, 90)}`);

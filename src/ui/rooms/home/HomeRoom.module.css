@@ -989,9 +989,9 @@
   inline-size: fit-content;
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--accent);
-  background: var(--sel-bg);
-  color: var(--accent-text);
+  border: 1px solid color-mix(in srgb, var(--brass) 55%, var(--line2));
+  background: var(--overlay-bg);
+  color: var(--overlay-ink);
   font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
   letter-spacing: var(--ls-label);

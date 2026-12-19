@@ -225,7 +225,7 @@ export function QrCodeSvg({
       shape-rendering="crispEdges"
       style={{
         borderRadius: 'var(--radius-s)',
-        background: 'var(--card-face)',
+        background: 'var(--cardface)',
         color: 'var(--card-ink)',
         display: 'block',
         flexShrink: 0,

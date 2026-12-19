@@ -5,6 +5,7 @@ dist/
 coverage/
 out_*/
 .tmp/
+.audit-tmp/
 playwright-report/
 test-results/
 

@@ -44,8 +44,8 @@ export function getGtoConcept(id: GtoConceptId): GtoConceptSpec {
         insightLabel: loc('A-7-2 rainbow vs 9-8-6 two-tone', 'A-7-2 радуга против 9-8-6 двухмастного', 'A-7-2 קשת מול 9-8-6 דו-צבעי'),
         insightBody: loc(
           'On A-7-2 rainbow, BTN holds AA, AK, AQ while BB capped preflop by calling. BTN owns both range and nut advantage and c-bets 33% pot at high frequency. On 9-8-6, BB has more two-pair and straights, forcing BTN to check back often.',
-          'На A-7-2 радуге у BTN есть AA, AK, AQ, а BB капнут коллом на префлопе — BTN ставит 33% банка очень часто. На 9-8-6 у BB больше двух пар и стритов, поэтому BTN чаще чекает вдогон.',
-          'על A-7-2 קשת ל-BTN יש AA, AK, AQ בעוד BB חסום מהקול בפרפלופ — BTN מהמר 33% קופה בתדירות גבוהה. על 9-8-6 ל-BB יש יותר זוגיים וסטרייטים, מה שמאלץ את BTN לעשות צ׳ק-בק.',
+          'На A-7-2 радуге у BTN есть AA, AK, AQ, а BB капнут коллом на префлопе. BTN ставит 33% банка очень часто. На 9-8-6 у BB больше двух пар и стритов, поэтому BTN чаще чекает вдогон.',
+          'על A-7-2 קשת ל-BTN יש AA, AK, AQ בעוד BB חסום מהקול בפרפלופ. BTN מהמר 33% קופה בתדירות גבוהה. על 9-8-6 ל-BB יש יותר זוגיים וסטרייטים, מה שמאלץ את BTN לעשות צ׳ק-בק.',
         ),
         board: ['As', '7d', '2c'],
         solverSpot: {
@@ -95,7 +95,7 @@ export function getGtoConcept(id: GtoConceptId): GtoConceptSpec {
         name: loc('Node-locking & exploits', 'Нод-локинг и эксплойты', 'נעילת צמתים ואקספלויטים'),
         lead: loc(
           'GTO is your unexploitable baseline. Node-locking freezes an opponent leak (like over-folding to 75% bets or never bluff-raising rivers) and recomputes the highest-EV counter-strategy.',
-          'GTO — ваша неэксплуатируемая база. Нод-локинг фиксирует лик оппонента (например, оверфолд на 75%) и пересчитывает максимально плюсовую контрстратегию.',
+          'GTO это ваша неэксплуатируемая база. Нод-локинг фиксирует лик оппонента (например, оверфолд на 75%) и пересчитывает максимально плюсовую контрстратегию.',
           'GTO הוא הבסיס הבלתי-ניתן-לניצול שלך. נעילת צומת מקבעת דליפה של היריב ומחשבת מחדש את אסטרטגיית הנגד הרווחית ביותר.',
         ),
         insightLabel: loc('Punishing leaks without guessing', 'Наказание ликов по математике', 'ענישת דליפות בלי ניחושים'),
@@ -129,8 +129,8 @@ export function getGtoConcept(id: GtoConceptId): GtoConceptSpec {
         insightLabel: loc('Tighter calls, wider pressure', 'Тайтовее коллы, шире давление', 'קולים הדוקים יותר, לחץ רחב יותר'),
         insightBody: loc(
           'Near the money bubble or final table pay jumps, medium stacks face Bubble Factors of 1.5x to 2.2x. Big stacks can shove wider because medium stacks mathematically cannot call off thin.',
-          'На баббле или пейджампах финалки средние стеки сталкиваются с баббл-фактором 1.5x–2.2x. Чиплидер может пушить шире, так как средним стекам математически нельзя тонко коллировать.',
-          'ליד הבאבל או קפיצות תשלום בשולחן הגמר, ערימות בינוניות מתמודדות עם פקטור 1.5x–2.2x. ערימות גדולות יכולות לדחוף רחב יותר.',
+          'На баббле или пейджампах финалки средние стеки сталкиваются с баббл-фактором 1.5x до 2.2x. Чиплидер может пушить шире, так как средним стекам математически нельзя тонко коллировать.',
+          'ליד הבאבל או קפיצות תשלום בשולחן הגמר, ערימות בינוניות מתמודדות עם פקטור 1.5x עד 2.2x. ערימות גדולות יכולות לדחוף רחב יותר.',
         ),
         bridgeKind: 'tourney',
         bridgeLabel: loc('Open Tourney Playbook', 'Открыть турнирный плейбук', 'פתח ספר טורניר'),
@@ -142,7 +142,7 @@ export function getGtoConcept(id: GtoConceptId): GtoConceptSpec {
         name: loc('Depth-limited solving', 'Солвер с ограниченной глубиной', 'פתרון מוגבל עומק'),
         lead: loc(
           'Modern solvers compute exact equilibrium strategies on the current street while evaluating future streets via continuation values, measuring quality by exploitability (% pot).',
-          'Современные солверы считают точное равновесие на текущей улице, оценивая будущие улицы через нейросеть, и измеряют точность через эксплойтабельность (% банка).',
+          'Современные солверы считают точное равновесие на текущем стрите, оценивая будущие стриты через нейросеть, и измеряют точность через эксплойтабельность (% банка).',
           'סולברים מודרניים מחשבים שיווי משקל מדויק ברחוב הנוכחי ומעריכים רחובות עתידיים דרך ערכי המשך, תוך מדידת ניצול באחוז מהקופה.',
         ),
         insightLabel: loc('Reading Riverline exploitability', 'Как читать точность Riverline', 'קריאת מדד הניצול ב-Riverline'),

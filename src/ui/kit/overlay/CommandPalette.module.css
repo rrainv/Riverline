@@ -145,8 +145,13 @@
   padding-block-start: var(--sp-4);
   padding-block-end: var(--sp-1);
   padding-inline: var(--sp-2);
-  scrollbar-width: thin;
-  scrollbar-color: var(--line2) transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .list {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line2) transparent;
+  }
 }
 
 .list::-webkit-scrollbar {

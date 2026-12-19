@@ -265,7 +265,7 @@ export function RunoutExplorerPanel({ store }: { store: EquityStore }) {
                   </span>
                   <span>
                     <PokerNotation>
-                      {`${formatCardGlyph(favorabilitySummary.worst.card)} ${formatPercent(favorabilitySummary.worst.equityPct / 100, 0)} -> ${formatCardGlyph(favorabilitySummary.best.card)} ${formatPercent(favorabilitySummary.best.equityPct / 100, 0)}`}
+                      {`${formatCardGlyph(favorabilitySummary.worst.card)} ${formatPercent(favorabilitySummary.worst.equityPct / 100, 0)} → ${formatCardGlyph(favorabilitySummary.best.card)} ${formatPercent(favorabilitySummary.best.equityPct / 100, 0)}`}
                     </PokerNotation>
                   </span>
                 </div>
@@ -278,6 +278,7 @@ export function RunoutExplorerPanel({ store }: { store: EquityStore }) {
                 </p>
                 <div
                   className={styles.favorabilityCurve}
+                  dir="ltr"
                   role="img"
                   aria-label={t('equity.runouts.curveAria', {
                     count: favorabilitySummary.entries.length,
