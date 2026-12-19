@@ -6,7 +6,7 @@ import {
 } from '../../../engine-api';
 import { activeGameSettingsSignal } from '../../../domain/gameSettings';
 import { navigateTo, settingsSectionSignal } from '../../../domain/shellState';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import type { PostflopRuleTextureId, StrategyStore } from '../../../domain/strategy';
 import { Button } from '../../kit/button/Button';
@@ -66,7 +66,7 @@ export function StrategyRoom({ store, onDrillSpot, onDrillTexture }: StrategyRoo
       {isSecondaryTool && (
         <div className={styles.rulesControls}>
           <Button variant="secondary" onClick={() => store.setActiveView('toolsHub')}>
-            ← All Solver Tools
+            {loc('← All Solver Tools', '← Все инструменты солвера', '→ כל כלי הסולבר')}
           </Button>
         </div>
       )}

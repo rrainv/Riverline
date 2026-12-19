@@ -47,7 +47,10 @@ export function NightsSettleView({
 
   const currency = night.session.currency;
   const isBalanced = readiness.ok;
-  const isSettled = night.session.status === 'completed';
+  const isSettled =
+    night.session.status === 'completed' ||
+    (!readiness.ok && readiness.reason === 'already_settled');
+  const isSettledOrBalanced = isBalanced || isSettled;
   const canSettle = isBalanced && !isSettled;
   const pendingNames = acc.participantResults
     .filter((p) => p.status !== 'cashed_out')
@@ -59,7 +62,7 @@ export function NightsSettleView({
     null;
 
   const bankerTransfers: HomeGameTransfer[] = [];
-  if (isBalanced && effectiveBanker) {
+  if (isSettledOrBalanced && effectiveBanker) {
     for (const r of acc.participantResults) {
       if (r.playerId === effectiveBanker.playerId || r.netMinor === 0) continue;
       if (r.netMinor < 0) {
@@ -90,7 +93,7 @@ export function NightsSettleView({
     : t('nights.settle.waitingBadge');
 
   const blockedMessage =
-    isBalanced
+    isSettledOrBalanced
       ? null
       : readiness.reason === 'pending_cashout'
         ? t('nights.settle.blockedPending', { names: pendingNames.join(', ') })
@@ -123,7 +126,7 @@ export function NightsSettleView({
     receiptLines.push(trimmedSessionNote);
   }
 
-  if (!isBalanced) {
+  if (!isSettledOrBalanced) {
     const diffRes = store.engine.sync.formatHomeGameAmount(
       Math.abs(readiness.balanceMinor),
       currency,
@@ -393,7 +396,7 @@ export function NightsSettleView({
           label={night.session.title}
           title={t('nights.summary.heading')}
           tier={
-            isBalanced
+            isSettledOrBalanced
               ? { tier: 'exact', detail: t('nights.summary.tierDetail') }
               : { tier: 'unavailable', detail: t('nights.settle.waitingBadge') }
           }

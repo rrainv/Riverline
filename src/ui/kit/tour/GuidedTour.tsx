@@ -173,15 +173,19 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      const isRtl =
+        typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+      const nextKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
+      const prevKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
       if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowRight') {
+      else if (e.key === nextKey) {
         setStepIdx((prev) => {
           const next = Math.min(TOUR_STEPS.length - 1, prev + 1);
           const route = TOUR_STEPS[next]?.route;
           if (route) navigateTo(route);
           return next;
         });
-      } else if (e.key === 'ArrowLeft') {
+      } else if (e.key === prevKey) {
         setStepIdx((prev) => {
           const next = Math.max(0, prev - 1);
           const route = TOUR_STEPS[next]?.route;

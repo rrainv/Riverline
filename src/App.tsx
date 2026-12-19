@@ -719,6 +719,14 @@ export function App() {
                       nightsStore.setActiveTab('past');
                     },
                   },
+                  {
+                    id: 'clock',
+                    label: loc('Blinds & QR', 'Таймер и QR', 'שעון ו-QR'),
+                    active: nightsStore.activeTabSignal.value === 'clock',
+                    onSelect: () => {
+                      nightsStore.setActiveTab('clock');
+                    },
+                  },
                 ]
               : learnStore
                 ? [

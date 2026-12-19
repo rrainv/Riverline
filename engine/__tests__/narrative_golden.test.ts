@@ -103,8 +103,13 @@ describe('Wave B Natural Language Engine (NL-F1..F6)', () => {
     expect(en).toContain('\u2066Q♥ 7♣ 2♥\u2069');
     expect(ru).toContain('\u2066Q♥ 7♣ 2♥\u2069');
     expect(he).toContain('\u2066Q♥ 7♣ 2♥\u2069');
+    expect(en).toContain('on the \u2066BTN\u2069');
     expect(en).toContain('You raised');
+    expect(en).toContain(', you bet');
+    expect(ru).toContain('заколлил');
     expect(he).toContain('אתה בעמדת');
+    expect(he).toContain('אתה העלית');
+    expect(he).toContain('אתה הימרת');
   });
 
   it('parses deterministic Spot-from-Text queries for Equity, Multiway, and Push/Fold', () => {
