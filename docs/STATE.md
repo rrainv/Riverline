@@ -2,9 +2,19 @@
 
 Updated at the end of every session. The next session starts here.
 
-**Last updated:** 2026-12-19, Wave AB on `feat/wave-ab-suit-colors-contrast-spotlight-tour` (suit-coloured card text, range bar contrast, rebuilt guided walkthrough). Not committed.
+**Last updated:** 2026-12-20, Wave AC hands-on fixes on `feat/wave-ac-hands-on-fixes` (branched from the Wave AB commit `ff04d75`). Committed, not merged, not pushed.
 
 ## What is true now
+- **Wave AC: whole-app hands-on fixes (branch `feat/wave-ac-hands-on-fixes`, 16 commits, not merged):**
+  - Safety: night packs are deep-validated and their remapped ledger is checked by the engine before any write (a correction can no longer point into another night; a bad pack leaves nothing behind). Spot codes live in `src/domain/solver/spotCode.ts` with card, number and range checks. The solver refuses invalid boards. Gauntlet codes accept only the exact shape.
+  - Layout: Play and Learn grow to `--room-max`; Learn shows the trainer beside the concept from 1320px; Play has one chip row and no repeated weekly counts; Home drops the Solver Engine panel and hides its progress column until there is data; one primary per view; Hand header is one row; Review table and Back/Next stay pinned.
+  - Navigation: Postflop Lab parts are tabs in the Solver strip; per-room window titles; room scroll position restored (it was always reset to 0); "Pad" tab renamed "Session pad".
+  - Copy: "solver baseline" replaces GTO authority wording (DECISIONS `AH-2`); Nights errors localised.
+  - Kit: felt-table action ring and mix-bar pointer move as zero-size points (their full-size boxes widened every panel holding a table or bar); edge-seat bubbles open toward the felt; segmented options and small chips reach `--h-chip`.
+  - Gate fixes (own commits): audit-layout skips vertical tablists, inline glossary terms (`data-inline-term`), "table…" classes in the tab check, and content scrolled out of view in the covered check.
+  - Gates: `npm run typecheck` exit 0; `npm test` 110 files / 406 tests passed (before the last kit CSS commits; kit tests re-run after: 59 passed); `npm run golden` 5 passed; `npm run check:raw` ok; `tools/check-copy.mjs` ok. `npm run audit:layout` (full) exit 1: failures 812 on the Wave AB commit, 245 after this wave (run before the mix-bar and edge fixes). `npm run audit:theme` (full) exit 1: 38 of 42 runs failed both before and after; clip lines 12 before, 9 after.
+  - Browser (1366x768, dev server): every room has one primary button; pages of scroll Home 1.00, Play 1.00, Solver 1.21, Equity 1.54, Hand 1.25, Review 1.50 (table pinned), Nights 1.00, Learn 1.29, Settings 1.28. Hebrew + daylight spot-checked.
+  - Not done: Equity and Review still scroll at 1366x768 (content, not padding); kit Button lets a very long label overflow (kit stress specimen); Play lobby still has empty space below the tiles on 1080-tall screens (IDEA_BANK #97).
 - **Wave AB (uncommitted, branch `feat/wave-ab-suit-colors-contrast-spotlight-tour`):**
   - Card text in sentences (`PokerNotation`, Teacher strip, tour, Hand script board, hero mini cards) is suit-coloured and follows the 2-/4-colour deck setting. New tokens `--suit-red-text`, `--suit-blue-text`, `--suit-green-text` (dark default, contrast, daylight, paper).
   - Pre-solve range bar: segments are green (2P+) / brass (1P) / grey (air) with matching dots beside each row figure; the separate legend was dropped as duplicate information.
