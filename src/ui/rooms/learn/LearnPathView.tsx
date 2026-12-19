@@ -455,7 +455,7 @@ export function LearnPathView({
             </span>
             <span className={styles.visualLegendItem}>
               <span className={styles.legendSwatchBrass} />
-              {loc('3–7 Mid', '3–7 Средний', '3–7 בינוני')}
+              {loc('3 to 7 Mid', '3 до 7 Средний', '3 עד 7 בינוני')}
             </span>
             <span className={styles.visualLegendItem}>
               <span className={styles.legendSwatchEmerald} />
@@ -776,14 +776,14 @@ export function LearnPathView({
             activeGto
               ? activeGto.interactiveKind
                 ? loc(
-                    `Key takeaway: ${activeGto.insightLabel} — drag the live bar below or load the exact board in Solver to see it in action.`,
-                    `Главное правило: ${activeGto.insightLabel} — подвигайте ползунок ниже или откройте эту доску в солвере.`,
-                    `כלל מפתח: ${activeGto.insightLabel} — גרור את הסרגל למטה או טען את הלוח בסולבר.`,
+                    `Key takeaway: ${activeGto.insightLabel}. Drag the live bar below or load the exact board in Solver to see it in action.`,
+                    `Главное правило: ${activeGto.insightLabel}. Подвигайте ползунок ниже или откройте эту доску в солвере.`,
+                    `כלל מפתח: ${activeGto.insightLabel}. גרור את הסרגל למטה או טען את הלוח בסולבר.`,
                   )
                 : loc(
-                    `Key takeaway: ${activeGto.insightLabel} — explore the range shape below or load the exact board in Solver to see it in action.`,
-                    `Главное правило: ${activeGto.insightLabel} — изучите форму диапазона ниже или откройте эту доску в солвере.`,
-                    `כלל מפתח: ${activeGto.insightLabel} — בחן את צורת הטווח למטה או טען את הלוח בסולבר.`,
+                    `Key takeaway: ${activeGto.insightLabel}. Explore the range shape below or load the exact board in Solver to see it in action.`,
+                    `Главное правило: ${activeGto.insightLabel}. Изучите форму диапазона ниже или откройте эту доску в солвере.`,
+                    `כלל מפתח: ${activeGto.insightLabel}. בחן את צורת הטווח למטה או טען את הלוח בסולבר.`,
                   )
               : loc(
                   `Rule of thumb: memorize the quick anchor numbers below, then test yourself in 1 spot so it becomes automatic at the table.`,

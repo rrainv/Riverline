@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
 import {
   ALL_ROUTE_IDS,
@@ -17,7 +17,7 @@ import { trapFocusKeyDown, useEscapeLayer, useModalFocus } from './Overlay';
 import { Portal } from './Portal';
 import styles from './CommandPalette.module.css';
 
-export type CommandPaletteGroup = 'rooms' | 'hands' | 'matchups' | 'concepts' | 'nights';
+export type CommandPaletteGroup = 'spot' | 'rooms' | 'hands' | 'matchups' | 'concepts' | 'nights';
 
 export interface CommandPaletteItem {
   readonly id: string;
@@ -29,7 +29,7 @@ export interface CommandPaletteItem {
   readonly onSelect: () => void;
 }
 
-const GROUP_ORDER: readonly CommandPaletteGroup[] = ['rooms', 'hands', 'matchups', 'concepts', 'nights'];
+const GROUP_ORDER: readonly CommandPaletteGroup[] = ['spot', 'rooms', 'hands', 'matchups', 'concepts', 'nights'];
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -106,7 +106,7 @@ export function CommandPalette({
       if (spotIntent.kind === 'solver_spot') {
         spotItems.push({
           id: `spot-intent-solver-${spotIntent.board.join('')}`,
-          group: 'rooms',
+          group: 'spot',
           label: loc(
             `Open DCFR Solver: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
             `Открыть DCFR солвер: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
@@ -120,7 +120,7 @@ export function CommandPalette({
       } else if (spotIntent.kind === 'pushfold_spot') {
         spotItems.push({
           id: `spot-intent-pf-${spotIntent.stackBb}`,
-          group: 'rooms',
+          group: 'spot',
           label: loc(
             `Open Push / Fold & ICM (${spotIntent.stackBb} bb${spotIntent.position ? ` ${spotIntent.position}` : ''})`,
             `Открыть Пуш/Фолд и ICM (${spotIntent.stackBb} bb${spotIntent.position ? ` ${spotIntent.position}` : ''})`,
@@ -134,7 +134,7 @@ export function CommandPalette({
       } else if (spotIntent.kind === 'multiway_spot') {
         spotItems.push({
           id: 'spot-intent-mw',
-          group: 'matchups',
+          group: 'spot',
           label: loc(
             `Open Multiway Postflop: ${spotIntent.hero} vs ${spotIntent.opponents.join(' vs ')}`,
             `Открыть мультипот: ${spotIntent.hero} vs ${spotIntent.opponents.join(' vs ')}`,
@@ -148,7 +148,7 @@ export function CommandPalette({
       } else {
         spotItems.push({
           id: 'spot-intent-eq',
-          group: 'matchups',
+          group: 'spot',
           label: loc(
             `Open Equity: ${spotIntent.hero} vs ${spotIntent.villains.join(' vs ')}`,
             `Открыть эквити: ${spotIntent.hero} vs ${spotIntent.villains.join(' vs ')}`,
@@ -189,6 +189,12 @@ export function CommandPalette({
 
     return { sections: grouped, filtered: flat };
   }, [items, query]);
+
+  useLayoutEffect(() => {
+    if (open && !inlinePreview) {
+      inputRef.current?.focus({ preventScroll: true });
+    }
+  }, [open, inlinePreview]);
 
   useEffect(() => {
     if (open) {
@@ -297,7 +303,9 @@ export function CommandPalette({
                   aria-labelledby={headingId}
                 >
                   <div id={headingId} className={styles.groupLabel}>
-                    {t(`palette.group.${section.group}`, undefined, lang)}
+                    {section.group === 'spot'
+                      ? loc('Open spot', 'Открыть спот', 'פתח ספוט')
+                      : t(`palette.group.${section.group}`, undefined, lang)}
                   </div>
                   {section.items.map((item, localIdx) => {
                     const idx = section.startIndex + localIdx;

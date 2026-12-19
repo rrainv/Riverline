@@ -741,7 +741,13 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
         }
         eyebrow={loc('Duel Coach', 'Тренер · Дуэль', 'מאמן · דו-קרב')}
         message={
-          live.pokerState.terminal.isTerminal
+          live.finishedMatch
+            ? loc(
+                `Match complete (${signedNet} net across ${live.totalHands} hands). Inspect your key spots on the right or launch a rematch.`,
+                `Матч завершён (${signedNet} за ${live.totalHands} раздач). Разберите ключевые споты справа или начните реванш.`,
+                `המשחק הסתיים (${signedNet} נטו על פני ${live.totalHands} ידיים). בדוק את הידיים המרכזיות מימין או התחל משחק חדש.`,
+              )
+            : live.pokerState.terminal.isTerminal
             ? (() => {
                 const street = live.pokerState.street;
                 if (heroPlayer.folded && street === 'preflop' && potBb <= 4) {
@@ -797,7 +803,11 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
           <FeltTable
             compact
             pot={potBb}
-            activeSeatId={live.pokerState.actingPlayerId ?? undefined}
+            activeSeatId={
+              live.finishedMatch || live.pokerState.terminal.isTerminal
+                ? undefined
+                : (live.pokerState.actingPlayerId ?? undefined)
+            }
             board={boardCards}
             seats={seats}
             showdownResult={showdownResultText}

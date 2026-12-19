@@ -432,7 +432,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
   // Header controls options
   const tablePresetOptions: SegmentOption<'six_max_100bb' | 'home_game_50bb'>[] = [
     { value: 'six_max_100bb', label: <PokerNotation>{t('recorder.preset.sixMax')}</PokerNotation> },
-    { value: 'home_game_50bb', label: <PokerNotation>{t('recorder.preset.homeGame')}</PokerNotation> },
+    { value: 'home_game_50bb', label: <span>{t('recorder.preset.homeGame')}</span> },
   ];
 
   const seatCountOptions: SegmentOption<'6' | '8'>[] = [
