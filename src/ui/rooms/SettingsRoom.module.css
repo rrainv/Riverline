@@ -396,6 +396,12 @@
   min-inline-size: 0;
 }
 
+@media (max-height: 860px) {
+  .stack {
+    gap: var(--sp-2);
+  }
+}
+
 .section {
   display: flex;
   flex-direction: column;

@@ -5,6 +5,15 @@
   min-inline-size: 0;
 }
 
+@media (max-height: 860px) {
+  .room {
+    gap: var(--sp-2);
+  }
+  .bentoStrip {
+    gap: var(--sp-2);
+  }
+}
+
 .emptyWrap {
   inline-size: 100%;
   max-inline-size: 820px;

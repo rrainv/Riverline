@@ -52,7 +52,7 @@ import {
   allVillainProfilesSignal,
   saveVillainProfile,
 } from '../../../domain/profiles/villainProfiles';
-import { formatNumber, loc, t } from '../../../i18n';
+import { formatNumber, loc, seatRoleLabel, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { AskTeacherMenu } from '../../kit/explanation-card/AskTeacherMenu';
 import { Button } from '../../kit/button/Button';
@@ -423,7 +423,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
       const sorted = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
       const top = sorted[0]!;
       const topPct = Math.round(top.frequency * 100);
-      const actor = inspection.player === 0 ? 'OOP' : 'IP';
+      const actor = seatRoleLabel(inspection.player === 0 ? 'oop' : 'ip');
       const expl = evSummary?.exploitabilityPctPot;
       const lockedNote =
         nodeLocks.length > 0
@@ -459,17 +459,17 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
         {
           label: loc('Range EV split', 'Раздел EV диапазонов', 'חלוקת EV'),
           detail: evSummary
-            ? `OOP ${evSummary.oopEvBb.toFixed(2)} bb · IP ${evSummary.ipEvBb.toFixed(2)} bb`
-            : '—',
+            ? `${seatRoleLabel('oop')} ${formatNumber(evSummary.oopEvBb, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} bb · ${seatRoleLabel('ip')} ${formatNumber(evSummary.ipEvBb, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} bb`
+            : '-',
         },
         {
           label: loc('Solution precision', 'Точность решения', 'דיוק הפתרון'),
           detail:
             expl !== null && expl !== undefined
               ? loc(
-                  `Exploitability ${expl.toFixed(2)}% pot${expl <= 0.5 ? ' (near-GTO)' : ''}`,
-                  `Эксплойтабельность ${expl.toFixed(2)}% банка${expl <= 0.5 ? ' (близко к GTO)' : ''}`,
-                  `ניצול ${expl.toFixed(2)}% מהקופה${expl <= 0.5 ? ' (קרוב ל-GTO)' : ''}`,
+                  `Exploitability ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% pot${expl <= 0.5 ? ' (near-GTO)' : ''}`,
+                  `Эксплойтабельность ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% банка${expl <= 0.5 ? ' (близко к GTO)' : ''}`,
+                  `ניצול ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% מהקופה${expl <= 0.5 ? ' (קרוב ל-GTO)' : ''}`,
                 )
               : loc('Converged', 'Сошлось', 'התכנס'),
         },
@@ -1619,20 +1619,44 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     const sorted = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
                     const top = sorted[0];
                     const second = sorted[1];
-                    const actor = inspection.player === 0 ? 'OOP' : 'IP';
+                    const actor = seatRoleLabel(inspection.player === 0 ? 'oop' : 'ip');
                     const hit = solver.getRangeHitComparison();
                     const nutNote =
                       hit && Math.abs(hit.oop.twoPairPlusPct - hit.ip.twoPairPlusPct) >= 4
                         ? hit.oop.twoPairPlusPct > hit.ip.twoPairPlusPct
-                          ? ` OOP holds more strong hands (${formatNumber(hit.oop.twoPairPlusPct)}% vs ${formatNumber(hit.ip.twoPairPlusPct)}% 2P+).`
-                          : ` IP holds more strong hands (${formatNumber(hit.ip.twoPairPlusPct)}% vs ${formatNumber(hit.oop.twoPairPlusPct)}% 2P+).`
+                          ? loc(
+                              ` ${seatRoleLabel('oop')} holds more strong hands (${formatNumber(hit.oop.twoPairPlusPct)}% vs ${formatNumber(hit.ip.twoPairPlusPct)}% 2P+).`,
+                              ` ${seatRoleLabel('oop')} имеет больше сильных рук (${formatNumber(hit.oop.twoPairPlusPct)}% против ${formatNumber(hit.ip.twoPairPlusPct)}% 2П+).`,
+                              ` ל-${seatRoleLabel('oop')} יש יותר ידיים חזקות (${formatNumber(hit.oop.twoPairPlusPct)}% לעומת ${formatNumber(hit.ip.twoPairPlusPct)}% 2P+).`,
+                            )
+                          : loc(
+                              ` ${seatRoleLabel('ip')} holds more strong hands (${formatNumber(hit.ip.twoPairPlusPct)}% vs ${formatNumber(hit.oop.twoPairPlusPct)}% 2P+).`,
+                              ` ${seatRoleLabel('ip')} имеет больше сильных рук (${formatNumber(hit.ip.twoPairPlusPct)}% против ${formatNumber(hit.oop.twoPairPlusPct)}% 2П+).`,
+                              ` ל-${seatRoleLabel('ip')} יש יותר ידיים חזקות (${formatNumber(hit.ip.twoPairPlusPct)}% לעומת ${formatNumber(hit.oop.twoPairPlusPct)}% 2P+).`,
+                            )
                         : '';
+                    const topLabel = localizeSolverLabel(top?.label ?? '');
+                    const topPctStr = formatNumber(Math.round((top?.frequency ?? 0) * 100));
+                    const secondLabel = localizeSolverLabel(second?.label ?? '');
+                    const secondPctStr = formatNumber(Math.round((second?.frequency ?? 0) * 100));
                     const headline = top
                       ? top.frequency >= 0.65
-                        ? `${actor} leans heavily on ${localizeSolverLabel(top.label)} (${formatNumber(Math.round(top.frequency * 100))}%).${nutNote}`
+                        ? loc(
+                            `${actor} leans heavily on ${topLabel} (${topPctStr}%).${nutNote}`,
+                            `${actor} в основном выбирает ${topLabel} (${topPctStr}%).${nutNote}`,
+                            `${actor} נוטה חזק ל-${topLabel} (${topPctStr}%).${nutNote}`,
+                          )
                         : second && second.frequency >= 0.15
-                          ? `${actor} mixes ${localizeSolverLabel(top.label)} (${formatNumber(Math.round(top.frequency * 100))}%) and ${localizeSolverLabel(second.label)} (${formatNumber(Math.round(second.frequency * 100))}%).${nutNote}`
-                          : `${actor} favors ${localizeSolverLabel(top.label)} (${formatNumber(Math.round(top.frequency * 100))}%).${nutNote}`
+                          ? loc(
+                              `${actor} mixes ${topLabel} (${topPctStr}%) and ${secondLabel} (${secondPctStr}%).${nutNote}`,
+                              `${actor} миксует ${topLabel} (${topPctStr}%) и ${secondLabel} (${secondPctStr}%).${nutNote}`,
+                              `${actor} מערבב ${topLabel} (${topPctStr}%) ו-${secondLabel} (${secondPctStr}%).${nutNote}`,
+                            )
+                          : loc(
+                              `${actor} favors ${topLabel} (${topPctStr}%).${nutNote}`,
+                              `${actor} чаще выбирает ${topLabel} (${topPctStr}%).${nutNote}`,
+                              `${actor} מעדיף ${topLabel} (${topPctStr}%).${nutNote}`,
+                            )
                       : '';
                     return headline ? (
                       <div className={styles.solverCoachBanner}>

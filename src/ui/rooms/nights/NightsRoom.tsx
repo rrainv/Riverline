@@ -1,6 +1,6 @@
 import type { HomeGameUnitPresetId } from '../../../engine-api';
 import { formatNumber, loc, t } from '../../../i18n';
-import type { NightsStore, NightsTabId } from '../../../domain/nights';
+import { NIGHTS_TAB_IDS, type NightsStore, type NightsTabId } from '../../../domain/nights';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { SegmentedControl } from '../../kit/choice/Choice';
@@ -10,6 +10,7 @@ import { TeacherStrip, type TeacherBullet } from '../../kit/teacher-strip/Teache
 import { formatNightAmountText, NightAmount } from './nightsFormatters';
 import { BlindsClockPanel } from './BlindsClockPanel';
 import { NightsCreateDialog } from './NightsCreateDialog';
+import { NightsDealerView } from './NightsDealerView';
 import { NightsHandsView } from './NightsHandsView';
 import { NightsLedgerView } from './NightsLedgerView';
 import { NightsPastView } from './NightsPastView';
@@ -238,13 +239,21 @@ export function NightsRoom({
                 ariaLabel={t('nights.title')}
                 value={activeTab}
                 onChange={(tab) => store.setActiveTab(tab)}
-                options={[
-                  { value: 'ledger', label: t('nights.rail.ledger') },
-                  { value: 'hands', label: t('nights.rail.hands') },
-                  { value: 'settle', label: t('nights.rail.settle') },
-                  { value: 'clock', label: loc('Clock', 'Таймер', 'שעון') },
-                  { value: 'past', label: t('nights.rail.past') },
-                ]}
+                options={NIGHTS_TAB_IDS.map((tabId) => ({
+                  value: tabId,
+                  label:
+                    tabId === 'ledger'
+                      ? t('nights.rail.ledger')
+                      : tabId === 'dealer'
+                        ? loc('Dealer', 'Дилер', 'דילר')
+                        : tabId === 'hands'
+                          ? t('nights.rail.hands')
+                          : tabId === 'settle'
+                            ? t('nights.rail.settle')
+                            : tabId === 'clock'
+                              ? loc('Clock', 'Таймер', 'שעון')
+                              : t('nights.rail.past'),
+                }))}
               />
             )}
             {night && (
@@ -335,6 +344,7 @@ export function NightsRoom({
       )}
 
       {activeTab === 'ledger' && <NightsLedgerView store={store} />}
+      {activeTab === 'dealer' && <NightsDealerView store={store} />}
       {activeTab === 'hands' && (
         <NightsHandsView
           store={store}
