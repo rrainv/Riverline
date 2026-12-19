@@ -81,13 +81,18 @@
   position: relative;
   block-size: 28px;
   inline-size: 100%;
+  container-type: inline-size;
 }
 
+/* A zero-width point moved in container units (1cqw = 1% of the lane), so the
+   mover's box never slides past the bar and widens the panel around it. */
 .pointerMover {
   position: absolute;
-  inset: 0;
+  inset-block: 0;
+  left: 0;
+  inline-size: 0;
   pointer-events: none;
-  transform: translateX(calc(var(--you-pos, 50) * 1%));
+  transform: translateX(calc(var(--you-pos, 50) * 1cqw));
   transition: transform var(--dur-3) var(--ease-spring);
 }
 
