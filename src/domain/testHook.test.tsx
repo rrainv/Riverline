@@ -220,7 +220,8 @@ describe('URL query params, __riverlineTest hook, and shell behaviour', () => {
 
     railCollapsedSignal.value = true;
     await flush();
-    expect(host.textContent).not.toContain('Session pad');
+    // Collapsed: the pad itself is gone (the tab that reopens it keeps its name).
+    expect(host.querySelector('textarea[aria-label="Session pad"]')).toBeNull();
 
     // Pressing ? opens the shortcuts cheat-overlay and Escape closes it
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
