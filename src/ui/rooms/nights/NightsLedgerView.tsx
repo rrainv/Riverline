@@ -108,9 +108,13 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
     }
   };
 
-  const selectedPlayer = acc.participantResults.find(
-    (p) => p.playerId === store.selectedPlayerIdSignal.value,
-  );
+  const fallbackPlayer =
+    acc.participantResults.find((p) => p.status !== 'cashed_out') ??
+    acc.participantResults[0];
+  const selectedPlayer =
+    acc.participantResults.find(
+      (p) => p.playerId === store.selectedPlayerIdSignal.value,
+    ) ?? fallbackPlayer;
 
   return (
     <div className={styles.mainGrid}>
@@ -358,7 +362,10 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
         >
           <NightsPlayerSheetContent
             store={store}
-            onDone={selectedPlayer ? () => store.closePlayerSheet() : undefined}
+            fallbackPlayerId={fallbackPlayer?.playerId}
+            onDone={
+              store.selectedPlayerIdSignal.value ? () => store.closePlayerSheet() : undefined
+            }
           />
         </Panel>
       </div>

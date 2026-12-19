@@ -9,6 +9,7 @@ import {
   updateGameSettings,
 } from './domain/gameSettings';
 import { getSharedHomeStore } from './domain/home';
+import { NIGHTS_TAB_IDS } from './domain/nights/types';
 import type { ExternalSolverSpotInput } from './domain/solver';
 import {
   lazyStoreVersionSignal,
@@ -681,53 +682,33 @@ export function App() {
                 },
               ]
             : nightsStore
-              ? [
-                  {
-                    id: 'ledger',
-                    label: t('nights.rail.ledger'),
-                    active: nightsStore.activeTabSignal.value === 'ledger',
-                    onSelect: () => {
-                      nightsStore.setActiveTab('ledger');
-                    },
+              ? NIGHTS_TAB_IDS.map((tabId) => ({
+                  id: tabId,
+                  label:
+                    tabId === 'ledger'
+                      ? t('nights.rail.ledger')
+                      : tabId === 'dealer'
+                        ? loc('Dealer', 'Дилер', 'דילר')
+                        : tabId === 'hands'
+                          ? t('nights.rail.hands')
+                          : tabId === 'settle'
+                            ? t('nights.rail.settle')
+                            : tabId === 'past'
+                              ? t('nights.rail.past')
+                              : loc('Blinds & QR', 'Таймер и QR', 'שעון ו-QR'),
+                  badge:
+                    tabId === 'hands'
+                      ? nightsStore.activeNightSignal.value?.linkedHands.length || undefined
+                      : tabId === 'past'
+                        ? nightsStore.sessionsSignal.value.filter(
+                            (s) => s.session.status === 'completed',
+                          ).length || undefined
+                        : undefined,
+                  active: nightsStore.activeTabSignal.value === tabId,
+                  onSelect: () => {
+                    nightsStore.setActiveTab(tabId);
                   },
-                  {
-                    id: 'hands',
-                    label: t('nights.rail.hands'),
-                    badge: nightsStore.activeNightSignal.value?.linkedHands.length || undefined,
-                    active: nightsStore.activeTabSignal.value === 'hands',
-                    onSelect: () => {
-                      nightsStore.setActiveTab('hands');
-                    },
-                  },
-                  {
-                    id: 'settle',
-                    label: t('nights.rail.settle'),
-                    active: nightsStore.activeTabSignal.value === 'settle',
-                    onSelect: () => {
-                      nightsStore.setActiveTab('settle');
-                    },
-                  },
-                  {
-                    id: 'past',
-                    label: t('nights.rail.past'),
-                    badge:
-                      nightsStore.sessionsSignal.value.filter(
-                        (s) => s.session.status === 'completed',
-                      ).length || undefined,
-                    active: nightsStore.activeTabSignal.value === 'past',
-                    onSelect: () => {
-                      nightsStore.setActiveTab('past');
-                    },
-                  },
-                  {
-                    id: 'clock',
-                    label: loc('Blinds & QR', 'Таймер и QR', 'שעון ו-QR'),
-                    active: nightsStore.activeTabSignal.value === 'clock',
-                    onSelect: () => {
-                      nightsStore.setActiveTab('clock');
-                    },
-                  },
-                ]
+                }))
               : learnStore
                 ? [
                     {

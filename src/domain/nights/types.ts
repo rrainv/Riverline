@@ -14,7 +14,16 @@ import type {
   StudyRepository,
 } from '../storage';
 
-export type NightsTabId = 'ledger' | 'hands' | 'settle' | 'clock' | 'past';
+export type NightsTabId = 'ledger' | 'dealer' | 'hands' | 'settle' | 'clock' | 'past';
+
+export const NIGHTS_TAB_IDS: readonly NightsTabId[] = [
+  'ledger',
+  'dealer',
+  'hands',
+  'settle',
+  'clock',
+  'past',
+] as const;
 
 export type NightsPresetId =
   | 'empty'

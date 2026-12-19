@@ -51,15 +51,19 @@ export default defineConfig({
             return 'kit-sheet';
           }
           if (
-            norm.includes('/src/ui/kit/') ||
             norm.includes('/src/domain/appearance.ts') ||
             norm.includes('/src/domain/audio/tableAudio.ts') ||
             norm.includes('/src/domain/gameSettings/') ||
             norm.includes('/src/domain/shellState.ts') ||
-            norm.includes('/src/domain/storage/') ||
             norm.includes('/src/i18n/')
           ) {
+            return 'core-runtime';
+          }
+          if (norm.includes('/src/ui/kit/')) {
             return 'ui-kit';
+          }
+          if (norm.includes('/src/domain/storage/')) {
+            return 'domain-core';
           }
           if (norm.includes('/src/domain/lazyStores.ts')) {
             return 'domain-lazy';

@@ -12,6 +12,7 @@ import styles from './NightsRoom.module.css';
 
 interface NightsPlayerSheetContentProps {
   readonly store: NightsStore;
+  readonly fallbackPlayerId?: string;
   readonly onDone?: () => void;
 }
 
@@ -24,11 +25,12 @@ function entryTypeLabel(type: HomeGameTransactionType): string {
 
 export function NightsPlayerSheetContent({
   store,
+  fallbackPlayerId,
   onDone,
 }: NightsPlayerSheetContentProps) {
   const night = store.activeNightSignal.value;
   const acc = store.activeAccountingSignal.value;
-  const selectedId = store.selectedPlayerIdSignal.value;
+  const selectedId = store.selectedPlayerIdSignal.value ?? fallbackPlayerId ?? null;
 
   if (!night || !acc || !selectedId) {
     return <p className={styles.mutedNote}>{t('nights.sheet.selectPrompt')}</p>;

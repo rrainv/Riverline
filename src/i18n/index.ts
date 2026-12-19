@@ -89,6 +89,22 @@ export function loc(
   return enText;
 }
 
+/** Localized role label for postflop OOP (acts first) and IP (acts last) players. */
+export function seatRoleLabel(
+  role: 'oop' | 'ip',
+  short = false,
+  locale: LocaleId = langSignal.value,
+): string {
+  if (role === 'oop') {
+    return short
+      ? loc('OOP', 'OOP', 'OOP', locale)
+      : loc('First (OOP)', 'Первый (OOP)', 'ראשון (OOP)', locale);
+  }
+  return short
+    ? loc('IP', 'IP', 'IP', locale)
+    : loc('Last (IP)', 'Последний (IP)', 'אחרון (IP)', locale);
+}
+
 function selectPluralTemplate(forms: PluralForms, count: number, locale: LocaleId): string {
   if (count === 0 && forms.zero !== undefined) {
     return forms.zero;
