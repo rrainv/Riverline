@@ -102,6 +102,9 @@
   --card-red: #c2412f;  /* red suits on a card face */
   --card-blue: #1d5d99;  /* four-colour diamonds */
   --card-green: #1b7347;  /* four-colour clubs */
+  --suit-red-text: #f08b7d;  /* red suit in inline card text (hearts; diamonds in a 2-colour deck) */
+  --suit-blue-text: #8bbcf0;  /* four-colour diamonds in inline card text */
+  --suit-green-text: #74d6a3;  /* four-colour clubs in inline card text */
   --pcshadow: 0 2px 6px rgba(0,0,0,.28);  /* small card shadow; adds a hairline in light themes so ivory cards read on white */
 
   /* ---- Elevation */
@@ -144,6 +147,7 @@
   /* ---- Space scale */
   --sp-1: 2px; --sp-2: 4px; --sp-3: 6px; --sp-4: 8px; --sp-5: 12px; --sp-6: 16px; --sp-7: 18px; --sp-8: 24px; --sp-9: 32px;
   --gutter: var(--sp-7);       /* between panels */
+  --room-max: 1760px;          /* widest a room's content grows; wider screens centre it */
   --panel-pad: var(--sp-7);    /* inside panels */
 
   /* ---- Radius */
@@ -303,6 +307,9 @@
 
 /* ================= Contrast ================= */
 [data-theme="contrast"] {
+  --suit-red-text: #ff9d8f;
+  --suit-blue-text: #a3ccff;
+  --suit-green-text: #8ff0bb;
 
   /* ---- Surfaces */
   --bg: #000;
@@ -347,6 +354,9 @@
 
 /* ================= Daylight (light) ================= */
 [data-theme="daylight"] {
+  --suit-red-text: #b8392a;
+  --suit-blue-text: #1d5d99;
+  --suit-green-text: #1b7347;
   color-scheme: light;
 
   /* ---- Surfaces */
@@ -437,6 +447,9 @@
 
 /* ================= Paper (light) ================= */
 [data-theme="paper"] {
+  --suit-red-text: #b8392a;
+  --suit-blue-text: #1d5d99;
+  --suit-green-text: #1b7347;
   color-scheme: light;
 
   /* ---- Surfaces */

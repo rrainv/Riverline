@@ -1206,7 +1206,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
 
               {canSolveCurrentStreet && (
                 <div className={styles.solveBridgeSlot}>
-                  <Button variant="primary" onClick={handleSolveCurrentStreet}>
+                  <Button variant="secondary" onClick={handleSolveCurrentStreet}>
                     <svg
                       className={styles.solveBridgeIcon}
                       viewBox="0 0 16 16"
@@ -1230,7 +1230,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
               )}
             </div>
 
-            <div className={styles.tableBox}>
+            <div className={styles.tableBox} data-tour="review-table">
               <FeltTable
                 mode="hand"
                 seats={feltSeats}
@@ -1792,7 +1792,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                 {pokerState.board.length >= 4 && record.payload.heroCards && decisionKey && (
                   <div className={styles.counterfactualBar}>
                     <span className={styles.microLabel}>
-                      {loc('Inline GTO check', 'Быстрая GTO-проверка', 'בדיקת GTO מהירה')}
+                      {loc('Inline solver check', 'Быстрая проверка солвером', 'בדיקת סולבר מהירה')}
                     </span>
                     <Button
                       variant="secondary"
@@ -1931,7 +1931,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     >
                       {inlineGto?.decisionKey === decisionKey && inlineGto.status === 'solving'
                         ? loc('Solving…', 'Расчёт…', 'מחשב…')
-                        : loc('Check GTO', 'Проверить GTO', 'בדוק GTO')}
+                        : loc('Solver check', 'Проверка солвером', 'בדיקת סולבר')}
                     </Button>
                   </div>
                 )}

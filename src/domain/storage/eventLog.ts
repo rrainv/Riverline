@@ -802,7 +802,7 @@ function validateSavedMatchupPayload(raw: unknown): raw is SavedMatchupPayload {
   });
 }
 
-function validateSavedHandPayload(raw: unknown): raw is SavedHandPayload {
+export function validateSavedHandPayload(raw: unknown): raw is SavedHandPayload {
   if (!isPlainObject(raw)) return false;
   if (typeof raw.handId !== 'string' || !raw.handId.trim()) return false;
   if (!VALID_TABLE_PRESETS.has(String(raw.tablePreset))) return false;

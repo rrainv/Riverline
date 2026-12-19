@@ -106,6 +106,7 @@
   align-items: center;
   justify-content: center;
   min-height: var(--h-control);
+  min-inline-size: var(--h-chip);
   padding-block: var(--sp-1);
   padding-inline: var(--sp-4);
   border-radius: calc(var(--radius-s) - var(--sp-1));

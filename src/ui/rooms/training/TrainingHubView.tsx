@@ -1,8 +1,7 @@
 import { isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import { SPOT_COLLECTIONS } from '../../../engine-api';
 import type { TrainingStore } from '../../../domain/training';
-import { formatNumber, loc, t } from '../../../i18n';
-import { PokerNotation } from '../../../i18n/PokerNotation';
+import { loc, t } from '../../../i18n';
 import { Button } from '../../kit/button/Button';
 import { ChipButton } from '../../kit/choice/Choice';
 import styles from './TrainingRoom.module.css';
@@ -12,7 +11,6 @@ interface TrainingHubViewProps {
 }
 
 export function TrainingHubView({ store }: TrainingHubViewProps) {
-  const week = store.thisWeekStatsSignal.value;
   const topLeak = store.leakLabTargetsSignal.value[0] ?? null;
 
   const handleCardSpotlight = (e: PointerEvent) => {
@@ -27,22 +25,22 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
 
   return (
     <div className={styles.lobbyWrap} onPointerMove={handleCardSpotlight}>
-      {/* Slim Top Stats Strip */}
+      {/* One slim row: modes that have no tile below, plus the top-leak shortcut.
+          Weekly counts live on Home, so they are not repeated here. */}
       <div className={styles.lobbyStatsBar}>
         <div className={styles.lobbyStatsLeft}>
-          <span className={styles.lobbyEyebrow}>{t('training.hub.weekHeading')}</span>
-          <span className={styles.lobbyStatPill}>
-            <PokerNotation>{formatNumber(week.sessionsCount)}</PokerNotation>
-            <span>{t('training.hub.weekSessions')}</span>
+          <span className={styles.lobbyEyebrow}>
+            {loc('More ways to practise', 'Ещё тренировки', 'עוד דרכים לתרגל')}
           </span>
-          <span className={styles.lobbyStatPill}>
-            <PokerNotation>{formatNumber(week.spotsCount)}</PokerNotation>
-            <span>{t('training.hub.weekSpots')}</span>
-          </span>
-          <span className={styles.lobbyStatPill}>
-            <PokerNotation>{`${week.netDuelBb > 0 ? '+' : ''}${week.netDuelBb.toFixed(1)} bb`}</PokerNotation>
-            <span>{t('training.hub.weekDuelNet')}</span>
-          </span>
+          <Button variant="secondary" onClick={() => store.setActiveView('range_paint')}>
+            {loc('Paint the matrix', 'Рисование диапазонов', 'צביעת מטריצה')}
+          </Button>
+          <Button variant="secondary" onClick={() => store.setActiveView('boss_rush')}>
+            {loc('Boss Rush', 'Boss Rush', 'Boss Rush')}
+          </Button>
+          <Button variant="secondary" onClick={() => store.setActiveView('pokerdle')}>
+            {loc('Daily Pokerdle', 'Pokerdle дня', 'Pokerdle יומי')}
+          </Button>
         </div>
         {topLeak && (
           <Button
@@ -56,56 +54,8 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
         )}
       </div>
 
-      {/* Guided Study Routines (#24) */}
-      <div className={styles.lobbyStatsBar}>
-        <div className={styles.lobbyStatsLeft}>
-          <span className={styles.lobbyEyebrow}>
-            {loc('Study routines', 'Учебные рутины', 'שגרות אימון')}
-          </span>
-          <Button
-            variant="secondary"
-            onClick={() => store.setActiveView('gauntlet')}
-          >
-            {loc('5-min warm-up · 5 spots', 'Разминка 5 мин · 5 спотов', 'חימום 5 דק׳ · 5 ספוטים')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => store.setActiveView('solver_table')}
-          >
-            {loc('15-min deep dive · Solver table', 'Глубокий разбор 15 мин', 'צלילה 15 דק׳ · שולחן סולבר')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              store.setActiveView('duel');
-              void store.startHeadsUpDuel();
-            }}
-          >
-            {loc('Heads-up focus · 10-hand duel', 'Фокус HU · 10 раздач', 'מיקוד HU · דו-קרב 10 ידיים')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => store.setActiveView('range_paint')}
-          >
-            {loc('Paint-the-matrix · Range memory', 'Рисование диапазонов · 13×13', 'צביעת מטריצה · זיכרון טווחים')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => store.setActiveView('boss_rush')}
-          >
-            {loc('Boss Rush · 5-stage campaign', 'Boss Rush · Кампания', 'Boss Rush · קמפיין 5 שלבים')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => store.setActiveView('pokerdle')}
-          >
-            {loc('Daily Pokerdle · 5-card puzzle', 'Pokerdle · Загадка дня', 'Pokerdle · חידה יומית')}
-          </Button>
-        </div>
-      </div>
-
       {/* 2 Flagship Visual Hero Cards */}
-      <div className={styles.lobbyHeroGrid}>
+      <div className={styles.lobbyHeroGrid} data-tour="play-lobby">
         <div className={`${styles.lobbyHeroCard} ${styles.lobbyHeroCardAccent}`}>
           <svg className={styles.lobbyCardWatermark} viewBox="0 0 180 80" aria-hidden="true">
             <rect x="16" y="14" width="148" height="54" rx="27" fill="none" stroke="currentColor" strokeWidth="2.2" />
@@ -153,9 +103,9 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
             <h2 className={styles.lobbyHeroTitle}>{t('training.hub.seat.duelTitle')}</h2>
             <p className={styles.lobbyHeroBody}>
               {loc(
-                '10-hand paced heads-up match against Astra (only sees her own cards) with biggest-pot GTO review.',
-                'Матч из 10 раздач один на один против Astra (видит только свои карты) с GTO-разбором крупнейшего банка.',
-                'משחק ראש בראש בן 10 ידיים מול Astra (רואה רק את הקלפים שלה) עם סקירת GTO לקופה הגדולה.',
+                '10-hand paced heads-up match against Astra (she only sees her own cards), with a solver review of the biggest pot.',
+                'Матч из 10 раздач один на один против Astra (видит только свои карты) с разбором крупнейшего банка солвером.',
+                'משחק ראש בראש בן 10 ידיים מול Astra (רואה רק את הקלפים שלה), עם סקירת סולבר לקופה הגדולה.',
               )}
             </p>
           </div>

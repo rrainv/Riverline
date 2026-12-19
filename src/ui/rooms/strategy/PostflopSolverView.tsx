@@ -54,6 +54,7 @@ import {
 } from '../../../domain/profiles/villainProfiles';
 import { formatNumber, loc, seatRoleLabel, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
+import { decodeSpotCode, encodeSpotCode } from '../../../domain/solver/spotCode';
 import { AskTeacherMenu } from '../../kit/explanation-card/AskTeacherMenu';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
@@ -94,9 +95,8 @@ function localizeSolverLabel(raw: string): string {
 }
 
 export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverViewProps) {
-  void store;
   const solver = getSharedSolverStore();
-  const [subTab, setSubTab] = useState<'workbench' | 'playbook' | 'icm_mw'>('workbench');
+  const subTab = store.postflopLabTabSignal.value;
   const [icmStackOop, setIcmStackOop] = useState(20);
   const [icmStackIp, setIcmStackIp] = useState(45);
   const [icmPotBb, setIcmPotBb] = useState(10);
@@ -473,9 +473,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           detail:
             expl !== null && expl !== undefined
               ? loc(
-                  `Exploitability ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% pot${expl <= 0.5 ? ' (near-GTO)' : ''}`,
-                  `Эксплойтабельность ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% банка${expl <= 0.5 ? ' (близко к GTO)' : ''}`,
-                  `ניצול ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% מהקופה${expl <= 0.5 ? ' (קרוב ל-GTO)' : ''}`,
+                  `Exploitability ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% pot${expl <= 0.5 ? ' (close to equilibrium within the bet menu)' : ''}`,
+                  `Эксплойтабельность ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% банка${expl <= 0.5 ? ' (близко к равновесию в рамках меню ставок)' : ''}`,
+                  `ניצול ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% מהקופה${expl <= 0.5 ? ' (קרוב לשיווי משקל בתוך תפריט ההימורים)' : ''}`,
                 )
               : loc('Converged', 'Сошлось', 'התכנס'),
         },
@@ -528,6 +528,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
 
   return (
     <div className={styles.colStack}>
+      {subTab === 'workbench' && (
       <div className={styles.solverTopStrip}>
         <div className={styles.solverEngineStatus}>
           <span className={styles.engineDotLive} aria-hidden="true" />
@@ -575,20 +576,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           )}
         </div>
 
-        <SegmentedControl<'workbench' | 'playbook' | 'icm_mw'>
-          ariaLabel={t('strategy.side.postflopLab')}
-          value={subTab}
-          onChange={(v) => {
-            setSubTab(v);
-            setMatrixMenu(null);
-          }}
-          options={[
-            { value: 'workbench', label: loc('Solver', 'Солвер', 'סולבר') },
-            { value: 'playbook', label: loc('Playbook', 'Плейбук', 'ספר משחק') },
-            { value: 'icm_mw', label: 'ICM & MW' },
-          ]}
-        />
       </div>
+      )}
 
       {rlmPanelOpen && isTauriDesktop() && (
         <Panel
@@ -746,7 +735,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               }}
             >
               <PanelSection label={t('strategy.solver.templatesLabel')}>
-                <div className={styles.chipGroup}>
+                <div className={styles.chipGroup} data-tour="solver-templates">
                   <ChipButton
                     selected={false}
                     onToggle={() => {
@@ -1072,7 +1061,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   unit="bb"
                 />
               </div>
-              <div className={styles.solverActionRow}>
+              <div className={styles.solverActionRow} data-tour="solver-solve">
                 {status === 'running' ? (
                   <Button variant="secondary" onClick={() => solver.cancelSolve()}>
                     {t('strategy.solver.cancelBtn')}
@@ -1097,15 +1086,14 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                   variant="secondary"
                   onClick={() => {
                     try {
-                      const payload = {
-                        s: solver.streetSignal.value,
-                        b: solver.boardSignal.value,
-                        p: solver.potBbSignal.value,
-                        k: solver.effectiveStackBbSignal.value,
-                        o: solver.oopRangeTextSignal.value,
-                        i: solver.ipRangeTextSignal.value,
-                      };
-                      const code = `RL1:${btoa(unescape(encodeURIComponent(JSON.stringify(payload))))}`;
+                      const code = encodeSpotCode({
+                        street: solver.streetSignal.value,
+                        board: solver.boardSignal.value,
+                        potBb: solver.potBbSignal.value,
+                        effectiveStackBb: solver.effectiveStackBbSignal.value,
+                        oopRange: solver.oopRangeTextSignal.value,
+                        ipRange: solver.ipRangeTextSignal.value,
+                      });
                       void navigator.clipboard?.writeText(code);
                       setSpotShareMsg(loc('Copied', 'Скопировано', 'הועתק'));
                       window.setTimeout(() => setSpotShareMsg(null), 2600);
@@ -1175,59 +1163,42 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               {importCodeOpen && (
                 <div className={styles.solverShareRow}>
                   <TextField
-                    ariaLabel="Paste RL1 spot code"
+                    ariaLabel={loc('Paste a spot code', 'Вставьте код спота', 'הדביקו קוד ספוט')}
                     value={importCodeDraft}
-                    placeholder="Paste RL1:... spot code from a friend"
+                    placeholder={loc('Paste an RL1: spot code from a friend', 'Вставьте код RL1: от друга', 'הדביקו קוד RL1: מחבר')}
                     ltrInput
                     onValueChange={setImportCodeDraft}
                   />
                   <Button
                     variant="primary"
                     onClick={() => {
-                      const raw = importCodeDraft.trim();
-                      if (!raw.startsWith('RL1:')) {
-                        setSpotShareMsg('Invalid spot code');
+                      const decoded = decodeSpotCode(importCodeDraft);
+                      if (!decoded.ok) {
+                        setSpotShareMsg(
+                          decoded.error === 'bad_board'
+                            ? loc('That code has an invalid board', 'В коде неверный борд', 'בקוד יש לוח לא תקין')
+                            : decoded.error === 'bad_numbers'
+                              ? loc('Pot or stack is out of range', 'Банк или стек вне диапазона', 'הקופה או הסטאק מחוץ לטווח')
+                              : decoded.error === 'bad_ranges'
+                                ? loc('That code has an empty or oversized range', 'В коде пустой или слишком длинный диапазон', 'בקוד יש טווח ריק או ארוך מדי')
+                                : loc('Not a spot code', 'Это не код спота', 'זה לא קוד ספוט'),
+                        );
                         return;
                       }
-                      try {
-                        const parsed = JSON.parse(
-                          decodeURIComponent(escape(atob(raw.slice(4)))),
-                        ) as {
-                          s?: 'flop' | 'turn' | 'river';
-                          b?: string[];
-                          p?: number;
-                          k?: number;
-                          o?: string;
-                          i?: string;
-                        };
-                        if (parsed.s === 'flop' || parsed.s === 'turn' || parsed.s === 'river') {
-                          solver.streetSignal.value = parsed.s;
-                        }
-                        if (Array.isArray(parsed.b) && parsed.b.length >= 3) {
-                          solver.boardSignal.value = parsed.b.slice(0, 5);
-                        }
-                        if (typeof parsed.p === 'number' && parsed.p >= 1) {
-                          solver.potBbSignal.value = parsed.p;
-                        }
-                        if (typeof parsed.k === 'number' && parsed.k >= 1) {
-                          solver.effectiveStackBbSignal.value = parsed.k;
-                        }
-                        if (typeof parsed.o === 'string' && parsed.o.trim()) {
-                          solver.oopRangeTextSignal.value = parsed.o;
-                        }
-                        if (typeof parsed.i === 'string' && parsed.i.trim()) {
-                          solver.ipRangeTextSignal.value = parsed.i;
-                        }
-                        setImportCodeOpen(false);
-                        setImportCodeDraft('');
-                        setSpotShareMsg('Spot loaded');
-                        window.setTimeout(() => setSpotShareMsg(null), 2600);
-                      } catch {
-                        setSpotShareMsg('Invalid spot code');
-                      }
+                      const { spot } = decoded;
+                      solver.streetSignal.value = spot.street;
+                      solver.boardSignal.value = [...spot.board];
+                      solver.potBbSignal.value = spot.potBb;
+                      solver.effectiveStackBbSignal.value = spot.effectiveStackBb;
+                      solver.oopRangeTextSignal.value = spot.oopRange;
+                      solver.ipRangeTextSignal.value = spot.ipRange;
+                      setImportCodeOpen(false);
+                      setImportCodeDraft('');
+                      setSpotShareMsg(loc('Spot loaded', 'Спот загружен', 'הספוט נטען'));
+                      window.setTimeout(() => setSpotShareMsg(null), 2600);
                     }}
                   >
-                    Load
+                    {loc('Load', 'Загрузить', 'טען')}
                   </Button>
                 </div>
               )}
@@ -2221,9 +2192,18 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                                 <div key={row.label} className={styles.rangeCompareRow}>
                                   <div className={styles.rangeCompareHead}>
                                     <span>{row.label}</span>
-                                    <PokerNotation>
-                                      {`2P+ ${Math.round(row.strong)}% · 1P ${Math.round(row.mid)}% · Air ${Math.round(air)}%`}
-                                    </PokerNotation>
+                                    <span className={styles.rangeCompareLegend}>
+                                      {[
+                                        { cls: styles.rangeSegStrong, name: loc('2P+', '2П+', '2P+'), pct: row.strong },
+                                        { cls: styles.rangeSegMid, name: loc('1P', '1П', '1P'), pct: row.mid },
+                                        { cls: styles.rangeSegAir, name: loc('Air', 'Воздух', 'אוויר'), pct: air },
+                                      ].map((seg) => (
+                                        <span key={seg.name} className={styles.rangeLegendItem}>
+                                          <span className={`${styles.rangeLegendDot} ${seg.cls}`} aria-hidden="true" />
+                                          <PokerNotation>{`${seg.name} ${Math.round(seg.pct)}%`}</PokerNotation>
+                                        </span>
+                                      ))}
+                                    </span>
                                   </div>
                                   <div className={styles.rangeCompareTrack} aria-hidden="true">
                                     <span className={styles.rangeSegStrong} style={{ inlineSize: `${row.strong}%` }} />

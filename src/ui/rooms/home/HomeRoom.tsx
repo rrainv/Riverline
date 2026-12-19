@@ -1,14 +1,9 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
-import {
-  getNativeCapabilities,
-  isTauriDesktop,
-  type NativeCapabilities,
-} from '../../../domain/desktop/desktopBridge';
+import { isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import type {
   HomeNextStepAction,
   HomeNextStepItem,
-  HomeOfferItem,
   HomeStore,
 } from '../../../domain/home';
 import type { SavedObjectTagId } from '../../../domain/storage';
@@ -17,14 +12,10 @@ import { formatNumber, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
-import {
-  type HeatGridCell,
-  type HeatGridRow,
-  type HeatTone,
-} from '../../kit/heat-grid/HeatGrid';
 import { Lamp, type LampMood } from '../../kit/lamp/Lamp';
 import { Panel } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
+import { cx } from '../../kit/state';
 import styles from './HomeRoom.module.css';
 
 export interface HomeRoomProps {
@@ -217,15 +208,6 @@ function getWarmupOptionLabel(label: string): string {
   return label;
 }
 
-function toneForCompactDelta(delta: number | null, sampleHands: number): HeatTone {
-  if (sampleHands === 0 || delta === null) return 'neutral';
-  if (delta >= 20) return 'overHigh';
-  if (delta > 0) return 'overLow';
-  if (delta <= -20) return 'underHigh';
-  if (delta < 0) return 'underLow';
-  return 'okLow';
-}
-
 function formatSignedDelta(delta: number): string {
   return delta > 0 ? `+${delta}` : String(delta);
 }
@@ -261,19 +243,6 @@ export function HomeRoom({
     () => Math.floor(Date.now() / 86_400_000) % HOME_WARMUP_SPOTS.length,
   );
   const [warmupChoice, setWarmupChoice] = useState<number | null>(null);
-  const [nativeCaps, setNativeCaps] = useState<NativeCapabilities | null>(null);
-  const isDesktop = isTauriDesktop();
-
-  useEffect(() => {
-    if (!isDesktop) return;
-    let alive = true;
-    void getNativeCapabilities().then((caps) => {
-      if (alive) setNativeCaps(caps);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [isDesktop]);
 
   const triggerCardFidget = () => {
     const now = Date.now();
@@ -285,13 +254,7 @@ export function HomeRoom({
 
   const easterEgg = getEasterEggNickname(fidgetCards[0], fidgetCards[1]);
   const activeWarmup = HOME_WARMUP_SPOTS[warmupIdx % HOME_WARMUP_SPOTS.length]!;
-  const [guideDismissed, setGuideDismissed] = useState(() => {
-    try {
-      return typeof window === 'undefined' || window.localStorage.getItem('riverline.study-guide-dismissed.v1') !== '0';
-    } catch {
-      return true;
-    }
-  });
+
 
   const prefs = appearanceSignal.value;
   const loading = store.loadingSignal.value;
@@ -299,52 +262,15 @@ export function HomeRoom({
   const visitState = store.visitStateSignal.value;
   const weekly = store.weeklySummarySignal.value;
   const momentum = store.studyMomentumSignal.value;
-  const leakMap = store.leakMapSignal.value;
   const topLeak = store.topLeakSignal.value;
+  const showProgressWing = loading || topLeak !== null || weekly.hasAnyActivity;
   const nextSteps = store.nextStepsSignal.value;
   const nightCard = store.nightCardSignal.value;
-  const offers = store.offersSignal.value;
-  const habitSummary = store.habitSummarySignal.value;
   const errors = store.sectionErrorsSignal.value;
 
   const hasAnyError =
     errors.hands || errors.matchups || errors.evidence || errors.training || errors.nights;
 
-  const sampleByPos = new Map<string, number>();
-  for (const foot of leakMap.columnFooters) {
-    sampleByPos.set(foot.position, foot.sampleHands);
-  }
-
-  const snapshotIds = new Set<StrategyFamilyId>([
-    'pairs',
-    'suited_aces',
-    'suited_connectors',
-    'offsuit_broadways',
-  ]);
-  if (topLeak && !snapshotIds.has(topLeak.familyId)) {
-    snapshotIds.delete('offsuit_broadways');
-    snapshotIds.add(topLeak.familyId);
-  }
-
-  const leakRows: HeatGridRow[] = leakMap.rows
-    .filter((row) => snapshotIds.has(row.familyId))
-    .map((row) => ({
-      id: row.familyId,
-      label: t(`strategy.family.${row.familyId}`),
-      cells: row.cells.map((cell): HeatGridCell => {
-        const sampleHands = sampleByPos.get(cell.position) ?? 0;
-        const hasData = sampleHands > 0 && cell.available && cell.deltaPoints !== null;
-        const label = hasData ? formatSignedDelta(cell.deltaPoints!) : '—';
-        return {
-          id: `${cell.familyId}|${cell.position}`,
-          label,
-          ariaLabel: `${t(`strategy.family.${cell.familyId}`)} ${cell.position}: ${label}`,
-          tone: toneForCompactDelta(cell.deltaPoints, sampleHands),
-        };
-      }),
-    }));
-
-  void leakRows;
   const lampMood: LampMood = loading
     ? 'thinking'
     : visitState === 'first_visit'
@@ -447,49 +373,6 @@ export function HomeRoom({
     }
   };
 
-  const renderOfferContent = (offer: HomeOfferItem) => {
-    switch (offer.kind) {
-      case 'map_3bet':
-        return {
-          title: t('home.offers.map3bet.title'),
-          reason: t('home.offers.map3bet.reason', { count: offer.unansweredSpotsCount ?? 0 }),
-          onClick: () => runAction(offer.action),
-        };
-      case 'duel_astra':
-        return {
-          title: t('home.offers.duelAstra.title'),
-          reason: t('home.offers.duelAstra.reason'),
-          onClick: () => onOpenTraining('duel'),
-        };
-      case 'reopen_matchup':
-        return {
-          title: t('home.offers.reopenMatchup.title'),
-          reason: tNodes('home.offers.reopenMatchup.reason', {
-            matchup: <PokerNotation>{offer.matchupTitle ?? ''}</PokerNotation>,
-          }),
-          onClick: () => runAction(offer.action),
-        };
-      case 'explore_equity':
-        return {
-          title: t('home.offers.exploreEquity.title'),
-          reason: t('home.offers.exploreEquity.reason'),
-          onClick: () => runAction(offer.action),
-        };
-      case 'record_hand':
-        return {
-          title: t('home.offers.recordHand.title'),
-          reason: t('home.offers.recordHand.reason'),
-          onClick: () => runAction(offer.action),
-        };
-      case 'learn_concept':
-        return {
-          title: t('home.offers.learnConcept.title'),
-          reason: t('home.offers.learnConcept.reason'),
-          onClick: () => runAction(offer.action),
-        };
-    }
-  };
-
   const dayFormatter = new Intl.DateTimeFormat(prefs.lang, { weekday: 'narrow' });
   const dayLongFormatter = new Intl.DateTimeFormat(prefs.lang, { weekday: 'short' });
   const greetingText = prefs.playerName.trim()
@@ -504,59 +387,16 @@ export function HomeRoom({
       ? nextSteps.find((s) => !(nightCard && s.action.kind === 'continue_night'))
       : undefined;
   const primaryStepContent = primaryStep ? renderStepContent(primaryStep) : undefined;
-  void guideDismissed;
-  void setGuideDismissed;
-  void habitSummary;
-  void onOpenLearn;
-  void offers;
-  void renderOfferContent;
 
   return (
     <div className={styles.room}>
 
       {/* Symmetrical 3-Column Card Room Stage (matches C · Card Room mockup) */}
-      <div className={styles.cardRoomStage}>
-        {/* Left Wing: Extra Tools & Study Context (Leak Map + Night & This Week) */}
+      <div className={cx(styles.cardRoomStage, !showProgressWing && styles.cardRoomStageNoWing)}>
+        {/* Left wing: leak map and this week. With nothing recorded yet the hero
+            already says so, so the wing steps aside and the table gets the room. */}
+        {showProgressWing && (
         <div className={styles.wingCol}>
-          <Panel as="section">
-            <div className={styles.engineStatusCard}>
-              <svg
-                className={styles.panelWatermark}
-                viewBox="0 0 120 44"
-                aria-hidden="true"
-              >
-                <path
-                  d="M2 36 C 22 34, 34 14, 54 18 C 72 22, 86 8, 118 6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                <circle cx="54" cy="18" r="2.5" fill="currentColor" />
-                <circle cx="118" cy="6" r="2.5" fill="currentColor" />
-              </svg>
-              <div className={styles.leakHeader}>
-                <span className={styles.eyebrow}>{loc('Solver Engine', 'Движок солвера', 'מנוע הסולבר')}</span>
-                <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
-                  {loc('Open Solver', 'Открыть солвер', 'פתח סולבר')}
-                </Button>
-              </div>
-              <div className={styles.engineBadgeRow}>
-                <span className={styles.engineBadgeAccent} dir="ltr">
-                  <span className={styles.engineDotLive} aria-hidden="true" />
-                  {isDesktop && nativeCaps
-                    ? `Rust Native · ${nativeCaps.cpuThreads}T`
-                    : loc('Web DCFR Core', 'Web DCFR ядро', 'ליבת Web DCFR')}
-                </span>
-                <span className={styles.engineBadge}>
-                  {nativeCaps?.loadedOnnxModel
-                    ? `${loc('Neural', 'Нейросеть', 'מודל עצבי')}: ${nativeCaps.loadedOnnxModel}`
-                    : loc('Neural Flop: Standby', 'Нейро-флоп: ожидание', 'פלופ עצבי: המתנה')}
-                </span>
-              </div>
-            </div>
-          </Panel>
-
           <Panel
             as="section"
             tier={
@@ -705,10 +545,11 @@ export function HomeRoom({
             )}
           </Panel>
         </div>
+        )}
 
         {/* Center Mosaic: Hero Tile + 2-Tile Bottom Bento Row wrapping underneath */}
         <div className={styles.bentoCenterCol}>
-          <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading">
+          <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading" data-tour="home-hero">
             {prefs.showLamp && (
               <div className={styles.lampStage}>
                 <Lamp
@@ -732,6 +573,7 @@ export function HomeRoom({
             <button
               type="button"
               className={styles.heroFeltOval}
+              data-tour="home-felt"
               onClick={() => onOpenTraining('solver_table')}
               onFocus={triggerCardFidget}
               onMouseEnter={triggerCardFidget}
@@ -763,6 +605,7 @@ export function HomeRoom({
           <div className={styles.bentoBottomRow}>
             <div
               className={styles.bentoWarmupTile}
+              data-tour="home-warmup"
               onPointerMove={(e) => {
                 const el = e.currentTarget;
                 const rect = el.getBoundingClientRect();
@@ -987,9 +830,9 @@ export function HomeRoom({
                   </span>
                   <span className={styles.modeMenuSub}>
                     {loc(
-                      '10-hand live match with biggest-pot GTO review',
-                      'Матч из 10 раздач с GTO-разбором крупнейшего банка',
-                      'משחק של 10 ידיים עם סקירת GTO לקופה הגדולה',
+                      '10-hand live match with a solver review of the biggest pot',
+                      'Матч из 10 раздач с разбором крупнейшего банка солвером',
+                      'משחק של 10 ידיים עם סקירת סולבר לקופה הגדולה',
                     )}
                   </span>
                 </span>
@@ -1089,9 +932,9 @@ export function HomeRoom({
                   <span className={styles.modeMenuLabel}>{t('home.firstVisit.primaryCta')}</span>
                   <span className={styles.modeMenuSub}>
                     {loc(
-                      'Tap-flow logger, shorthand and inline Check GTO',
-                      'Быстрая запись раздач, шортхенд и GTO-проверка',
-                      'תיעוד ידיים מהיר, קיצורים ובדיקת GTO מובנית',
+                      'Tap-flow logger, shorthand and an inline solver check',
+                      'Быстрая запись раздач, шортхенд и проверка солвером',
+                      'תיעוד ידיים מהיר, קיצורים ובדיקת סולבר מובנית',
                     )}
                   </span>
                 </span>

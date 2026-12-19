@@ -30,5 +30,8 @@ models/
 src-tauri/resources/*.dll
 src-tauri/gen/
 tools/data/
-!crates/riverline-solver/src/data/
-!crates/riverline-solver/src/data/preflop_eq_169.bincfv-river-dataset-v1.json
+!tools/data/preflop-equity-169x169.json
+cfv-river-dataset-v1.json
+
+# Local dev-server launch config for the Claude desktop app
+.claude/launch.json

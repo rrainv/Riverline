@@ -1,25 +1,110 @@
-.backdrop {
+/* The layer lets clicks through; only the scrim outside the hole and the card catch them. */
+.layer {
   position: fixed;
   inset: 0;
   z-index: var(--z-dialog);
-  background: color-mix(in srgb, var(--bg) 74%, transparent);
-  backdrop-filter: blur(8px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--sp-5);
+  pointer-events: none;
+}
+
+/* Sharp cut-out scrim: no blur, so the highlighted interface stays fully readable. */
+.scrimSvg {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.scrimFill {
+  fill: var(--scrim);
+  pointer-events: visiblePainted;
+  animation: scrimIn var(--dur-2) var(--ease-out) both;
+}
+
+@keyframes scrimIn {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Outline drawn around the live control; arrives with a settle (scale and opacity only). */
+.ring {
+  /* Placed with physical left/top from getBoundingClientRect, in every direction. */
+  position: fixed;
+  transform-origin: center;
+  border-radius: 12px;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+  animation: ringIn var(--dur-4) var(--ease-spring) both;
+}
+
+@keyframes ringIn {
+  from {
+    opacity: 0;
+    scale: 1.12;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.ringGlow {
+  position: absolute;
+  inset: -6px;
+  border-radius: 16px;
+  border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 40%, transparent);
+  animation: ringPulse var(--dur-4) var(--ease-inout) var(--dur-4) infinite alternate both;
+}
+
+@keyframes ringPulse {
+  from {
+    opacity: 0.15;
+    scale: 0.985;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
 }
 
 .card {
-  inline-size: min(520px, 94vw);
+  position: fixed;
+  inline-size: min(440px, 92vw);
   background: var(--panel-bg);
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line2));
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line2));
   border-radius: var(--radius);
   box-shadow: var(--elev-4);
   padding: var(--sp-6);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-5);
+  pointer-events: auto;
+  animation: cardIn var(--dur-3) var(--ease-spring) both;
+}
+
+.cardCentered {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    scale: 0.98;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
 }
 
 .header {
@@ -29,72 +114,131 @@
   gap: var(--sp-3);
 }
 
+.stepMeta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
 .eyebrow {
   font-size: var(--fs-micro);
   font-weight: var(--fw-semibold);
   letter-spacing: var(--ls-label);
   text-transform: uppercase;
-  color: var(--brass);
+  color: var(--brass-text);
 }
 
-.titleRow {
+.beatCount {
+  font-size: var(--fs-micro);
+  font-variant-numeric: var(--num);
+  color: var(--text3);
+}
+
+.speaker {
   display: flex;
+  align-items: flex-start;
+  gap: var(--sp-5);
+}
+
+.lampWrap {
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
-  gap: var(--sp-4);
+  justify-content: center;
+  padding: var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 12%, var(--well));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.lampTalking {
+  animation: lampBob var(--dur-3) var(--ease-inout) infinite alternate;
+}
+
+@keyframes lampBob {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 -3px;
+  }
+}
+
+/* Speech bubble with a small tail pointing at the Lamp. */
+.bubble {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--radius-s);
+  background: var(--well);
+  border: 1px solid var(--line);
+}
+
+.bubble::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -7px;
+  inset-block-start: 18px;
+  inline-size: 12px;
+  block-size: 12px;
+  background: inherit;
+  border-inline-start: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
+  transform: rotate(45deg);
+}
+
+[dir='rtl'] .bubble::before {
+  transform: rotate(-135deg);
 }
 
 .title {
   margin: 0;
   font-family: var(--font-head);
-  font-size: var(--fs-title);
+  font-size: var(--fs-lead);
   font-weight: var(--head-w);
+  line-height: var(--lh-tight);
   color: var(--text);
 }
 
-.body {
+.say {
   margin: 0;
+  min-block-size: 4.5em;
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   color: var(--text2);
 }
 
-.tipBox {
+.caret {
+  display: inline-block;
+  inline-size: 2px;
+  block-size: 1em;
+  margin-inline-start: 2px;
+  vertical-align: text-bottom;
+  background: var(--accent);
+  animation: caretBlink var(--dur-3) steps(2, jump-none) infinite;
+}
+
+@keyframes caretBlink {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.tryIt {
   margin: 0;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-s);
-  border: 1px solid var(--line);
-  background: var(--well);
+  padding-inline-start: var(--sp-4);
+  border-inline-start: 2px solid var(--accent);
   font-size: var(--fs-caption);
   line-height: var(--lh-snug);
-  color: var(--text2);
-}
-
-.dots {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.dot {
-  appearance: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--line2);
-  transition: inline-size var(--dur-2) var(--ease-out), background-color var(--dur-1) var(--ease-out);
-}
-
-.dot:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
-.dotActive {
-  background: var(--accent);
-  inline-size: 20px;
+  color: var(--accent-text);
+  animation: cardIn var(--dur-2) var(--ease-out) both;
 }
 
 .footer {
@@ -102,10 +246,84 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
-  padding-top: var(--sp-2);
+}
+
+.chapters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.chapterBtn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  inline-size: 24px;
+  block-size: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.chapterBtn:hover {
+  background: var(--well);
+}
+
+.chapterBtn:active .chapterDot {
+  scale: 0.8;
+}
+
+.chapterBtn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.chapterDot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--line3);
+  transition:
+    scale var(--dur-2) var(--ease-spring),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.chapterDotDone {
+  background: color-mix(in srgb, var(--accent) 55%, var(--line3));
+}
+
+.chapterDotActive {
+  background: var(--accent);
+  scale: 1.5;
 }
 
 .actions {
   display: flex;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring,
+  .ringGlow,
+  .card,
+  .scrimFill,
+  .lampTalking,
+  .caret,
+  .tryIt {
+    animation: none;
+  }
+}
+
+:global([data-motion='reduced']) .ring,
+:global([data-motion='reduced']) .ringGlow,
+:global([data-motion='reduced']) .card,
+:global([data-motion='reduced']) .scrimFill,
+:global([data-motion='reduced']) .lampTalking,
+:global([data-motion='reduced']) .caret,
+:global([data-motion='reduced']) .tryIt {
+  animation: none;
 }

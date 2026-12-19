@@ -24,7 +24,7 @@ import { formatCompiledShorthandError } from '../../../domain/hand/shorthandComp
 import { validateActionShorthandToken } from '../../../domain/shorthand';
 import type { SavedHandRecord, ThinkingReasonId } from '../../../domain/storage';
 import { formatNumber, formatPercent, loc, t, tNodes } from '../../../i18n';
-import { PokerNotation } from '../../../i18n/PokerNotation';
+import { PokerNotation, renderColorizedCards } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Kbd } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl, type SegmentOption } from '../../kit/choice/Choice';
@@ -73,8 +73,13 @@ function formatCardGlyph(code: string): string {
   return `${r}${s}`;
 }
 
-function isRedSuit(code: string): boolean {
-  return code.length === 2 && (code[1] === 'h' || code[1] === 'd');
+/** Card-face suit colour classes for the hero mini cards (deck-aware via CSS). */
+function heroCardSuitClasses(code: string): string | false | undefined {
+  const suit = code.length === 2 ? code[1] : '';
+  if (suit === 'h') return styles.studioHeroCardRed;
+  if (suit === 'd') return cx(styles.studioHeroCardRed, styles.studioHeroCardDiamond);
+  if (suit === 'c') return styles.studioHeroCardClub;
+  return false;
 }
 
 const SCRIPT_STREETS = ['preflop', 'flop', 'turn', 'river'] as const;
@@ -902,7 +907,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
         mood: 'celebrating',
         accent: 'emerald',
         message: loc(
-          `Clean capture · ${streetLabel}, final pot ${potText} (${actionCount} ${actionCount === 1 ? 'action' : 'actions'}). Ready to save & check GTO in Review.`,
+          `Clean capture · ${streetLabel}, final pot ${potText} (${actionCount} ${actionCount === 1 ? 'action' : 'actions'}). Ready to save and compare with the solver baseline in Review.`,
           `Отличная запись · ${streetLabel}, итоговый банк ${potText} (${actionCount} действ.). Готово к сохранению и проверке GTO.`,
           `תיעוד נקי · ${streetLabel}, קופה סופית ${potText} (${actionCount} פעולות). מוכן לשמירה ובדיקת GTO.`,
         ),
@@ -911,9 +916,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
           {
             label: loc('Next step', 'Следующий шаг', 'השלב הבא'),
             detail: loc(
-              'Hit Save & Review for street-by-street GTO grading or Copy Hand Script to share.',
-              'Нажмите «Сохранить и разобрать» для оценки GTO или скопируйте запись раздачи.',
-              'לחץ על שמור ונתח לדירוג GTO מלא או העתק את תמליל היד.',
+              'Hit Save & Review to compare each street with the solver baseline, or Copy Hand Script to share.',
+              'Нажмите «Сохранить и разобрать», чтобы сравнить каждый стрит с базой солвера, или скопируйте запись раздачи.',
+              'לחץ על שמור ונתח כדי להשוות כל רחוב לבסיס הסולבר, או העתק את תמליל היד.',
             ),
           },
         ],
@@ -1004,9 +1009,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
           {
             label: loc('Decision audit', 'Аудит решения', 'בקרת החלטה'),
             detail: loc(
-              'Recording your thought before Check GTO makes Review leaks twice as easy to spot.',
-              'Заметка о ходе мыслей до проверки GTO помогает быстрее находить лики в разборе.',
-              'תיעוד המחשבה לפני בדיקת GTO עוזר לזהות דליפות הרבה יותר מהר.',
+              'Writing down your thinking before the solver check makes leaks easier to spot in Review.',
+              'Заметка о ходе мыслей до проверки солвером помогает быстрее находить лики в разборе.',
+              'תיעוד המחשבה לפני בדיקת הסולבר עוזר לזהות דליפות מהר יותר בסקירה.',
             ),
           },
         ],
@@ -1080,16 +1085,14 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
               />
               REC
             </span>
-            <span className={styles.studioFormatPill} dir="ltr">
-              {formatSummaryText}
-            </span>
+            <h1 className={styles.roomTitle}>{t('recorder.title')}</h1>
             {heroCards[0] && heroCards[1] && (
               <span className={styles.studioHeroPill} dir="ltr">
                 <span>{heroPositionLabel}</span>
                 <span
                   className={cx(
                     styles.studioHeroCard,
-                    isRedSuit(heroCards[0]) && styles.studioHeroCardRed,
+                    heroCardSuitClasses(heroCards[0]),
                   )}
                 >
                   {formatCardGlyph(heroCards[0])}
@@ -1097,17 +1100,13 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                 <span
                   className={cx(
                     styles.studioHeroCard,
-                    isRedSuit(heroCards[1]) && styles.studioHeroCardRed,
+                    heroCardSuitClasses(heroCards[1]),
                   )}
                 >
                   {formatCardGlyph(heroCards[1])}
                 </span>
               </span>
             )}
-          </div>
-          <div className={styles.titleRow}>
-            <h1 className={styles.roomTitle}>{t('recorder.title')}</h1>
-            <p className={styles.roomSubtitle}>{t('recorder.subtitle')}</p>
           </div>
         </div>
 
@@ -1606,12 +1605,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                           {seg.boardCards.map((c) => (
                             <span
                               key={c}
-                              className={cx(
-                                styles.scriptCardGlyph,
-                                isRedSuit(c) ? styles.suitRed : styles.suitInk,
-                              )}
+                              className={styles.scriptCardGlyph}
                             >
-                              {formatCardGlyph(c)}
+                              {renderColorizedCards(formatCardGlyph(c))}
                             </span>
                           ))}
                         </span>
@@ -2225,12 +2221,12 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                   styles.studioCtaBar,
                   (state.terminal.isTerminal || actionCount > 0) && styles.studioCtaBarReady,
                 )}
-                aria-label={loc('GTO & Review actions', 'Действия GTO и разбора', 'פעולות GTO וניתוח')}
+                aria-label={loc('Solver check and review actions', 'Проверка солвером и разбор', 'בדיקת סולבר ופעולות סקירה')}
               >
                 <div className={styles.studioCtaCopy}>
                   <span className={styles.studioCtaEyebrow}>
                     {state.terminal.isTerminal
-                      ? loc('Ready for GTO Review', 'Готово к разбору GTO', 'מוכן לניתוח GTO')
+                      ? loc('Ready for review', 'Готово к разбору', 'מוכן לסקירה')
                       : loc('Notebook Actions', 'Действия блокнота', 'פעולות מחברת')}
                   </span>
                   <p className={styles.studioCtaSub}>
@@ -2241,9 +2237,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                           'הרץ בדיקת סולבר מיידית על המצב או שמור ישירות לניתוח.',
                         )
                       : loc(
-                          'Save this hand to your notebook and jump straight into GTO Review.',
-                          'Сохраните раздачу в блокнот и сразу перейдите к разбору GTO.',
-                          'שמור את היד במחברת וקפוץ ישירות לניתוח GTO.',
+                          'Save this hand to your notebook and jump straight into Review.',
+                          'Сохраните раздачу в блокнот и сразу перейдите к разбору.',
+                          'שמור את היד במחברת וקפוץ ישירות לסקירה.',
                         )}
                   </p>
                 </div>
@@ -2253,10 +2249,10 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                     className={styles.ctaGtoBtn}
                     onClick={handleCheckGto}
                   >
-                    <span>{loc('Check GTO', 'Проверить GTO', 'בדוק GTO')}</span>
+                    <span>{loc('Solver check', 'Проверка солвером', 'בדיקת סולבר')}</span>
                   </button>
                   <Button
-                    variant="primary"
+                    variant={state.terminal.isTerminal ? 'primary' : 'secondary'}
                     onClick={() => void handleSaveAndReview()}
                   >
                     {loc('Save & Review', 'Сохранить и разобрать', 'שמור ונתח')}

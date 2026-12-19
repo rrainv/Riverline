@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: var(--sp-3);
   inline-size: 100%;
-  max-inline-size: 1120px;
+  max-inline-size: var(--room-max);
   margin-inline: auto;
   min-width: 0;
 }
@@ -13,7 +13,7 @@
   flex-direction: column;
   gap: var(--sp-2);
   inline-size: 100%;
-  max-inline-size: 1120px;
+  max-inline-size: var(--room-max);
   margin-inline: auto;
   min-width: 0;
 }
@@ -225,6 +225,35 @@
   flex-direction: column;
   gap: var(--sp-2);
   animation: learnSwapIn var(--dur-2) var(--ease-out);
+}
+
+.trainerSlot {
+  min-width: 0;
+}
+
+/* Wide screens: the practice trainer gets its own column beside the concept
+   instead of stacking below it, so nothing needs scrolling. */
+@media (min-width: 1320px) {
+  .pathLayout {
+    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  }
+
+  .conceptBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: var(--gutter);
+    row-gap: var(--sp-2);
+    align-items: start;
+  }
+
+  .conceptBody > * {
+    grid-column: 1;
+  }
+
+  .conceptBody > .trainerSlot {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+  }
 }
 
 @keyframes learnSwapIn {
@@ -588,6 +617,7 @@
 
 .labSlider {
   inline-size: 100%;
+  min-block-size: var(--h-chip);
   accent-color: var(--accent);
   cursor: pointer;
 }

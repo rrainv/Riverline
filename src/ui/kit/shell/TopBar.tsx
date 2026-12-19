@@ -65,6 +65,11 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
     : t('topbar.breadcrumb', { room: roomTitle, section: sectionLabel });
   const isSettings = activeRoute === 'settings';
   const isDesktop = isTauriDesktop();
+
+  // The window and tab title follow the room, so history and the taskbar read clearly.
+  useEffect(() => {
+    if (typeof document !== 'undefined') document.title = `${breadcrumb} · Riverline`;
+  }, [breadcrumb]);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -176,6 +181,7 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
           ref={onSearchButtonRef}
           type="button"
           className={styles.searchPill}
+          data-tour="search"
           onClick={openPalette}
           aria-label={t('topbar.searchLabel')}
         >
@@ -234,6 +240,7 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
             type="button"
             className={accountOpen ? `${styles.avatarBtn} ${styles.avatarBtnActive}` : styles.avatarBtn}
             onClick={() => setAccountOpen((prev) => !prev)}
+            data-tour="account"
             aria-expanded={accountOpen}
             aria-label={loc('Account & sync', 'Аккаунт и синхронизация', 'חשבון וסנכרון')}
             title={displayName || loc('Local Account', 'Локальный аккаунт', 'חשבון מקומי')}
@@ -357,7 +364,7 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
                   openBeginnerWalkthrough();
                 }}
               >
-                <span>{loc('Beginner walkthrough (6 chapters)', 'Обучающий тур (6 глав)', 'סיור מודרך למתחילים (6 פרקים)')}</span>
+                <span>{loc('Beginner walkthrough', 'Обучающий тур', 'סיור מודרך למתחילים')}</span>
                 <span className={styles.accountArrow} aria-hidden="true">›</span>
               </button>
               <button

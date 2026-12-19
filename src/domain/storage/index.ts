@@ -15,6 +15,7 @@ export {
   isStudyStorageWiped,
   STUDY_STORAGE_WIPED_KEY,
   validateAndParseStudyBundle,
+  validateSavedHandPayload,
   type StudyRepository,
   type StudyStorageBackend,
   type StudyStorageCounts,

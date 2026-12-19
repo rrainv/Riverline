@@ -30,6 +30,7 @@ export function SideRail({ activeRoute, collapsed, sections, onCollapse }: SideR
     <aside
       className={collapsed ? `${styles.rail} ${styles.railCollapsed}` : styles.rail}
       aria-label={t('rail.title')}
+      data-tour="rail"
     >
       <div className={styles.list}>
         <div className={styles.heading}>{t('rail.title')}</div>

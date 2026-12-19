@@ -3,7 +3,7 @@
 //! on the 10 `GOLDEN_FLOPS` specs (including short-SPR all-in flops, two-tone, monotone, rainbow,
 //! and paired textures) and writes the locked strategy file for `golden_flop --lock-strategy`.
 //!
-//! Ship-gate pass criteria (`docs/SOLVER_MASTER_PLAN_V2.md`, `docs/DECISIONS.md` AF-6):
+//! Ship-gate pass criteria (`docs/SOLVER_PLAN.md` (history: `docs/archive/solver/SOLVER_MASTER_PLAN_V2.md`), `docs/DECISIONS.md` AF-6):
 //!   - Median 3-street best-response regret <= 1.0% pot
 //!   - Worst-case regret <= 3.0% pot
 //!   - Average EV lost on a top-action miss < 0.3% pot

@@ -84,6 +84,7 @@
 
 .sidebarSearchInput {
   flex: 1;
+  align-self: stretch;
   min-inline-size: 0;
   inline-size: 100%;
   border: 0;

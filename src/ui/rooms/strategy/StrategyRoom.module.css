@@ -74,7 +74,7 @@
 .rangeFieldGroup {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
 }
 
@@ -626,7 +626,7 @@
 .commitmentMetrics {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .commitmentMetricRow {
@@ -645,7 +645,7 @@
 .commitmentFracRow {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .rangeWalkControls {
@@ -693,7 +693,7 @@
 .rangeWalkBoardCards {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .rangeWalkBoardBtn {
@@ -739,7 +739,7 @@
 .subsetTable {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .subsetHeaderRow,
@@ -767,14 +767,14 @@
 .subsetBoardCell {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-inline-size: 0;
 }
 
 .subsetCardsRow {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .solverHeroFelt {
@@ -881,9 +881,31 @@
   color: var(--text2);
 }
 
+.rangeCompareLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  font-size: var(--fs-micro);
+  color: var(--text2);
+}
+
+.rangeLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.rangeLegendDot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--radius-pill);
+}
+
 .rangeCompareTrack {
   display: flex;
-  block-size: 8px;
+  gap: 2px;
+  block-size: 9px;
   inline-size: 100%;
   border-radius: var(--radius-pill);
   overflow: hidden;
@@ -891,7 +913,7 @@
 }
 
 .rangeSegStrong {
-  background: var(--accent);
+  background: var(--seg-ok);
 }
 
 .rangeSegMid {
@@ -899,7 +921,7 @@
 }
 
 .rangeSegAir {
-  background: color-mix(in srgb, var(--line3) 55%, transparent);
+  background: color-mix(in srgb, var(--line3) 70%, transparent);
 }
 
 .payoutBar {
@@ -1056,7 +1078,7 @@
 .realPlayRows {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .realPlayRow {
@@ -1079,7 +1101,7 @@
 .solverProgressWrap {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .solverProgressTrack {
@@ -1246,7 +1268,7 @@
   -webkit-backdrop-filter: blur(16px);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   animation: strategyReveal var(--dur-1) var(--ease-out);
 }
 

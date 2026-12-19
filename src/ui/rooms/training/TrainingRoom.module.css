@@ -600,7 +600,7 @@
   flex-direction: column;
   gap: var(--gutter);
   inline-size: 100%;
-  max-inline-size: 1120px;
+  max-inline-size: var(--room-max);
   margin-inline: auto;
 }
 
@@ -691,7 +691,7 @@
 
 .lobbyCardWatermark {
   position: absolute;
-  inset-inline-end: -8px;
+  inset-inline-end: 0;
   inset-block-start: 8px;
   inline-size: 168px;
   block-size: 76px;
@@ -854,6 +854,9 @@
 }
 
 .lobbyPackChip {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--h-chip);
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius-pill);
   border: 1px solid var(--line);

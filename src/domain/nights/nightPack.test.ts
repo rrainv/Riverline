@@ -57,4 +57,62 @@ describe('nightPack export and import', () => {
       NIGHT_PACK_SCHEMA_VERSION,
     );
   });
+
+  it('rejects hostile packs before writing anything', async () => {
+    const engine = createEngineClient({ mode: 'inline' });
+    const repoA = createStudyRepository(createMemoryStudyBackend());
+    const storeA = createNightsStore({ engine, repository: repoA });
+    await storeA.hydrate();
+    await storeA.createNight({
+      title: 'Source',
+      unitPreset: 'chips',
+      players: [
+        { displayName: 'Avi', initialBuyInInput: '100' },
+        { displayName: 'Ben', initialBuyInInput: '100' },
+      ],
+    });
+    const base = JSON.parse(storeA.exportActiveNightPack()!.json) as {
+      transactions: Array<Record<string, unknown>>;
+      session: { participants: Array<Record<string, unknown>> };
+    };
+    const variant = (mutate: (pack: typeof base) => void): string => {
+      const copy = JSON.parse(JSON.stringify(base)) as typeof base;
+      mutate(copy);
+      return JSON.stringify(copy);
+    };
+
+    // Shape problems are caught by the parser.
+    expect(parseNightPackJson(variant((p) => (p.transactions[0]!.amountMinor = -500))).ok).toBe(false);
+    expect(parseNightPackJson(variant((p) => (p.transactions[0]!.amountMinor = 1e308))).ok).toBe(false);
+    expect(
+      parseNightPackJson(
+        variant((p) =>
+          p.transactions.push({
+            ...p.transactions[0]!,
+            transactionId: 'evil',
+            type: 'correction',
+            correctionOfTransactionId: 'tx-in-some-other-night',
+          }),
+        ),
+      ).ok,
+    ).toBe(false);
+    expect(parseNightPackJson(variant((p) => (p.transactions[0]!.playerId = 'stranger'))).ok).toBe(false);
+
+    // Ledger rules are checked by the engine, and a failing pack writes nothing.
+    const repoB = createStudyRepository(createMemoryStudyBackend());
+    const storeB = createNightsStore({ engine, repository: repoB });
+    await storeB.hydrate();
+    const badCorrection = variant((p) =>
+      p.transactions.push({
+        ...p.transactions[0]!,
+        transactionId: 'fix-1',
+        type: 'correction',
+        amountMinor: (p.transactions[0]!.amountMinor as number) + 1,
+        correctionOfTransactionId: p.transactions[0]!.transactionId,
+      }),
+    );
+    expect(parseNightPackJson(badCorrection).ok).toBe(true);
+    expect(await storeB.importNightPackJson(badCorrection)).toBe(false);
+    expect(storeB.sessionsSignal.value).toHaveLength(0);
+  });
 });

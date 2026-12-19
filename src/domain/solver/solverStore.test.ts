@@ -15,6 +15,22 @@ function makeStubClient(): SolverClient {
 }
 
 describe('solverStore', () => {
+  it('refuses to solve a board with a repeated or missing card and never calls the solver', async () => {
+    const client = makeStubClient();
+    const store = createSolverStore(client);
+    store.streetSignal.value = 'river';
+    store.boardSignal.value = ['Ks', 'Ks', '7c', '2h', '4s'];
+    await store.confirmAndSolve();
+    expect(store.statusSignal.value).toBe('error');
+    expect(store.errorMessageSignal.value).toContain('5 different cards');
+    store.streetSignal.value = 'flop';
+    store.boardSignal.value = ['As', '7d'];
+    await store.confirmAndSolve();
+    expect(store.errorMessageSignal.value).toContain('3 different cards');
+    expect(client.startRiverSolve).not.toHaveBeenCalled();
+    expect(client.startFlopSolve).not.toHaveBeenCalled();
+  });
+
   it('memoizes getRangeHitComparison on unchanged inputs and invalidates on board, dead card, or range changes', () => {
     const store = createSolverStore(makeStubClient());
 

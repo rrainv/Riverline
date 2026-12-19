@@ -115,14 +115,37 @@ export function AppShell({
     const el = mainScrollRef.current;
     if (!el) return;
     const saved = routeScrollTopRef.current[activeRoute] ?? 0;
-    el.scrollTop = saved;
+    // Rooms load lazily, so keep re-applying the saved position while the room
+    // grows, until it fits or the user scrolls themselves.
+    let restoring = saved > 0;
+    const restore = () => {
+      if (!restoring) return;
+      el.scrollTop = saved;
+      if (Math.abs(el.scrollTop - saved) < 2) restoring = false;
+    };
+    restore();
+    const grow = typeof ResizeObserver === 'function' ? new ResizeObserver(restore) : null;
+    if (grow) {
+      for (const child of Array.from(el.children)) grow.observe(child);
+    }
+    const stopRestoring = () => {
+      restoring = false;
+    };
     const onScroll = () => {
-      routeScrollTopRef.current[activeRoute] = el.scrollTop;
+      // Only scrolls we did not cause ourselves are remembered.
+      if (!restoring) routeScrollTopRef.current[activeRoute] = el.scrollTop;
     };
     el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('wheel', stopRestoring, { passive: true });
+    el.addEventListener('pointerdown', stopRestoring, { passive: true });
+    el.addEventListener('keydown', stopRestoring);
     return () => {
-      routeScrollTopRef.current[activeRoute] = el.scrollTop;
+      // No save here: by now the old element may be detached and read 0.
+      grow?.disconnect();
       el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('wheel', stopRestoring);
+      el.removeEventListener('pointerdown', stopRestoring);
+      el.removeEventListener('keydown', stopRestoring);
     };
   }, [activeRoute]);
   const railCollapsed = railCollapsedSignal.value;
@@ -410,7 +433,7 @@ export function AppShell({
         >
           {!focusMode && railCollapsed && hasMultipleSections && sideSections && (
             <div className={styles.subNavWrap}>
-              <nav className={styles.subNavBar} aria-label={t('rail.title')}>
+              <nav className={styles.subNavBar} aria-label={t('rail.title')} data-tour="subnav">
                 <div className={styles.subNavTabs}>
                   {subNavPill.visible && (
                     <span
@@ -464,9 +487,9 @@ export function AppShell({
                     playTableSound('confirm');
                     railCollapsedSignal.value = false;
                   }}
-                  title={loc('Open sidebar & study pad', 'Открыть панель и блокнот', 'פתח סרגל ומחברת')}
+                  title={loc('Open the sidebar: session pad, timer and shortcuts', 'Открыть панель: блокнот сессии, таймер и сочетания клавиш', 'פתח את הסרגל: מחברת סשן, טיימר וקיצורים')}
                 >
-                  {loc('Pad', 'Блокнот', 'מחברת')}
+                  {t('rail.pocket.title')}
                 </button>
               </nav>
             </div>

@@ -65,6 +65,7 @@ export function Panel({
     <InsidePanel.Provider value={true}>
       <Tag
         className={cx(styles.panel, fullHeight && styles.panelFullHeight)}
+        data-tour="panel"
         aria-labelledby={title !== undefined && titleId ? titleId : undefined}
         aria-label={ariaLabel}
         aria-busy={loading ? 'true' : undefined}
@@ -87,7 +88,7 @@ export function Panel({
               )}
             </div>
             {tier && (
-              <div className={styles.tier}>
+              <div className={styles.tier} data-tour="tier">
                 <TierBadge {...tier} />
               </div>
             )}

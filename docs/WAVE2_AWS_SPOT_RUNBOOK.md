@@ -47,12 +47,16 @@ spots_per_dollar = (2000 / elapsed_seconds * 3600) / spot_price_per_hour
 
 Launch **4 Spot instances** of the winning type (`c7g.16xlarge` or `c7a.16xlarge`) with **disjoint seed offsets** (all strictly `< 9,000,000`, because `9,000,000` is reserved for your permanent `turn_val_v2_400it.rtsd` validation set!):
 
-| Box | `NODE_ID` | `SEED_OFFSET` | `SPOTS` | Seed Range |
+**Seeds already used (do not reuse):**
+
+| Run | `NODE_ID` | `SEED_OFFSET` | `SPOTS` | Seed range |
 |---|---|---|---|---|
-| 1 | `node1` | `1000000` | `100000` | `1,000,000 .. 1,099,999` |
-| 2 | `node2` | `2000000` | `100000` | `2,000,000 .. 2,099,999` |
-| 3 | `node3` | `3000000` | `100000` | `3,000,000 .. 3,099,999` |
-| 4 | `node4` | `4000000` | `100000` | `4,000,000 .. 4,099,999` |
+| Burst 1 (2026-12-19) | `c7g-node1` | `1000000` | `125000` | `1,000,000 .. 1,124,999` |
+| Burst 1 (2026-12-19) | `c7g-node2` | `1500000` | `125000` | `1,500,000 .. 1,624,999` |
+| Local v2 train | (5700X) | `2000000` | `25000` | `2,000,000 .. 2,024,999` |
+| Validation | (5700X) | `9000000` | `2000` | `9,000,000 .. 9,001,999` |
+
+**Next free offsets:** start new nodes at `3000000`, `3500000`, `4000000`, `4500000` (up to 499,999 spots each). Use `ITERS=150 TARGET_EXPL=0.35`, the same as burst 1.
 
 **User data template (change `NODE_ID` and `SEED_OFFSET` per box):**
 ```bash
