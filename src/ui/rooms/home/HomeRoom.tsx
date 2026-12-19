@@ -4,7 +4,6 @@ import { isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import type {
   HomeNextStepAction,
   HomeNextStepItem,
-  HomeOfferItem,
   HomeStore,
 } from '../../../domain/home';
 import type { SavedObjectTagId } from '../../../domain/storage';
@@ -13,11 +12,6 @@ import { formatNumber, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
-import {
-  type HeatGridCell,
-  type HeatGridRow,
-  type HeatTone,
-} from '../../kit/heat-grid/HeatGrid';
 import { Lamp, type LampMood } from '../../kit/lamp/Lamp';
 import { Panel } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
@@ -214,15 +208,6 @@ function getWarmupOptionLabel(label: string): string {
   return label;
 }
 
-function toneForCompactDelta(delta: number | null, sampleHands: number): HeatTone {
-  if (sampleHands === 0 || delta === null) return 'neutral';
-  if (delta >= 20) return 'overHigh';
-  if (delta > 0) return 'overLow';
-  if (delta <= -20) return 'underHigh';
-  if (delta < 0) return 'underLow';
-  return 'okLow';
-}
-
 function formatSignedDelta(delta: number): string {
   return delta > 0 ? `+${delta}` : String(delta);
 }
@@ -269,13 +254,7 @@ export function HomeRoom({
 
   const easterEgg = getEasterEggNickname(fidgetCards[0], fidgetCards[1]);
   const activeWarmup = HOME_WARMUP_SPOTS[warmupIdx % HOME_WARMUP_SPOTS.length]!;
-  const [guideDismissed, setGuideDismissed] = useState(() => {
-    try {
-      return typeof window === 'undefined' || window.localStorage.getItem('riverline.study-guide-dismissed.v1') !== '0';
-    } catch {
-      return true;
-    }
-  });
+
 
   const prefs = appearanceSignal.value;
   const loading = store.loadingSignal.value;
@@ -283,53 +262,15 @@ export function HomeRoom({
   const visitState = store.visitStateSignal.value;
   const weekly = store.weeklySummarySignal.value;
   const momentum = store.studyMomentumSignal.value;
-  const leakMap = store.leakMapSignal.value;
   const topLeak = store.topLeakSignal.value;
   const showProgressWing = loading || topLeak !== null || weekly.hasAnyActivity;
   const nextSteps = store.nextStepsSignal.value;
   const nightCard = store.nightCardSignal.value;
-  const offers = store.offersSignal.value;
-  const habitSummary = store.habitSummarySignal.value;
   const errors = store.sectionErrorsSignal.value;
 
   const hasAnyError =
     errors.hands || errors.matchups || errors.evidence || errors.training || errors.nights;
 
-  const sampleByPos = new Map<string, number>();
-  for (const foot of leakMap.columnFooters) {
-    sampleByPos.set(foot.position, foot.sampleHands);
-  }
-
-  const snapshotIds = new Set<StrategyFamilyId>([
-    'pairs',
-    'suited_aces',
-    'suited_connectors',
-    'offsuit_broadways',
-  ]);
-  if (topLeak && !snapshotIds.has(topLeak.familyId)) {
-    snapshotIds.delete('offsuit_broadways');
-    snapshotIds.add(topLeak.familyId);
-  }
-
-  const leakRows: HeatGridRow[] = leakMap.rows
-    .filter((row) => snapshotIds.has(row.familyId))
-    .map((row) => ({
-      id: row.familyId,
-      label: t(`strategy.family.${row.familyId}`),
-      cells: row.cells.map((cell): HeatGridCell => {
-        const sampleHands = sampleByPos.get(cell.position) ?? 0;
-        const hasData = sampleHands > 0 && cell.available && cell.deltaPoints !== null;
-        const label = hasData ? formatSignedDelta(cell.deltaPoints!) : '—';
-        return {
-          id: `${cell.familyId}|${cell.position}`,
-          label,
-          ariaLabel: `${t(`strategy.family.${cell.familyId}`)} ${cell.position}: ${label}`,
-          tone: toneForCompactDelta(cell.deltaPoints, sampleHands),
-        };
-      }),
-    }));
-
-  void leakRows;
   const lampMood: LampMood = loading
     ? 'thinking'
     : visitState === 'first_visit'
@@ -432,49 +373,6 @@ export function HomeRoom({
     }
   };
 
-  const renderOfferContent = (offer: HomeOfferItem) => {
-    switch (offer.kind) {
-      case 'map_3bet':
-        return {
-          title: t('home.offers.map3bet.title'),
-          reason: t('home.offers.map3bet.reason', { count: offer.unansweredSpotsCount ?? 0 }),
-          onClick: () => runAction(offer.action),
-        };
-      case 'duel_astra':
-        return {
-          title: t('home.offers.duelAstra.title'),
-          reason: t('home.offers.duelAstra.reason'),
-          onClick: () => onOpenTraining('duel'),
-        };
-      case 'reopen_matchup':
-        return {
-          title: t('home.offers.reopenMatchup.title'),
-          reason: tNodes('home.offers.reopenMatchup.reason', {
-            matchup: <PokerNotation>{offer.matchupTitle ?? ''}</PokerNotation>,
-          }),
-          onClick: () => runAction(offer.action),
-        };
-      case 'explore_equity':
-        return {
-          title: t('home.offers.exploreEquity.title'),
-          reason: t('home.offers.exploreEquity.reason'),
-          onClick: () => runAction(offer.action),
-        };
-      case 'record_hand':
-        return {
-          title: t('home.offers.recordHand.title'),
-          reason: t('home.offers.recordHand.reason'),
-          onClick: () => runAction(offer.action),
-        };
-      case 'learn_concept':
-        return {
-          title: t('home.offers.learnConcept.title'),
-          reason: t('home.offers.learnConcept.reason'),
-          onClick: () => runAction(offer.action),
-        };
-    }
-  };
-
   const dayFormatter = new Intl.DateTimeFormat(prefs.lang, { weekday: 'narrow' });
   const dayLongFormatter = new Intl.DateTimeFormat(prefs.lang, { weekday: 'short' });
   const greetingText = prefs.playerName.trim()
@@ -489,12 +387,6 @@ export function HomeRoom({
       ? nextSteps.find((s) => !(nightCard && s.action.kind === 'continue_night'))
       : undefined;
   const primaryStepContent = primaryStep ? renderStepContent(primaryStep) : undefined;
-  void guideDismissed;
-  void setGuideDismissed;
-  void habitSummary;
-  void onOpenLearn;
-  void offers;
-  void renderOfferContent;
 
   return (
     <div className={styles.room}>

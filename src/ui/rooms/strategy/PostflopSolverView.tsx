@@ -95,7 +95,6 @@ function localizeSolverLabel(raw: string): string {
 }
 
 export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverViewProps) {
-  void store;
   const solver = getSharedSolverStore();
   const subTab = store.postflopLabTabSignal.value;
   const [icmStackOop, setIcmStackOop] = useState(20);
