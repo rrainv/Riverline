@@ -214,7 +214,7 @@ export function NightsRoom({
 
   return (
     <div className={styles.room}>
-      {(night || !hideTabStrip) && (
+      {(night || !hideTabStrip) && !(night && activeTab === 'dealer') && (
         <header className={styles.roomHeader}>
           <div className={styles.headingGroup}>
             <div className={styles.titleRow}>
@@ -268,7 +268,7 @@ export function NightsRoom({
         </header>
       )}
 
-      {night && acc && nightSummary && (
+      {night && acc && nightSummary && activeTab !== 'dealer' && (
         <>
           <section
             className={styles.bentoStrip}

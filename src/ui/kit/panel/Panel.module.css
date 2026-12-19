@@ -26,8 +26,8 @@
   inset: 0;
   border-radius: inherit;
   background: radial-gradient(
-    420px circle at var(--px, 50%) var(--py, 0%),
-    color-mix(in srgb, var(--accent) 15%, transparent),
+    340px circle at var(--px, 50%) var(--py, 0%),
+    color-mix(in srgb, var(--accent) 7%, transparent),
     transparent 65%
   );
   opacity: 0;
@@ -40,7 +40,7 @@
 }
 
 .panel:hover {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--line2));
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--line2));
 }
 
 .panelFullHeight {
@@ -96,7 +96,7 @@
 
 .label {
   font-size: var(--fs-micro);
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-medium);
   letter-spacing: var(--ls-label);
   text-transform: uppercase;
   line-height: var(--lh-snug);

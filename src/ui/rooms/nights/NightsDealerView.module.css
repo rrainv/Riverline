@@ -1,169 +1,211 @@
-.dealerRoot {
+.tablet {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  min-inline-size: 0;
+  inline-size: 100%;
 }
 
-.topStrip {
+/* ─── Top Dealer HUD & 3-Stage Decision Shot Clock ─── */
+.hudBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius);
   background: var(--panel-bg);
-  border: var(--panel-border);
-  box-shadow: var(--elev-1);
-}
-
-.stripGroup {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.handBadge {
-  font-family: var(--font-num);
-  font-variant-numeric: var(--num);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-semibold);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.potReadout {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3);
-  border-radius: var(--radius-pill);
-  border: 1px solid color-mix(in srgb, var(--brass) 45%, var(--line2));
-  background: color-mix(in srgb, var(--brass) 12%, var(--well));
-  font-family: var(--font-num);
-  font-variant-numeric: var(--num);
-  white-space: nowrap;
-}
-
-.potLabel {
-  font-size: var(--fs-micro);
-  text-transform: uppercase;
-  letter-spacing: var(--ls-label);
-  color: var(--text2);
-}
-
-.potValue {
-  font-size: var(--fs-lead);
-  font-weight: var(--fw-bold);
-  color: var(--brass-text);
-}
-
-.shotClockCard {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3);
-  border-radius: var(--radius-s);
   border: 1px solid var(--line2);
-  background: var(--well);
+  box-shadow: var(--shadow);
 }
 
-.shotClockUrgent {
-  border-color: var(--danger);
-  background: var(--danger-bg);
+.hudLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
 }
 
-.clockTime {
-  min-inline-size: 46px;
-  font-family: var(--font-num);
-  font-variant-numeric: var(--num);
-  font-size: var(--fs-lead);
-  font-weight: var(--fw-bold);
+.nightTitleBadge {
+  font-size: var(--fs-body);
+  font-weight: 600;
   color: var(--text);
-  text-align: center;
+  padding-inline-end: var(--sp-2);
+  border-inline-end: 1px solid var(--line2);
 }
 
-.clockTimeUrgent {
-  color: var(--danger);
-}
-
-.clockTrack {
-  inline-size: 72px;
-  block-size: 6px;
+.handPill {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text);
+  padding: 4px 10px;
   border-radius: var(--radius-pill);
-  background: var(--track);
-  overflow: hidden;
+  background: var(--well);
+  border: 1px solid var(--line2);
+  font-variant-numeric: tabular-nums;
 }
 
-.clockFill {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  background: var(--accent);
-  transform-origin: left center;
-  transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+.blindsStrip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
-.clockFillUrgent {
-  background: var(--danger);
+/* ─── 3-Stage Color-Coded Shot Clock (Green >20s, Amber 10-20s, Red 0-10s) ─── */
+.clockCluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
 }
 
-.dealerGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+.clockPod {
+  display: inline-flex;
+  align-items: center;
   gap: var(--sp-3);
-  align-items: start;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  background: var(--well);
+  border: 1.5px solid var(--line2);
+  transition: border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
 }
 
-@media (max-width: 1040px) {
-  .dealerGrid {
-    grid-template-columns: minmax(0, 1fr);
+.clockPodGreen {
+  border-color: color-mix(in srgb, var(--ok) 65%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, var(--well));
+}
+
+.clockPodAmber {
+  border-color: color-mix(in srgb, var(--brass) 72%, transparent);
+  background: color-mix(in srgb, var(--brass) 12%, var(--well));
+}
+
+.clockPodRed {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 16%, var(--well));
+  animation: dealerClockPulse var(--dur-3) var(--ease-out) infinite alternate;
+}
+
+@keyframes dealerClockPulse {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 35%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 0%, transparent);
   }
 }
 
-.colStack {
+.clockDigits {
+  font-size: var(--fs-title);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  min-inline-size: 3.1ch;
+  text-align: center;
+}
+
+.clockDigitsGreen {
+  color: var(--ok);
+}
+
+.clockDigitsAmber {
+  color: var(--brass);
+}
+
+.clockDigitsRed {
+  color: var(--danger);
+}
+
+.clockTrackWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 112px;
+}
+
+.clockStageLabel {
+  font-size: var(--fs-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text2);
+}
+
+.clockBar {
+  inline-size: 112px;
+  block-size: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--panel-bg);
+  overflow: hidden;
+  border: 1px solid var(--line2);
+}
+
+.clockFill {
+  block-size: 100%;
+  transition: inline-size var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.clockFillGreen {
+  background: var(--ok);
+}
+
+.clockFillAmber {
+  background: var(--brass);
+}
+
+.clockFillRed {
+  background: var(--danger);
+}
+
+/* ─── Real Dealer Table Canvas (Oval Felt + Perimeter Seat Pods) ─── */
+.tableCanvas {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  min-inline-size: 0;
+  padding: var(--sp-4);
+  border-radius: var(--radius);
+  background: radial-gradient(
+    ellipse 85% 78% at 50% 50%,
+    color-mix(in srgb, var(--accent) 7%, var(--panel-bg)) 0%,
+    var(--panel-bg) 74%
+  );
+  border: 1px solid var(--line2);
+  box-shadow: var(--shadow);
 }
 
-.seatsGrid {
+.seatRow {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: var(--sp-2);
-  max-block-size: 480px;
-  overflow-y: auto;
 }
 
 .seatCard {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border-radius: var(--radius-s);
-  border: 1px solid var(--line);
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
   background: var(--well);
+  border: 1px solid var(--line2);
   cursor: pointer;
-  transition:
-    border-color var(--dur-1) var(--ease-out),
-    background-color var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
 }
 
 .seatCard:hover {
-  border-color: var(--line3);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line2));
 }
 
 .seatCardActive {
   border-color: var(--accent);
-  background: var(--sel-bg);
+  background: color-mix(in srgb, var(--accent) 10%, var(--well));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .seatCardFolded {
-  opacity: 0.52;
+  opacity: 0.48;
 }
 
 .seatTop {
@@ -176,47 +218,72 @@
 .seatNameRow {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: 6px;
   min-inline-size: 0;
-}
-
-.seatName {
-  font-size: var(--fs-small);
-  font-weight: var(--fw-semibold);
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .posBadge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-inline-size: 24px;
-  block-size: 20px;
-  padding-inline: 5px;
+  min-inline-size: 22px;
+  block-size: 22px;
+  padding: 0 6px;
   border-radius: var(--radius-pill);
   font-size: var(--fs-micro);
-  font-weight: var(--fw-bold);
-  background: var(--tint);
+  font-weight: 700;
+  background: var(--panel-bg);
   border: 1px solid var(--line2);
   color: var(--text2);
 }
 
 .posDealer {
-  background: var(--brass);
-  border-color: var(--brass);
+  background: var(--accent);
   color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.seatName {
+  font-size: var(--fs-body);
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .seatStack {
-  font-family: var(--font-num);
-  font-variant-numeric: var(--num);
   font-size: var(--fs-body);
-  font-weight: var(--fw-bold);
+  font-weight: 600;
   color: var(--text);
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.seatMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.seatBadges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.actingPill {
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .seatAdjustRow {
@@ -227,48 +294,137 @@
 }
 
 .miniBtn {
-  appearance: none;
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: var(--radius-s);
   border: 1px solid var(--line2);
   background: var(--panel-bg);
-  color: var(--text2);
-  font-family: var(--font-num);
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
+  color: var(--text);
   cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
 }
 
 .miniBtn:hover {
   border-color: var(--accent);
-  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-bg));
 }
 
-.boardRow {
+/* ─── Center Felt Oval (Pot + Board + Street) ─── */
+.feltCenter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-5);
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse 85% 90% at 50% 45%,
+    color-mix(in srgb, var(--ok) 14%, var(--well)) 0%,
+    var(--well) 78%
+  );
+  border: 2px solid color-mix(in srgb, var(--accent) 36%, var(--line2));
+  box-shadow: inset 0 0 28px color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.potBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 120px;
+}
+
+.potEyebrow {
+  font-size: var(--fs-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text2);
+}
+
+.potAmount {
+  font-size: var(--fs-title);
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.boardCenter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+}
+
+.boardSlots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.boardSlotBtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--radius-s);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.boardSlotBtn:hover {
+  transform: translateY(-2px);
+}
+
+.boardControls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
 }
 
-.boardSlots {
+/* ─── Bottom Dealer Console (Action Pad + Live Tape) ─── */
+.consoleGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: stretch;
+}
+
+@media (max-width: 1080px) {
+  .consoleGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.padCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  border: 1px solid var(--line2);
+}
+
+.padHeader {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sp-2);
 }
 
-.boardSlotBtn {
-  appearance: none;
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  border-radius: var(--radius-card);
+.padTitle {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text);
 }
 
-.boardSlotBtn:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
+.padSub {
+  font-size: var(--fs-small);
+  color: var(--text2);
 }
 
 .actionGrid {
@@ -292,20 +448,17 @@
 }
 
 .amountInputWrap {
-  flex: 1 1 120px;
-  min-inline-size: 100px;
+  flex: 1 1 110px;
+  min-inline-size: 96px;
 }
 
 .tapeList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  max-block-size: 170px;
+  gap: 5px;
+  max-block-size: 138px;
   overflow-y: auto;
-  padding: var(--sp-2);
-  border-radius: var(--radius-s);
-  background: var(--well);
-  border: 1px solid var(--line);
+  padding-inline-end: 4px;
 }
 
 .tapeRow {
@@ -313,14 +466,16 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  font-size: var(--fs-caption);
-  color: var(--text2);
+  padding: 5px 10px;
+  border-radius: var(--radius-s);
+  background: var(--well);
+  font-size: var(--fs-small);
+  color: var(--text);
 }
 
 .tapeAction {
-  font-family: var(--font-num);
-  font-variant-numeric: var(--num);
-  color: var(--text);
+  font-weight: 500;
+  color: var(--accent);
 }
 
 .footerRow {
@@ -329,23 +484,43 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
+  margin-block-start: auto;
 }
 
 .awardRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-1);
-}
-
-.statusMsg {
-  margin: 0;
-  font-size: var(--fs-caption);
-  color: var(--ok-text);
+  gap: var(--sp-2);
 }
 
 .muted {
   margin: 0;
-  font-size: var(--fs-caption);
+  font-size: var(--fs-small);
   color: var(--text2);
+}
+
+.statusMsg {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--accent);
+}
+
+@media (max-height: 860px) {
+  .tablet {
+    gap: var(--sp-2);
+  }
+  .hudBar {
+    padding: var(--sp-2) var(--sp-3);
+  }
+  .tableCanvas {
+    padding: var(--sp-3);
+    gap: var(--sp-2);
+  }
+  .feltCenter {
+    padding: var(--sp-2) var(--sp-4);
+  }
+  .tapeList {
+    max-block-size: 96px;
+  }
 }

@@ -132,6 +132,26 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
 
       const avgStrategyByNode = new Map<number, Float64Array>();
       avgStrategyByNode.set(0, Float64Array.from(response.rootAvgStrategy));
+      const childDecisionIds = nodes
+        .map((n, idx) => (!n.terminal && idx > 0 ? idx : -1))
+        .filter((idx) => idx > 0);
+      if (childDecisionIds.length > 0) {
+        const fetched = await Promise.all(
+          childDecisionIds.map(async (nodeId) => {
+            try {
+              const vec = await tauriInvoke<number[] | null>('inspect_native_river_node', { nodeId });
+              return { nodeId, vec };
+            } catch {
+              return { nodeId, vec: null };
+            }
+          }),
+        );
+        for (const { nodeId, vec } of fetched) {
+          if (vec && vec.length > 0) {
+            avgStrategyByNode.set(nodeId, Float64Array.from(vec));
+          }
+        }
+      }
       activeStrategyMap = avgStrategyByNode;
 
       activeRiverInternal = {

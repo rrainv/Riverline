@@ -276,22 +276,25 @@ export function inspectRiverNode(
       );
       return;
     }
-    const sAvg = avgStrategyByNode.get(subId)!;
     const nAct = sNode.actions.length;
+    const sAvg = avgStrategyByNode.get(subId);
     outCfv.fill(0);
     const childCfv = new Float64Array(R);
+    const uniformProb = nAct > 0 ? 1 / nAct : 0;
     if (sNode.player === actor) {
       for (let a = 0; a < nAct; a += 1) {
         evalSubtreeCfv(sNode.actions[a]!.nextNodeId, subOppReach, childCfv);
         for (let i = 0; i < R; i += 1) {
-          outCfv[i] = outCfv[i]! + sAvg[a * R + i]! * childCfv[i]!;
+          const prob = sAvg ? sAvg[a * R + i]! : uniformProb;
+          outCfv[i] = outCfv[i]! + prob * childCfv[i]!;
         }
       }
     } else {
       for (let a = 0; a < nAct; a += 1) {
         const nextOpp = new Float64Array(R);
         for (let j = 0; j < R; j += 1) {
-          nextOpp[j] = subOppReach[j]! * sAvg[a * R + j]!;
+          const prob = sAvg ? sAvg[a * R + j]! : uniformProb;
+          nextOpp[j] = subOppReach[j]! * prob;
         }
         evalSubtreeCfv(sNode.actions[a]!.nextNodeId, nextOpp, childCfv);
         for (let i = 0; i < R; i += 1) {

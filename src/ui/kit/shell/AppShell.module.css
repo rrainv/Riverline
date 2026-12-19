@@ -74,7 +74,7 @@
   flex-direction: column;
   flex: 1 0 auto;
   justify-content: flex-start;
-  padding-block-end: var(--sp-5);
+  padding-block-end: var(--sp-2);
   min-inline-size: 0;
 }
 

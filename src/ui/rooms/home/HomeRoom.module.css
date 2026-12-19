@@ -75,6 +75,8 @@
 }
 
 .bentoWarmupTile {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -85,6 +87,30 @@
   border: var(--panel-border);
   box-shadow: var(--shadow);
   min-inline-size: 0;
+  transition: border-color var(--dur-2) var(--ease-out);
+}
+
+.bentoWarmupTile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    320px circle at var(--px, 50%) var(--py, 0%),
+    color-mix(in srgb, var(--accent) 7%, transparent),
+    transparent 65%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.bentoWarmupTile:hover::before {
+  opacity: 1;
+}
+
+.bentoWarmupTile:hover {
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--line2));
 }
 
 .warmupTileHead {
@@ -169,7 +195,7 @@
   opacity: 0;
   background: radial-gradient(
     180px circle at var(--mx, 50%) var(--my, 50%),
-    color-mix(in srgb, var(--accent) 14%, transparent),
+    color-mix(in srgb, var(--accent) 7%, transparent),
     transparent 70%
   );
   transition: opacity var(--dur-2) var(--ease-out);
