@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from 'preact';
+import type { CSSProperties, ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { formatNumber, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
@@ -238,12 +238,12 @@ export function EquityRow({
           <div className={styles.barTrack} role="presentation">
             <span
               className={cx(styles.barFill, styles[`barTone_${barTone}`])}
-              style={{ '--eq-ratio': clampedEquity / 100 } as JSX.CSSProperties}
+              style={{ '--eq-ratio': clampedEquity / 100 } as CSSProperties}
             />
             {clampedPrev !== undefined && (
               <span
                 className={styles.prevTick}
-                style={{ '--prev-pct': clampedPrev } as JSX.CSSProperties}
+                style={{ '--prev-pct': clampedPrev } as CSSProperties}
                 title={t('kit.equity.previousTickTitle', {
                   pct: `${formatNumber(clampedPrev, { maximumFractionDigits: 1 })}%`,
                 })}

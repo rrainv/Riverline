@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { CSSProperties } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { matchesShortcutEvent } from '../../../domain/appearance';
 import { formatNumber, t, tNodes } from '../../../i18n';
@@ -222,7 +222,7 @@ export function OptionTickets({
                 ticket.outcome === 'correct' && styles.ticketOutcomeCorrect,
                 ticket.outcome === 'wrong' && styles.ticketOutcomeWrong,
               )}
-              style={{ '--ticket-idx': idx } as JSX.CSSProperties}
+              style={{ '--ticket-idx': idx } as CSSProperties}
               onClick={() => onSelectTicket(ticket.id)}
             >
               {isChosen && (

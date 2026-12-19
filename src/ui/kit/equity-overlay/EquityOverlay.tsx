@@ -90,7 +90,7 @@ export function EquityOverlay({
   onOpenInEquity,
 }: EquityOverlayProps) {
   const titleId = useId();
-  const drawerRef = useRef<HTMLElement | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(() => rememberedOverlayPos);
   const [dragging, setDragging] = useState(false);
   const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
@@ -141,7 +141,7 @@ export function EquityOverlay({
 
   return (
     <Portal>
-    <aside
+    <div
       ref={drawerRef}
       data-equity-overlay="true"
       role="dialog"
@@ -327,7 +327,7 @@ export function EquityOverlay({
           </>
         )}
       </div>
-    </aside>
+    </div>
     </Portal>
   );
 }

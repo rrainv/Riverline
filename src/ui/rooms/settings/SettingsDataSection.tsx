@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { TargetedEvent } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import {
   getNativeCapabilities,
@@ -250,7 +250,7 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
     }
   };
 
-  const handleImportChange = async (event: JSX.TargetedEvent<HTMLInputElement>) => {
+  const handleImportChange = async (event: TargetedEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = '';
