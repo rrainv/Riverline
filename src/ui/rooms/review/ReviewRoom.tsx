@@ -1206,7 +1206,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
 
               {canSolveCurrentStreet && (
                 <div className={styles.solveBridgeSlot}>
-                  <Button variant="primary" onClick={handleSolveCurrentStreet}>
+                  <Button variant="secondary" onClick={handleSolveCurrentStreet}>
                     <svg
                       className={styles.solveBridgeIcon}
                       viewBox="0 0 16 16"

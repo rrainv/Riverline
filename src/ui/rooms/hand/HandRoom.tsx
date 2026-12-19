@@ -1085,9 +1085,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
               />
               REC
             </span>
-            <span className={styles.studioFormatPill} dir="ltr">
-              {formatSummaryText}
-            </span>
+            <h1 className={styles.roomTitle}>{t('recorder.title')}</h1>
             {heroCards[0] && heroCards[1] && (
               <span className={styles.studioHeroPill} dir="ltr">
                 <span>{heroPositionLabel}</span>
@@ -1109,10 +1107,6 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                 </span>
               </span>
             )}
-          </div>
-          <div className={styles.titleRow}>
-            <h1 className={styles.roomTitle}>{t('recorder.title')}</h1>
-            <p className={styles.roomSubtitle}>{t('recorder.subtitle')}</p>
           </div>
         </div>
 
@@ -2258,7 +2252,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                     <span>{loc('Check GTO', 'Проверить GTO', 'בדוק GTO')}</span>
                   </button>
                   <Button
-                    variant="primary"
+                    variant={state.terminal.isTerminal ? 'primary' : 'secondary'}
                     onClick={() => void handleSaveAndReview()}
                   >
                     {loc('Save & Review', 'Сохранить и разобрать', 'שמור ונתח')}

@@ -108,21 +108,6 @@
   animation: none;
 }
 
-.studioFormatPill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3);
-  border-radius: var(--radius-pill);
-  background: var(--well);
-  border: 1px solid var(--line);
-  font-family: var(--font-num);
-  font-variant-numeric: var(--num);
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-semibold);
-  color: var(--text2);
-  white-space: nowrap;
-}
 
 .studioHeroPill {
   display: inline-flex;
@@ -167,13 +152,6 @@
   color: var(--card-green);
 }
 
-.titleRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-2) var(--sp-4);
-  min-inline-size: 0;
-}
 
 .roomTitle {
   margin: 0;
@@ -185,12 +163,6 @@
   color: var(--text);
 }
 
-.roomSubtitle {
-  margin: 0;
-  font-size: var(--fs-small);
-  line-height: var(--lh-snug);
-  color: var(--text2);
-}
 
 .headerControls {
   display: flex;

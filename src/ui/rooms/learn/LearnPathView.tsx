@@ -747,7 +747,7 @@ export function LearnPathView({
 
           <div className={styles.pathFooter}>
             <Button
-              variant="primary"
+              variant="secondary"
               onClick={() => {
                 setSelectedGtoId(null);
                 store.selectConcept(nextConceptId);
