@@ -1,7 +1,7 @@
 .room {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
   min-inline-size: 0;
 }
 
@@ -193,9 +193,9 @@
 .boardBand {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding-block-end: var(--sp-3);
-  margin-block-end: var(--sp-3);
+  gap: var(--sp-2);
+  padding-block-end: var(--sp-2);
+  margin-block-end: var(--sp-2);
   border-block-end: 1px solid var(--line);
 }
 
@@ -410,8 +410,8 @@
 .addPlayerBox {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding-block-start: var(--sp-4);
+  gap: var(--sp-2);
+  padding-block-start: var(--sp-3);
   border-block-start: 1px solid var(--line);
 }
 

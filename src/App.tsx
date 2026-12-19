@@ -57,6 +57,7 @@ import {
   type StrategyFamilyId,
   type StrategyStackDepthBb,
   type TrainingDrillTarget,
+  type ParsedSpotIntent,
 } from './engine-api';
 import { CATALOGUES, formatNumber, loc, t } from './i18n';
 import { RoomErrorBoundary } from './ui/kit/error-boundary/RoomErrorBoundary';
@@ -130,6 +131,13 @@ export function App() {
       }
       // 1-6 quick room jump when no modifier keys are held
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !paletteOpenSignal.value) {
+        if (
+          e.defaultPrevented ||
+          activeRouteSignal.value === 'training' ||
+          document.querySelector('[role="dialog"]')
+        ) {
+          return;
+        }
         const dockMap: Record<string, 'home' | 'training' | 'strategy' | 'review' | 'nights' | 'learn'> = {
           '1': 'home',
           '2': 'training',
@@ -938,9 +946,63 @@ export function App() {
     return undefined;
   })();
 
+  const applySpotIntent = (intent: ParsedSpotIntent) => {
+    if (intent.kind === 'equity_matchup') {
+      navigateTo('equity');
+      void loadEquityStore().then((eq) => {
+        eq.activeSideTabSignal.value = 'matchup';
+        eq.loadExternalMatchup({
+          board: [...intent.board],
+          players: [
+            { label: 'Hero', rawInput: intent.hero, isHero: true },
+            ...intent.villains.map((v, i) => ({
+              label: `Villain ${i + 1}`,
+              rawInput: v,
+              isHero: false,
+            })),
+          ],
+        });
+      });
+      return;
+    }
+
+    navigateTo('strategy');
+    if (intent.kind === 'solver_spot') {
+      const board = intent.board.slice(0, 5);
+      const potBb = intent.potBb && intent.potBb >= 1 ? intent.potBb : 10;
+      const effectiveStackBb = intent.stackBb && intent.stackBb >= 1 ? intent.stackBb : 50;
+      void import('./domain/solver').then(({ getSharedSolverStore }) => {
+        getSharedSolverStore().loadExternalSpot({
+          sourceRoomLabel:
+            intent.ipPos && intent.oopPos
+              ? `${intent.ipPos} vs ${intent.oopPos}`
+              : t('rooms.strategy.nav'),
+          board,
+          oopRangeText: 'QQ, JJ, TT, AQs, AJs, KQs, QJs, 98s',
+          ipRangeText: 'AA, KK, AKs, AQs, KQs, QJs, JTs, 98s',
+          potBb,
+          effectiveStackBb,
+          summaryLine: intent.rawQuery,
+        });
+      });
+      void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('postflopLab')));
+    } else if (intent.kind === 'pushfold_spot') {
+      void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('pushFoldIcm')));
+    } else {
+      void loadStrategyStore().then((st) =>
+        st.hydrate().then(() => st.setActiveView('multiwayPostflop')),
+      );
+    }
+  };
+
   return (
     <>
-    <AppShell sideSections={sideSections} paletteItems={paletteItems} railPocket={railPocket}>
+    <AppShell
+      sideSections={sideSections}
+      paletteItems={paletteItems}
+      onSelectSpotIntent={applySpotIntent}
+      railPocket={railPocket}
+    >
       {storageHealth === 'degraded' && (
         <div role="status" className="storage-degraded-banner">
           {t('storage.degradedBanner')}
@@ -1363,25 +1425,8 @@ export function App() {
               rev.setActiveSideTab('saved');
               void rev.refreshSavedLibrary();
             });
-          } else if (current.intent.kind === 'equity_matchup') {
-            const { hero, villains, board } = current.intent;
-            navigateTo('equity');
-            void loadEquityStore().then((eq) => {
-              eq.loadExternalMatchup({
-                board,
-                players: [
-                  { label: 'Hero', rawInput: hero, isHero: true },
-                  ...villains.map((v, i) => ({
-                    label: `Villain ${i + 1}`,
-                    rawInput: v,
-                    isHero: false,
-                  })),
-                ],
-              });
-            });
           } else {
-            navigateTo('strategy');
-            void loadStrategyStore().then((st) => st.hydrate());
+            applySpotIntent(current.intent);
           }
         }}
         onDismiss={() => setPasteHint(null)}

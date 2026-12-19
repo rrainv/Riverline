@@ -1326,3 +1326,44 @@
     animation: none;
   }
 }
+
+.matrixColorKey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+  padding-block-start: var(--sp-1);
+  font-size: var(--fs-caption);
+  color: var(--text2);
+}
+
+.matrixColorKeyItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.matrixColorSwatch {
+  display: inline-block;
+  inline-size: var(--sp-4);
+  block-size: var(--sp-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line2);
+}
+
+.swatchBetRaise {
+  background: var(--act-bet-md);
+}
+
+.swatchCheckCall {
+  background: var(--act-check);
+}
+
+.swatchFold {
+  background: var(--act-fold);
+}
+
+.swatchClose {
+  background: var(--ok);
+  border-color: var(--accent);
+}

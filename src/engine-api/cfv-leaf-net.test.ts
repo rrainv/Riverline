@@ -1,10 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildRiverComboContext,
   expandHandClassesToComboMap,
   solveRiverSubgame,
 } from '../../engine';
-import { parseCfvLeafNetBinary, predictCfvLeaf } from './cfv-leaf-net';
+import {
+  loadCfvLeafNet,
+  parseCfvLeafNetBinary,
+  predictCfvLeaf,
+  resetCfvLeafNetCache,
+} from './cfv-leaf-net';
 
 async function readModelBuffer(): Promise<ArrayBuffer> {
   const fsId = 'node:fs';
@@ -20,6 +25,11 @@ async function readModelBuffer(): Promise<ArrayBuffer> {
 }
 
 describe('Quantized Neural CFV Leaf Net (M3)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetCfvLeafNetCache();
+  });
+
   it('parses the 7.6 KB int8 binary, conserves exact pot EV, and tracks DCFR EV closely', async () => {
     const buf = await readModelBuffer();
     expect(buf.byteLength).toBeLessThan(16_000);
@@ -57,5 +67,58 @@ describe('Quantized Neural CFV Leaf Net (M3)', () => {
     expect(pred.oopComboEvBb.length).toBe(ctx.count);
     // Reasonable calibration vs exact DCFR on unseen spot (< 12% pot single-spot tolerance)
     expect(Math.abs(pred.oopEvBb - exact.oopEvBb) / spec.potBb).toBeLessThan(0.12);
+  });
+
+  it('rejects truncated buffers, h1Dim != h2Dim, oversized dims, and non-finite floats without OOM', async () => {
+    expect(() => parseCfvLeafNetBinary(new ArrayBuffer(12))).toThrow(/< 24 bytes/);
+
+    const realBuf = await readModelBuffer();
+    // Truncated payload
+    expect(() => parseCfvLeafNetBinary(realBuf.slice(0, realBuf.byteLength - 4))).toThrow(
+      /byte length/,
+    );
+
+    // Mismatched h1Dim !== h2Dim
+    const mismatchBuf = realBuf.slice(0);
+    new DataView(mismatchBuf).setUint32(16, 32, true);
+    expect(() => parseCfvLeafNetBinary(mismatchBuf)).toThrow(/mismatch/);
+
+    // Oversized h1Dim (0x7fffffff) rejected before allocation
+    const oomBuf = realBuf.slice(0);
+    const oomView = new DataView(oomBuf);
+    oomView.setUint32(12, 0x7fffffff, true);
+    oomView.setUint32(16, 0x7fffffff, true);
+    expect(() => parseCfvLeafNetBinary(oomBuf)).toThrow(/Invalid CFV hidden dim/);
+
+    // Non-finite scale float rejected
+    const nanScaleBuf = realBuf.slice(0);
+    new DataView(nanScaleBuf).setFloat32(24, Number.NaN, true);
+    expect(() => parseCfvLeafNetBinary(nanScaleBuf)).toThrow(/Non-finite CFV layer scale/);
+
+    // Non-finite bias float rejected
+    const infBiasBuf = realBuf.slice(0);
+    new DataView(infBiasBuf).setFloat32(28, Number.POSITIVE_INFINITY, true);
+    expect(() => parseCfvLeafNetBinary(infBiasBuf)).toThrow(/Non-finite CFV layer bias/);
+  });
+
+  it('resets loadingPromise when fetch fails so subsequent loadCfvLeafNet calls retry cleanly', async () => {
+    resetCfvLeafNetCache();
+    const realBuf = await readModelBuffer();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockRejectedValueOnce(new Error('network offline'))
+      .mockResolvedValueOnce({
+        ok: true,
+        arrayBuffer: async () => realBuf,
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await loadCfvLeafNet('/test-cfv.bin')).toBeNull();
+    expect(await loadCfvLeafNet('/test-cfv.bin')).toBeNull();
+    const loaded = await loadCfvLeafNet('/test-cfv.bin');
+    expect(loaded).not.toBeNull();
+    expect(loaded?.version).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

@@ -3,13 +3,15 @@ import { shortcutsSignal } from '../../../domain/appearance';
 import type { RouteId } from '../../../domain/shellState';
 import { loc, t } from '../../../i18n';
 import { Kbd } from '../chip/Chip';
-import { useModalFocus } from '../overlay/Overlay';
+import { trapFocusKeyDown, useEscapeLayer, useModalFocus } from '../overlay/Overlay';
+import { Portal } from '../overlay/Portal';
 import { cx } from '../state';
 import styles from './ShortcutSheet.module.css';
 
 export interface ShortcutSheetProps {
   open: boolean;
   activeRoute: RouteId;
+  returnFocusTo?: HTMLElement | null;
   onClose: () => void;
 }
 
@@ -50,11 +52,12 @@ function getRouteLabel(route: RouteId): string {
  * Glass keyboard shortcut cheat-sheet modal opened via `?` and closed via `Escape` or `?`.
  * Highlights bindings relevant to the currently active room alongside global navigation keys.
  */
-export function ShortcutSheet({ open, activeRoute, onClose }: ShortcutSheetProps) {
+export function ShortcutSheet({ open, activeRoute, returnFocusTo, onClose }: ShortcutSheetProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  useModalFocus(open, dialogRef, closeBtnRef);
+  useEscapeLayer(open, onClose);
+  useModalFocus(open, dialogRef, closeBtnRef, returnFocusTo);
 
   if (!open) return null;
 
@@ -87,6 +90,24 @@ export function ShortcutSheet({ open, activeRoute, onClose }: ShortcutSheetProps
       highlight: activeRoute === 'settings',
     },
     {
+      id: 'roomJump',
+      keys: '1-6',
+      label: loc(
+        'Jump to room (outside Play)',
+        'Переход по комнатам (вне Игры)',
+        'מעבר בין חדרים (מחוץ למשחק)',
+      ),
+    },
+    {
+      id: 'smartPaste',
+      keys: 'Ctrl+V',
+      label: loc(
+        'Smart paste hand or spot',
+        'Умная вставка раздачи или спота',
+        'הדבקה חכמה של יד או ספוט',
+      ),
+    },
+    {
       id: 'help',
       keys: '?',
       label: loc('Toggle this shortcut sheet', 'Показать / скрыть эту справку', 'הצג / הסתר חלון קיצורים זה'),
@@ -108,7 +129,7 @@ export function ShortcutSheet({ open, activeRoute, onClose }: ShortcutSheetProps
     },
     {
       id: 'playActions',
-      keys: '1–4',
+      keys: '1-4',
       label: loc(
         'Table actions in Play',
         'Действия за столом в Игре',
@@ -130,11 +151,11 @@ export function ShortcutSheet({ open, activeRoute, onClose }: ShortcutSheetProps
     },
     {
       id: 'reviewStep',
-      keys: '← / →',
+      keys: 'J / K · ← / →',
       label: loc(
-        'Step street or action in Review',
-        'Шаг по стритам и действиям в Разборе',
-        'מעבר בין רחובות ופעולות בסקירה',
+        'Step street or action in Review (RTL-aware arrows)',
+        'Шаг по стритам и действиям в Разборе (стрелки с учётом RTL)',
+        'מעבר בין רחובות ופעולות בסקירה (חיצים מותאמי RTL)',
       ),
       highlight: isReviewRoute,
       roomTag: loc('Review', 'Разбор', 'סקירה'),
@@ -144,15 +165,20 @@ export function ShortcutSheet({ open, activeRoute, onClose }: ShortcutSheetProps
   const title = loc('Keyboard shortcuts', 'Горячие клавиши', 'קיצורי מקלדת');
 
   return (
-    <div className={styles.backdrop} onClick={onClose}>
+    <Portal>
       <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={styles.dialog}
-        onClick={(e) => e.stopPropagation()}
+        className={styles.backdrop}
+        onClick={onClose}
+        onKeyDown={(e) => trapFocusKeyDown(e, dialogRef.current)}
       >
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          className={styles.dialog}
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className={styles.header}>
           <div className={styles.headerTitleGroup}>
             <h2 className={styles.title}>{title}</h2>
@@ -226,5 +252,6 @@ export function ShortcutSheet({ open, activeRoute, onClose }: ShortcutSheetProps
         </p>
       </div>
     </div>
+    </Portal>
   );
 }

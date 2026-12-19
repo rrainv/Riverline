@@ -5,7 +5,8 @@
 
 use crate::onnx_slot::{default_onnx_status, OnnxSlotStatus, TractTurnOracle};
 use crate::request_guard::{
-    fingerprint_river, fingerprint_turn, validate_flop, validate_river, validate_turn,
+    fingerprint_river, fingerprint_turn, validate_flop, validate_pushfold_request, validate_river,
+    validate_runouts_request, validate_turn,
 };
 use riverline_solver::flop::{FlopNeuralSolverCore, TrainedBox};
 use riverline_solver::river::{RiverNodeFlat, RiverSolverCore};
@@ -633,6 +634,7 @@ pub struct NativeRunoutResponse {
 pub async fn compute_runouts_native(
     request: NativeRunoutRequest,
 ) -> Result<NativeRunoutResponse, String> {
+    validate_runouts_request(&request)?;
     tauri::async_runtime::spawn_blocking(move || {
         let t0 = Instant::now();
         let raw = compute_next_card_runouts(
@@ -973,9 +975,7 @@ pub struct NativePushFoldResponse {
 pub async fn solve_pushfold_native(
     request: NativePushFoldRequest,
 ) -> Result<NativePushFoldResponse, String> {
-    if request.iters > 5000 {
-        return Err(format!("Push/fold iterations must be <= 5000, got {}", request.iters));
-    }
+    validate_pushfold_request(&request)?;
     let pf_req = riverline_solver::pushfold::PushFoldRequest {
         stacks_bb: request.stacks_bb,
         payouts: request.payouts,

@@ -164,7 +164,10 @@ export function BlindsClockPanel({ store }: { readonly store?: NightsStore } = {
         )}
       </div>
       <div className={styles.progressTrack} aria-hidden="true">
-        <div className={styles.progressFill} style={{ width: `${pctRemaining}%` }} />
+        <div
+          className={styles.progressFill}
+          style={{ transform: `scaleX(${Math.max(0, Math.min(1, pctRemaining / 100))})` }}
+        />
       </div>
       {next && (
         <p className={styles.nextLine}>

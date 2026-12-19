@@ -22,6 +22,7 @@ import {
   type RouteId,
 } from '../../../domain/shellState';
 import { CommandPalette, type CommandPaletteItem } from '../overlay/CommandPalette';
+import type { ParsedSpotIntent } from '../../../engine-api';
 import { useEscapeLayer } from '../overlay/Overlay';
 import { ShortcutSheet } from '../shortcut-sheet/ShortcutSheet';
 import { FloatingDock } from './FloatingDock';
@@ -92,13 +93,20 @@ export interface AppShellProps {
   children: ComponentChildren;
   sideSections?: readonly SideRailSectionItem[];
   paletteItems?: readonly CommandPaletteItem[];
+  onSelectSpotIntent?: (intent: ParsedSpotIntent) => void;
   railPocket?: {
     readonly title: string;
     readonly content: ComponentChildren;
   };
 }
 
-export function AppShell({ children, sideSections, paletteItems, railPocket }: AppShellProps) {
+export function AppShell({
+  children,
+  sideSections,
+  paletteItems,
+  onSelectSpotIntent,
+  railPocket,
+}: AppShellProps) {
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const routeScrollTopRef = useRef<Partial<Record<RouteId, number>>>({});
   const activeRoute = activeRouteSignal.value;
@@ -121,6 +129,7 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
   const focusMode = focusModeSignal.value;
   const paletteOpen = paletteOpenSignal.value;
   const searchButtonRef = useRef<HTMLButtonElement | null>(null);
+  const shortcutsButtonRef = useRef<HTMLButtonElement | null>(null);
   const [padNotes, setPadNotes] = useState<string>(readInitialSessionPad);
   const padVersion = sessionPadVersionSignal.value;
   useEffect(() => {
@@ -380,6 +389,7 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
               )}
 
               <button
+                ref={shortcutsButtonRef}
                 type="button"
                 className={styles.cornerKeysBtn}
                 tabIndex={focusMode ? -1 : undefined}
@@ -505,11 +515,13 @@ export function AppShell({ children, sideSections, paletteItems, railPocket }: A
         activeRoute={activeRoute}
         returnFocusTo={searchButtonRef.current}
         extraItems={paletteItems}
+        onSelectSpotIntent={onSelectSpotIntent}
       />
 
       <ShortcutSheet
         open={shortcutsOpen}
         activeRoute={activeRoute}
+        returnFocusTo={shortcutsButtonRef.current}
         onClose={() => setShortcutsOpen(false)}
       />
     </div>

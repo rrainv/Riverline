@@ -6,7 +6,7 @@ import { formatNumber, loc } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
-import { Chip } from '../../kit/chip/Chip';
+import { Chip, Kbd } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { TextField } from '../../kit/input/TextField';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
@@ -35,6 +35,19 @@ interface DealerActionEntry {
   readonly prevFolded: boolean;
   readonly prevAllIn: boolean;
   readonly prevSeatIndex: number;
+}
+
+interface DealerSnapshot {
+  readonly street: DealerStreet;
+  readonly actingIdx: number;
+  readonly dealerIdx: number;
+  readonly pot: number;
+  readonly highBet: number;
+  readonly stacks: Readonly<Record<string, number>>;
+  readonly streetBets: Readonly<Record<string, number>>;
+  readonly foldedIds: readonly string[];
+  readonly allInIds: readonly string[];
+  readonly actions: readonly DealerActionEntry[];
 }
 
 export function NightsDealerView({ store }: NightsDealerViewProps) {
@@ -71,7 +84,13 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
   const [foldedIds, setFoldedIds] = useState<ReadonlySet<string>>(new Set());
   const [allInIds, setAllInIds] = useState<ReadonlySet<string>>(new Set());
   const [actions, setActions] = useState<DealerActionEntry[]>([]);
+  const [undoStack, setUndoStack] = useState<DealerSnapshot[]>([]);
+  const [splitMode, setSplitMode] = useState(false);
+  const [splitWinnerIds, setSplitWinnerIds] = useState<ReadonlySet<string>>(new Set());
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const betInputWrapRef = useRef<HTMLDivElement | null>(null);
+  const syncedTotalInMinorRef = useRef<Record<string, number>>({});
+  const syncedSessionIdRef = useRef<string | null>(null);
 
   // Decision Shot Clock state
   const [clockBaseSec, setClockBaseSec] = useState<30 | 60>(30);
@@ -80,21 +99,63 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
   const warnedFiveRef = useRef(false);
   const warnedZeroRef = useRef(false);
 
-  // Initialize live stacks from ledger buy-ins whenever participants appear
+  // Sync live stacks from ledger buy-ins and incremental rebuys without disturbing active hand pots
   useEffect(() => {
-    if (!currency || activeParticipants.length === 0) return;
+    if (!night || !currency || activeParticipants.length === 0) return;
+    if (syncedSessionIdRef.current !== night.session.sessionId) {
+      syncedSessionIdRef.current = night.session.sessionId;
+      syncedTotalInMinorRef.current = {};
+    }
+    const synced = syncedTotalInMinorRef.current;
+    const initStacks: Record<string, number> = {};
+    const deltaStacks: Record<string, number> = {};
+    let hasChanges = false;
+    for (const p of activeParticipants) {
+      const prevMinor = synced[p.playerId];
+      if (prevMinor === undefined) {
+        synced[p.playerId] = p.totalInMinor;
+        initStacks[p.playerId] = Math.max(0, minorToMajorNumber(p.totalInMinor, currency.minorUnit));
+        hasChanges = true;
+      } else if (p.totalInMinor !== prevMinor) {
+        const deltaMajor = minorToMajorNumber(p.totalInMinor - prevMinor, currency.minorUnit);
+        synced[p.playerId] = p.totalInMinor;
+        if (deltaMajor !== 0) {
+          deltaStacks[p.playerId] = deltaMajor;
+          hasChanges = true;
+        }
+      }
+    }
+    if (!hasChanges) return;
     setStacks((prev) => {
       const next = { ...prev };
       let changed = false;
-      for (const p of activeParticipants) {
-        if (next[p.playerId] === undefined) {
-          next[p.playerId] = Math.max(0, minorToMajorNumber(p.totalInMinor, currency.minorUnit));
+      for (const [pid, val] of Object.entries(initStacks)) {
+        if (next[pid] === undefined) {
+          next[pid] = val;
           changed = true;
         }
       }
+      for (const [pid, delta] of Object.entries(deltaStacks)) {
+        next[pid] = Math.max(0, Math.round(((next[pid] ?? 0) + delta) * 100) / 100);
+        changed = true;
+      }
       return changed ? next : prev;
     });
-  }, [activeParticipants, currency]);
+    const deltaEntries = Object.entries(deltaStacks);
+    if (deltaEntries.length > 0) {
+      setUndoStack((prev) =>
+        prev.length === 0
+          ? prev
+          : prev.map((snap) => {
+              const nextStacks = { ...snap.stacks };
+              for (const [pid, delta] of deltaEntries) {
+                nextStacks[pid] = Math.max(0, Math.round(((nextStacks[pid] ?? 0) + delta) * 100) / 100);
+              }
+              return { ...snap, stacks: nextStacks };
+            }),
+      );
+    }
+  }, [night, activeParticipants, currency]);
 
   // Shot clock ticker
   useEffect(() => {
@@ -135,6 +196,14 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
   const bbIdx = count >= 2 ? (count === 2 ? (safeDealer + 1) % count : (safeDealer + 2) % count) : -1;
   const safeActing = count > 0 ? actingIdx % count : 0;
   const actingPlayer = activeParticipants[safeActing] ?? null;
+  const toCallAmt = actingPlayer ? Math.max(0, highBet - (streetBets[actingPlayer.playerId] ?? 0)) : 0;
+  const actingStack = actingPlayer ? (stacks[actingPlayer.playerId] ?? 0) : 0;
+  const actingCanAct = Boolean(
+    actingPlayer &&
+      !foldedIds.has(actingPlayer.playerId) &&
+      !allInIds.has(actingPlayer.playerId) &&
+      actingStack > 0,
+  );
 
   const findNextActive = (fromIdx: number, foldedSet: ReadonlySet<string>, allInSet: ReadonlySet<string>) => {
     if (count === 0) return 0;
@@ -159,15 +228,32 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
     const defaultRebuy = Math.max(1, minorToMajorNumber(currency.defaultBuyInMinor, currency.minorUnit));
     const ok = await store.addRebuy(playerId, defaultRebuy, 'rebuy');
     if (ok) {
-      adjustStack(playerId, defaultRebuy);
       playTableSound('chip');
     }
   };
+
+  const captureSnapshot = (): DealerSnapshot => ({
+    street,
+    actingIdx,
+    dealerIdx,
+    pot,
+    highBet,
+    stacks: { ...stacks },
+    streetBets: { ...streetBets },
+    foldedIds: [...foldedIds],
+    allInIds: [...allInIds],
+    actions: [...actions],
+  });
+
+  const parsedBetDraft = Number(betDraft.trim());
+  const isValidBetDraft =
+    betDraft.trim().length > 0 && Number.isFinite(parsedBetDraft) && parsedBetDraft > 0;
 
   const recordAction = (kind: DealerActionKind, customAmount?: number) => {
     if (!actingPlayer) return;
     const pid = actingPlayer.playerId;
     const prevStack = stacks[pid] ?? 0;
+    if (foldedIds.has(pid) || allInIds.has(pid) || prevStack <= 0) return;
     const prevStreetBet = streetBets[pid] ?? 0;
 
     let pay = 0;
@@ -186,26 +272,35 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
       if (pay >= prevStack && prevStack > 0) isAllIn = true;
       playTableSound('chip');
     } else if (kind === 'all_in') {
+      if (prevStack <= 0) return;
       pay = prevStack;
       isAllIn = true;
-      nextHighBet = Math.max(highBet, prevStreetBet + pay);
+      nextHighBet = Math.max(highBet, Math.round((prevStreetBet + pay) * 100) / 100);
       playTableSound('chip');
     } else {
-      const targetTo = Math.max(highBet + bbAmt, customAmount ?? (Number(betDraft) || bbAmt * 2));
+      const desiredRaw = customAmount !== undefined ? customAmount : Number(betDraft.trim());
+      if (!Number.isFinite(desiredRaw) || desiredRaw <= 0 || prevStack <= 0) return;
+      const maxTotal = Math.round((prevStack + prevStreetBet) * 100) / 100;
+      const minLegalTo = highBet > 0 ? highBet + bbAmt : bbAmt;
+      const targetTo = Math.min(maxTotal, Math.max(minLegalTo, desiredRaw));
       const deltaNeeded = Math.max(0, targetTo - prevStreetBet);
-      pay = Math.min(prevStack, deltaNeeded);
+      pay = Math.min(prevStack, Math.round(deltaNeeded * 100) / 100);
       if (pay >= prevStack && prevStack > 0) isAllIn = true;
-      nextHighBet = Math.max(highBet, prevStreetBet + pay);
+      nextHighBet = Math.max(highBet, Math.round((prevStreetBet + pay) * 100) / 100);
       playTableSound('chip');
     }
 
+    const snap = captureSnapshot();
     const entry: DealerActionEntry = {
       id: `${Date.now()}-${actions.length}`,
       street,
       playerId: pid,
       playerName: actingPlayer.displayName,
       kind,
-      amount: kind === 'bet' || kind === 'raise' || kind === 'all_in' ? prevStreetBet + pay : pay,
+      amount:
+        kind === 'bet' || kind === 'raise' || kind === 'all_in'
+          ? Math.round((prevStreetBet + pay) * 100) / 100
+          : Math.round(pay * 100) / 100,
       prevStack,
       prevPot: pot,
       prevStreetBet,
@@ -220,6 +315,7 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
     const nextAllIn = new Set(allInIds);
     if (isAllIn) nextAllIn.add(pid);
 
+    setUndoStack((prev) => [...prev, snap]);
     setActions((prev) => [...prev, entry]);
     setStacks((prev) => ({ ...prev, [pid]: Math.max(0, Math.round((prevStack - pay) * 100) / 100) }));
     setStreetBets((prev) => ({ ...prev, [pid]: Math.round((prevStreetBet + pay) * 100) / 100 }));
@@ -232,27 +328,23 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
   };
 
   const handleUndo = () => {
-    if (actions.length === 0) return;
-    const last = actions[actions.length - 1]!;
-    setActions((prev) => prev.slice(0, -1));
-    setStacks((prev) => ({ ...prev, [last.playerId]: last.prevStack }));
-    setStreetBets((prev) => ({ ...prev, [last.playerId]: last.prevStreetBet }));
-    setPot(last.prevPot);
-    setHighBet(last.prevHighBet);
-    setStreet(last.street);
-    setActingIdx(last.prevSeatIndex);
-    setFoldedIds((prev) => {
-      const next = new Set(prev);
-      if (last.prevFolded) next.add(last.playerId);
-      else next.delete(last.playerId);
-      return next;
-    });
-    setAllInIds((prev) => {
-      const next = new Set(prev);
-      if (last.prevAllIn) next.add(last.playerId);
-      else next.delete(last.playerId);
-      return next;
-    });
+    if (undoStack.length === 0) return;
+    const snap = undoStack[undoStack.length - 1]!;
+    setUndoStack((prev) => prev.slice(0, -1));
+    setStreet(snap.street);
+    setActingIdx(snap.actingIdx);
+    setDealerIdx(snap.dealerIdx);
+    setPot(snap.pot);
+    setHighBet(snap.highBet);
+    setStacks({ ...snap.stacks });
+    setStreetBets({ ...snap.streetBets });
+    setFoldedIds(new Set(snap.foldedIds));
+    setAllInIds(new Set(snap.allInIds));
+    setActions([...snap.actions]);
+    setSplitMode(false);
+    setSplitWinnerIds(new Set());
+    setSaveStatus(loc('Undid last step', 'Последнее действие отменено', 'הפעולה האחרונה בוטלה'));
+    window.setTimeout(() => setSaveStatus(null), 2200);
   };
 
   const handleStreetChange = (nextStreet: DealerStreet) => {
@@ -268,42 +360,98 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
 
   const handlePostBlinds = () => {
     if (count < 2) return;
+    const snap = captureSnapshot();
     let added = 0;
     const nextStacks = { ...stacks };
     const nextBets = { ...streetBets };
+    const nextAllIn = new Set(allInIds);
     if (anteAmt > 0) {
       for (const p of activeParticipants) {
-        const pay = Math.min(nextStacks[p.playerId] ?? 0, anteAmt);
-        nextStacks[p.playerId] = Math.round(((nextStacks[p.playerId] ?? 0) - pay) * 100) / 100;
+        const avail = nextStacks[p.playerId] ?? 0;
+        const pay = Math.min(avail, anteAmt);
+        nextStacks[p.playerId] = Math.round((avail - pay) * 100) / 100;
+        if (pay < anteAmt || (avail > 0 && nextStacks[p.playerId] === 0)) {
+          nextAllIn.add(p.playerId);
+        }
         added += pay;
       }
     }
     const sbPlayer = activeParticipants[sbIdx];
     const bbPlayer = activeParticipants[bbIdx];
     if (sbPlayer) {
-      const pay = Math.min(nextStacks[sbPlayer.playerId] ?? 0, sbAmt);
-      nextStacks[sbPlayer.playerId] = Math.round(((nextStacks[sbPlayer.playerId] ?? 0) - pay) * 100) / 100;
+      const avail = nextStacks[sbPlayer.playerId] ?? 0;
+      const pay = Math.min(avail, sbAmt);
+      nextStacks[sbPlayer.playerId] = Math.round((avail - pay) * 100) / 100;
       nextBets[sbPlayer.playerId] = Math.round(((nextBets[sbPlayer.playerId] ?? 0) + pay) * 100) / 100;
+      if (sbAmt > 0 && (pay < sbAmt || nextStacks[sbPlayer.playerId] === 0)) {
+        nextAllIn.add(sbPlayer.playerId);
+      }
       added += pay;
     }
     if (bbPlayer) {
-      const pay = Math.min(nextStacks[bbPlayer.playerId] ?? 0, bbAmt);
-      nextStacks[bbPlayer.playerId] = Math.round(((nextStacks[bbPlayer.playerId] ?? 0) - pay) * 100) / 100;
+      const avail = nextStacks[bbPlayer.playerId] ?? 0;
+      const pay = Math.min(avail, bbAmt);
+      nextStacks[bbPlayer.playerId] = Math.round((avail - pay) * 100) / 100;
       nextBets[bbPlayer.playerId] = Math.round(((nextBets[bbPlayer.playerId] ?? 0) + pay) * 100) / 100;
+      if (bbAmt > 0 && (pay < bbAmt || nextStacks[bbPlayer.playerId] === 0)) {
+        nextAllIn.add(bbPlayer.playerId);
+      }
       added += pay;
     }
+    setUndoStack((prev) => [...prev, snap]);
     setStacks(nextStacks);
     setStreetBets(nextBets);
+    setAllInIds(nextAllIn);
     setPot((prev) => Math.round((prev + added) * 100) / 100);
     setHighBet(bbAmt);
-    setActingIdx(count >= 3 ? (bbIdx + 1) % count : safeDealer);
+    const nextActorSeed = bbIdx >= 0 ? bbIdx : safeDealer;
+    setActingIdx(findNextActive(nextActorSeed, foldedIds, nextAllIn));
     playTableSound('chip');
   };
 
   const handleAwardPot = (winnerId: string) => {
     if (pot <= 0) return;
+    const snap = captureSnapshot();
+    setUndoStack((prev) => [...prev, snap]);
     adjustStack(winnerId, pot);
     setPot(0);
+    setSplitMode(false);
+    setSplitWinnerIds(new Set());
+    playTableSound('win');
+  };
+
+  const handleAwardSplitPot = (winnerIds: ReadonlySet<string>) => {
+    if (pot <= 0 || count === 0) return;
+    const winners = activeParticipants
+      .map((p, idx) => ({ playerId: p.playerId, idx }))
+      .filter((w) => winnerIds.has(w.playerId) && !foldedIds.has(w.playerId));
+    if (winners.length === 0) return;
+
+    const snap = captureSnapshot();
+    setUndoStack((prev) => [...prev, snap]);
+
+    // Deterministic odd-chip rule: clockwise starting left of dealer
+    winners.sort(
+      (a, b) =>
+        ((a.idx - safeDealer - 1 + count) % count) - ((b.idx - safeDealer - 1 + count) % count),
+    );
+    const isWholeChips = currency.minorUnit === 0 && Math.abs(pot - Math.round(pot)) < 1e-6;
+    const unitScale = isWholeChips ? 1 : 100;
+    const totalUnits = Math.round(pot * unitScale);
+    const baseUnits = Math.floor(totalUnits / winners.length);
+    const remUnits = totalUnits % winners.length;
+
+    setStacks((prev) => {
+      const next = { ...prev };
+      winners.forEach((w, i) => {
+        const share = (baseUnits + (i < remUnits ? 1 : 0)) / unitScale;
+        next[w.playerId] = Math.max(0, Math.round(((next[w.playerId] ?? 0) + share) * 100) / 100);
+      });
+      return next;
+    });
+    setPot(0);
+    setSplitMode(false);
+    setSplitWinnerIds(new Set());
     playTableSound('win');
   };
 
@@ -317,6 +465,9 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
     setFoldedIds(new Set());
     setAllInIds(new Set());
     setActions([]);
+    setUndoStack([]);
+    setSplitMode(false);
+    setSplitWinnerIds(new Set());
     setBoard([null, null, null, null, null]);
     setPickerSlot(null);
     resetShotClock(clockBaseSec, false);
@@ -364,7 +515,57 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
     clockRemainingSec > 20 ? 'green' : clockRemainingSec > 10 ? 'amber' : 'red';
   const clockPct = Math.max(0, Math.min(100, Math.round((clockRemainingSec / Math.max(1, clockBaseSec)) * 100)));
   const disabledCardSet = new Set(board.filter((c): c is string => Boolean(c)));
-  const toCallAmt = actingPlayer ? Math.max(0, highBet - (streetBets[actingPlayer.playerId] ?? 0)) : 0;
+  // Scoped Dealer keyboard shortcuts (F Fold, C Check/Call, R Raise focus/submit, U / Ctrl+Z Undo)
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || pickerSlot !== null || document.querySelector('[role="dialog"]')) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z') {
+      if (undoStack.length > 0) {
+        e.preventDefault();
+        handleUndo();
+      }
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'f' && actingCanAct) {
+      e.preventDefault();
+      recordAction('fold');
+    } else if (k === 'c' && actingCanAct) {
+      e.preventDefault();
+      if (toCallAmt > 0) {
+        recordAction('call');
+      } else {
+        recordAction('check');
+      }
+    } else if (k === 'r' && actingCanAct) {
+      e.preventDefault();
+      const inp = betInputWrapRef.current?.querySelector('input');
+      if (inp) {
+        inp.focus();
+        inp.select();
+      }
+    } else if (k === 'u' && undoStack.length > 0) {
+      e.preventDefault();
+      handleUndo();
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => keyHandlerRef.current(e);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const topSeats = count > 3 ? activeParticipants.slice(0, Math.ceil(count / 2)) : activeParticipants;
   const bottomSeats = count > 3 ? activeParticipants.slice(Math.ceil(count / 2)) : [];
@@ -381,22 +582,19 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
     return (
       <div
         key={p.playerId}
+        data-seat-card={p.playerId}
         className={cx(
           styles.seatCard,
           isActing && styles.seatCardActive,
           isFolded && styles.seatCardFolded,
         )}
-        role="button"
-        tabIndex={0}
-        onClick={() => setActingIdx(idx)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setActingIdx(idx);
-          }
-        }}
       >
-        <div className={styles.seatTop}>
+        <button
+          type="button"
+          className={styles.seatSelectBtn}
+          aria-pressed={isActing}
+          onClick={() => setActingIdx(idx)}
+        >
           <div className={styles.seatNameRow}>
             {isDealer && <span className={cx(styles.posBadge, styles.posDealer)}>D</span>}
             {!isDealer && isSb && <span className={styles.posBadge}>SB</span>}
@@ -406,7 +604,7 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
           <span className={styles.seatStack}>
             <PokerNotation>{fmtAmt(liveStack)}</PokerNotation>
           </span>
-        </div>
+        </button>
         <div className={styles.seatMetaRow}>
           <div className={styles.seatBadges}>
             {isActing && !isFolded && (
@@ -420,7 +618,7 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
               </Chip>
             )}
           </div>
-          <div className={styles.seatAdjustRow} onClick={(e) => e.stopPropagation()}>
+          <div className={styles.seatAdjustRow}>
             <button type="button" className={styles.miniBtn} onClick={() => adjustStack(p.playerId, -10)}>
               -10
             </button>
@@ -514,7 +712,7 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
                     clockStage === 'amber' && styles.clockFillAmber,
                     clockStage === 'red' && styles.clockFillRed,
                   )}
-                  style={{ inlineSize: `${clockPct}%` }}
+                  style={{ transform: `scaleX(${Math.max(0, Math.min(1, clockPct / 100))})` }}
                 />
               </div>
             </div>
@@ -684,26 +882,37 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
           <div className={styles.actionGrid}>
             <Button
               variant="secondary"
-              disabled={!actingPlayer}
+              disabled={!actingCanAct}
               onClick={() => recordAction('fold')}
             >
-              {loc('Fold', 'Фолд', 'קיפול')}
+              <span className={styles.btnWithKbd}>
+                <span>{loc('Fold', 'Фолд', 'קיפול')}</span>
+                <Kbd>F</Kbd>
+              </span>
             </Button>
             <Button
               variant="secondary"
-              disabled={!actingPlayer || toCallAmt > 0}
+              disabled={!actingCanAct || toCallAmt > 0}
               onClick={() => recordAction('check')}
             >
-              {loc('Check', 'Чек', 'צ׳ק')}
+              <span className={styles.btnWithKbd}>
+                <span>{loc('Check', 'Чек', 'צ׳ק')}</span>
+                {toCallAmt <= 0 && <Kbd>C</Kbd>}
+              </span>
             </Button>
             <Button
               variant="secondary"
-              disabled={!actingPlayer || toCallAmt <= 0}
+              disabled={!actingCanAct || toCallAmt <= 0}
               onClick={() => recordAction('call')}
             >
-              {toCallAmt > 0
-                ? `${loc('Call', 'Колл', 'קול')} ${fmtAmt(toCallAmt)}`
-                : loc('Call', 'Колл', 'קול')}
+              <span className={styles.btnWithKbd}>
+                <span>
+                  {toCallAmt > 0
+                    ? `${loc('Call', 'Колл', 'קול')} ${fmtAmt(Math.min(actingStack, toCallAmt))}`
+                    : loc('Call', 'Колл', 'קול')}
+                </span>
+                {toCallAmt > 0 && <Kbd>C</Kbd>}
+              </span>
             </Button>
           </div>
 
@@ -725,26 +934,44 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
           </div>
 
           <div className={styles.betRow}>
-            <div className={styles.amountInputWrap}>
+            <div
+              ref={betInputWrapRef}
+              className={styles.amountInputWrap}
+              onKeyDown={(e) => {
+                if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                  e.preventDefault();
+                  if (actingCanAct && isValidBetDraft) {
+                    recordAction(highBet > 0 ? 'raise' : 'bet');
+                  }
+                }
+              }}
+            >
               <TextField
                 ariaLabel={loc('Bet or raise to amount', 'Размер ставки или рейза', 'סכום הימור או רייז')}
                 value={betDraft}
                 ltrInput
+                submitDisabled={!actingCanAct || !isValidBetDraft}
+                onSubmit={() => recordAction(highBet > 0 ? 'raise' : 'bet')}
                 onValueChange={setBetDraft}
               />
             </div>
             <Button
               variant="primary"
-              disabled={!actingPlayer}
+              disabled={!actingCanAct || !isValidBetDraft}
               onClick={() => recordAction(highBet > 0 ? 'raise' : 'bet')}
             >
-              {highBet > 0
-                ? loc('Raise to', 'Рейз до', 'רייז ל-')
-                : loc('Bet', 'Бет', 'הימר')}
+              <span className={styles.btnWithKbd}>
+                <span>
+                  {highBet > 0
+                    ? loc('Raise to', 'Рейз до', 'רייז ל-')
+                    : loc('Bet', 'Бет', 'הימר')}
+                </span>
+                <Kbd>R</Kbd>
+              </span>
             </Button>
             <Button
               variant="secondary"
-              disabled={!actingPlayer}
+              disabled={!actingCanAct}
               onClick={() => recordAction('all_in')}
             >
               {loc('All-in', 'Олл-ин', 'אול-אין')}
@@ -789,8 +1016,11 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
 
           <div className={styles.footerRow}>
             <div className={styles.awardRow}>
-              <Button variant="secondary" disabled={actions.length === 0} onClick={handleUndo}>
-                {loc('Undo', 'Отменить', 'בטל')}
+              <Button variant="secondary" disabled={undoStack.length === 0} onClick={handleUndo}>
+                <span className={styles.btnWithKbd}>
+                  <span>{loc('Undo', 'Отменить', 'בטל')}</span>
+                  <Kbd>U</Kbd>
+                </span>
               </Button>
               {pot > 0 &&
                 activeParticipants
@@ -805,11 +1035,61 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
                       {loc(`Award ${p.displayName}`, `Банк → ${p.displayName}`, `הענק ל-${p.displayName}`)}
                     </Button>
                   ))}
+              {pot > 0 && activeParticipants.filter((p) => !foldedIds.has(p.playerId)).length >= 2 && (
+                <ChipButton
+                  selected={splitMode}
+                  onToggle={() => {
+                    setSplitMode((prev) => !prev);
+                    setSplitWinnerIds(new Set());
+                  }}
+                >
+                  {loc('Split pot', 'Делёж банка', 'חלק קופה')}
+                </ChipButton>
+              )}
             </div>
             <Button variant="secondary" onClick={() => void handleSaveHandNote()}>
               {loc('Save hand to Night', 'Сохранить в вечер', 'שמור יד לערב')}
             </Button>
           </div>
+          {splitMode && pot > 0 && (
+            <div className={styles.splitRow} role="group" aria-label={loc('Select split pot winners', 'Выберите победителей дележа', 'בחר זוכים לחלוקת קופה')}>
+              <span className={styles.splitLabel}>
+                {loc('Split winners:', 'Победители:', 'זוכים:')}
+              </span>
+              {activeParticipants
+                .filter((p) => !foldedIds.has(p.playerId))
+                .map((p) => {
+                  const selected = splitWinnerIds.has(p.playerId);
+                  return (
+                    <ChipButton
+                      key={`split-${p.playerId}`}
+                      selected={selected}
+                      onToggle={() => {
+                        setSplitWinnerIds((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(p.playerId)) next.delete(p.playerId);
+                          else next.add(p.playerId);
+                          return next;
+                        });
+                      }}
+                    >
+                      {p.displayName}
+                    </ChipButton>
+                  );
+                })}
+              <Button
+                variant="primary"
+                disabled={splitWinnerIds.size < 2}
+                onClick={() => handleAwardSplitPot(splitWinnerIds)}
+              >
+                {loc(
+                  `Confirm split (${splitWinnerIds.size})`,
+                  `Разделить (${splitWinnerIds.size})`,
+                  `אשר חלוקה (${splitWinnerIds.size})`,
+                )}
+              </Button>
+            </div>
+          )}
           {saveStatus && <p className={styles.statusMsg}>{saveStatus}</p>}
         </div>
       </div>

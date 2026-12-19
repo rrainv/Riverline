@@ -917,13 +917,26 @@ function validateStudyEvent(raw: unknown): raw is StudyEvent {
   }
   if (raw.type === 'training_session.recorded') {
     if (!isPlainObject(raw.payload)) return false;
+    const p = raw.payload;
     return (
-      typeof raw.payload.sessionId === 'string' &&
-      (raw.payload.mode === 'quick_drill' || raw.payload.mode === 'heads_up_duel') &&
-      typeof raw.payload.completedAt === 'string' &&
-      typeof raw.payload.spotsCount === 'number' &&
-      typeof raw.payload.planAlignedCount === 'number' &&
-      typeof raw.payload.baselineAlignedCount === 'number'
+      typeof p.sessionId === 'string' &&
+      p.sessionId.length > 0 &&
+      (p.mode === 'quick_drill' || p.mode === 'heads_up_duel' || p.mode === 'six_max_orbit') &&
+      typeof p.completedAt === 'string' &&
+      p.completedAt.length > 0 &&
+      typeof p.spotsCount === 'number' &&
+      Number.isFinite(p.spotsCount) &&
+      p.spotsCount >= 0 &&
+      typeof p.planAlignedCount === 'number' &&
+      Number.isFinite(p.planAlignedCount) &&
+      p.planAlignedCount >= 0 &&
+      typeof p.baselineAlignedCount === 'number' &&
+      Number.isFinite(p.baselineAlignedCount) &&
+      p.baselineAlignedCount >= 0 &&
+      (p.netBb === undefined || (typeof p.netBb === 'number' && Number.isFinite(p.netBb))) &&
+      (p.handsPlayed === undefined ||
+        (typeof p.handsPlayed === 'number' && Number.isFinite(p.handsPlayed) && p.handsPlayed >= 0)) &&
+      (p.focusLabel === undefined || typeof p.focusLabel === 'string')
     );
   }
   if (raw.type === 'night_session.created') {
@@ -1003,6 +1016,24 @@ function validateBundleAppearance(raw: unknown): raw is Partial<AppearancePrefer
   return true;
 }
 
+export const MAX_IMPORT_BUNDLE_BYTES = 16 * 1024 * 1024;
+export const MAX_IMPORT_EVENTS = 100_000;
+const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function stripUnsafeKeys(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUnsafeKeys(item));
+  }
+  const src = value as Record<string, unknown>;
+  const clean: Record<string, unknown> = {};
+  for (const key of Object.keys(src)) {
+    if (UNSAFE_OBJECT_KEYS.has(key)) continue;
+    clean[key] = stripUnsafeKeys(src[key]);
+  }
+  return clean;
+}
+
 export function validateAndParseStudyBundle(rawJsonOrObject: unknown):
   | { readonly ok: true; readonly bundle: StudyExportBundle }
   | {
@@ -1012,6 +1043,23 @@ export function validateAndParseStudyBundle(rawJsonOrObject: unknown):
     } {
   let parsed: unknown = rawJsonOrObject;
   if (typeof rawJsonOrObject === 'string') {
+    if (rawJsonOrObject.length > MAX_IMPORT_BUNDLE_BYTES) {
+      return {
+        ok: false,
+        errorCode: 'invalid_bundle',
+        detail: `Bundle exceeds ${MAX_IMPORT_BUNDLE_BYTES} bytes`,
+      };
+    }
+    if (typeof TextEncoder !== 'undefined') {
+      const byteLength = new TextEncoder().encode(rawJsonOrObject).byteLength;
+      if (byteLength > MAX_IMPORT_BUNDLE_BYTES) {
+        return {
+          ok: false,
+          errorCode: 'invalid_bundle',
+          detail: `Bundle exceeds ${MAX_IMPORT_BUNDLE_BYTES} bytes`,
+        };
+      }
+    }
     try {
       parsed = JSON.parse(rawJsonOrObject);
     } catch (error) {
@@ -1022,6 +1070,7 @@ export function validateAndParseStudyBundle(rawJsonOrObject: unknown):
       };
     }
   }
+  parsed = stripUnsafeKeys(parsed);
   if (!isPlainObject(parsed)) {
     return { ok: false, errorCode: 'invalid_bundle', detail: 'Bundle must be a JSON object' };
   }
@@ -1037,6 +1086,13 @@ export function validateAndParseStudyBundle(rawJsonOrObject: unknown):
   }
   if (!Array.isArray(parsed.events)) {
     return { ok: false, errorCode: 'invalid_bundle', detail: 'events array is required' };
+  }
+  if (parsed.events.length > MAX_IMPORT_EVENTS) {
+    return {
+      ok: false,
+      errorCode: 'invalid_bundle',
+      detail: `events exceeds ${MAX_IMPORT_EVENTS} limit`,
+    };
   }
   for (let i = 0; i < parsed.events.length; i += 1) {
     if (!validateStudyEvent(parsed.events[i])) {

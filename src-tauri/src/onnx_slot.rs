@@ -16,7 +16,9 @@
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
-use riverline_solver::flop::{OracleOutput, TurnCfvLeafOracle, TURN_CFV_INPUT_DIM, TURN_CFV_OUTPUT_DIM};
+#[cfg(any(feature = "ort-runtime", feature = "onnx"))]
+use riverline_solver::flop::OracleOutput;
+use riverline_solver::flop::{TurnCfvLeafOracle, TURN_CFV_INPUT_DIM, TURN_CFV_OUTPUT_DIM};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -234,8 +236,17 @@ fn ort_environment() -> Result<&'static ort::environment::Environment, String> {
         .ok()
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_file());
+    #[cfg(test)]
+    let test_dll = {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("onnxruntime.dll");
+        p.is_file().then_some(p)
+    };
+    #[cfg(not(test))]
+    let test_dll: Option<std::path::PathBuf> = None;
     // Prefer Riverline's bundled DLL next to the executable over any global ORT_DYLIB_PATH.
-    let builder = if let Some(dll) = exe_dll.or(env_dll) {
+    let builder = if let Some(dll) = exe_dll.or(env_dll).or(test_dll) {
         ort::init_from(&dll)
             .map_err(|e| format!("Failed to load ONNX Runtime DLL {}: {e}", dll.display()))?
     } else {

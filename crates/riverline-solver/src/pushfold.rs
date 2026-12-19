@@ -127,18 +127,17 @@ pub fn preflop_eq_table() -> &'static PreflopEqTable {
     })
 }
 
-/// Exact O(N * 2^N) Malmuth-Harville ICM equity calculator for up to `MAX_PLAYERS` (9) seats.
-///
-/// - When `payouts` is empty, returns ChipEV in chips (`stacks[i]`).
-/// - When `payouts` is non-empty, returns each seat's exact Malmuth-Harville expected prize.
-/// - Alive seats with `stack == 0` receive `0.0` (already busted before the hand).
-pub fn malmuth_harville_icm(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
+fn malmuth_harville_icm_into(stacks: &[f64], payouts: &[f64], out: &mut [f64; MAX_PLAYERS]) {
     let n = stacks.len();
     assert!((2..=MAX_PLAYERS).contains(&n), "ICM supports 2..=9 players");
+    *out = [0.0_f64; MAX_PLAYERS];
 
     // ChipEV mode (empty payouts): return stacks directly (linear in chips).
     if payouts.is_empty() {
-        return stacks.iter().map(|&s| s.max(0.0)).collect();
+        for (i, &s) in stacks.iter().enumerate() {
+            out[i] = s.max(0.0);
+        }
+        return;
     }
 
     let mut alive_idx = [0usize; MAX_PLAYERS];
@@ -154,18 +153,17 @@ pub fn malmuth_harville_icm(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
         }
     }
 
-    let mut out = vec![0.0_f64; n];
     if m == 0 || total_chips <= 0.0 {
-        return out;
+        return;
     }
 
     let paid = payouts.len().min(m);
     if paid == 0 {
-        return out;
+        return;
     }
     if m == 1 {
         out[alive_idx[0]] = payouts[0];
-        return out;
+        return;
     }
 
     // Winner-take-all fast path: Malmuth-Harville reduces to exact ChipEV * payouts[0].
@@ -174,12 +172,12 @@ pub fn malmuth_harville_icm(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
         for k in 0..m {
             out[alive_idx[k]] = p0 * (alive_stacks[k] / total_chips);
         }
-        return out;
+        return;
     }
 
     let num_masks = 1usize << m;
-    let mut dp = vec![0.0_f64; num_masks];
-    let mut rem_sum = vec![0.0_f64; num_masks];
+    let mut dp = [0.0_f64; 1 << MAX_PLAYERS];
+    let mut rem_sum = [0.0_f64; 1 << MAX_PLAYERS];
     dp[0] = 1.0;
     rem_sum[0] = total_chips;
 
@@ -217,8 +215,17 @@ pub fn malmuth_harville_icm(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
             }
         }
     }
+}
 
-    out
+/// Exact O(N * 2^N) Malmuth-Harville ICM equity calculator for up to `MAX_PLAYERS` (9) seats.
+///
+/// - When `payouts` is empty, returns ChipEV in chips (`stacks[i]`).
+/// - When `payouts` is non-empty, returns each seat's exact Malmuth-Harville expected prize.
+/// - Alive seats with `stack == 0` receive `0.0` (already busted before the hand).
+pub fn malmuth_harville_icm(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
+    let mut out = [0.0_f64; MAX_PLAYERS];
+    malmuth_harville_icm_into(stacks, payouts, &mut out);
+    out[..stacks.len()].to_vec()
 }
 
 /// Request parameters for the Push/Fold + ICM Nash solver.
@@ -439,8 +446,8 @@ fn three_way_stacks(
     c1: usize,
     c2: usize,
     order: [usize; 3],
-) -> Vec<f64> {
-    let mut stacks = posts.stack_after_fold.clone();
+) -> [f64; MAX_PLAYERS] {
+    let mut stacks = to_fixed(&posts.stack_after_fold);
     let seats = [p, c1, c2];
     let contrib = [posts.eff_stack[p], posts.eff_stack[c1], posts.eff_stack[c2]];
     let dead_other = posts.dead_pot
@@ -501,16 +508,17 @@ fn build_payoff_cache(posts: &TablePosts, payouts: &[f64], max_callers: u8) -> P
     let bb_seat = n - 1;
 
     // Walk to BB
-    let mut s_walk = posts.stack_after_fold.clone();
+    let mut s_walk = to_fixed(&posts.stack_after_fold);
     s_walk[bb_seat] += posts.dead_pot + posts.total_live_posts;
-    let u_walk = to_fixed(&malmuth_harville_icm(&s_walk, payouts));
+    let mut u_walk = [0.0_f64; MAX_PLAYERS];
+    malmuth_harville_icm_into(&s_walk[..n], payouts, &mut u_walk);
 
     // Uncontested steal by seat p
     let mut u_steal = [[0.0; MAX_PLAYERS]; MAX_PLAYERS];
     for p in 0..n {
-        let mut s = posts.stack_after_fold.clone();
+        let mut s = to_fixed(&posts.stack_after_fold);
         s[p] += posts.live_post[p] + posts.dead_pot + (posts.total_live_posts - posts.live_post[p]);
-        u_steal[p] = to_fixed(&malmuth_harville_icm(&s, payouts));
+        malmuth_harville_icm_into(&s[..n], payouts, &mut u_steal[p]);
     }
 
     // 1-caller all-in outcomes
@@ -530,15 +538,15 @@ fn build_payoff_cache(posts: &TablePosts, payouts: &[f64], max_callers: u8) -> P
             let ex_p = cp - matched;
             let ex_c = cc - matched;
 
-            let mut sw = posts.stack_after_fold.clone();
+            let mut sw = to_fixed(&posts.stack_after_fold);
             sw[p] = ex_p + main_pot;
             sw[c] = ex_c;
-            u_hu_win[p * n + c] = to_fixed(&malmuth_harville_icm(&sw, payouts));
+            malmuth_harville_icm_into(&sw[..n], payouts, &mut u_hu_win[p * n + c]);
 
-            let mut sl = posts.stack_after_fold.clone();
+            let mut sl = to_fixed(&posts.stack_after_fold);
             sl[p] = ex_p;
             sl[c] = ex_c + main_pot;
-            u_hu_lose[p * n + c] = to_fixed(&malmuth_harville_icm(&sl, payouts));
+            malmuth_harville_icm_into(&sl[..n], payouts, &mut u_hu_lose[p * n + c]);
         }
     }
 
@@ -559,7 +567,7 @@ fn build_payoff_cache(posts: &TablePosts, payouts: &[f64], max_callers: u8) -> P
                     let slot = (p * n + c1) * n + c2;
                     for (k, ord) in orders.iter().enumerate() {
                         let st = three_way_stacks(posts, p, c1, c2, *ord);
-                        arr[slot][k] = to_fixed(&malmuth_harville_icm(&st, payouts));
+                        malmuth_harville_icm_into(&st[..n], payouts, &mut arr[slot][k]);
                     }
                 }
             }
@@ -572,7 +580,8 @@ fn build_payoff_cache(posts: &TablePosts, payouts: &[f64], max_callers: u8) -> P
     // Pairwise Malmuth-Harville bubble factor matrix: BF(i vs j) = (U_fold - U_lose) / (U_win - U_fold)
     let mut bubble_factors = vec![vec![1.0_f64; n]; n];
     if !payouts.is_empty() {
-        let u_base = malmuth_harville_icm(&posts.stack_after_fold, payouts);
+        let mut u_base = [0.0_f64; MAX_PLAYERS];
+        malmuth_harville_icm_into(&posts.stack_after_fold, payouts, &mut u_base);
         for i in 0..n {
             for j in 0..n {
                 if i == j {
@@ -603,7 +612,7 @@ fn build_payoff_cache(posts: &TablePosts, payouts: &[f64], max_callers: u8) -> P
 
 /// 3-way showdown probabilities over the 6 finish orderings given pairwise equities `(e01, e02, e12)`.
 /// Orderings: 0:(0,1,2), 1:(0,2,1), 2:(1,0,2), 3:(1,2,0), 4:(2,0,1), 5:(2,1,0).
-#[inline]
+#[inline(always)]
 fn three_way_order_probs(e01: f64, e02: f64, e12: f64) -> [f64; 6] {
     let e10 = 1.0 - e01;
     let e20 = 1.0 - e02;
@@ -842,6 +851,104 @@ fn solve_hu(req: &PushFoldRequest, _posts: &TablePosts, cache: &PayoffCache) -> 
 }
 
 /// Multi-player (3..=9 seats) Push/Fold + ICM Nash solver with up to 2 callers.
+#[derive(Clone)]
+struct RangeAcc {
+    den: [f64; NUM_CLASSES],
+    num: [f64; NUM_CLASSES],
+    br_den: [f64; NUM_CLASSES],
+    br_num: [f64; NUM_CLASSES],
+    prev_br: [u8; NUM_CLASSES],
+    f_tot: f64,
+    br_f: f64,
+}
+
+impl RangeAcc {
+    fn new() -> Self {
+        Self {
+            den: [0.0; NUM_CLASSES],
+            num: [0.0; NUM_CLASSES],
+            br_den: [0.0; NUM_CLASSES],
+            br_num: [0.0; NUM_CLASSES],
+            prev_br: [0; NUM_CLASSES],
+            f_tot: 0.0,
+            br_f: 0.0,
+        }
+    }
+
+    #[inline]
+    fn write_eq(&self, out_eq: &mut [f64; NUM_CLASSES]) -> f64 {
+        if self.f_tot <= 1e-12 {
+            *out_eq = [0.5_f64; NUM_CLASSES];
+            return 0.0;
+        }
+        for i in 0..NUM_CLASSES {
+            let d = self.den[i];
+            out_eq[i] = if d > 1e-12 { self.num[i] / d } else { 0.5 };
+        }
+        self.f_tot
+    }
+
+    #[inline]
+    fn update_from_br(&mut self, br_vec: &[u8; NUM_CLASSES], tbl: &PreflopEqTable, t: u32, eta: f64, one_minus_eta: f64) {
+        if t == 1 {
+            for h in 0..NUM_CLASSES {
+                let b = br_vec[h];
+                self.prev_br[h] = b;
+                if b != 0 {
+                    self.br_f += tbl.prior[h];
+                    let col = h * NUM_CLASSES;
+                    let pc_col = &tbl.p_cond_t[col..col + NUM_CLASSES];
+                    let pce_col = &tbl.p_cond_eq_t[col..col + NUM_CLASSES];
+                    for i in 0..NUM_CLASSES {
+                        self.br_den[i] += pc_col[i];
+                        self.br_num[i] += pce_col[i];
+                    }
+                }
+            }
+            self.f_tot = self.br_f;
+            self.den = self.br_den;
+            self.num = self.br_num;
+            return;
+        }
+
+        for h in 0..NUM_CLASSES {
+            let b = br_vec[h];
+            let old = self.prev_br[h];
+            if b != old {
+                self.prev_br[h] = b;
+                let col = h * NUM_CLASSES;
+                let pc_col = &tbl.p_cond_t[col..col + NUM_CLASSES];
+                let pce_col = &tbl.p_cond_eq_t[col..col + NUM_CLASSES];
+                if b != 0 {
+                    self.br_f += tbl.prior[h];
+                    for i in 0..NUM_CLASSES {
+                        self.br_den[i] += pc_col[i];
+                        self.br_num[i] += pce_col[i];
+                    }
+                } else {
+                    self.br_f -= tbl.prior[h];
+                    for i in 0..NUM_CLASSES {
+                        self.br_den[i] -= pc_col[i];
+                        self.br_num[i] -= pce_col[i];
+                    }
+                }
+            }
+        }
+        if self.br_f <= 1e-12 && self.f_tot <= 1e-12 {
+            self.f_tot = 0.0;
+            return;
+        }
+        if self.br_f < 0.0 {
+            self.br_f = 0.0;
+        }
+        self.f_tot = one_minus_eta * self.f_tot + eta * self.br_f;
+        for i in 0..NUM_CLASSES {
+            self.den[i] = one_minus_eta * self.den[i] + eta * self.br_den[i];
+            self.num[i] = one_minus_eta * self.num[i] + eta * self.br_num[i];
+        }
+    }
+}
+
 fn solve_multiplayer(
     req: &PushFoldRequest,
     posts: &TablePosts,
@@ -867,43 +974,13 @@ fn solve_multiplayer(
         Vec::new()
     };
 
-    // Helper: compute range equity vector E(h vs range q) and total frequency F using contiguous SIMD column accumulation.
-    let range_equity = |q: &[f64; NUM_CLASSES]| -> ([f64; NUM_CLASSES], f64) {
-        let mut f_tot = 0.0_f64;
-        let mut den = [0.0_f64; NUM_CLASSES];
-        let mut num = [0.0_f64; NUM_CLASSES];
-        for j in 0..NUM_CLASSES {
-            let qj = q[j];
-            if qj > 1e-6 {
-                f_tot += tbl.prior[j] * qj;
-                let col = j * NUM_CLASSES;
-                let pc_col = &tbl.p_cond_t[col..col + NUM_CLASSES];
-                let pce_col = &tbl.p_cond_eq_t[col..col + NUM_CLASSES];
-                for i in 0..NUM_CLASSES {
-                    den[i] += pc_col[i] * qj;
-                    num[i] += pce_col[i] * qj;
-                }
-            }
-        }
-        let mut eq_vec = [0.5_f64; NUM_CLASSES];
-        if f_tot <= 1e-12 {
-            return (eq_vec, 0.0);
-        }
-        for i in 0..NUM_CLASSES {
-            if den[i] > 1e-12 {
-                eq_vec[i] = num[i] / den[i];
-            }
-        }
-        (eq_vec, f_tot)
-    };
-
-    // Pairwise scalar range-vs-range equity E(range a vs range b)
-    let range_vs_range_eq = |qa: &[f64; NUM_CLASSES], eq_vs_b: &[f64; NUM_CLASSES], fa: f64| -> f64 {
-        if fa <= 1e-12 {
+    // Pairwise scalar range-vs-range equity E(range a vs range b) over active hands in a
+    let range_vs_range_eq_active = |qa: &[f64; NUM_CLASSES], active_a: &[usize], eq_vs_b: &[f64; NUM_CLASSES], fa: f64| -> f64 {
+        if fa <= 1e-12 || active_a.is_empty() {
             return 0.5;
         }
         let mut num = 0.0_f64;
-        for i in 0..NUM_CLASSES {
+        for &i in active_a {
             num += tbl.prior[i] * qa[i] * eq_vs_b[i];
         }
         (num / fa).clamp(0.01, 0.99)
@@ -916,6 +993,51 @@ fn solve_multiplayer(
     let mut call_ev_diff = vec![vec![[0.0_f64; NUM_CLASSES]; n]; n];
 
     // Preallocate all iteration scratch buffers ONCE outside the loop (zero per-iter heap allocs).
+    let mut all_hands = [0usize; NUM_CLASSES];
+    for h in 0..NUM_CLASSES {
+        all_hands[h] = h;
+    }
+    // Uniform range equity (used at t = 1 where all initial strategies are constant across hands)
+    let mut eq_uniform = [0.5_f64; NUM_CLASSES];
+    {
+        let mut den = [0.0_f64; NUM_CLASSES];
+        let mut num = [0.0_f64; NUM_CLASSES];
+        for j in 0..NUM_CLASSES {
+            let col = j * NUM_CLASSES;
+            let pc_col = &tbl.p_cond_t[col..col + NUM_CLASSES];
+            let pce_col = &tbl.p_cond_eq_t[col..col + NUM_CLASSES];
+            for i in 0..NUM_CLASSES {
+                den[i] += pc_col[i];
+                num[i] += pce_col[i];
+            }
+        }
+        for i in 0..NUM_CLASSES {
+            if den[i] > 1e-12 {
+                eq_uniform[i] = num[i] / den[i];
+            }
+        }
+    }
+    let e_uniform_vs_uniform = {
+        let mut s = 0.0_f64;
+        for i in 0..NUM_CLASSES {
+            s += tbl.prior[i] * eq_uniform[i];
+        }
+        s.clamp(0.01, 0.99)
+    };
+
+    let mut active_push = [all_hands; MAX_PLAYERS];
+    let mut active_push_len = [NUM_CLASSES; MAX_PLAYERS];
+    let mut active_call = vec![all_hands; n * n];
+    let mut active_call_len = vec![NUM_CLASSES; n * n];
+
+    let mut push_acc: Vec<RangeAcc> = (0..(n - 1)).map(|_| RangeAcc::new()).collect();
+    let mut call_acc: Vec<RangeAcc> = (0..(n * n)).map(|_| RangeAcc::new()).collect();
+    let mut over_acc: Vec<RangeAcc> = if max_callers >= 2 {
+        (0..(n * n * n)).map(|_| RangeAcc::new()).collect()
+    } else {
+        Vec::new()
+    };
+
     let mut push_f = [0.0_f64; MAX_PLAYERS];
     let mut eq_vs_push = [[0.5_f64; NUM_CLASSES]; MAX_PLAYERS];
     let mut call_f = [[0.0_f64; MAX_PLAYERS]; MAX_PLAYERS];
@@ -942,37 +1064,85 @@ fn solve_multiplayer(
         Vec::new()
     };
     let mut cont_fold_u = [[0.0_f64; MAX_PLAYERS]; MAX_PLAYERS];
+    let mut br_buf = [0u8; NUM_CLASSES];
+
+    // Preallocated scratch for hoisted Step 3 3-way order probs per (p, c1)
+    let mut p0_buf = [0.0_f64; NUM_CLASSES];
+    let mut p1_buf = [0.0_f64; NUM_CLASSES];
+    let mut p2_buf = [0.0_f64; NUM_CLASSES];
+    let mut p3_buf = [0.0_f64; NUM_CLASSES];
+    let mut p4_buf = [0.0_f64; NUM_CLASSES];
+    let mut p5_buf = [0.0_f64; NUM_CLASSES];
 
     for t in 1..=iters {
         let eta = 2.0 / (t as f64 + 1.0);
+        let one_minus_eta = 1.0 - eta;
 
-        for p in 0..(n - 1) {
-            let (ev, f) = range_equity(&push_s[p]);
-            eq_vs_push[p] = ev;
-            push_f[p] = f;
-        }
-
-        for p in 0..(n - 1) {
-            for c in (p + 1)..n {
-                let (ev, f) = range_equity(&call_s[p][c]);
-                eq_vs_call[p * n + c] = ev;
-                call_f[p][c] = f;
-                e_push_call[p][c] = range_vs_range_eq(&push_s[p], &ev, push_f[p]);
+        if t == 1 {
+            for p in 0..(n - 1) {
+                eq_vs_push[p] = eq_uniform;
+                push_f[p] = 0.25;
             }
-        }
-
-        if max_callers >= 2 {
-            for p in 0..(n - 2) {
-                for c1 in (p + 1)..(n - 1) {
-                    for c2 in (c1 + 1)..n {
-                        let slot = (p * n + c1) * n + c2;
-                        let (ev, f) = range_equity(&over_s[p][c1][c2]);
-                        eq_vs_over[slot] = ev;
-                        over_f[slot] = f;
-                        if f > 1e-12 {
-                            e_push_over[slot] = range_vs_range_eq(&push_s[p], &ev, push_f[p]);
-                            e_call_over[slot] =
-                                range_vs_range_eq(&call_s[p][c1], &ev, call_f[p][c1]);
+            for p in 0..(n - 1) {
+                for c in (p + 1)..n {
+                    eq_vs_call[p * n + c] = eq_uniform;
+                    call_f[p][c] = 0.15;
+                    e_push_call[p][c] = e_uniform_vs_uniform;
+                }
+            }
+            if max_callers >= 2 {
+                for p in 0..(n - 2) {
+                    for c1 in (p + 1)..(n - 1) {
+                        for c2 in (c1 + 1)..n {
+                            let slot = (p * n + c1) * n + c2;
+                            eq_vs_over[slot] = eq_uniform;
+                            over_f[slot] = 0.08;
+                            e_push_over[slot] = e_uniform_vs_uniform;
+                            e_call_over[slot] = e_uniform_vs_uniform;
+                        }
+                    }
+                }
+            }
+        } else {
+            for p in 0..(n - 1) {
+                push_f[p] = push_acc[p].write_eq(&mut eq_vs_push[p]);
+            }
+            for p in 0..(n - 1) {
+                let ap = &active_push[p][..active_push_len[p]];
+                for c in (p + 1)..n {
+                    let pc_idx = p * n + c;
+                    call_f[p][c] = call_acc[pc_idx].write_eq(&mut eq_vs_call[pc_idx]);
+                    e_push_call[p][c] =
+                        range_vs_range_eq_active(&push_s[p], ap, &eq_vs_call[pc_idx], push_f[p]);
+                }
+            }
+            if max_callers >= 2 {
+                for p in 0..(n - 2) {
+                    let ap = &active_push[p][..active_push_len[p]];
+                    for c1 in (p + 1)..(n - 1) {
+                        let ac = &active_call[p * n + c1][..active_call_len[p * n + c1]];
+                        for c2 in (c1 + 1)..n {
+                            let slot = (p * n + c1) * n + c2;
+                            if over_acc[slot].f_tot <= 1e-12 {
+                                over_f[slot] = 0.0;
+                                continue;
+                            }
+                            let f = over_acc[slot].write_eq(&mut eq_vs_over[slot]);
+                            over_f[slot] = f;
+                            if f > 1e-12 {
+                                e_push_over[slot] = range_vs_range_eq_active(
+                                    &push_s[p],
+                                    ap,
+                                    &eq_vs_over[slot],
+                                    push_f[p],
+                                );
+                                e_call_over[slot] = range_vs_range_eq_active(
+                                    &call_s[p][c1],
+                                    ac,
+                                    &eq_vs_over[slot],
+                                    call_f[p][c1],
+                                );
+                            }
                         }
                     }
                 }
@@ -1030,57 +1200,86 @@ fn solve_multiplayer(
             }
         }
 
-        // 1. Update open-push strategies for each seat p = 0..n-2
+        // 1. Update open-push strategies for each seat p = 0..n-2 (hoist c, c2 invariants out of h loop)
         for p in 0..(n - 1) {
             let u_fold_p = cont_fold_u[p + 1][p];
-            for h in 0..NUM_CLASSES {
-                let mut ev_jam = 0.0_f64;
-                let mut prob_no_call = 1.0_f64;
-                for c in (p + 1)..n {
-                    let fc = call_f[p][c];
-                    let p_c = prob_no_call * fc;
-                    if p_c > 1e-12 {
-                        let e_pc = eq_vs_call[p * n + c][h];
-                        let uw = cache.hu_win(p, c)[p];
-                        let ul = cache.hu_lose(p, c)[p];
-                        if max_callers >= 2 && c + 1 < n {
-                            let mut p_no_over = 1.0_f64;
-                            for c2 in (c + 1)..n {
-                                let slot = (p * n + c) * n + c2;
-                                let fo = over_f[slot];
-                                let p_over = p_c * p_no_over * fo;
-                                if p_over > 1e-12 {
-                                    let probs = three_way_order_probs(
-                                        e_pc,
-                                        eq_vs_over[slot][h],
-                                        e_call_over[slot],
-                                    );
-                                    let u3 = cache.three_way(p, c, c2);
-                                    let mut acc = 0.0_f64;
-                                    for ord in 0..6 {
-                                        acc += probs[ord] * u3[ord][p];
-                                    }
-                                    ev_jam += p_over * acc;
+            let mut ev_jam = [0.0_f64; NUM_CLASSES];
+            let mut prob_no_call = 1.0_f64;
+            for c in (p + 1)..n {
+                let fc = call_f[p][c];
+                let p_c = prob_no_call * fc;
+                if p_c > 1e-12 {
+                    let eq_c = &eq_vs_call[p * n + c];
+                    let uw = cache.hu_win(p, c)[p];
+                    let ul = cache.hu_lose(p, c)[p];
+                    if max_callers >= 2 && c + 1 < n {
+                        let mut p_no_over = 1.0_f64;
+                        for c2 in (c + 1)..n {
+                            let slot = (p * n + c) * n + c2;
+                            let fo = over_f[slot];
+                            let p_over = p_c * p_no_over * fo;
+                            if p_over > 1e-12 {
+                                let eco = e_call_over[slot];
+                                let eq_o = &eq_vs_over[slot];
+                                let u3 = cache.three_way(p, c, c2);
+                                let u0 = u3[0][p];
+                                let u1 = u3[1][p];
+                                let u2 = u3[2][p];
+                                let u3v = u3[3][p];
+                                let u4 = u3[4][p];
+                                let u5 = u3[5][p];
+                                for h in 0..NUM_CLASSES {
+                                    let probs = three_way_order_probs(eq_c[h], eq_o[h], eco);
+                                    let acc = probs[0] * u0
+                                        + probs[1] * u1
+                                        + probs[2] * u2
+                                        + probs[3] * u3v
+                                        + probs[4] * u4
+                                        + probs[5] * u5;
+                                    ev_jam[h] += p_over * acc;
                                 }
-                                p_no_over *= 1.0 - fo;
                             }
-                            ev_jam += (p_c * p_no_over) * (e_pc * uw + (1.0 - e_pc) * ul);
-                        } else {
-                            ev_jam += p_c * (e_pc * uw + (1.0 - e_pc) * ul);
+                            p_no_over *= 1.0 - fo;
+                        }
+                        let w_hu = p_c * p_no_over;
+                        if w_hu > 1e-12 {
+                            let base = w_hu * ul;
+                            let slope = w_hu * (uw - ul);
+                            for h in 0..NUM_CLASSES {
+                                ev_jam[h] += base + slope * eq_c[h];
+                            }
+                        }
+                    } else {
+                        let base = p_c * ul;
+                        let slope = p_c * (uw - ul);
+                        for h in 0..NUM_CLASSES {
+                            ev_jam[h] += base + slope * eq_c[h];
                         }
                     }
-                    prob_no_call *= 1.0 - fc;
                 }
-                ev_jam += prob_no_call * cache.u_steal[p][p];
-                let diff = ev_jam - u_fold_p;
-                push_ev_diff[p][h] = diff;
-                let br = if diff > 0.0 { 1.0 } else { 0.0 };
-                push_s[p][h] = (1.0 - eta) * push_s[p][h] + eta * br;
+                prob_no_call *= 1.0 - fc;
             }
+            let steal_u = prob_no_call * cache.u_steal[p][p];
+            let mut alen = 0usize;
+            for h in 0..NUM_CLASSES {
+                let diff = (ev_jam[h] + steal_u) - u_fold_p;
+                push_ev_diff[p][h] = diff;
+                let br_b = if diff > 0.0 { 1u8 } else { 0u8 };
+                br_buf[h] = br_b;
+                let ns = one_minus_eta * push_s[p][h] + eta * (br_b as f64);
+                push_s[p][h] = ns;
+                if ns > 1e-9 {
+                    active_push[p][alen] = h;
+                    alen += 1;
+                }
+            }
+            active_push_len[p] = alen;
+            push_acc[p].update_from_br(&br_buf, tbl, t, eta, one_minus_eta);
         }
 
-        // 2. Update first-caller strategies for each (p, c) with p < c
+        // 2. Update first-caller strategies for each (p, c) with p < c (hoist c2 invariants out of h loop)
         for p in 0..(n - 1) {
+            let eq_p = &eq_vs_push[p];
             for c in (p + 1)..n {
                 let mut u_fold_c = 0.0_f64;
                 let mut prob_no_behind = 1.0_f64;
@@ -1121,49 +1320,87 @@ fn solve_multiplayer(
 
                 let uw_c = cache.hu_win(p, c)[c];
                 let ul_c = cache.hu_lose(p, c)[c];
-                for h in 0..NUM_CLASSES {
-                    let e_cp = eq_vs_push[p][h];
-                    let e_pc = 1.0 - e_cp;
-                    let mut ev_call = 0.0_f64;
-                    if max_callers >= 2 && c + 1 < n {
-                        let mut p_no_over = 1.0_f64;
-                        for c2 in (c + 1)..n {
-                            let slot = (p * n + c) * n + c2;
-                            let fo = over_f[slot];
-                            let p_over = p_no_over * fo;
-                            if p_over > 1e-12 {
-                                let probs = three_way_order_probs(
-                                    e_pc,
-                                    e_push_over[slot],
-                                    eq_vs_over[slot][h],
-                                );
-                                let u3 = cache.three_way(p, c, c2);
-                                let mut acc = 0.0_f64;
-                                for ord in 0..6 {
-                                    acc += probs[ord] * u3[ord][c];
-                                }
-                                ev_call += p_over * acc;
+                let mut ev_call = [0.0_f64; NUM_CLASSES];
+                if max_callers >= 2 && c + 1 < n {
+                    let mut p_no_over = 1.0_f64;
+                    for c2 in (c + 1)..n {
+                        let slot = (p * n + c) * n + c2;
+                        let fo = over_f[slot];
+                        let p_over = p_no_over * fo;
+                        if p_over > 1e-12 {
+                            let epo = e_push_over[slot];
+                            let eq_o = &eq_vs_over[slot];
+                            let u3 = cache.three_way(p, c, c2);
+                            let u0 = u3[0][c];
+                            let u1 = u3[1][c];
+                            let u2 = u3[2][c];
+                            let u3v = u3[3][c];
+                            let u4 = u3[4][c];
+                            let u5 = u3[5][c];
+                            for h in 0..NUM_CLASSES {
+                                let probs = three_way_order_probs(1.0 - eq_p[h], epo, eq_o[h]);
+                                let acc = probs[0] * u0
+                                    + probs[1] * u1
+                                    + probs[2] * u2
+                                    + probs[3] * u3v
+                                    + probs[4] * u4
+                                    + probs[5] * u5;
+                                ev_call[h] += p_over * acc;
                             }
-                            p_no_over *= 1.0 - fo;
                         }
-                        ev_call += p_no_over * (e_pc * uw_c + e_cp * ul_c);
-                    } else {
-                        ev_call = e_pc * uw_c + e_cp * ul_c;
+                        p_no_over *= 1.0 - fo;
                     }
-                    let diff = ev_call - u_fold_c;
-                    call_ev_diff[p][c][h] = diff;
-                    let br = if diff > 0.0 { 1.0 } else { 0.0 };
-                    call_s[p][c][h] = (1.0 - eta) * call_s[p][c][h] + eta * br;
+                    let base = p_no_over * uw_c;
+                    let slope = p_no_over * (ul_c - uw_c);
+                    for h in 0..NUM_CLASSES {
+                        ev_call[h] += base + slope * eq_p[h];
+                    }
+                } else {
+                    let base = uw_c;
+                    let slope = ul_c - uw_c;
+                    for h in 0..NUM_CLASSES {
+                        ev_call[h] = base + slope * eq_p[h];
+                    }
                 }
+
+                let pc_idx = p * n + c;
+                let mut alen = 0usize;
+                for h in 0..NUM_CLASSES {
+                    let diff = ev_call[h] - u_fold_c;
+                    call_ev_diff[p][c][h] = diff;
+                    let br_b = if diff > 0.0 { 1u8 } else { 0u8 };
+                    br_buf[h] = br_b;
+                    let ns = one_minus_eta * call_s[p][c][h] + eta * (br_b as f64);
+                    call_s[p][c][h] = ns;
+                    if ns > 1e-9 {
+                        active_call[pc_idx][alen] = h;
+                        alen += 1;
+                    }
+                }
+                active_call_len[pc_idx] = alen;
+                call_acc[pc_idx].update_from_br(&br_buf, tbl, t, eta, one_minus_eta);
             }
         }
 
-        // 3. Update overcall strategies if max_callers >= 2
+        // 3. Update overcall strategies if max_callers >= 2 (hoist 3-way probs per (p, c1) out of c2 loop)
         if max_callers >= 2 {
             for p in 0..(n - 2) {
+                let eq_p = &eq_vs_push[p];
                 for c1 in (p + 1)..(n - 1) {
                     let e_pc1 = e_push_call[p][c1];
                     let eq_c1 = &eq_vs_call[p * n + c1];
+                    for h in 0..NUM_CLASSES {
+                        let probs = three_way_order_probs(e_pc1, 1.0 - eq_p[h], 1.0 - eq_c1[h]);
+                        p0_buf[h] = probs[0];
+                        p1_buf[h] = probs[1];
+                        p2_buf[h] = probs[2];
+                        p3_buf[h] = probs[3];
+                        p4_buf[h] = probs[4];
+                        p5_buf[h] = probs[5];
+                    }
+                    let hu_w = cache.hu_win(p, c1);
+                    let hu_l = cache.hu_lose(p, c1);
+
                     for c2 in (c1 + 1)..n {
                         let mut u_fold_c2 = 0.0_f64;
                         let mut p_no_behind = 1.0_f64;
@@ -1185,21 +1422,30 @@ fn solve_multiplayer(
                             p_no_behind *= 1.0 - fb;
                         }
                         u_fold_c2 += p_no_behind
-                            * (e_pc1 * cache.hu_win(p, c1)[c2]
-                                + (1.0 - e_pc1) * cache.hu_lose(p, c1)[c2]);
+                            * (e_pc1 * hu_w[c2] + (1.0 - e_pc1) * hu_l[c2]);
 
                         let u3 = cache.three_way(p, c1, c2);
+                        let u0 = u3[0][c2];
+                        let u1 = u3[1][c2];
+                        let u2 = u3[2][c2];
+                        let u3v = u3[3][c2];
+                        let u4 = u3[4][c2];
+                        let u5 = u3[5][c2];
+
+                        let slot = (p * n + c1) * n + c2;
+                        let over_slice = &mut over_s[p][c1][c2];
                         for h in 0..NUM_CLASSES {
-                            let e_c2p = eq_vs_push[p][h];
-                            let e_c2c1 = eq_c1[h];
-                            let probs = three_way_order_probs(e_pc1, 1.0 - e_c2p, 1.0 - e_c2c1);
-                            let mut ev_over = 0.0_f64;
-                            for ord in 0..6 {
-                                ev_over += probs[ord] * u3[ord][c2];
-                            }
-                            let br = if ev_over > u_fold_c2 { 1.0 } else { 0.0 };
-                            over_s[p][c1][c2][h] = (1.0 - eta) * over_s[p][c1][c2][h] + eta * br;
+                            let ev_over = p0_buf[h] * u0
+                                + p1_buf[h] * u1
+                                + p2_buf[h] * u2
+                                + p3_buf[h] * u3v
+                                + p4_buf[h] * u4
+                                + p5_buf[h] * u5;
+                            let br_b = if ev_over > u_fold_c2 { 1u8 } else { 0u8 };
+                            br_buf[h] = br_b;
+                            over_slice[h] = one_minus_eta * over_slice[h] + eta * (br_b as f64);
                         }
+                        over_acc[slot].update_from_br(&br_buf, tbl, t, eta, one_minus_eta);
                     }
                 }
             }

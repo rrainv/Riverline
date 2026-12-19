@@ -243,6 +243,30 @@
   overflow-wrap: anywhere;
 }
 
+.matchMark {
+  background: transparent;
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-5);
+  padding-block-start: var(--sp-3);
+  margin-block-start: var(--sp-2);
+  border-block-start: 1px solid var(--overlay-line);
+  font-size: var(--fs-caption);
+  color: var(--overlay-ink2);
+}
+
+.footerItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
 .resultIcon {
   color: var(--accent);
   flex: none;

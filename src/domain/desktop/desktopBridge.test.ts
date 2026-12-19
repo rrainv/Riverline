@@ -4,6 +4,7 @@ import {
   getNativeCapabilities,
   isTauriDesktop,
   scanDesktopModelsFolder,
+  solvePushFoldNative,
 } from './desktopBridge';
 
 describe('desktopBridge', () => {
@@ -61,5 +62,59 @@ describe('desktopBridge', () => {
 
     await desktopMinimizeWindow();
     expect(invoke).toHaveBeenCalledWith('plugin:window|minimize', { label: 'main' });
+  });
+
+  it('defaults maxCallers to 1 for heads-up (2 stacks) and 2 for multiway push/fold requests', async () => {
+    const invoke = vi.fn(async () => ({
+      numPlayers: 2,
+      isIcm: false,
+      maxCallers: 1,
+      seatLabels: ['SB', 'BB'],
+      handClasses: [],
+      pushFreq: [],
+      pushEvDiff: [],
+      pushPct: [],
+      callSpots: [],
+      overcallSummaries: [],
+      foldEquities: [],
+      bubbleFactors: [],
+      exploitability: 0,
+      exploitabilityUnit: 'bb',
+      iterations: 1000,
+      elapsedMs: 1,
+      modelTier: 'exact',
+      assumptions: [],
+    }));
+    window.__TAURI_INTERNALS__ = {
+      invoke: invoke as unknown as <T = unknown>(
+        cmd: string,
+        args?: Record<string, unknown>,
+      ) => Promise<T>,
+    };
+
+    await solvePushFoldNative({ stacksBb: [10, 10] });
+    expect(invoke).toHaveBeenLastCalledWith('solve_pushfold_native', {
+      request: expect.objectContaining({
+        stacksBb: [10, 10],
+        maxCallers: 1,
+        iters: 1000,
+      }),
+    });
+
+    await solvePushFoldNative({ stacksBb: [12, 10, 8], payouts: [50, 30, 20] });
+    expect(invoke).toHaveBeenLastCalledWith('solve_pushfold_native', {
+      request: expect.objectContaining({
+        stacksBb: [12, 10, 8],
+        maxCallers: 2,
+        iters: 200,
+      }),
+    });
+
+    await solvePushFoldNative({ stacksBb: [12, 10, 8], maxCallers: 1 });
+    expect(invoke).toHaveBeenLastCalledWith('solve_pushfold_native', {
+      request: expect.objectContaining({
+        maxCallers: 1,
+      }),
+    });
   });
 });

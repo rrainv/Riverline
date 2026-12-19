@@ -337,34 +337,40 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
         return;
       }
       if (document.querySelector('[role="dialog"]')) return;
+      const liveSnap = store.replaySnapshotSignal.value;
+      const liveDecisionIdx = store.selectedDecisionIndexSignal.value;
+      const liveFrameIdx = store.frameIndexSignal.value;
+      const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+      const nextArrow = isRtl ? 'ArrowLeft' : 'ArrowRight';
+      const prevArrow = isRtl ? 'ArrowRight' : 'ArrowLeft';
       const lower = event.key.toLowerCase();
-      if (lower === 'j' || event.key === 'ArrowRight') {
-        if (snap.decisions.length > 0 && selectedDecisionIdx < snap.decisions.length - 1) {
+      if (lower === 'j' || event.key === nextArrow) {
+        if (liveSnap.decisions.length > 0 && liveDecisionIdx < liveSnap.decisions.length - 1) {
           event.preventDefault();
-          store.selectDecision(selectedDecisionIdx + 1);
-        } else if (frameIndex < snap.frames.length - 1) {
+          store.selectDecision(liveDecisionIdx + 1);
+        } else if (liveFrameIdx < liveSnap.frames.length - 1) {
           event.preventDefault();
           store.stepFrame(1);
         }
-      } else if (lower === 'k' || event.key === 'ArrowLeft') {
-        if (snap.decisions.length > 0 && selectedDecisionIdx > 0) {
+      } else if (lower === 'k' || event.key === prevArrow) {
+        if (liveSnap.decisions.length > 0 && liveDecisionIdx > 0) {
           event.preventDefault();
-          store.selectDecision(selectedDecisionIdx - 1);
-        } else if (frameIndex > 0) {
+          store.selectDecision(liveDecisionIdx - 1);
+        } else if (liveFrameIdx > 0) {
           event.preventDefault();
           store.stepFrame(-1);
         }
-      } else if (event.key === ']' && snap.decisions.length > 0 && selectedDecisionIdx < snap.decisions.length - 1) {
+      } else if (event.key === ']' && liveSnap.decisions.length > 0 && liveDecisionIdx < liveSnap.decisions.length - 1) {
         event.preventDefault();
-        store.selectDecision(selectedDecisionIdx + 1);
-      } else if (event.key === '[' && snap.decisions.length > 0 && selectedDecisionIdx > 0) {
+        store.selectDecision(liveDecisionIdx + 1);
+      } else if (event.key === '[' && liveSnap.decisions.length > 0 && liveDecisionIdx > 0) {
         event.preventDefault();
-        store.selectDecision(selectedDecisionIdx - 1);
+        store.selectDecision(liveDecisionIdx - 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, store, snap.decisions.length, snap.frames.length, selectedDecisionIdx, frameIndex]);
+  }, [activeTab, store]);
 
   const unit = record.payload.unitLabel;
 

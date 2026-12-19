@@ -9,6 +9,7 @@ import {
 } from '../../../domain/shellState';
 import { CommandPalette, type CommandPaletteItem } from './CommandPalette';
 import { Dialog, PhoneSheet, Toast, Tooltip } from './Overlay';
+import { ShortcutSheet } from '../shortcut-sheet/ShortcutSheet';
 
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -274,5 +275,135 @@ describe('CommandPalette', () => {
 
     expect(onSelectConcept).toHaveBeenCalledTimes(2);
     expect(paletteOpenSignal.value).toBe(true);
+  });
+
+  it('preserves post-open keystrokes, forwards onSelectSpotIntent, highlights <mark>, tracks recents, and renders keyboard footer', async () => {
+    const onSelectSpotIntent = vi.fn();
+    const onSelectHand = vi.fn();
+    const extraItems: CommandPaletteItem[] = [
+      {
+        id: 'hand-alpha',
+        group: 'hands',
+        label: 'Friday Alpha spot',
+        searchIndex: 'friday alpha spot',
+        iconRoute: 'review',
+        onSelect: onSelectHand,
+      },
+    ];
+
+    openPalette();
+    render(
+      <CommandPalette
+        open
+        activeRoute="home"
+        extraItems={extraItems}
+        onSelectSpotIntent={onSelectSpotIntent}
+      />,
+      host,
+    );
+    await flush();
+
+    // Zero recent group initially; live count + keyboard footer render
+    expect(host.textContent).not.toContain('Recent');
+    expect(host.querySelector('[aria-live="polite"]')?.textContent).toContain('destination');
+    expect(host.textContent).toContain('Navigate');
+    expect(host.textContent).toContain('Open');
+    expect(host.textContent).toContain('Close');
+
+    // Typing immediately after open is preserved (not dropped by post-paint reset)
+    const input = host.querySelector('input')!;
+    input.value = 'alpha';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await flush();
+    expect(input.value).toBe('alpha');
+
+    // Matched query substring is highlighted with <mark>
+    const mark = host.querySelector('mark');
+    expect(mark?.textContent).toBe('Alpha');
+
+    // Selecting item records it in session recents when palette reopens
+    host.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    await flush();
+    expect(onSelectHand).toHaveBeenCalledTimes(1);
+
+    openPalette();
+    render(
+      <CommandPalette
+        open={false}
+        activeRoute="home"
+        extraItems={extraItems}
+        onSelectSpotIntent={onSelectSpotIntent}
+      />,
+      host,
+    );
+    render(
+      <CommandPalette
+        open
+        activeRoute="home"
+        extraItems={extraItems}
+        onSelectSpotIntent={onSelectSpotIntent}
+      />,
+      host,
+    );
+    await flush();
+    expect(host.textContent).toContain('Recent');
+
+    // Spot intent parsing forwards ParsedSpotIntent via onSelectSpotIntent
+    const input2 = host.querySelector('input')!;
+    input2.value = 'solve BTN vs BB on Ks7d2c 40bb';
+    input2.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await flush();
+
+    const spotOption = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="option"]')).find(
+      (b) => b.textContent?.includes('Open DCFR Solver'),
+    );
+    expect(spotOption).toBeTruthy();
+    spotOption!.click();
+    await flush();
+    expect(onSelectSpotIntent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'solver_spot',
+        board: ['Ks', '7d', '2c'],
+        stackBb: 40,
+      }),
+    );
+  });
+
+  it('traps focus in ShortcutSheet, closes on Escape, and returns focus to trigger', async () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = '? Shortcuts';
+    host.appendChild(trigger);
+    trigger.focus();
+
+    const onClose = vi.fn();
+    render(
+      <ShortcutSheet open activeRoute="training" returnFocusTo={trigger} onClose={onClose} />,
+      host,
+    );
+    await flush();
+
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog).toBeTruthy();
+    expect(dialog.textContent).toContain('1-4');
+    expect(dialog.textContent).toContain('1-6');
+    expect(dialog.textContent).not.toContain('–');
+
+    // Tab wraps within ShortcutSheet
+    const closeBtn = dialog.querySelector<HTMLButtonElement>('button')!;
+    closeBtn.focus();
+    closeBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    // Escape calls onClose
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Closing returns focus to trigger
+    render(
+      <ShortcutSheet open={false} activeRoute="training" returnFocusTo={trigger} onClose={onClose} />,
+      host,
+    );
+    await flush();
+    expect(document.activeElement).toBe(trigger);
   });
 });

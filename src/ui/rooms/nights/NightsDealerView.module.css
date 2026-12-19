@@ -87,6 +87,23 @@
   animation: dealerClockPulse var(--dur-3) var(--ease-out) infinite alternate;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .clockPodRed {
+    animation: none;
+  }
+  .boardSlotBtn:hover {
+    transform: none;
+  }
+}
+
+:global([data-motion='reduced']) .clockPodRed {
+  animation: none;
+}
+
+:global([data-motion='reduced']) .boardSlotBtn:hover {
+  transform: none;
+}
+
 @keyframes dealerClockPulse {
   from {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 35%, transparent);
@@ -141,9 +158,15 @@
 }
 
 .clockFill {
+  inline-size: 100%;
   block-size: 100%;
-  transition: inline-size var(--dur-1) var(--ease-out),
+  transform-origin: left center;
+  transition: transform var(--dur-1) var(--ease-out),
     background-color var(--dur-1) var(--ease-out);
+}
+
+:global([dir='rtl']) .clockFill {
+  transform-origin: right center;
 }
 
 .clockFillGreen {
@@ -188,7 +211,6 @@
   border-radius: var(--radius);
   background: var(--well);
   border: 1px solid var(--line2);
-  cursor: pointer;
   transition: border-color var(--dur-1) var(--ease-out),
     background-color var(--dur-1) var(--ease-out),
     box-shadow var(--dur-1) var(--ease-out);
@@ -196,6 +218,34 @@
 
 .seatCard:hover {
   border-color: color-mix(in srgb, var(--accent) 50%, var(--line2));
+}
+
+.seatSelectBtn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  inline-size: 100%;
+  padding: var(--sp-1);
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.seatSelectBtn:hover {
+  background: var(--hover);
+}
+
+.seatSelectBtn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 
 .seatCardActive {
@@ -490,6 +540,29 @@
 .awardRow {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.splitRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-s);
+  background: var(--well);
+  border: 1px solid var(--line2);
+}
+
+.splitLabel {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--text2);
+}
+
+.btnWithKbd {
+  display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
 }

@@ -4,9 +4,15 @@ import {
   createCachingStudyBackend,
   createMemoryStudyBackend,
   createStudyRepository,
+  getQuarantinedEventCount,
   STUDY_BUNDLE_SCHEMA_VERSION,
   type StudyStorageBackend,
 } from './index';
+import {
+  MAX_IMPORT_BUNDLE_BYTES,
+  MAX_IMPORT_EVENTS,
+  validateAndParseStudyBundle,
+} from './eventLog';
 import { createEngineClient, HOME_GAME_CURRENCY_PRESETS } from '../../engine-api';
 import { createInitialDealtHandState } from '../hand/shorthandCompiler';
 
@@ -455,5 +461,169 @@ describe('src/domain/storage append-only event log, export & schemaVersion 1 imp
     expect(listed).toHaveLength(1);
     expect(listed[0]!.payload.pokerState.players).toHaveLength(6);
     engine.dispose();
+  });
+
+  it('preserves six_max_orbit training sessions across reload and bundle import with zero quarantine', async () => {
+    const backend = createMemoryStudyBackend();
+    const repo = createStudyRepository(backend);
+    const baselineQuarantined = getQuarantinedEventCount();
+
+    await repo.recordTrainingSession({
+      sessionId: 'orbit-sess-1',
+      mode: 'six_max_orbit',
+      completedAt: '2026-12-19T10:00:00.000Z',
+      spotsCount: 6,
+      planAlignedCount: 4,
+      baselineAlignedCount: 5,
+      netBb: 12.5,
+      handsPlayed: 6,
+      focusLabel: '6-Max Orbit',
+    });
+
+    // Simulated reload with a fresh repository over the persisted backend
+    const reloadedRepo = createStudyRepository(createCachingStudyBackend(backend));
+    const reloadedSessions = await reloadedRepo.listTrainingSessions();
+    expect(reloadedSessions).toHaveLength(1);
+    expect(reloadedSessions[0]).toMatchObject({
+      sessionId: 'orbit-sess-1',
+      mode: 'six_max_orbit',
+      spotsCount: 6,
+      netBb: 12.5,
+      handsPlayed: 6,
+      focusLabel: '6-Max Orbit',
+    });
+    expect(getQuarantinedEventCount()).toBe(baselineQuarantined);
+
+    // Export + import into a brand-new repository
+    const bundle = await reloadedRepo.exportBundle();
+    const freshRepo = createStudyRepository(createMemoryStudyBackend());
+    const imported = await freshRepo.importBundle(JSON.stringify(bundle), { applyAppearance: false });
+    expect(imported.ok).toBe(true);
+    const freshSessions = await freshRepo.listTrainingSessions();
+    expect(freshSessions).toHaveLength(1);
+    expect(freshSessions[0]?.mode).toBe('six_max_orbit');
+    expect(getQuarantinedEventCount()).toBe(baselineQuarantined);
+  });
+
+  it('quarantines malformed training_session.recorded payloads on read and rejects them on import', async () => {
+    const baselineQuarantined = getQuarantinedEventCount();
+    const badPayloads = [
+      {
+        sessionId: 'bad-mode',
+        mode: 'bogus',
+        completedAt: '2026-12-19T10:00:00.000Z',
+        spotsCount: 3,
+        planAlignedCount: 1,
+        baselineAlignedCount: 1,
+      },
+      {
+        sessionId: 'bad-nan',
+        mode: 'six_max_orbit',
+        completedAt: '2026-12-19T10:00:00.000Z',
+        spotsCount: Number.NaN,
+        planAlignedCount: 1,
+        baselineAlignedCount: 1,
+      },
+      {
+        sessionId: 'bad-neg',
+        mode: 'quick_drill',
+        completedAt: '2026-12-19T10:00:00.000Z',
+        spotsCount: -1,
+        planAlignedCount: 1,
+        baselineAlignedCount: 1,
+      },
+    ];
+
+    const badEvents = badPayloads.map((payload, idx) => ({
+      id: `bad-train-${idx}`,
+      seq: idx + 1,
+      ts: '2026-12-19T10:00:00.000Z',
+      domain: 'savedObjects' as const,
+      type: 'training_session.recorded' as const,
+      objectId: `bad-train-${idx}`,
+      payload,
+    }));
+
+    const repo = createStudyRepository(
+      createMemoryStudyBackend(badEvents as unknown as Parameters<typeof createMemoryStudyBackend>[0]),
+    );
+    expect(await repo.listTrainingSessions()).toEqual([]);
+    expect(getQuarantinedEventCount()).toBe(baselineQuarantined + badPayloads.length);
+
+    for (const evt of badEvents) {
+      const res = await repo.importBundle(
+        {
+          schemaVersion: STUDY_BUNDLE_SCHEMA_VERSION,
+          exportedAt: '2026-12-19T10:00:00.000Z',
+          events: [evt],
+        },
+        { applyAppearance: false },
+      );
+      expect(res).toMatchObject({ ok: false, errorCode: 'invalid_event', detail: 'events[0]' });
+    }
+  });
+
+  it('neutralizes prototype-pollution keys and rejects oversized bundles on import', async () => {
+    const repo = createStudyRepository(createMemoryStudyBackend());
+    const maliciousJson = `{
+      "schemaVersion": 1,
+      "exportedAt": "2026-12-19T10:00:00.000Z",
+      "__proto__": { "polluted": true },
+      "constructor": { "prototype": { "polluted2": true } },
+      "prototype": { "polluted3": true },
+      "events": [
+        {
+          "id": "safe-orbit-1",
+          "seq": 1,
+          "ts": "2026-12-19T10:00:00.000Z",
+          "domain": "savedObjects",
+          "type": "training_session.recorded",
+          "objectId": "safe-orbit-1",
+          "payload": {
+            "sessionId": "safe-orbit-1",
+            "mode": "six_max_orbit",
+            "completedAt": "2026-12-19T10:00:00.000Z",
+            "spotsCount": 4,
+            "planAlignedCount": 2,
+            "baselineAlignedCount": 3
+          }
+        }
+      ],
+      "gameSettings": {
+        "__proto__": { "pollutedNested": true },
+        "rakePct": 5
+      }
+    }`;
+
+    const parsed = validateAndParseStudyBundle(maliciousJson);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(Object.prototype.hasOwnProperty.call(parsed.bundle, '__proto__')).toBe(false);
+      expect(Object.prototype.hasOwnProperty.call(parsed.bundle, 'constructor')).toBe(false);
+      expect(
+        Object.prototype.hasOwnProperty.call(parsed.bundle.gameSettings ?? {}, '__proto__'),
+      ).toBe(false);
+    }
+
+    const imported = await repo.importBundle(maliciousJson, { applyAppearance: false });
+    expect(imported.ok).toBe(true);
+    expect(({} as { polluted?: unknown }).polluted).toBeUndefined();
+    expect(({} as { polluted2?: unknown }).polluted2).toBeUndefined();
+    expect(({} as { pollutedNested?: unknown }).pollutedNested).toBeUndefined();
+
+    const oversizedString = ' '.repeat(MAX_IMPORT_BUNDLE_BYTES + 1);
+    const oversizedRes = await repo.importBundle(oversizedString, { applyAppearance: false });
+    expect(oversizedRes).toMatchObject({ ok: false, errorCode: 'invalid_bundle' });
+
+    const tooManyEvents = Array.from({ length: MAX_IMPORT_EVENTS + 1 }, () => null);
+    const tooManyRes = await repo.importBundle(
+      {
+        schemaVersion: 1,
+        exportedAt: '2026-12-19T10:00:00.000Z',
+        events: tooManyEvents,
+      },
+      { applyAppearance: false },
+    );
+    expect(tooManyRes).toMatchObject({ ok: false, errorCode: 'invalid_bundle' });
   });
 });
