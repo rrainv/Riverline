@@ -907,7 +907,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
         mood: 'celebrating',
         accent: 'emerald',
         message: loc(
-          `Clean capture · ${streetLabel}, final pot ${potText} (${actionCount} ${actionCount === 1 ? 'action' : 'actions'}). Ready to save & check GTO in Review.`,
+          `Clean capture · ${streetLabel}, final pot ${potText} (${actionCount} ${actionCount === 1 ? 'action' : 'actions'}). Ready to save and compare with the solver baseline in Review.`,
           `Отличная запись · ${streetLabel}, итоговый банк ${potText} (${actionCount} действ.). Готово к сохранению и проверке GTO.`,
           `תיעוד נקי · ${streetLabel}, קופה סופית ${potText} (${actionCount} פעולות). מוכן לשמירה ובדיקת GTO.`,
         ),
@@ -916,9 +916,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
           {
             label: loc('Next step', 'Следующий шаг', 'השלב הבא'),
             detail: loc(
-              'Hit Save & Review for street-by-street GTO grading or Copy Hand Script to share.',
-              'Нажмите «Сохранить и разобрать» для оценки GTO или скопируйте запись раздачи.',
-              'לחץ על שמור ונתח לדירוג GTO מלא או העתק את תמליל היד.',
+              'Hit Save & Review to compare each street with the solver baseline, or Copy Hand Script to share.',
+              'Нажмите «Сохранить и разобрать», чтобы сравнить каждый стрит с базой солвера, или скопируйте запись раздачи.',
+              'לחץ על שמור ונתח כדי להשוות כל רחוב לבסיס הסולבר, או העתק את תמליל היד.',
             ),
           },
         ],
@@ -1009,9 +1009,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
           {
             label: loc('Decision audit', 'Аудит решения', 'בקרת החלטה'),
             detail: loc(
-              'Recording your thought before Check GTO makes Review leaks twice as easy to spot.',
-              'Заметка о ходе мыслей до проверки GTO помогает быстрее находить лики в разборе.',
-              'תיעוד המחשבה לפני בדיקת GTO עוזר לזהות דליפות הרבה יותר מהר.',
+              'Writing down your thinking before the solver check makes leaks easier to spot in Review.',
+              'Заметка о ходе мыслей до проверки солвером помогает быстрее находить лики в разборе.',
+              'תיעוד המחשבה לפני בדיקת הסולבר עוזר לזהות דליפות מהר יותר בסקירה.',
             ),
           },
         ],
@@ -2221,12 +2221,12 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                   styles.studioCtaBar,
                   (state.terminal.isTerminal || actionCount > 0) && styles.studioCtaBarReady,
                 )}
-                aria-label={loc('GTO & Review actions', 'Действия GTO и разбора', 'פעולות GTO וניתוח')}
+                aria-label={loc('Solver check and review actions', 'Проверка солвером и разбор', 'בדיקת סולבר ופעולות סקירה')}
               >
                 <div className={styles.studioCtaCopy}>
                   <span className={styles.studioCtaEyebrow}>
                     {state.terminal.isTerminal
-                      ? loc('Ready for GTO Review', 'Готово к разбору GTO', 'מוכן לניתוח GTO')
+                      ? loc('Ready for review', 'Готово к разбору', 'מוכן לסקירה')
                       : loc('Notebook Actions', 'Действия блокнота', 'פעולות מחברת')}
                   </span>
                   <p className={styles.studioCtaSub}>
@@ -2237,9 +2237,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                           'הרץ בדיקת סולבר מיידית על המצב או שמור ישירות לניתוח.',
                         )
                       : loc(
-                          'Save this hand to your notebook and jump straight into GTO Review.',
-                          'Сохраните раздачу в блокнот и сразу перейдите к разбору GTO.',
-                          'שמור את היד במחברת וקפוץ ישירות לניתוח GTO.',
+                          'Save this hand to your notebook and jump straight into Review.',
+                          'Сохраните раздачу в блокнот и сразу перейдите к разбору.',
+                          'שמור את היד במחברת וקפוץ ישירות לסקירה.',
                         )}
                   </p>
                 </div>
@@ -2249,7 +2249,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                     className={styles.ctaGtoBtn}
                     onClick={handleCheckGto}
                   >
-                    <span>{loc('Check GTO', 'Проверить GTO', 'בדוק GTO')}</span>
+                    <span>{loc('Solver check', 'Проверка солвером', 'בדיקת סולבר')}</span>
                   </button>
                   <Button
                     variant={state.terminal.isTerminal ? 'primary' : 'secondary'}

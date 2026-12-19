@@ -75,7 +75,7 @@ export function PlayableSolverTableView() {
 
   const opponentLabel =
     opponent === 'gto'
-      ? 'DCFR GTO'
+      ? t('training.solverTable.tierGto')
       : opponent === 'realistic_rec'
         ? t('strategy.solver.exploit.realisticRec')
         : opponent === 'calling_station'
@@ -592,7 +592,7 @@ export function PlayableSolverTableView() {
                       ans.isAligned ? t('strategy.solver.quiz.aligned') : t('strategy.solver.quiz.offMix')
                     ) : (
                       <PokerTerm term="gto_mix">
-                        {loc('GTO Verdict & Spot Brief', 'GTO-вердикт и обзор спота', 'פסק דין GTO וסקירת מצב')}
+                        {loc('Solver comparison and spot brief', 'Сравнение с солвером и обзор спота', 'השוואה לסולבר וסקירת מצב')}
                       </PokerTerm>
                     )
                   }

@@ -474,9 +474,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
           detail:
             expl !== null && expl !== undefined
               ? loc(
-                  `Exploitability ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% pot${expl <= 0.5 ? ' (near-GTO)' : ''}`,
-                  `Эксплойтабельность ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% банка${expl <= 0.5 ? ' (близко к GTO)' : ''}`,
-                  `ניצול ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% מהקופה${expl <= 0.5 ? ' (קרוב ל-GTO)' : ''}`,
+                  `Exploitability ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% pot${expl <= 0.5 ? ' (close to equilibrium within the bet menu)' : ''}`,
+                  `Эксплойтабельность ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% банка${expl <= 0.5 ? ' (близко к равновесию в рамках меню ставок)' : ''}`,
+                  `ניצול ${formatNumber(expl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% מהקופה${expl <= 0.5 ? ' (קרוב לשיווי משקל בתוך תפריט ההימורים)' : ''}`,
                 )
               : loc('Converged', 'Сошлось', 'התכנס'),
         },

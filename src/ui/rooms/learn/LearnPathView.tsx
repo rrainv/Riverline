@@ -819,7 +819,7 @@ export function LearnPathView({
         />
         {activeGto ? (
           <Panel
-            label={loc('Solver & GTO Lab', 'Лаборатория GTO и солвера', 'מעבדת סולבר ו-GTO')}
+            label={loc('Solver theory lab', 'Лаборатория теории солвера', 'מעבדת תיאוריית סולבר')}
             title={activeGto.name}
             headingLevel="h2"
           >

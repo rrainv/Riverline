@@ -554,8 +554,8 @@ export const POKER_GLOSSARY: Readonly<Record<PokerTermId, PokerTermEntry>> = {
         label: TAB_TABLE,
         body: () =>
           loc(
-            'Use Nit, Calling Station, or Maniac presets to see how much extra EV you print by deviating from baseline GTO.',
-            'Используйте пресеты Нит, Телефон или Маньяк, чтобы увидеть, сколько дополнительного EV даёт отклонение от GTO.',
+            'Use Nit, Calling Station, or Maniac presets to see how much EV changes when you deviate from the solver baseline against that opponent.',
+            'Используйте пресеты Нит, Телефон или Маньяк, чтобы увидеть, как меняется EV при отклонении от базы солвера против такого соперника.',
             'השתמש בפריסטים של Nit, Calling Station או Maniac כדי לראות כמה EV נוסף אפשר להרוויח.',
           ),
       },
@@ -597,7 +597,7 @@ export const POKER_GLOSSARY: Readonly<Record<PokerTermId, PokerTermEntry>> = {
     ],
   },
   gto_mix: {
-    title: () => loc('GTO Mix & EV Loss', 'GTO-микс и потеря EV', 'מיקס GTO ואובדן EV'),
+    title: () => loc('Solver mix and EV difference', 'Микс солвера и разница EV', 'מיקס סולבר והפרש EV'),
     tabs: [
       {
         id: 'meaning',

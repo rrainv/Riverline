@@ -103,9 +103,9 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
             <h2 className={styles.lobbyHeroTitle}>{t('training.hub.seat.duelTitle')}</h2>
             <p className={styles.lobbyHeroBody}>
               {loc(
-                '10-hand paced heads-up match against Astra (only sees her own cards) with biggest-pot GTO review.',
-                'Матч из 10 раздач один на один против Astra (видит только свои карты) с GTO-разбором крупнейшего банка.',
-                'משחק ראש בראש בן 10 ידיים מול Astra (רואה רק את הקלפים שלה) עם סקירת GTO לקופה הגדולה.',
+                '10-hand paced heads-up match against Astra (she only sees her own cards), with a solver review of the biggest pot.',
+                'Матч из 10 раздач один на один против Astra (видит только свои карты) с разбором крупнейшего банка солвером.',
+                'משחק ראש בראש בן 10 ידיים מול Astra (רואה רק את הקלפים שלה), עם סקירת סולבר לקופה הגדולה.',
               )}
             </p>
           </div>

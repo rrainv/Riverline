@@ -28,7 +28,7 @@ import {
   type SavedHandRecord,
   type StudyRepository,
 } from '../storage';
-import { t } from '../../i18n';
+import { loc, t } from '../../i18n';
 import { buildNightPackJson, parseNightPackJson } from './nightPack';
 import type {
   CreateNightInput,
@@ -475,7 +475,11 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
     const night = activeNightSignal.value;
     if (!night) return false;
     if (night.session.status === 'completed') {
-      errorMessageSignal.value = 'Reopen the night before adding players';
+      errorMessageSignal.value = loc(
+        'Reopen the night before adding players',
+        'Откройте вечер заново, чтобы добавить игроков',
+        'פתחו מחדש את הערב כדי להוסיף שחקנים',
+      );
       return false;
     }
     const cleanName = displayName.trim();
@@ -530,7 +534,11 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
     const night = activeNightSignal.value;
     if (!night) return false;
     if (night.session.status === 'completed') {
-      errorMessageSignal.value = 'Reopen the night before adding a rebuy';
+      errorMessageSignal.value = loc(
+        'Reopen the night before adding a rebuy',
+        'Откройте вечер заново, чтобы добавить ребай',
+        'פתחו מחדש את הערב כדי להוסיף ריבאי',
+      );
       return false;
     }
     const maxMinor = maxMinorForCurrency(night.session.currency.minorUnit);
@@ -556,7 +564,11 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
     const night = activeNightSignal.value;
     if (!night) return false;
     if (night.session.status === 'completed') {
-      errorMessageSignal.value = 'Reopen the night before editing cash-outs';
+      errorMessageSignal.value = loc(
+        'Reopen the night before editing cash-outs',
+        'Откройте вечер заново, чтобы изменить выплаты',
+        'פתחו מחדש את הערב כדי לערוך יציאות',
+      );
       return false;
     }
     const maxMinor = maxMinorForCurrency(night.session.currency.minorUnit);
@@ -810,7 +822,11 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
       night.transactions,
     );
     if (!readiness.ok || !readiness.data.ok) {
-      errorMessageSignal.value = 'Ledger is not balanced or players are still active';
+      errorMessageSignal.value = loc(
+        'The ledger does not balance yet, or some players are still active',
+        'Учёт ещё не сходится или кто-то из игроков ещё в игре',
+        'הספר עדיין לא מאוזן, או שחלק מהשחקנים עדיין פעילים',
+      );
       return false;
     }
     await repository.settleNightSession(night.session.sessionId);

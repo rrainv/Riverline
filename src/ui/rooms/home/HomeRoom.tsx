@@ -938,9 +938,9 @@ export function HomeRoom({
                   </span>
                   <span className={styles.modeMenuSub}>
                     {loc(
-                      '10-hand live match with biggest-pot GTO review',
-                      'Матч из 10 раздач с GTO-разбором крупнейшего банка',
-                      'משחק של 10 ידיים עם סקירת GTO לקופה הגדולה',
+                      '10-hand live match with a solver review of the biggest pot',
+                      'Матч из 10 раздач с разбором крупнейшего банка солвером',
+                      'משחק של 10 ידיים עם סקירת סולבר לקופה הגדולה',
                     )}
                   </span>
                 </span>
@@ -1040,9 +1040,9 @@ export function HomeRoom({
                   <span className={styles.modeMenuLabel}>{t('home.firstVisit.primaryCta')}</span>
                   <span className={styles.modeMenuSub}>
                     {loc(
-                      'Tap-flow logger, shorthand and inline Check GTO',
-                      'Быстрая запись раздач, шортхенд и GTO-проверка',
-                      'תיעוד ידיים מהיר, קיצורים ובדיקת GTO מובנית',
+                      'Tap-flow logger, shorthand and an inline solver check',
+                      'Быстрая запись раздач, шортхенд и проверка солвером',
+                      'תיעוד ידיים מהיר, קיצורים ובדיקת סולבר מובנית',
                     )}
                   </span>
                 </span>
