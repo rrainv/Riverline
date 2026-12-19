@@ -229,7 +229,8 @@ const auditFn = () => {
     let hit = 0;
     let who = '';
     for (const [x, y] of pts) {
-      if (x < 0 || x > vw || y < minY || y > maxY) continue;
+      // A point on the clipping edge itself is cut by scrolling, not covered.
+      if (x < 0 || x > vw || y <= minY || y >= maxY - 1) continue;
       const top = document.elementFromPoint(x, y);
       if (top && top !== L.el && !L.el.contains(top) && !top.contains(L.el)) {
         hit++;
