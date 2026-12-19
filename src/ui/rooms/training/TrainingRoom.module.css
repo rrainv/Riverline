@@ -854,6 +854,9 @@
 }
 
 .lobbyPackChip {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--h-chip);
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius-pill);
   border: 1px solid var(--line);

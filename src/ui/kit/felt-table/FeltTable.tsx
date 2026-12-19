@@ -414,6 +414,7 @@ function FeltHandTable({
               className={cx(
                 styles.seat,
                 slot.tagAbove && styles.tagAbove,
+                slot.tagAbove && slot.x < 50 && styles.bubbleSideRight,
                 slot.x === 50 && !slot.tagAbove && styles.bubbleSideLeft,
                 seat.folded && styles.seatFolded,
                 seat.isHero && styles.seatHero,

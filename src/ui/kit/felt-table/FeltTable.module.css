@@ -208,22 +208,24 @@
   color: var(--on-felt2);
 }
 
-/* Pure transform-based travelling action ring. The mover is a full-size box
-   translated across the felt; clipping here (with room for the ring at an edge
-   seat) stops that box from widening every container around the table. */
+/* Pure transform-based travelling action ring. The mover is a zero-size point
+   moved in container units (1cqw = 1% of the felt, as before), so its box never
+   slides out of the table and widens the panels around it. */
 .ringLayer {
   position: absolute;
   inset: 0;
-  overflow: clip;
-  overflow-clip-margin: var(--sp-9);
+  container-type: size;
   pointer-events: none;
   z-index: var(--z-table);
 }
 
 .ringMover {
   position: absolute;
-  inset: 0;
-  transform: translate(calc(var(--ring-x) * 1%), calc(var(--ring-y) * 1%));
+  inset-block-start: 0;
+  left: 0;
+  inline-size: 0;
+  block-size: 0;
+  transform: translate(calc(var(--ring-x) * 1cqw), calc(var(--ring-y) * 1cqh));
   transition: transform calc(var(--dur-3) * var(--pace)) var(--ease-inout);
 }
 
@@ -476,6 +478,12 @@
   bottom: auto;
   top: 50%;
   transform: translateY(-50%);
+}
+
+/* Seats on the left half open their side bubble toward the felt, never past the rim. */
+.tagAbove.bubbleSideRight .bubble {
+  left: calc(100% + 12px);
+  right: auto;
 }
 
 .bubbleThinking {
