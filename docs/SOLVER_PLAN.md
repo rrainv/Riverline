@@ -16,7 +16,7 @@ The one current solver plan. History and the audits behind it are in `docs/archi
 | AWS `c7g-node1` | 1,000,000+ | 125,000 | 0.36 (150 iters, target 0.35) | 2026-12-19/20, sampler v2 |
 | AWS `c7g-node2` | 1,500,000+ | 125,000 | ~0.36 | 2026-12-19/20, sampler v2 |
 
-AWS burst at 10:18 UTC Dec 20: 99k of 125k spots per node, 19 shards each in S3, 1.8 spots/s, about 4 hours left (done about 14:30 UTC). Estimated cost $19–25 (spot price model, check billing). Its data is valid; the sampler v2 stack mix (38% of spots deeper than 150 bb effective) only makes it less efficient, not wrong.
+AWS burst finished Dec 20 (~14:30 UTC): 250,000 spots in 50 shards. Exactly one record is bad: node 1 part00023 record 4960 (spot seed 1,119,960, pot 86 bb, 118.5 bb behind) has NaN exploitability and 1,082 NaN labels. The old solver code (git 0d0a636) reproduces the NaN locally; the current code solves the same spot to 0.24% pot in 100 iterations, cause not pinned. The trainer now drops any non-finite record and counts it; datagen no longer writes one (logs `[nonfinite] spot N`, manifest `skipped_nonfinite`). The log's per-shard `mean_expl` was a running mean, so every shard after the bad one also read NaN. The rest of the data is valid; the sampler v2 stack mix (38% of spots deeper than 150 bb effective) only makes it less efficient, not wrong.
 
 **Measured 2026-12-20 (44 spots, AWS flags, 22 threads, Ryzen):** old code 325 s; new turn core 188 s (1.73x) with sampler v2; sampler v3 on its deeper, more realistic spots 180 s with fewer iterations (112 vs 120). Label noise between two equally valid solves (float-rounding change only): mean 0.07% pot, p99 0.7% pot, so far below model error (1.6%).
 

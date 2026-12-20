@@ -135,6 +135,21 @@ def open_rtsd_shard(path: str) -> Tuple[np.memmap, int, int]:
     return mm, abs_id, iters
 
 
+FLOAT_FIELDS = ("pot_bb", "eff_stack_bb", "rake_pct", "rake_cap_bb", "expl_pct_pot",
+                "oop_reach", "ip_reach", "oop_cfv", "ip_cfv")
+
+
+def record_finite_mask(mm: np.memmap, chunk: int = 2048) -> np.ndarray:
+    """True for each record whose numbers are all finite. Reads the shard in chunks."""
+    ok = np.ones(len(mm), dtype=bool)
+    for s in range(0, len(mm), chunk):
+        part = mm[s : s + chunk]
+        for f in FLOAT_FIELDS:
+            v = part[f]
+            ok[s : s + chunk] &= np.isfinite(v).reshape(len(part), -1).all(axis=1)
+    return ok
+
+
 class TurnShardDataset(Dataset):
     def __init__(
         self,
@@ -181,14 +196,21 @@ class TurnShardDataset(Dataset):
         if total == 0:
             raise ValueError("No non-empty valid .rtsd shards found")
 
+        # A record with any non-finite number (one NaN solve in the Dec 2026 burst) would turn the
+        # loss into NaN, so it is dropped here and counted.
+        finite_masks = [record_finite_mask(mm) for mm in self.shards]
+        self.dropped_nonfinite = int(sum(len(m) - int(m.sum()) for m in finite_masks))
+        if self.dropped_nonfinite:
+            print(f"[warn] dropped {self.dropped_nonfinite} record(s) with NaN or infinite values")
+
         self.filtered_indices: np.ndarray | None = None
-        if spr_min is not None or spr_max is not None:
+        if spr_min is not None or spr_max is not None or self.dropped_nonfinite:
             keep: List[int] = []
             offset = 0
-            for mm in self.shards:
+            for mm, finite in zip(self.shards, finite_masks):
                 pot = np.maximum(mm["pot_bb"].astype(np.float32), 1e-6)
                 spr = mm["eff_stack_bb"].astype(np.float32) / pot
-                mask = np.ones(len(mm), dtype=bool)
+                mask = finite.copy()
                 if spr_min is not None:
                     mask &= spr >= spr_min
                 if spr_max is not None:

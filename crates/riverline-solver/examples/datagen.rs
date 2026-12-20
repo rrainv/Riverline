@@ -291,7 +291,13 @@ struct SpotRecord {
     bytes: Vec<u8>,
     expl_pct_pot: f64,
     iters_used: u32,
+    /// False when any number in the record is NaN or infinite. Such records are never written:
+    /// one would turn a training run's loss into NaN.
+    finite: bool,
 }
+
+/// Spots whose solve produced a NaN or infinite number, so their record was not written.
+static SKIPPED_NONFINITE: AtomicUsize = AtomicUsize::new(0);
 
 /// Per-run generation settings. Defaults reproduce the original `golden_v1` datasets exactly.
 #[derive(Clone, Copy)]
@@ -536,7 +542,16 @@ fn solve_single_turn_spot(
     for &v in &ip_cfv_1326 { bytes.extend_from_slice(&v.to_le_bytes()); }
     debug_assert_eq!(bytes.len(), RECORD_BYTES as usize);
 
-    SpotRecord { bytes, expl_pct_pot, iters_used }
+    let finite = expl_pct_pot.is_finite()
+        && [pot_bb, eff_stack_bb, rake_pct, rake_cap_bb].iter().all(|v| v.is_finite())
+        && [&oop_reach_1326, &ip_reach_1326, &oop_cfv_1326, &ip_cfv_1326]
+            .iter()
+            .all(|a| a.iter().all(|v| v.is_finite()));
+    if !finite {
+        SKIPPED_NONFINITE.fetch_add(1, Ordering::Relaxed);
+        println!("[nonfinite] spot {spot_idx}: NaN or infinite result, record not written");
+    }
+    SpotRecord { bytes, expl_pct_pot, iters_used, finite }
 }
 
 fn header_bytes(abstraction_id: u32, spots: u32, iters: u32, sampler: u32) -> [u8; 32] {
@@ -560,21 +575,22 @@ fn header_sampler(h: &[u8; 32]) -> u32 {
     }
 }
 
-/// True if `path` is a complete shard: valid header, matching solver version, and exact `spots` records.
+/// A final shard is only ever created by renaming a fully written temp file, so it is complete
+/// when its header matches this run and its size matches its header count. The count may be
+/// below `spots` when non-finite records were left out.
 fn shard_is_complete(path: &Path, abstraction_id: u32, spots: usize, sampler: u32) -> bool {
     let Ok(meta) = fs::metadata(path) else { return false };
-    if meta.len() != 32 + (spots as u64) * (RECORD_BYTES as u64) {
-        return false;
-    }
     let Ok(mut f) = File::open(path) else { return false };
     let mut h = [0u8; 32];
     use std::io::Read;
     if f.read_exact(&mut h).is_err() {
         return false;
     }
+    let count = u32::from_le_bytes([h[12], h[13], h[14], h[15]]) as usize;
     &h[0..4] == b"RTSD"
         && u32::from_le_bytes([h[8], h[9], h[10], h[11]]) == abstraction_id
-        && u32::from_le_bytes([h[12], h[13], h[14], h[15]]) as usize == spots
+        && count <= spots
+        && meta.len() == 32 + (count as u64) * (RECORD_BYTES as u64)
         && u32::from_le_bytes([h[24], h[25], h[26], h[27]]) == SOLVER_VERSION
         && header_sampler(&h) == sampler
 }
@@ -754,6 +770,9 @@ fn main() {
                         break;
                     }
                     let rec = solve_single_turn_spot(seed_offset + local_i, base_seed, cfg, abstraction_id);
+                    if !rec.finite {
+                        continue;
+                    }
                     let mut g = writer_mx.lock().unwrap();
                     g.0.write_all(&rec.bytes).expect("write failed");
                     g.1 += 1;
@@ -842,7 +861,7 @@ fn main() {
             let mut results: Vec<Option<SpotRecord>> = (0..count).map(|_| None).collect();
             for (local, bytes) in load_partial_shard(&final_path, abstraction_id, sampler, count) {
                 let expl_pct_pot = record_expl(&bytes);
-                results[local] = Some(SpotRecord { bytes, expl_pct_pot, iters_used: 0 });
+                results[local] = Some(SpotRecord { bytes, expl_pct_pot, iters_used: 0, finite: true });
             }
             let resumed = results.iter().filter(|r| r.is_some()).count();
             if resumed > 0 {
@@ -900,12 +919,16 @@ fn main() {
                             4 * 1024 * 1024,
                             File::create(&tmp_path).expect("create tmp shard"),
                         );
-                        w.write_all(&header_bytes(abstraction_id, sh.count as u32, iters, sampler)).unwrap();
+                        let recs: Vec<SpotRecord> = std::mem::take(&mut *sh.results.lock().unwrap())
+                            .into_iter()
+                            .map(|r| r.expect("missing spot result"))
+                            .filter(|r| r.finite)
+                            .collect();
+                        let written = recs.len();
+                        w.write_all(&header_bytes(abstraction_id, written as u32, iters, sampler)).unwrap();
                         let mut sh_expl = 0.0f64;
                         let mut sh_iters = 0.0f64;
-                        let recs = std::mem::take(&mut *sh.results.lock().unwrap());
                         for r in recs.into_iter() {
-                            let r = r.expect("missing spot result");
                             w.write_all(&r.bytes).unwrap();
                             sh_expl += r.expl_pct_pot;
                             sh_iters += r.iters_used as f64;
@@ -916,14 +939,15 @@ fn main() {
                         let _ = fs::remove_file(format!("{}.partial", sh.final_path));
                         let _ = fs::remove_file(format!("{}.partial.idx", sh.final_path));
                         let mut st = stats_mx.lock().unwrap();
-                        st.0 += sh.count;
+                        st.0 += written;
                         st.1 += sh_expl;
                         st.2 += sh_iters;
                         let el = t0.elapsed().as_secs_f64().max(1e-6);
+                        // The mean is over every shard written so far in this run, not this shard alone.
                         println!(
-                            "shard {}/{n_shards} written ({} spots) | {:.2} spots/s | mean_expl={:.3}% pot | elapsed={el:.1}s",
+                            "shard {}/{n_shards} written ({} spots) | {:.2} spots/s | run mean_expl={:.3}% pot | elapsed={el:.1}s",
                             sh.k + 1,
-                            sh.count,
+                            written,
                             (st.0 as f64) / el,
                             st.1 / (st.0.max(1) as f64),
                         );
@@ -940,7 +964,7 @@ fn main() {
                 }
                 let results = sh.results.lock().unwrap();
                 let done: Vec<(usize, &SpotRecord)> =
-                    results.iter().enumerate().filter_map(|(i, r)| r.as_ref().map(|r| (i, r))).collect();
+                    results.iter().enumerate().filter_map(|(i, r)| r.as_ref().filter(|r| r.finite).map(|r| (i, r))).collect();
                 if done.is_empty() {
                     continue;
                 }
@@ -969,12 +993,13 @@ fn main() {
     let el = t0.elapsed().as_secs_f64();
     let n = measured.max(1) as f64;
     let git_commit = current_git_commit();
+    let skipped = SKIPPED_NONFINITE.load(Ordering::Relaxed);
     println!(
-        "DONE: {} spots in {:.1}s ({:.2} spots/s, mean_expl={:.3}% pot, mean_iters={:.0}, solver_v{SOLVER_VERSION}, git={git_commit})",
+        "DONE: {} spots in {:.1}s ({:.2} spots/s, mean_expl={:.3}% pot, mean_iters={:.0}, skipped_nonfinite={skipped}, solver_v{SOLVER_VERSION}, git={git_commit})",
         total_done, el, (total_done as f64) / el.max(1e-6), sum_expl / n, sum_iters / n
     );
     let manifest = format!(
-        "{{\n  \"tool\": \"riverline-datagen\",\n  \"format\": \"RTSD v1\",\n  \"solver_version\": {SOLVER_VERSION},\n  \"git_commit\": \"{git_commit}\",\n  \"abstraction\": \"{abstraction_name}\",\n  \"abstraction_id\": {abstraction_id},\n  \"spots\": {spots},\n  \"seed_offset\": {seed_offset},\n  \"max_iters\": {iters},\n  \"target_expl_pct_pot\": {target_expl},\n  \"spr_range\": [{spr_min}, {spr_max}],\n  \"pot_range_bb\": [{pot_min}, {pot_max}],\n  \"rake_mode\": \"{}\",\n  \"sampler\": {sampler},\n  \"range_mix_pct\": {{\"realistic_asymmetric\": 30, \"realistic_balanced\": 20, \"recursive\": 30, \"nodelock\": 20}},\n  \"shard_size\": {shard_size},\n  \"mean_expl_pct_pot\": {:.4},\n  \"mean_iters_used\": {:.1},\n  \"elapsed_s\": {el:.1}\n}}\n",
+        "{{\n  \"tool\": \"riverline-datagen\",\n  \"format\": \"RTSD v1\",\n  \"solver_version\": {SOLVER_VERSION},\n  \"git_commit\": \"{git_commit}\",\n  \"abstraction\": \"{abstraction_name}\",\n  \"abstraction_id\": {abstraction_id},\n  \"spots\": {spots},\n  \"seed_offset\": {seed_offset},\n  \"max_iters\": {iters},\n  \"target_expl_pct_pot\": {target_expl},\n  \"spr_range\": [{spr_min}, {spr_max}],\n  \"pot_range_bb\": [{pot_min}, {pot_max}],\n  \"rake_mode\": \"{}\",\n  \"sampler\": {sampler},\n  \"range_mix_pct\": {{\"realistic_asymmetric\": 30, \"realistic_balanced\": 20, \"recursive\": 30, \"nodelock\": 20}},\n  \"shard_size\": {shard_size},\n  \"mean_expl_pct_pot\": {:.4},\n  \"mean_iters_used\": {:.1},\n  \"skipped_nonfinite\": {skipped},\n  \"elapsed_s\": {el:.1}\n}}\n",
         if rake_mode == 1 { "cash" } else { "none" },
         sum_expl / n, sum_iters / n
     );
