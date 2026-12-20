@@ -56,7 +56,7 @@ function detectedToCatalogEntry(m: DetectedOnnxModel): SolverModelCatalogEntry {
   return {
     id: `local:${m.fullPath}`,
     schemaVersion: 'riverline-model-catalog/v1',
-    name: m.fileName.replace(/\.onnx$/i, ''),
+    name: m.fileName.replace(/\.(onnx|rlm2?)$/i, ''),
     author: 'Local disk',
     source: 'local',
     status: 'installed',
