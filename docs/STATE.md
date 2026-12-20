@@ -33,7 +33,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 1. **Release v0.3.0 "friends beta"** (stabilise, do not add features): green both audits; run one real home-game night with the app (Nights, Record a hand, Review) and log what breaks; fix P1s; decide how Mac friends get it (browser build or a macOS bundle).
 2. **Solver:** `docs/SOLVER_PLAN.md` steps 1–3 (stop AWS, copy shards, DeepSets runtime gate, v2 teacher and data curve on Colab); datagen fixes before any second AWS run (section 3b, from the external audit).
 3. **Code health, in small slices:** split the four 2,100–2,800-line rooms (`PostflopSolverView`, `ReviewRoom`, `HandRoom`, `EquityRoom`) and move their inline `loc()` strings into the catalogue at the same time, one room per session; hook dependencies (#40); unused exports from `knip`.
-4. **CI:** the workflow has not run since 2026-12-11 (#41).
+4. **CI:** runs again from 2026-12-20 (#41); expect the two audit jobs to fail until they are green.
 
 ## Open with the owner
 

@@ -2,6 +2,9 @@ name: CI
 
 on:
   push:
+    # With only tags-ignore set, GitHub skips branch pushes; list branches explicitly.
+    branches:
+      - '**'
     tags-ignore:
       - 'v*'
   pull_request:
