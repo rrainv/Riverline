@@ -30,7 +30,9 @@ AWS burst at 10:18 UTC Dec 20: 99k of 125k spots per node, 19 shards each in S3,
 | flat 768×4, distilled 1× / 3× / 8× | 8.9M | 3.22 / 2.99 / 2.99 |
 | DeepSets w64 r1, distilled 3× | 55k | 3.19 |
 
-**What the distillation curve says:** flat students stop improving with more teacher rows (768×4 flat at 3×) and stay 1.0–1.4 points behind the teacher. The gap is architecture, not data. B2 is under 1M parameters, so shipping DeepSets directly is likely better than distilling, if it is fast enough in `ort`.
+**What the distillation curve says:** flat students stop improving with more teacher rows (768×4 flat at 3×) and stay 1.0–1.4 points behind the teacher. The gap is architecture, not data.
+
+**DeepSets runtime gate (run 2026-12-20, failed):** `bench_flop_ort`, flop 0, same 9,702 leaf rows: INT8 flat student `C_student_1536x6` 93–104 ms per flop iteration; B2 FP32 3,193 ms; B2 INT8 (`keep_edges`) 2,332 ms, about 22x slower. B2 runs its network once per combo (1,326 per row, 3 rounds), about 650 MFLOP per row against about 20 MFLOP for the flat student, so this is the architecture, not tuning. The shipping model stays a distilled flat student; DeepSets is the teacher. Export parity FP32 ONNX vs PyTorch: 6e-6.
 
 ## 2. Budget
 
@@ -40,10 +42,10 @@ AWS burst at 10:18 UTC Dec 20: 99k of 125k spots per node, 19 shards each in S3,
 ## 3. The plan, in order (each step has a gate)
 
 1. **When the burst ends ($0, owner).** The workers shut themselves down (`AUTO_SHUTDOWN=1`); confirm both instances show `stopped`/`terminated`. Copy the 50 shards (~5 GB) from S3 to Drive `Riverline/data`.
-2. **Runtime gate for DeepSets ($0, desktop).** Export B2 to ONNX, run `src-tauri/examples/bench_flop_ort.rs` at batch 49, FP32 and INT8 `keep_edges`. Reference today: the INT8 flat student takes about 90–97 ms per flop iteration on flop 0.
-   Gate: if DeepSets fits the flop latency budget, the shipping model is DeepSets and student distillation is dropped.
+2. **Runtime gate for DeepSets: done, failed** (see section 1). Distillation stays.
 3. **v2 teacher and data curve on Colab (about 150–200 CU).** First `python tools/train_turn_mlp.py --selftest` (seconds). Then B2 shape on the 250k AWS spots, scored on `turn_val_v2_400it`: (a) 62k / 125k / 250k subsets; (b) at 125k, one run each with `--loss-norm pot_plus_stack --loss-scale sqrt`, `--uniform-weight 0.1`, `--rake-loss-kind huber --rake-loss 0.1`; (c) one wider variant (w256, 3 rounds).
    Gate: keep a loss change only if it lowers val wMAE; if error still falls from 125k to 250k, more data pays (step 5).
+   Then distil the best teacher into flat students (the shipping path): 1536×6 at 8x was 2.69% on v1; the target is closing the 1.0–1.4 point gap to the teacher (ideas: more teacher-labelled rows from v3 ranges, a wider flat student if latency allows).
 4. **AWS bakeoff of the new code (about $1).** `MODE=bakeoff SAMPLER=v3`, 2,000 spots on one `c7g.16xlarge`, seeds 3,000,000+. Measures ARM spots/s for the new core and v3 sampler, and gives a v3 sample to compare against v2 in the step 3 model.
 5. **AWS round 2 (about $40–50, keep about $20 in reserve).** Sampler v3, 1,000-spot shards with the stop file, `--iters 150 --target-expl 0.35`, new seeds from 3,100,000. If step 4 confirms about 1.8x per spot, $40 buys roughly 600–800k spots instead of about 400k. Size it from the step 3 data curve.
 6. **Active-union solving (code, $0, optional before step 5).** DCFR on combos either player holds (54% of combos on average), then one best-response pass for the rest. Expected about 1.6x more. It changes what the labels of unheld combos mean (best-response value instead of their own average strategy's value), so it needs its own label comparison on `turn_val_v2_400it` before any data is generated with it.
