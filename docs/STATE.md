@@ -20,25 +20,24 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 
 | Gate | Result |
 |---|---|
-| `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy`, `build` | exit 0 (2026-12-20, audits branch) |
-| `npm test` | 111 files, 409 tests passed (2026-12-20, audits branch) |
+| `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy`, `build` | exit 0 (2026-12-20, merged into `main`) |
+| `npm test` | 111 files, 409 tests passed (2026-12-20, merged into `main`) |
 | `npm run golden` | 2 files, 5 tests passed |
 | `npm run benchmark:solver` | 16/16 passed |
 | `cargo test --release --lib` (solver crate) | 24 passed; `cargo check` (desktop) clean |
-| `npm run audit:layout` (full) | exit 0: 1858 states, 0 failures (2026-12-20, audits branch; was 150) |
-| `npm run audit:theme` (full) | exit 0: 42 of 42 runs clean (2026-12-20, audits branch; was 34 of 42 failing) |
+| `npm run audit:layout` (full) | exit 0: 1858 states, 0 failures (2026-12-20, merged into `main`; was 150) |
+| `npm run audit:theme` (full) | exit 0: 42 of 42 runs clean (2026-12-20, merged into `main`; was 34 of 42 failing) |
 
 ## What is next
 
-1. **Release v0.3.0 "friends beta"** (stabilise, do not add features): both audits green on the audits branch (owner to merge, see below); run one real home-game night with the app (Nights, Record a hand, Review) and log what breaks; fix P1s; decide how Mac friends get it (browser build or a macOS bundle).
+1. **Release v0.3.0 "friends beta"** (stabilise, do not add features): both audits green (merged 2026-12-20, `AK-14`); run one real home-game night with the app (Nights, Record a hand, Review) and log what breaks; fix P1s; decide how Mac friends get it (browser build or a macOS bundle).
 2. **Solver:** `docs/SOLVER_PLAN.md` step 3 (v2 teacher runs, data curve, loss tests, distillation), then the AWS bakeoff (~$1) and round 2 (~$40–50) sized from the data curve.
 3. **Code health, in small slices:** split the four 2,100–2,800-line rooms (`PostflopSolverView`, `ReviewRoom`, `HandRoom`, `EquityRoom`) and move their inline `loc()` strings into the catalogue at the same time, one room per session; hook dependencies (#40); unused exports from `knip`.
-4. **CI:** runs again from 2026-12-20 (#41); the two audit jobs should pass once the audits branch is merged.
+4. **CI:** runs again from 2026-12-20 (#41); both audit jobs should now pass.
 
 ## Open with the owner
 
 Decisions review answered 2026-12-20 (`DECISIONS.md` AK). Still open:
-- Audits branch (`claude/confident-murdock-ab20ca`): visible changes to judge before merge. Dark themes: the Home hero card, Play lobby hero, Nights card and secondary buttons now show their intended panel fills (an invalid `color-mix` over the gradient `--panel-bg` had made them transparent); chips and chip buttons get a recessed `--well` fill; long button and chip labels wrap instead of overflowing; light-theme mix-bar fills are deeper so white text reaches 4.9:1.
 - Terminology clash: Play room and Personal Strategy "Game" are both «Игра» / «משחק» (`TERMINOLOGY.md`).
 - Imported night-pack hands and Observed Play statistics (`IDEA_BANK` #99).
 - Listening pass on the Kenney CC0 foley (`AG-1`); multi-spot preflop baseline sources (`ENGINE_SPEC_PREFLOP_MULTISPOT.md` `D1`).
