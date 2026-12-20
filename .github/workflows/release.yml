@@ -76,7 +76,10 @@ jobs:
         with:
           tagName: 'v__VERSION__'
           releaseName: 'Riverline v__VERSION__'
-          releaseBody: 'Standalone Windows installer (`Riverline_*_x64-setup.exe`) and signed auto-updater manifest (`latest.json`). Existing installs update automatically in one click.'
+          # Every tag is an audit build: a pre-release that installed copies never see, because the
+          # updater reads releases/latest, which skips pre-releases. Promote it with
+          # `npm run release:promote -- vX.Y.Z` or the "Promote release to stable" workflow (AK-8).
+          releaseBody: 'Audit build. Installed copies are not offered this version until it is promoted to stable. Install it by hand with `Riverline_*_x64-setup.exe`; `latest.json` is the signed updater manifest.'
           releaseDraft: false
-          prerelease: false
+          prerelease: true
           args: --bundles nsis
