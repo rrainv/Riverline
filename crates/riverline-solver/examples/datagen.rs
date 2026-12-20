@@ -74,6 +74,72 @@ fn sample_turn_board(rng: &mut SplitMix64) -> [u8; 4] {
     [deck[0], deck[1], deck[2], deck[3]]
 }
 
+/// Suit permutations (`perm[old_suit] = new_suit`) that map the turn board onto itself.
+fn board_stabilizer(board: [u8; 4]) -> Vec<[u8; 4]> {
+    let mut sorted_board = board;
+    sorted_board.sort_unstable();
+    let mut out = Vec::new();
+    for a in 0..4u8 {
+        for b in 0..4u8 {
+            for c in 0..4u8 {
+                for d in 0..4u8 {
+                    let perm = [a, b, c, d];
+                    let mut seen = [false; 4];
+                    if perm.iter().any(|&x| std::mem::replace(&mut seen[x as usize], true)) {
+                        continue;
+                    }
+                    let mut mapped = board.map(|card| card_rank(card) * 4 + perm[card_suit(card) as usize]);
+                    mapped.sort_unstable();
+                    if mapped == sorted_board {
+                        out.push(perm);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// For each combo, the index of the smallest combo it maps to under the board's suit
+/// symmetries. Combos with the same representative are strategically identical on this board.
+fn suit_class_reps(board: [u8; 4], card0: &[u8], card1: &[u8]) -> Vec<usize> {
+    let mut idx_of = vec![usize::MAX; NUM_COMBOS];
+    for i in 0..card0.len() {
+        idx_of[combo_idx_1326(card0[i], card1[i])] = i;
+    }
+    let perms = board_stabilizer(board);
+    (0..card0.len())
+        .map(|i| {
+            perms
+                .iter()
+                .map(|perm| {
+                    let p0 = card_rank(card0[i]) * 4 + perm[card_suit(card0[i]) as usize];
+                    let p1 = card_rank(card1[i]) * 4 + perm[card_suit(card1[i]) as usize];
+                    idx_of[combo_idx_1326(p0, p1)]
+                })
+                .min()
+                .unwrap_or(i)
+        })
+        .collect()
+}
+
+/// DeepStack recursive probability split over suit classes: each class gets one share,
+/// spread evenly over its members, so the range keeps the board's suit symmetry.
+fn sample_recursive_range_symmetric(rng: &mut SplitMix64, reps: &[usize]) -> Vec<f64> {
+    let n = reps.len();
+    let classes: Vec<usize> = (0..n).filter(|&i| reps[i] == i).collect();
+    let mut size = vec![0usize; n];
+    for &r in reps {
+        size[r] += 1;
+    }
+    let shares = sample_recursive_range(rng, classes.len());
+    let mut share_of = vec![0.0f64; n];
+    for (k, &c) in classes.iter().enumerate() {
+        share_of[c] = shares[k];
+    }
+    (0..n).map(|i| share_of[reps[i]] / size[reps[i]] as f64).collect()
+}
+
 /// DeepStack recursive probability split over `n` unblocked combos.
 fn sample_recursive_range(rng: &mut SplitMix64, n: usize) -> Vec<f64> {
     fn split(rng: &mut SplitMix64, out: &mut [f64], mass: f64) {
@@ -130,6 +196,7 @@ fn sample_realistic_range(
     card1: &[u8],
     distort_nodelock: bool,
     forced_mode: Option<usize>,
+    reps: Option<&[usize]>,
 ) -> Vec<f64> {
     let n = card0.len();
     let vpip = 0.14 + rng.next_f64() * 0.42; // 14%..56% preflop width
@@ -174,13 +241,27 @@ fn sample_realistic_range(
         Some(m) => m,
         None => if distort_nodelock { rng.next_usize(3) } else { 99 },
     };
+    // With `reps`, the near-cutoff coin is drawn once per suit class (keeps the range suit-symmetric).
+    let class_coin: Option<Vec<f64>> = reps.map(|reps| {
+        let mut u = vec![0.0f64; n];
+        for i in 0..n {
+            if reps[i] == i {
+                u[i] = rng.next_f64();
+            }
+        }
+        (0..n).map(|i| u[reps[i]]).collect()
+    });
     let mut weights = vec![0.0f64; n];
     let mut sum = 0.0;
     for i in 0..n {
         let delta = scores[i] - cutoff;
+        let near_cutoff_kept = delta < 0.0 && delta > -3.0 && match &class_coin {
+            Some(u) => u[i] < 0.2,
+            None => rng.next_f64() < 0.2,
+        };
         let mut w = if delta >= 0.0 {
             1.0 / (1.0 + (-delta * 0.45).exp())
-        } else if delta > -3.0 && rng.next_f64() < 0.2 {
+        } else if near_cutoff_kept {
             0.25
         } else {
             0.0
@@ -224,6 +305,32 @@ struct GenCfg {
     pot_max: f64,
     /// 0 = rake-free (original datasets); 1 = cash-game rake menu (see `sample_rake`).
     rake_mode: u8,
+    /// 2 = original sampling. 3 = suit-symmetric ranges, effective stack and pot sampled
+    /// together from realistic stack depths, and earlier adaptive stopping for low SPR.
+    sampler: u32,
+}
+
+/// Effective stack at the start of the hand (bb): 60% 40-150, 25% 10-40, 15% 150-300,
+/// log-uniform inside each band. The turn pot is log-uniform up to 1.6x that stack, and the
+/// stack behind is what is left after each player put in half the pot.
+fn sample_stack_and_pot(rng: &mut SplitMix64, cfg: &GenCfg) -> Option<(f64, f64)> {
+    for _ in 0..64 {
+        let u = rng.next_f64();
+        let (lo, hi) = if u < 0.60 { (40.0, 150.0) } else if u < 0.85 { (10.0, 40.0) } else { (150.0, 300.0) };
+        let start: f64 = lo * (hi / lo as f64).powf(rng.next_f64());
+        let pot_hi = cfg.pot_max.min(1.6 * start);
+        if pot_hi < cfg.pot_min {
+            continue;
+        }
+        let pot = (cfg.pot_min * (pot_hi / cfg.pot_min).powf(rng.next_f64())).round().max(cfg.pot_min);
+        let behind = start - pot * 0.5;
+        let spr = behind / pot;
+        if behind <= 0.0 || spr < cfg.spr_min || spr > cfg.spr_max {
+            continue;
+        }
+        return Some((pot, (behind * 2.0).round() * 0.5));
+    }
+    None
 }
 
 /// Samples a rake configuration from its own RNG stream, so every other sampled quantity
@@ -275,6 +382,8 @@ fn solve_single_turn_spot(
         }
     }
     let r_turn = turn_card0.len();
+    let reps_vec = if cfg.sampler >= 3 { Some(suit_class_reps(board, &turn_card0, &turn_card1)) } else { None };
+    let reps = reps_vec.as_deref();
 
     // 50% realistic flop-filtered (with positional capped-vs-uncapped asymmetry on 60% of them),
     // 30% DeepStack recursive, 20% node-lock distorted.
@@ -284,35 +393,47 @@ fn solve_single_turn_spot(
         0 => match bucket {
             // OOP check-called flop (capped) vs IP c-bettor (polarized/uncapped)
             0 | 1 => (
-                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, Some(0)),
-                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, Some(1)),
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, Some(0), reps),
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, Some(1), reps),
             ),
             // IP called flop probe/check-raise (capped) vs OOP uncapped
             2 => (
-                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, None),
-                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, Some(0)),
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, None, reps),
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, Some(0), reps),
             ),
             // Balanced realistic ranges
             _ => (
-                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, None),
-                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, None),
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, None, reps),
+                sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, false, None, reps),
             ),
         },
-        1 => (
-            sample_recursive_range(&mut rng, r_turn),
-            sample_recursive_range(&mut rng, r_turn),
-        ),
+        1 => match reps {
+            Some(reps) => (
+                sample_recursive_range_symmetric(&mut rng, reps),
+                sample_recursive_range_symmetric(&mut rng, reps),
+            ),
+            None => (
+                sample_recursive_range(&mut rng, r_turn),
+                sample_recursive_range(&mut rng, r_turn),
+            ),
+        },
         _ => (
-            sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, true, None),
-            sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, true, None),
+            sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, true, None, reps),
+            sample_realistic_range(&mut rng, board, &turn_card0, &turn_card1, true, None, reps),
         ),
     };
 
     // Sample pot & log-uniform SPR across [0.35, 10.0] (covers 4BP/3BP/MTT short turns + deep SRP turns)
     // Rake comes from a separate RNG stream (rake mode 0 reproduces the original rake-free data).
-    let pot_bb = (cfg.pot_min + rng.next_f64() * (cfg.pot_max - cfg.pot_min)).round();
-    let spr = cfg.spr_min * (cfg.spr_max / cfg.spr_min).powf(rng.next_f64());
-    let eff_stack_bb = ((pot_bb * spr) * 2.0).round() * 0.5;
+    let joint = if cfg.sampler >= 3 { sample_stack_and_pot(&mut rng, &cfg) } else { None };
+    let (pot_bb, eff_stack_bb) = match joint {
+        Some(v) => v,
+        None => {
+            let pot_bb = (cfg.pot_min + rng.next_f64() * (cfg.pot_max - cfg.pot_min)).round();
+            let spr = cfg.spr_min * (cfg.spr_max / cfg.spr_min).powf(rng.next_f64());
+            (pot_bb, ((pot_bb * spr) * 2.0).round() * 0.5)
+        }
+    };
     let (rake_pct, rake_cap_bb) = sample_rake(spot_idx, base_seed, cfg.rake_mode);
 
     // Canonical bet abstraction matching Step 3 Golden Exact Flops
@@ -367,6 +488,8 @@ fn solve_single_turn_spot(
         tmpl,
     );
     let mut iters_used = 0u32;
+    // Sampler v3: low-SPR spots converge in a few dozen iterations, so they may stop at the first check.
+    let min_iters = if cfg.sampler >= 3 && eff_stack_bb / pot_bb.max(1e-9) < 1.5 { ADAPT_CHUNK } else { ADAPT_MIN_ITERS };
     let (oop_ev_bb, ip_ev_bb, expl_bb) = if cfg.target_expl > 0.0 {
         loop {
             let step = ADAPT_CHUNK.min(cfg.iters - iters_used);
@@ -374,7 +497,7 @@ fn solve_single_turn_spot(
             iters_used += step;
             let (o, i, e) = core.compute_root_evs_and_exploitability();
             let pct = if pot_bb > 0.0 { (e / pot_bb) * 100.0 } else { 0.0 };
-            if iters_used >= cfg.iters || (iters_used >= ADAPT_MIN_ITERS && pct <= cfg.target_expl) {
+            if iters_used >= cfg.iters || (iters_used >= min_iters && pct <= cfg.target_expl) {
                 break (o, i, e);
             }
         }
@@ -416,7 +539,7 @@ fn solve_single_turn_spot(
     SpotRecord { bytes, expl_pct_pot, iters_used }
 }
 
-fn header_bytes(abstraction_id: u32, spots: u32, iters: u32) -> [u8; 32] {
+fn header_bytes(abstraction_id: u32, spots: u32, iters: u32, sampler: u32) -> [u8; 32] {
     let mut h = [0u8; 32];
     h[0..4].copy_from_slice(b"RTSD");
     h[4..8].copy_from_slice(&1u32.to_le_bytes());
@@ -425,11 +548,20 @@ fn header_bytes(abstraction_id: u32, spots: u32, iters: u32) -> [u8; 32] {
     h[16..20].copy_from_slice(&iters.to_le_bytes());
     h[20..24].copy_from_slice(&RECORD_BYTES.to_le_bytes());
     h[24..28].copy_from_slice(&SOLVER_VERSION.to_le_bytes());
+    // Bytes [28..32]: sampler version. Older shards have 0 there, which means sampler 2.
+    h[28..32].copy_from_slice(&sampler.to_le_bytes());
     h
 }
 
+fn header_sampler(h: &[u8; 32]) -> u32 {
+    match u32::from_le_bytes([h[28], h[29], h[30], h[31]]) {
+        0 => 2,
+        v => v,
+    }
+}
+
 /// True if `path` is a complete shard: valid header, matching solver version, and exact `spots` records.
-fn shard_is_complete(path: &Path, abstraction_id: u32, spots: usize) -> bool {
+fn shard_is_complete(path: &Path, abstraction_id: u32, spots: usize, sampler: u32) -> bool {
     let Ok(meta) = fs::metadata(path) else { return false };
     if meta.len() != 32 + (spots as u64) * (RECORD_BYTES as u64) {
         return false;
@@ -444,6 +576,41 @@ fn shard_is_complete(path: &Path, abstraction_id: u32, spots: usize) -> bool {
         && u32::from_le_bytes([h[8], h[9], h[10], h[11]]) == abstraction_id
         && u32::from_le_bytes([h[12], h[13], h[14], h[15]]) as usize == spots
         && u32::from_le_bytes([h[24], h[25], h[26], h[27]]) == SOLVER_VERSION
+        && header_sampler(&h) == sampler
+}
+
+/// A shard interrupted by `--stop-file` is saved as `<shard>.partial` (its finished records)
+/// plus `<shard>.partial.idx` (their positions in the shard, u32 each). Returns them if both
+/// files are valid for this run.
+fn load_partial_shard(final_path: &str, abstraction_id: u32, sampler: u32, count: usize) -> Vec<(usize, Vec<u8>)> {
+    let Ok(data) = fs::read(format!("{final_path}.partial")) else { return Vec::new() };
+    let Ok(idx) = fs::read(format!("{final_path}.partial.idx")) else { return Vec::new() };
+    if data.len() < 32 || idx.len() % 4 != 0 {
+        return Vec::new();
+    }
+    let mut h = [0u8; 32];
+    h.copy_from_slice(&data[..32]);
+    let n = u32::from_le_bytes([h[12], h[13], h[14], h[15]]) as usize;
+    let ok = &h[0..4] == b"RTSD"
+        && u32::from_le_bytes([h[8], h[9], h[10], h[11]]) == abstraction_id
+        && u32::from_le_bytes([h[24], h[25], h[26], h[27]]) == SOLVER_VERSION
+        && header_sampler(&h) == sampler
+        && n == idx.len() / 4
+        && data.len() == 32 + n * RECORD_BYTES as usize;
+    if !ok {
+        return Vec::new();
+    }
+    let rb = RECORD_BYTES as usize;
+    (0..n)
+        .filter_map(|k| {
+            let local = u32::from_le_bytes([idx[4 * k], idx[4 * k + 1], idx[4 * k + 2], idx[4 * k + 3]]) as usize;
+            (local < count).then(|| (local, data[32 + k * rb..32 + (k + 1) * rb].to_vec()))
+        })
+        .collect()
+}
+
+fn record_expl(bytes: &[u8]) -> f64 {
+    f32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]) as f64
 }
 
 fn current_git_commit() -> String {
@@ -474,6 +641,8 @@ fn main() {
     let mut pot_max = 40.0f64;
     let mut rake_mode: u8 = 0;
     let mut allow_val_seeds = false;
+    let mut sampler: u32 = 2;
+    let mut stop_file: Option<String> = None;
 
     let mut i = 1;
     while i < args.len() {
@@ -491,6 +660,15 @@ fn main() {
             "--pot-min" => { i += 1; pot_min = args[i].parse().expect("invalid --pot-min"); }
             "--pot-max" => { i += 1; pot_max = args[i].parse().expect("invalid --pot-max"); }
             "--allow-val-seeds" => { allow_val_seeds = true; }
+            "--sampler" => {
+                i += 1;
+                sampler = match args[i].as_str() {
+                    "v2" => 2,
+                    "v3" => 3,
+                    other => { eprintln!("Unknown --sampler '{other}' (expected v2 or v3)"); std::process::exit(1); }
+                };
+            }
+            "--stop-file" => { i += 1; stop_file = Some(args[i].clone()); }
             "--rake" => {
                 i += 1;
                 rake_mode = match args[i].as_str() {
@@ -530,7 +708,8 @@ fn main() {
         eprintln!("Invalid ranges: need 0 < spr-min < spr-max and 0 < pot-min <= pot-max");
         std::process::exit(1);
     }
-    let cfg = GenCfg { iters, target_expl, spr_min, spr_max, pot_min, pot_max, rake_mode };
+    let cfg = GenCfg { iters, target_expl, spr_min, spr_max, pot_min, pot_max, rake_mode, sampler };
+    let stop_requested = || stop_file.as_deref().is_some_and(|p| Path::new(p).exists());
 
     if let Some(parent) = Path::new(&out_path).parent() {
         if !parent.as_os_str().is_empty() {
@@ -560,13 +739,16 @@ fn main() {
         const CHECKPOINT: usize = 250;
         let file = File::create(&out_path).expect("failed to create shard file");
         let mut writer = BufWriter::with_capacity(4 * 1024 * 1024, file);
-        writer.write_all(&header_bytes(abstraction_id, 0, iters)).unwrap();
+        writer.write_all(&header_bytes(abstraction_id, 0, iters, sampler)).unwrap();
         writer.flush().unwrap();
         let writer_mx = Mutex::new((writer, 0usize, 0.0f64, 0.0f64));
         let next_idx = AtomicUsize::new(0);
         std::thread::scope(|s| {
             for _ in 0..threads.max(1) {
                 s.spawn(|| loop {
+                    if stop_requested() {
+                        break;
+                    }
                     let local_i = next_idx.fetch_add(1, Ordering::Relaxed);
                     if local_i >= spots {
                         break;
@@ -635,22 +817,33 @@ fn main() {
             let hi = ((k + 1) * shard_size).min(spots);
             let count = hi - lo;
             let final_path = format!("{stem}.part{k:05}.rtsd");
-            if shard_is_complete(Path::new(&final_path), abstraction_id, count) {
+            if shard_is_complete(Path::new(&final_path), abstraction_id, count, sampler) {
                 total_done += count;
                 println!("shard {k}/{n_shards}: complete (solver_v{SOLVER_VERSION}), skipping");
                 continue;
             }
             let p_idx = pending.len();
+            let mut results: Vec<Option<SpotRecord>> = (0..count).map(|_| None).collect();
+            for (local, bytes) in load_partial_shard(&final_path, abstraction_id, sampler, count) {
+                let expl_pct_pot = record_expl(&bytes);
+                results[local] = Some(SpotRecord { bytes, expl_pct_pot, iters_used: 0 });
+            }
+            let resumed = results.iter().filter(|r| r.is_some()).count();
+            if resumed > 0 {
+                println!("shard {k}/{n_shards}: resuming with {resumed} records from the partial file");
+            }
             for local_i in 0..count {
-                task_map.push((p_idx, local_i));
+                if results[local_i].is_none() {
+                    task_map.push((p_idx, local_i));
+                }
             }
             pending.push(PendingShard {
                 k,
                 lo,
                 count,
                 final_path,
-                remaining: AtomicUsize::new(count),
-                results: Mutex::new((0..count).map(|_| None).collect()),
+                remaining: AtomicUsize::new(count - resumed),
+                results: Mutex::new(results),
             });
         }
         let next_task = AtomicUsize::new(0);
@@ -659,6 +852,9 @@ fn main() {
         std::thread::scope(|s| {
             for _ in 0..threads.max(1) {
                 s.spawn(|| loop {
+                    if stop_requested() {
+                        break;
+                    }
                     let t_idx = next_task.fetch_add(1, Ordering::Relaxed);
                     if t_idx >= task_map.len() {
                         break;
@@ -688,7 +884,7 @@ fn main() {
                             4 * 1024 * 1024,
                             File::create(&tmp_path).expect("create tmp shard"),
                         );
-                        w.write_all(&header_bytes(abstraction_id, sh.count as u32, iters)).unwrap();
+                        w.write_all(&header_bytes(abstraction_id, sh.count as u32, iters, sampler)).unwrap();
                         let mut sh_expl = 0.0f64;
                         let mut sh_iters = 0.0f64;
                         let recs = std::mem::take(&mut *sh.results.lock().unwrap());
@@ -701,6 +897,8 @@ fn main() {
                         w.flush().unwrap();
                         drop(w);
                         fs::rename(&tmp_path, &sh.final_path).expect("rename shard");
+                        let _ = fs::remove_file(format!("{}.partial", sh.final_path));
+                        let _ = fs::remove_file(format!("{}.partial.idx", sh.final_path));
                         let mut st = stats_mx.lock().unwrap();
                         st.0 += sh.count;
                         st.1 += sh_expl;
@@ -717,6 +915,34 @@ fn main() {
                 });
             }
         });
+        // Stopped early (`--stop-file`): keep each unfinished shard's records as a partial file
+        // that the next run resumes from.
+        if stop_requested() {
+            for sh in &pending {
+                if sh.remaining.load(Ordering::Acquire) == 0 {
+                    continue;
+                }
+                let results = sh.results.lock().unwrap();
+                let done: Vec<(usize, &SpotRecord)> =
+                    results.iter().enumerate().filter_map(|(i, r)| r.as_ref().map(|r| (i, r))).collect();
+                if done.is_empty() {
+                    continue;
+                }
+                let part = format!("{}.partial", sh.final_path);
+                let mut data = Vec::with_capacity(32 + done.len() * RECORD_BYTES as usize);
+                data.extend_from_slice(&header_bytes(abstraction_id, done.len() as u32, iters, sampler));
+                let mut idx = Vec::with_capacity(done.len() * 4);
+                for (i, r) in &done {
+                    data.extend_from_slice(&r.bytes);
+                    idx.extend_from_slice(&(*i as u32).to_le_bytes());
+                }
+                fs::write(format!("{part}.idx.tmp"), &idx).expect("write partial index");
+                fs::write(format!("{part}.tmp"), &data).expect("write partial shard");
+                fs::rename(format!("{part}.idx.tmp"), format!("{part}.idx")).expect("rename partial index");
+                fs::rename(format!("{part}.tmp"), &part).expect("rename partial shard");
+                println!("shard {}/{n_shards}: stopped, saved {} of {} records to {part}", sh.k + 1, done.len(), sh.count);
+            }
+        }
         let st = stats_mx.into_inner().unwrap();
         measured = st.0;
         sum_expl = st.1;
@@ -732,7 +958,7 @@ fn main() {
         total_done, el, (total_done as f64) / el.max(1e-6), sum_expl / n, sum_iters / n
     );
     let manifest = format!(
-        "{{\n  \"tool\": \"riverline-datagen\",\n  \"format\": \"RTSD v1\",\n  \"solver_version\": {SOLVER_VERSION},\n  \"git_commit\": \"{git_commit}\",\n  \"abstraction\": \"{abstraction_name}\",\n  \"abstraction_id\": {abstraction_id},\n  \"spots\": {spots},\n  \"seed_offset\": {seed_offset},\n  \"max_iters\": {iters},\n  \"target_expl_pct_pot\": {target_expl},\n  \"spr_range\": [{spr_min}, {spr_max}],\n  \"pot_range_bb\": [{pot_min}, {pot_max}],\n  \"rake_mode\": \"{}\",\n  \"range_mix_pct\": {{\"realistic_asymmetric\": 30, \"realistic_balanced\": 20, \"recursive\": 30, \"nodelock\": 20}},\n  \"shard_size\": {shard_size},\n  \"mean_expl_pct_pot\": {:.4},\n  \"mean_iters_used\": {:.1},\n  \"elapsed_s\": {el:.1}\n}}\n",
+        "{{\n  \"tool\": \"riverline-datagen\",\n  \"format\": \"RTSD v1\",\n  \"solver_version\": {SOLVER_VERSION},\n  \"git_commit\": \"{git_commit}\",\n  \"abstraction\": \"{abstraction_name}\",\n  \"abstraction_id\": {abstraction_id},\n  \"spots\": {spots},\n  \"seed_offset\": {seed_offset},\n  \"max_iters\": {iters},\n  \"target_expl_pct_pot\": {target_expl},\n  \"spr_range\": [{spr_min}, {spr_max}],\n  \"pot_range_bb\": [{pot_min}, {pot_max}],\n  \"rake_mode\": \"{}\",\n  \"sampler\": {sampler},\n  \"range_mix_pct\": {{\"realistic_asymmetric\": 30, \"realistic_balanced\": 20, \"recursive\": 30, \"nodelock\": 20}},\n  \"shard_size\": {shard_size},\n  \"mean_expl_pct_pot\": {:.4},\n  \"mean_iters_used\": {:.1},\n  \"elapsed_s\": {el:.1}\n}}\n",
         if rake_mode == 1 { "cash" } else { "none" },
         sum_expl / n, sum_iters / n
     );

@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 from export_turn_onnx import load_checkpoint
@@ -174,6 +175,8 @@ def main() -> int:
         help="Loss normalization: `pot` (legacy v1) or `pot_plus_stack` (scales by 1/(1+SPR) for deep v2 spots)",
     )
     ap.add_argument("--bf16", action="store_true")
+    ap.add_argument("--rake-loss", type=float, default=1.0, help="Weight of the rake head loss (1.0 = earlier students)")
+    ap.add_argument("--rake-loss-kind", choices=("l1", "huber"), default="l1")
     ap.add_argument("--num-workers", type=int, default=0)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", required=True)
@@ -255,7 +258,10 @@ def main() -> int:
                     if args.loss_norm == "pot_plus_stack"
                     else None
                 )
-                loss = compute_loss(po, pi, O, I, YO, YI, U, inv_scale=inv_scale) + (rk - RT).abs().mean()
+                # `l1` with weight 1.0 reproduces earlier students; its scale can swamp the CFV loss
+                # once the student is accurate, so `huber` with a small weight is the fix to test.
+                rake_term = F.huber_loss(rk, RT, delta=0.15) if args.rake_loss_kind == "huber" else (rk - RT).abs().mean()
+                loss = compute_loss(po, pi, O, I, YO, YI, U, inv_scale=inv_scale) + args.rake_loss * rake_term
             loss.backward()
             torch.nn.utils.clip_grad_norm_(student.parameters(), 1.0)
             opt.step()
