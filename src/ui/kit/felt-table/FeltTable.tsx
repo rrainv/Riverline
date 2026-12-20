@@ -247,7 +247,7 @@ function AnimatedPotValue({ pot, potUnit }: { pot: number; potUnit: string }) {
   useEffect(() => {
     const startVal = prevPotRef.current;
     prevPotRef.current = pot;
-    if (startVal === pot || pot < startVal || motionIsInstant()) {
+    if (pot <= startVal || motionIsInstant()) {
       setDisplayPot(pot);
       return;
     }

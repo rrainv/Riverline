@@ -253,7 +253,7 @@ export function createEquityWorkerMessageHandler(
           }
         : null;
       const result = await calculate(message.request as DispatchableEquityRequest, {
-        ...(message.options ?? {}),
+        ...message.options,
         signal: abortController.signal,
         ...(onProgress ? { onProgress } : { onProgress: null }),
       });

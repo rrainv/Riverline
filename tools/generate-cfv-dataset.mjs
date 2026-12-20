@@ -62,7 +62,6 @@ try {
     createWasmRiverSolverSession,
     expandHandClassesToComboMap,
     extractCfvLeafFeatures,
-    inspectRiverNode,
     instantiateWasmSolverFromBytes,
   } = mod;
 

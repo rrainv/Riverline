@@ -475,7 +475,7 @@ export function parseGameRulesSemanticSerialization(serialized: unknown): GameRu
     parsed = JSON.parse(serialized);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new TypeError(`Invalid game rules semantic serialization: ${message}`);
+    throw new TypeError(`Invalid game rules semantic serialization: ${message}`, { cause: error });
   }
   return validateGameRulesDefinition(parsed);
 }

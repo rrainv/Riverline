@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import { initAppearance } from './domain/appearance';
 import { peekEquityStore, peekStrategyStore, resetLazyStoreCache } from './domain/lazyStores';
@@ -25,6 +25,21 @@ async function waitUntil(pred: () => boolean, timeoutMs = 8000): Promise<void> {
     await new Promise<void>((resolve) => setTimeout(resolve, 15));
   }
 }
+
+// Load the lazily imported rooms up front so no dynamic import resolves after the test environment is torn down.
+beforeAll(async () => {
+  await Promise.all([
+    import('./ui/kit/sheet/KitSheet'),
+    import('./ui/rooms/equity'),
+    import('./ui/rooms/hand'),
+    import('./ui/rooms/learn'),
+    import('./ui/rooms/nights'),
+    import('./ui/rooms/review'),
+    import('./ui/rooms/SettingsRoom'),
+    import('./ui/rooms/strategy'),
+    import('./ui/rooms/training'),
+  ]);
+}, 60_000);
 
 describe('App keyboard routing and CommandPalette spot intent wiring', () => {
   let host: HTMLDivElement;

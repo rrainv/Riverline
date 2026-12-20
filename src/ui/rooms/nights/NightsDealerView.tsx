@@ -186,6 +186,14 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
     warnedZeroRef.current = false;
   };
 
+  // Hooks stay above the early return (rules of hooks). The handler body is reassigned each render below.
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => keyHandlerRef.current(e);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   if (!night || !acc || !currency) {
     return <NightsEmptyState store={store} />;
   }
@@ -516,7 +524,6 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
   const clockPct = Math.max(0, Math.min(100, Math.round((clockRemainingSec / Math.max(1, clockBaseSec)) * 100)));
   const disabledCardSet = new Set(board.filter((c): c is string => Boolean(c)));
   // Scoped Dealer keyboard shortcuts (F Fold, C Check/Call, R Raise focus/submit, U / Ctrl+Z Undo)
-  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandlerRef.current = (e: KeyboardEvent) => {
     if (e.defaultPrevented || pickerSlot !== null || document.querySelector('[role="dialog"]')) return;
     const target = e.target as HTMLElement | null;
@@ -560,12 +567,6 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
       handleUndo();
     }
   };
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => keyHandlerRef.current(e);
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   const topSeats = count > 3 ? activeParticipants.slice(0, Math.ceil(count / 2)) : activeParticipants;
   const bottomSeats = count > 3 ? activeParticipants.slice(Math.ceil(count / 2)) : [];

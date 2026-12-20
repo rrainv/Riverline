@@ -84,10 +84,8 @@ describe('src/domain/training store', () => {
       }
     }
 
-    if (observedCalls.length > 0) {
-      for (const amt of observedCalls) {
-        expect(amt).toBeGreaterThan(0);
-      }
+    for (const amt of observedCalls) {
+      expect(amt).toBeGreaterThan(0);
     }
 
     const finished = store.duelStateSignal.value!;

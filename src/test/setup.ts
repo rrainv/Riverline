@@ -48,10 +48,3 @@ if (typeof window !== 'undefined') {
   window.requestAnimationFrame = rafFallback;
   window.cancelAnimationFrame = cafFallback;
 }
-if (!( 'cancelAnimationFrame' in Object.prototype )) {
-  Object.defineProperty(Object.prototype, 'cancelAnimationFrame', {
-    value: cafFallback,
-    configurable: true,
-    writable: true,
-  });
-}

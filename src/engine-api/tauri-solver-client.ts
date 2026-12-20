@@ -70,7 +70,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       activeInspectionCache = null;
       const combos = buildRiverComboContext(spec);
       const nodes = buildRiverTree(spec.potBb, spec.effectiveStackBb, spec.betMenu);
-      const params: DcfrParams = { ...DEFAULT_DCFR_PARAMS, ...(options?.params ?? {}) };
+      const params: DcfrParams = { ...DEFAULT_DCFR_PARAMS, ...options?.params };
       const R = combos.count;
 
       const flatNodes = nodes.map((node) => ({
@@ -225,7 +225,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       activeTurnRootOopEvs = null;
       activeStrategyMap = null;
       activeInspectionCache = null;
-      const params: DcfrParams = { ...DEFAULT_DCFR_PARAMS, ...(options?.params ?? {}) };
+      const params: DcfrParams = { ...DEFAULT_DCFR_PARAMS, ...options?.params };
       const session = createTurnSolverSession(spec, params);
       const bi = session.getBestResponseInput();
       const R = bi.turnCount;
