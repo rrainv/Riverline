@@ -41,7 +41,7 @@ AWS burst finished Dec 20 (~14:30 UTC): 250,000 spots in 50 shards. Exactly one 
 
 ## 3. The plan, in order (each step has a gate)
 
-1. **When the burst ends ($0, owner).** The workers shut themselves down (`AUTO_SHUTDOWN=1`); confirm both instances show `stopped`/`terminated`. Copy the 50 shards (~5 GB) from S3 to Drive `Riverline/data`.
+1. **Burst data to Drive: done (2026-12-20).** Both instances terminated; 50 shards + 2 manifests copied to Drive `Riverline/data/aws_v2` via presigned links from CloudShell. Delete the S3 copy after the first Colab run reads it. `tools/riverline_colab.ipynb` cell 4 now runs step 3 on `main`.
 2. **Runtime gate for DeepSets: done, failed** (see section 1). Distillation stays.
 3. **v2 teacher and data curve on Colab (about 150–200 CU).** First `python tools/train_turn_mlp.py --selftest` (seconds). Then B2 shape on the 250k AWS spots, scored on `turn_val_v2_400it`: (a) 62k / 125k / 250k subsets; (b) at 125k, one run each with `--loss-norm pot_plus_stack --loss-scale sqrt`, `--uniform-weight 0.1`, `--rake-loss-kind huber --rake-loss 0.1`; (c) one wider variant (w256, 3 rounds).
    Gate: keep a loss change only if it lowers val wMAE; if error still falls from 125k to 250k, more data pays (step 5).
