@@ -9,19 +9,25 @@
 //!     --out data/turn_val_400it.rtsd --spots 2000 --iters 400 --threads 14 --seed-offset 9000000 --allow-val-seeds --abstraction golden_v1
 
 use riverline_solver::river::RiverNodeFlat;
-use riverline_solver::turn::{build_canonical_river_branches, build_street_tree, TurnSolverCore};
+use riverline_solver::turn::{build_canonical_river_branches, build_street_tree, RiverBranchSpec, TurnSolverCore};
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
 const NUM_COMBOS: usize = 1326;
 const RECORD_BYTES: u32 = (4 + 4 + 20 + 4 * NUM_COMBOS * 4) as u32; // 21,244 bytes
 /// Solver/averaging version stored in RTSD reserved header bytes [24..28].
-/// 0/1 = legacy pre-F5 averaging; 2 = post-F5 true DCFR (`t^gamma`) averaging.
-const SOLVER_VERSION: u32 = 2;
+/// 0/1 = legacy pre-F5 averaging; 2 = post-F5 true DCFR (`t^gamma`) averaging;
+/// 3 = version 2 solved with `--active-union` (combos neither player holds carry
+/// best-response values instead of their own average strategy's value).
+static SOLVER_VERSION: AtomicU32 = AtomicU32::new(2);
+
+fn solver_version() -> u32 {
+    SOLVER_VERSION.load(Ordering::Relaxed)
+}
 
 #[derive(Clone, Copy)]
 struct SplitMix64(u64);
@@ -314,6 +320,10 @@ struct GenCfg {
     /// 2 = original sampling. 3 = suit-symmetric ranges, effective stack and pot sampled
     /// together from realistic stack depths, and earlier adaptive stopping for low SPR.
     sampler: u32,
+    /// Print one line per solved spot (index, iterations, exploitability, seconds).
+    trace: bool,
+    /// Solve only combos either player holds, then label the rest by best response (E1).
+    active_union: bool,
 }
 
 /// Effective stack at the start of the hand (bb): 60% 40-150, 25% 10-40, 15% 150-300,
@@ -478,41 +488,82 @@ fn solve_single_turn_spot(
         }
     }
 
-    let mut core = TurnSolverCore::new(
-        pot_bb,
-        rake_pct,
-        rake_cap_bb,
-        1.5,
-        0.0,
-        2.0,
-        turn_card0,
-        turn_card1,
-        oop_prior.clone(),
-        ip_prior.clone(),
-        turn_nodes,
-        branches,
-        tmpl,
-    );
-    let mut iters_used = 0u32;
+    let t_spot = Instant::now();
     // Sampler v3: low-SPR spots converge in a few dozen iterations, so they may stop at the first check.
-    let min_iters = if cfg.sampler >= 3 && eff_stack_bb / pot_bb.max(1e-9) < 1.5 { ADAPT_CHUNK } else { ADAPT_MIN_ITERS };
-    let (oop_ev_bb, ip_ev_bb, expl_bb) = if cfg.target_expl > 0.0 {
-        loop {
-            let step = ADAPT_CHUNK.min(cfg.iters - iters_used);
-            core.step_iterations(step);
-            iters_used += step;
+    let min_iters = if cfg.sampler >= 3 && eff_stack_bb / pot_bb.max(1e-9) < 1.5 {
+        ADAPT_CHUNK
+    } else {
+        ADAPT_MIN_ITERS
+    };
+    let new_core = |c0: Vec<u8>, c1: Vec<u8>, op: Vec<f64>, ip: Vec<f64>, br: Vec<RiverBranchSpec>| {
+        TurnSolverCore::new(pot_bb, rake_pct, rake_cap_bb, 1.5, 0.0, 2.0, c0, c1, op, ip, turn_nodes.clone(), br, tmpl.clone())
+    };
+    // Adaptive stopping: (iterations used, OOP combo EVs, IP combo EVs, exploitability in bb).
+    let solve = |core: &mut TurnSolverCore| -> (u32, Vec<f64>, Vec<f64>, f64) {
+        let mut iters_used = 0u32;
+        if cfg.target_expl > 0.0 {
+            loop {
+                let step = ADAPT_CHUNK.min(cfg.iters - iters_used);
+                core.step_iterations(step);
+                iters_used += step;
+                let (o, i, e) = core.compute_root_evs_and_exploitability();
+                let pct = if pot_bb > 0.0 { (e / pot_bb) * 100.0 } else { 0.0 };
+                if iters_used >= cfg.iters || (iters_used >= min_iters && pct <= cfg.target_expl) {
+                    break (iters_used, o, i, e);
+                }
+            }
+        } else {
+            core.step_iterations(cfg.iters);
             let (o, i, e) = core.compute_root_evs_and_exploitability();
-            let pct = if pot_bb > 0.0 { (e / pot_bb) * 100.0 } else { 0.0 };
-            if iters_used >= cfg.iters || (iters_used >= min_iters && pct <= cfg.target_expl) {
-                break (o, i, e);
+            (cfg.iters, o, i, e)
+        }
+    };
+    let (iters_used, oop_ev_bb, ip_ev_bb, expl_bb) = if cfg.active_union {
+        // Solve only the combos either player holds; value the rest by best response.
+        let held: Vec<usize> = (0..r_turn).filter(|&i| oop_prior[i] > 0.0 || ip_prior[i] > 0.0).collect();
+        let pick_u8 = |v: &[u8]| held.iter().map(|&i| v[i]).collect::<Vec<u8>>();
+        let pick_f = |v: &[f64]| held.iter().map(|&i| v[i]).collect::<Vec<f64>>();
+        let (h0, h1, hop, hip) = (pick_u8(&turn_card0), pick_u8(&turn_card1), pick_f(&oop_prior), pick_f(&ip_prior));
+        let h_branches = build_canonical_river_branches(board, &h0, &h1, &hop, &hip);
+        let mut small = new_core(h0, h1, hop, hip, h_branches);
+        let (it, _, _, e) = solve(&mut small);
+        let mut full = new_core(turn_card0.clone(), turn_card1.clone(), oop_prior.clone(), ip_prior.clone(), branches);
+        full.import_average_strategy(&small);
+        drop(small);
+        let rep = full.compute_root_report();
+        let mut o = rep.oop_combo_evs;
+        let mut ip = rep.ip_combo_evs;
+        let mut is_held = vec![false; r_turn];
+        for &i in &held {
+            is_held[i] = true;
+        }
+        for i in 0..r_turn {
+            if !is_held[i] {
+                o[i] = rep.oop_combo_br[i];
+                ip[i] = rep.ip_combo_br[i];
             }
         }
+        if cfg.trace {
+            println!(
+                "TRACE_AU spot={spot_idx} held={}/{r_turn} expl_small={:.4} expl_full={:.4}",
+                held.len(),
+                e / pot_bb * 100.0,
+                rep.exploitability_bb / pot_bb * 100.0
+            );
+        }
+        (it, o, ip, e)
     } else {
-        core.step_iterations(cfg.iters);
-        iters_used = cfg.iters;
-        core.compute_root_evs_and_exploitability()
+        let mut core = new_core(turn_card0.clone(), turn_card1.clone(), oop_prior.clone(), ip_prior.clone(), branches);
+        solve(&mut core)
     };
     let expl_pct_pot = if pot_bb > 0.0 { (expl_bb / pot_bb) * 100.0 } else { 0.0 };
+    if cfg.trace {
+        println!(
+            "TRACE spot={spot_idx} iters={iters_used} expl={expl_pct_pot:.4} secs={:.3} spr={:.2}",
+            t_spot.elapsed().as_secs_f64(),
+            eff_stack_bb / pot_bb.max(1e-9)
+        );
+    }
 
     // Pack into 1,326-combo canonical arrays (pot-normalized CFVs)
     let mut oop_reach_1326 = [0.0f32; NUM_COMBOS];
@@ -562,7 +613,7 @@ fn header_bytes(abstraction_id: u32, spots: u32, iters: u32, sampler: u32) -> [u
     h[12..16].copy_from_slice(&spots.to_le_bytes());
     h[16..20].copy_from_slice(&iters.to_le_bytes());
     h[20..24].copy_from_slice(&RECORD_BYTES.to_le_bytes());
-    h[24..28].copy_from_slice(&SOLVER_VERSION.to_le_bytes());
+    h[24..28].copy_from_slice(&solver_version().to_le_bytes());
     // Bytes [28..32]: sampler version. Older shards have 0 there, which means sampler 2.
     h[28..32].copy_from_slice(&sampler.to_le_bytes());
     h
@@ -591,7 +642,7 @@ fn shard_is_complete(path: &Path, abstraction_id: u32, spots: usize, sampler: u3
         && u32::from_le_bytes([h[8], h[9], h[10], h[11]]) == abstraction_id
         && count <= spots
         && meta.len() == 32 + (count as u64) * (RECORD_BYTES as u64)
-        && u32::from_le_bytes([h[24], h[25], h[26], h[27]]) == SOLVER_VERSION
+        && u32::from_le_bytes([h[24], h[25], h[26], h[27]]) == solver_version()
         && header_sampler(&h) == sampler
 }
 
@@ -609,7 +660,7 @@ fn load_partial_shard(final_path: &str, abstraction_id: u32, sampler: u32, count
     let n = u32::from_le_bytes([h[12], h[13], h[14], h[15]]) as usize;
     let ok = &h[0..4] == b"RTSD"
         && u32::from_le_bytes([h[8], h[9], h[10], h[11]]) == abstraction_id
-        && u32::from_le_bytes([h[24], h[25], h[26], h[27]]) == SOLVER_VERSION
+        && u32::from_le_bytes([h[24], h[25], h[26], h[27]]) == solver_version()
         && header_sampler(&h) == sampler
         && n == idx.len() / 4
         && data.len() == 32 + n * RECORD_BYTES as usize;
@@ -659,6 +710,8 @@ fn main() {
     let mut allow_val_seeds = false;
     let mut sampler: u32 = 2;
     let mut stop_file: Option<String> = None;
+    let mut trace = false;
+    let mut active_union = false;
 
     let mut i = 1;
     while i < args.len() {
@@ -685,6 +738,8 @@ fn main() {
                 };
             }
             "--stop-file" => { i += 1; stop_file = Some(args[i].clone()); }
+            "--trace" => { trace = true; }
+            "--active-union" => { active_union = true; }
             "--rake" => {
                 i += 1;
                 rake_mode = match args[i].as_str() {
@@ -724,7 +779,11 @@ fn main() {
         eprintln!("Invalid ranges: need 0 < spr-min < spr-max and 0 < pot-min <= pot-max");
         std::process::exit(1);
     }
-    let cfg = GenCfg { iters, target_expl, spr_min, spr_max, pot_min, pot_max, rake_mode, sampler };
+    if active_union {
+        SOLVER_VERSION.store(3, Ordering::Relaxed);
+    }
+    let sv = solver_version();
+    let cfg = GenCfg { iters, target_expl, spr_min, spr_max, pot_min, pot_max, rake_mode, sampler, trace, active_union };
     let stop_requested = || stop_file.as_deref().is_some_and(|p| Path::new(p).exists());
 
     if let Some(parent) = Path::new(&out_path).parent() {
@@ -854,7 +913,7 @@ fn main() {
             }
             if shard_is_complete(Path::new(&final_path), abstraction_id, count, sampler) {
                 total_done += count;
-                println!("shard {k}/{n_shards}: complete (solver_v{SOLVER_VERSION}), skipping");
+                println!("shard {k}/{n_shards}: complete (solver_v{}), skipping", solver_version());
                 continue;
             }
             let p_idx = pending.len();
@@ -995,11 +1054,11 @@ fn main() {
     let git_commit = current_git_commit();
     let skipped = SKIPPED_NONFINITE.load(Ordering::Relaxed);
     println!(
-        "DONE: {} spots in {:.1}s ({:.2} spots/s, mean_expl={:.3}% pot, mean_iters={:.0}, skipped_nonfinite={skipped}, solver_v{SOLVER_VERSION}, git={git_commit})",
+        "DONE: {} spots in {:.1}s ({:.2} spots/s, mean_expl={:.3}% pot, mean_iters={:.0}, skipped_nonfinite={skipped}, solver_v{sv}, git={git_commit})",
         total_done, el, (total_done as f64) / el.max(1e-6), sum_expl / n, sum_iters / n
     );
     let manifest = format!(
-        "{{\n  \"tool\": \"riverline-datagen\",\n  \"format\": \"RTSD v1\",\n  \"solver_version\": {SOLVER_VERSION},\n  \"git_commit\": \"{git_commit}\",\n  \"abstraction\": \"{abstraction_name}\",\n  \"abstraction_id\": {abstraction_id},\n  \"spots\": {spots},\n  \"seed_offset\": {seed_offset},\n  \"max_iters\": {iters},\n  \"target_expl_pct_pot\": {target_expl},\n  \"spr_range\": [{spr_min}, {spr_max}],\n  \"pot_range_bb\": [{pot_min}, {pot_max}],\n  \"rake_mode\": \"{}\",\n  \"sampler\": {sampler},\n  \"range_mix_pct\": {{\"realistic_asymmetric\": 30, \"realistic_balanced\": 20, \"recursive\": 30, \"nodelock\": 20}},\n  \"shard_size\": {shard_size},\n  \"mean_expl_pct_pot\": {:.4},\n  \"mean_iters_used\": {:.1},\n  \"skipped_nonfinite\": {skipped},\n  \"elapsed_s\": {el:.1}\n}}\n",
+        "{{\n  \"tool\": \"riverline-datagen\",\n  \"format\": \"RTSD v1\",\n  \"solver_version\": {sv},\n  \"git_commit\": \"{git_commit}\",\n  \"abstraction\": \"{abstraction_name}\",\n  \"abstraction_id\": {abstraction_id},\n  \"spots\": {spots},\n  \"seed_offset\": {seed_offset},\n  \"max_iters\": {iters},\n  \"target_expl_pct_pot\": {target_expl},\n  \"spr_range\": [{spr_min}, {spr_max}],\n  \"pot_range_bb\": [{pot_min}, {pot_max}],\n  \"rake_mode\": \"{}\",\n  \"sampler\": {sampler},\n  \"range_mix_pct\": {{\"realistic_asymmetric\": 30, \"realistic_balanced\": 20, \"recursive\": 30, \"nodelock\": 20}},\n  \"shard_size\": {shard_size},\n  \"mean_expl_pct_pot\": {:.4},\n  \"mean_iters_used\": {:.1},\n  \"skipped_nonfinite\": {skipped},\n  \"elapsed_s\": {el:.1}\n}}\n",
         if rake_mode == 1 { "cash" } else { "none" },
         sum_expl / n, sum_iters / n
     );

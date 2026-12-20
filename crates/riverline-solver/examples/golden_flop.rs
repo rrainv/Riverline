@@ -911,7 +911,9 @@ fn main() {
 
     // 4. Optional Neural MLP Strategy Evaluation (--lock-strategy)
     let mut mlp_line = String::from("null");
-    if let Some(ref strat_path) = lock_strategy_path {
+    // `--lock-strategy` takes one path or several separated by commas (one exact solve scores all).
+    let lock_paths: Vec<String> = lock_strategy_path.as_deref().map(|p| p.split(',').map(str::to_string).collect()).unwrap_or_default();
+    for strat_path in &lock_paths {
         let mlp_strat = load_locked_strategy_file(strat_path, exact.flop_nodes.len());
         let (mlp_oop_r, mlp_ip_r, mlp_mean_r) = score_locked_flop_regret(
             board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, eq_oop, eq_ip, &mlp_strat, iters, threads,
