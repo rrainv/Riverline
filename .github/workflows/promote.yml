@@ -1,0 +1,27 @@
+name: Promote release to stable
+
+# Makes an audit build (a pre-release) the stable "Latest" release, so installed copies
+# offer it as an update (AK-8). Same as `npm run release:promote -- vX.Y.Z`.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to promote (e.g. v0.3.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Promote
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: node tools/release-promote.mjs "$TAG"
