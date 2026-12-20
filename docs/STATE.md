@@ -37,13 +37,11 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 
 ## Open with the owner
 
-- Corrections to `docs/DECISIONS_REVIEW_2026-12-20.md` (then appended to `DECISIONS.md`).
-
-- Release channel: should every merged patch auto-update installed copies, or should friends get a slower "stable" channel?
-- Mac support: browser build link, or macOS bundle (Apple signing needs a paid developer account).
+Decisions review answered 2026-12-20 (`DECISIONS.md` AK). Still open:
+- Terminology clash: Play room and Personal Strategy "Game" are both «Игра» / «משחק» (`TERMINOLOGY.md`).
 - Imported night-pack hands and Observed Play statistics (`IDEA_BANK` #99).
 - Listening pass on the Kenney CC0 foley (`AG-1`); multi-spot preflop baseline sources (`ENGINE_SPEC_PREFLOP_MULTISPOT.md` `D1`).
-- Whether to delete the 72 local branches already merged into `main`.
+- Before any public release: repository private plus a releases-only host (`AK-11`); trademark and legal reading (A1.7, F16).
 
 ## Where things are
 

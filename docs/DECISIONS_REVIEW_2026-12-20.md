@@ -1,5 +1,7 @@
 # Decisions review (2026-12-20)
 
+**Answered 2026-12-20: the owner's calls are recorded in `DECISIONS.md` section AK.** This file stays as the record of the review.
+
 The owner asked to re-evaluate every decision because a lot has changed. This walks through `DECISIONS.md` section by section and says, for each entry, whether it still holds, drifted from what the app does, or is stale. **Nothing here changes a decision.** Mark the "Your call" column (keep / change to … / drop); the agreed changes are then appended to `DECISIONS.md` as one new section (the log is append-only).
 
 Status words used here: **Holds** (true in the app and still right), **Drifted** (the app no longer matches it), **Stale** (the reason no longer applies), **Done** (a proposal or question that has been settled by building it), **Open** (still needs the owner).

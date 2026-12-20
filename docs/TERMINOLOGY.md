@@ -81,9 +81,10 @@ Examples: button «Колл 2.5 bb» / «קול 2.5 bb»; history «BTN: рей�
 | Session report / Key moment | Отчёт о сессии / Ключевой момент | דוח סשן / רגע מפתח |
 | Saved / Learn / Coverage | Сохранённое / Обучение / Охват | שמורים / למידה / כיסוי |
 | Game night (Home Game workspace, user-facing) | Покерный вечер | ערב פוקר |
+| **Dock rooms** (`AK-1`): Home / Play / Solver / Review / Nights / Learn | Главная / Игра / Солвер / Разбор / Вечера / Обучение | בית / משחק / סולבר / סקירה / ערבים / למידה |
 | Private table (no rake) (Table rules preset) | Частный стол (без рейка) | שולחן פרטי (בלי רייק) |
 
-Notes: «раздача» is a played hand, «рука» means hole cards. «Круг» / «סבב» is how players describe going once around the table; «орбита» is rare in Russian.
+Open clash: the Play room («Игра» / «משחק») and the Personal Strategy **Game** («Игра» / «משחק») share one word in Russian and Hebrew; pick a different word for one of them. Notes: «раздача» is a played hand, «рука» means hole cards. «Круг» / «סבב» is how players describe going once around the table; «орбита» is rare in Russian.
 
 ## Conventions (decided)
 - **Hebrew gendered labels:** masculine default (e.g. «לא בטוח»), the common app convention.

@@ -18,7 +18,7 @@ You own this repository as **manager and maker**.
 ## 3. Rules that outrank everything else here
 
 1. **Use is the test.** A slice is done when the owner can use it for a real poker evening.
-2. **One authority per concept.** One equity engine, one outcome model, one hand format, one shorthand grammar, one component per control. If a second appears, merge it.
+2. **One authority per concept.** One equity engine, one solver (Rust; the TypeScript solvers are frozen and retire as WASM covers them, `AK-5`), one outcome model, one hand format, one shorthand grammar, one component per control. If a second appears, merge it.
 3. **No poker mathematics in interface code.** The interface asks `engine/` through its API and shows the answer.
 4. **Tokens only.** No hex colour, `rgb()`, millisecond literal or `cubic-bezier()` outside `tokens/` (including inline SVG `fill`/`stroke` attributes). `npm run check:raw` enforces it.
 5. **Components, not pages.** Fix a defect in the component (`src/ui/kit/`). Style components with CSS Modules (`*.module.css`) reading `tokens/tokens.css`. A room never styles or overrides a kit component from outside.
@@ -66,7 +66,7 @@ Inside an approved slice, do everything else without asking.
 
 ## 7. How work is shaped
 
-- **One slice at a time, one fresh session per slice.** A slice is one usable outcome. Do not stack multiple slices into one long chat; `docs/STATE.md` and `docs/DECISIONS.md` carry state between sessions.
+- **A slice or a wave.** A slice is one usable outcome. A wave is several slices on one branch with one plan and one report (`AK-7`). Big unrelated work gets its own session; `docs/STATE.md` and `docs/DECISIONS.md` carry state between sessions.
 - **Plan first** (`docs/SLICE_TEMPLATE.md`, at most one page): what the owner will be able to do; kit components used or added; engine calls; out of scope; risks; your questions with a recommendation each. Wait for the owner's yes.
 - **Build, gates, report, state, stop.** The report is five lines: what works now; gates run with output; what is not done; bugs logged; the one thing you need from the owner.
 - **Budget.** The plan states a size. When it is spent, stop and show what exists.
@@ -152,7 +152,7 @@ Both `audit:layout` and `audit:theme` accept `--room=<room[,room2]>` and `--only
 
 ## 13. Hard nos (reasons in `docs/DECISIONS.md`)
 
-Equity Layout B · poker maths in UI · a second engine for anything · porting the old `logic.js`, stylesheet or markup · source-shape tests · fake GTO, mastery, EV loss, personality labels, numeric confidence · streaks and engagement theatre · casino styling · real-time assistance · runtime LLM (local Web Worker postflop solver allowed per G1b/AMD-3) · synthesized placeholder sounds · a playful mascot or star-shaped bot marks · phone-first design · automatically changing the user's plan · cloud accounts or social features early · cutting the dock, the table-as-menu, XP and achievements, or the Lamp's moods · a ticket per bug.
+Equity Layout B · poker maths in UI · a second engine for anything · porting the old `logic.js`, stylesheet or markup · source-shape tests · fake GTO, mastery, EV loss, personality labels, numeric confidence · streaks and engagement theatre · casino styling · real-time assistance · runtime LLM (local Web Worker postflop solver allowed per G1b/AMD-3) · synthesized placeholder sounds · a playful mascot or star-shaped bot marks · phone-first design · automatically changing the user's plan · cloud accounts or social features early · cutting the dock, the table-as-menu, or the Lamp's moods · a ticket per bug.
 
 ## 14. Where things are
 

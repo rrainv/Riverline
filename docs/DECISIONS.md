@@ -439,3 +439,22 @@ Full table: `reference/GEMINI_TRIAGE_2026-11-13.md`. The review itself: `referen
 - **`AJ-2` Turn and river solvers stay on DCFR:** PCFR+ needed 206 iterations against DCFR's 116 to reach 0.35% pot on 44 spots. Do not revisit without a new measurement.
 - **`AJ-3` The flop solver keeps per-leaf, alternating updates:** simultaneous updates are 2.1–2.4x faster per iteration but scored worse on the monotone golden flop. Retest on the step 9 flop suite with the v2 student.
 - **`AJ-4` The flop all-in matrix stays as it is:** its setup is 0.04–1.1% of a flop solve.
+
+## AK. Owner's decisions review (2026-12-20, from `DECISIONS_REVIEW_2026-12-20.md`)
+
+Every row marked Keep/Holds in the review stays as written. Changes:
+
+- **`AK-1` Two equal front doors.** Home gives "Play now" (Sandbox and Play, no hands needed) and "Your hands" (record, review, drill) equal weight. Riverline is an all-round tool, not only its core loop. The dock stays Home, Play, Solver, Review, Nights, Learn (supersedes A3.1's eight rooms; Equity lives in Solver, Hand in Review). Niche modes (Orbit, Gauntlet, ICM, push/fold) live inside the Play lobby, not on Home. Nothing is deleted. Replaces the `D-new-4` proposal.
+- **`AK-2` Home stays the card room as built** (felt, warm-up, progress wing), adjusted only by `AK-1` (supersedes A3.3's coach layout).
+- **`AK-3` XP, stickers and achievements move to `IDEA_BANK`.** Removed from the hard-no list (B17, `AGENTS.md` 13) and from A2.12; never built.
+- **`AK-4` Onboarding is the Lamp tour.** The short diagnostic (A2.14) becomes a post-beta idea in `IDEA_BANK`.
+- **`AK-5` Rust is the one solver authority.** New solver work lands in Rust (native, and WASM for the browser). The TypeScript solvers are frozen to bug fixes and retired street by street as WASM exports appear (river already). Resolves the second-engine break of B6 (`D-new-2`).
+- **`AK-6` Bet menu and model:** a neural flop solve uses the menu the model was trained on (`golden_v2`: 33/75/125% pot, raise cap 1), which is the default preset; a custom menu solves without the neural leaf and the panel says why (`D-new-3`).
+- **`AK-7` Waves are a normal way to work** alongside single slices: several slices on one branch, one plan, one report. Big unrelated work still gets its own session (`AGENTS.md` 7, supersedes the one-slice-per-session rule and `AH-1`'s "one-off").
+- **`AK-8` Release channels.** Tag builds stay the owner's audit builds. From v0.3.0 friends get only builds the owner promotes to a stable channel (`D-new-1`, amended).
+- **`AK-9` Mac friends use the browser build** for the beta; no macOS bundle (F6 stays: Tauri, Windows only).
+- **`AK-10` `.rlm` model files are for integrity only:** a signature that the file is the owner's and unmodified; no licensing or obfuscation purpose (AF-5).
+- **`AK-11` Closed source is the long-term intent; the repository stays public for now.** `rrainv/Riverline` is public today; making it private needs a public releases-only host for the updater, a token for Colab and accepts CI minute limits. Do it before any public release (F3).
+- **`AK-12` Stale entries:** A1.8, S9 and S10 (Gemini owns the repo) are replaced by "whichever coding agent the owner runs follows `AGENTS.md`". A2.11 reads "Game night records, including a dealer-assist view; it never plays or advises". B7 reads as amended by `G1b`/`AMD-3`: local on-device solver allowed, no LLM at runtime. A3.13, C19, C20, E18 and F7 are dropped. F1, F2, F4, F6, F8, F9, F11, F12, F14, F15 are closed. E2–E5, E7, E10–E14 are done; E6, E8, E15–E16 are tracked in `IDEA_BANK`.
+- **`AK-13` Merged local branches may be deleted** (owner yes, 2026-12-20); branches not merged into `main` are kept. The 72 listed in the review had already been removed.
+
