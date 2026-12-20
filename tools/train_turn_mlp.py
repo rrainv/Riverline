@@ -484,6 +484,20 @@ class TurnCfvDeepSets(TurnCfvBase):
         self.norms = nn.ModuleList([nn.LayerNorm(width) for _ in range(rounds)])
         self.head = nn.Sequential(nn.Linear(2 * width, width), nn.SiLU(), nn.Linear(width, 2))
 
+    @staticmethod
+    def _cat_linear(lin: nn.Linear, e: torch.Tensor, ctx: torch.Tensor, extra: torch.Tensor | None = None) -> torch.Tensor:
+        """`lin(cat([e, ctx broadcast over combos, extra]))` without building the broadcast copy.
+
+        Uses column slices of the same weight matrix, so checkpoints and exports are unchanged;
+        the shared `ctx` term is computed once per row instead of once per combo.
+        """
+        w = lin.weight
+        we, wc = e.shape[-1], ctx.shape[-1]
+        out = F.linear(e, w[:, :we])
+        if extra is not None:
+            out = out + F.linear(extra, w[:, we + wc :])
+        return out + F.linear(ctx, w[:, we : we + wc], lin.bias)[:, None, :]
+
     def forward(self, x, oop_r, ip_r, unblocked, return_embedding: bool = False, return_rake: bool = False):
         B = x.shape[0]
         board = x[:, 2 * NUM_COMBOS : 2 * NUM_COMBOS + 52]
@@ -509,8 +523,9 @@ class TurnCfvDeepSets(TurnCfvBase):
             pool_o = torch.einsum("bn,bnw->bw", w_o, e)
             pool_i = torch.einsum("bn,bnw->bw", w_i, e)
             ctx = ctx + ctx_mlp(torch.cat([pool_o, pool_i, ctx], dim=1))
-            e = norm(e + upd_mlp(torch.cat([e, ctx[:, None, :].expand(-1, NUM_COMBOS, -1), reaches], dim=2))) * unblocked[:, :, None]
-        raw = self.head(torch.cat([e, ctx[:, None, :].expand(-1, NUM_COMBOS, -1)], dim=2))  # [B,1326,2]
+            upd = upd_mlp[2](upd_mlp[1](self._cat_linear(upd_mlp[0], e, ctx, reaches)))
+            e = norm(e + upd) * unblocked[:, :, None]
+        raw = self.head[2](self.head[1](self._cat_linear(self.head[0], e, ctx)))  # [B,1326,2]
         po, pi, rk = self._project(raw[..., 0], raw[..., 1], x, oop_r, ip_r, unblocked, ctx)
         return self._pack(po, pi, ctx, rk, return_embedding, return_rake)
 
@@ -533,6 +548,7 @@ def compute_loss(
     ip_y: torch.Tensor,
     unblocked: torch.Tensor,
     inv_scale: torch.Tensor | None = None,
+    uniform_weight: float = 0.35,
 ) -> torch.Tensor:
     # Masked Huber loss on ALL 1,128 unblocked combos + range-weighted focus.
     # When `inv_scale` is provided (e.g. `1/(1+spr)` for `pot_plus_stack` normalization),
@@ -551,7 +567,25 @@ def compute_loss(
 
     unb_denom = unblocked.sum(dim=1, keepdim=True).clamp_min(1.0)
     uniform_loss = (((err_oop + err_ip) * unblocked) / unb_denom).sum(dim=1).mean()
-    return 0.65 * weighted_loss + 0.35 * uniform_loss
+    # `uniform_weight` is the share of the loss spent on every unblocked combo equally (the rest is
+    # range-weighted). 0.35 reproduces the trained models; lower values focus on combos in range.
+    return (1.0 - uniform_weight) * weighted_loss + uniform_weight * uniform_loss
+
+
+def loss_inv_scale(x: torch.Tensor, loss_norm: str, loss_scale: str) -> torch.Tensor | None:
+    """Per-row loss scale for `pot_plus_stack`: `1/(1+SPR)` (`linear`) or its square root (`sqrt`,
+    which keeps more gradient on deep spots)."""
+    if loss_norm != "pot_plus_stack":
+        return None
+    inv = x[:, 2 * NUM_COMBOS + 52 + 1 : 2 * NUM_COMBOS + 52 + 2]
+    return inv.sqrt() if loss_scale == "sqrt" else inv
+
+
+def rake_loss_term(rake_hat: torch.Tensor, rake_true: torch.Tensor, kind: str) -> torch.Tensor:
+    """`l1` reproduces the trained models; `huber` matches the scale of the CFV loss."""
+    if kind == "huber":
+        return F.huber_loss(rake_hat, rake_true, delta=0.15)
+    return (rake_hat - rake_true).abs().mean()
 
 
 @torch.no_grad()
@@ -566,33 +600,42 @@ def evaluate_with_g_averaging(model: TurnCfvMlp, val_ds: TurnShardDataset, devic
     y_pred_all = []
     embeddings = []
 
-    for idx in range(len(val_ds)):
-        rec = val_ds._get_rec(idx)
-        g_perms = board_canonical_and_stabilizer(rec["board"])
-        acc_oop = np.zeros(NUM_COMBOS, dtype=np.float64)
-        acc_ip = np.zeros(NUM_COMBOS, dtype=np.float64)
-        emb_acc = None
+    # Every (record, stabilizer permutation) row is run in batches of `batch_rows`, then averaged
+    # back per record in the original suit space: orig[old] = pred[perm_k[old]].
+    batch_rows = 256
+    n_rec = len(val_ds)
+    recs = [val_ds._get_rec(i) for i in range(n_rec)]
+    rows = [(i, p) for i in range(n_rec) for p in board_canonical_and_stabilizer(recs[i]["board"])]
+    acc_oop_all = np.zeros((n_rec, NUM_COMBOS), dtype=np.float64)
+    acc_ip_all = np.zeros((n_rec, NUM_COMBOS), dtype=np.float64)
+    emb_all = None
+    n_perm = np.zeros(n_rec, dtype=np.int64)
+    for start in range(0, len(rows), batch_rows):
+        chunk = rows[start : start + batch_rows]
+        enc = [val_ds.encode_record(recs[i], p) for i, p in chunk]
+        tx = torch.from_numpy(np.stack([e[0] for e in enc])).to(device)
+        toop = torch.from_numpy(np.stack([e[1] for e in enc])).to(device)
+        tip = torch.from_numpy(np.stack([e[2] for e in enc])).to(device)
+        tunb = torch.from_numpy(np.stack([e[5] for e in enc])).to(device)
+        po, pi, emb = model(tx, toop, tip, tunb, return_embedding=True)
+        po_np = po.float().cpu().numpy()
+        pi_np = pi.float().cpu().numpy()
+        emb_np = emb.float().cpu().numpy()
+        if emb_all is None:
+            emb_all = np.zeros((n_rec, emb_np.shape[1]), dtype=np.float64)
+        for k, (i, p) in enumerate(chunk):
+            perm_k = PERM_COMBO[p]
+            acc_oop_all[i] += po_np[k][perm_k]
+            acc_ip_all[i] += pi_np[k][perm_k]
+            emb_all[i] += emb_np[k]
+            n_perm[i] += 1
 
-        for p_idx in g_perms:
-            x, oop_r, ip_r, _, _, unblocked = val_ds.encode_record(rec, p_idx)
-            tx = torch.from_numpy(x).unsqueeze(0).to(device)
-            toop = torch.from_numpy(oop_r).unsqueeze(0).to(device)
-            tip = torch.from_numpy(ip_r).unsqueeze(0).to(device)
-            tunb = torch.from_numpy(unblocked).unsqueeze(0).to(device)
-            po, pi, emb = model(tx, toop, tip, tunb, return_embedding=True)
-            po_np = po.squeeze(0).cpu().numpy()
-            pi_np = pi.squeeze(0).cpu().numpy()
-            # Map predictions back to original suit space: orig[old] = pred[perm_k[old]]
-            perm_k = PERM_COMBO[p_idx]
-            acc_oop += po_np[perm_k]
-            acc_ip += pi_np[perm_k]
-            emb_np = emb.squeeze(0).cpu().numpy()
-            emb_acc = emb_np if emb_acc is None else (emb_acc + emb_np)
-
-        inv_g = 1.0 / len(g_perms)
-        pred_oop = acc_oop * inv_g
-        pred_ip = acc_ip * inv_g
-        embeddings.append(emb_acc * inv_g)
+    for idx in range(n_rec):
+        rec = recs[idx]
+        inv_g = 1.0 / n_perm[idx]
+        pred_oop = acc_oop_all[idx] * inv_g
+        pred_ip = acc_ip_all[idx] * inv_g
+        embeddings.append(emb_all[idx] * inv_g)
 
         true_oop = rec["oop_cfv"].astype(np.float64)
         true_ip = rec["ip_cfv"].astype(np.float64)
@@ -681,6 +724,25 @@ def fit_ood_detector(model, loader, val_ds, device, out_path: str, max_samples: 
     return lw, val_mahal, ood_path
 
 
+def selftest_factored_layers() -> None:
+    """The factored first layers must equal `lin(cat([e, ctx, extra]))` (float rounding only)."""
+    torch.manual_seed(0)
+    B, W = 3, 32
+    lin = nn.Linear(2 * W + 2, W)
+    e = torch.randn(B, NUM_COMBOS, W)
+    ctx = torch.randn(B, W)
+    extra = torch.randn(B, NUM_COMBOS, 2)
+    ref = lin(torch.cat([e, ctx[:, None, :].expand(-1, NUM_COMBOS, -1), extra], dim=2))
+    got = TurnCfvDeepSets._cat_linear(lin, e, ctx, extra)
+    head = nn.Linear(2 * W, W)
+    ref2 = head(torch.cat([e, ctx[:, None, :].expand(-1, NUM_COMBOS, -1)], dim=2))
+    got2 = TurnCfvDeepSets._cat_linear(head, e, ctx)
+    d = max(float((ref - got).abs().max()), float((ref2 - got2).abs().max()))
+    print(f"selftest: max |factored - concatenated| = {d:.2e}")
+    assert d < 1e-4, d
+    print("selftest: ok")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Train Riverline Turn CFV MLP on GTX 1660 Super")
     parser.add_argument("--train", nargs="+", required=True, help="Training .rtsd shard path(s) or globs")
@@ -708,6 +770,14 @@ def main():
     parser.add_argument("--ds-width", type=int, default=128, help="DeepSets per-combo width")
     parser.add_argument("--ds-rounds", type=int, default=2, help="DeepSets pooling rounds")
     parser.add_argument("--rake-loss", type=float, default=1.0, help="Weight of the expected-rake head loss")
+    parser.add_argument("--rake-loss-kind", choices=("l1", "huber"), default="l1",
+                        help="l1 reproduces trained models; huber (with --rake-loss 0.1) matches the CFV loss scale")
+    parser.add_argument("--loss-scale", choices=("linear", "sqrt"), default="linear",
+                        help="pot_plus_stack scale: 1/(1+SPR) (linear) or 1/sqrt(1+SPR) (keeps gradient on deep spots)")
+    parser.add_argument("--uniform-weight", type=float, default=0.35,
+                        help="Share of the loss on all unblocked combos equally (0.35 = trained models)")
+    parser.add_argument("--selftest", action="store_true",
+                        help="Check the factored DeepSets layers against the concatenated form, then exit")
     parser.add_argument(
         "--loss-norm",
         choices=("pot", "pot_plus_stack"),
@@ -716,6 +786,9 @@ def main():
     )
     parser.add_argument("--out", type=str, default="models/turn_mlp_v1.pt")
     args = parser.parse_args()
+    if args.selftest:
+        selftest_factored_layers()
+        return
 
     train_paths = sorted(p for pat in args.train for p in (glob.glob(pat) or [pat]))
     val_paths = sorted(p for pat in args.val for p in (glob.glob(pat) or [pat]))
@@ -786,11 +859,11 @@ def main():
             opt.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=(device.type == "cuda"), dtype=amp_dtype):
                 po, pi, rake_hat = model(x, oop_r, ip_r, unb, return_rake=True)
-                inv_scale = x[:, 2 * NUM_COMBOS + 52 + 1 : 2 * NUM_COMBOS + 52 + 2] if args.loss_norm == "pot_plus_stack" else None
-                loss = compute_loss(po, pi, oop_r, ip_r, oop_y, ip_y, unb, inv_scale=inv_scale)
+                inv_scale = loss_inv_scale(x, args.loss_norm, args.loss_scale)
+                loss = compute_loss(po, pi, oop_r, ip_r, oop_y, ip_y, unb, inv_scale=inv_scale, uniform_weight=args.uniform_weight)
                 if args.zero_sum == "valid_opp" and args.rake_loss > 0:
                     rake_true = model.rake_target(oop_y, ip_y, oop_r, ip_r)
-                    loss = loss + args.rake_loss * (rake_hat - rake_true).abs().mean()
+                    loss = loss + args.rake_loss * rake_loss_term(rake_hat, rake_true, args.rake_loss_kind)
             scaler.scale(loss).backward()
             if args.grad_clip > 0.0:
                 scaler.unscale_(opt)

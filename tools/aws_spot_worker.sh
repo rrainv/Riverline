@@ -10,7 +10,9 @@
 #
 # Safety:
 #   - Uses EC2 Instance Profile (no static AWS keys on disk).
-#   - Syncs finished 5,000-spot shards to S3 every 60s and on Spot 2-min interruption notice.
+#   - Syncs finished 1,000-spot shards to S3 every 60s. On a Spot 2-minute interruption notice it
+#     touches a stop file: datagen finishes the spots in flight, saves each unfinished shard as a
+#     `.partial` file, exits, and everything is synced; the next run resumes from the partials.
 #   - Auto-shuts down the instance on completion (`AUTO_SHUTDOWN=1` by default) so $0 is wasted idle.
 #   - Validation seeds live at 9,000,000; training seeds must stay strictly below 9,000,000.
 
@@ -22,7 +24,9 @@ S3_BUCKET="${S3_BUCKET:?Set S3_BUCKET (e.g. riverline-datagen-viktor)}"
 NODE_ID="${NODE_ID:-$(hostname)}"
 SEED_OFFSET="${SEED_OFFSET:-1000000}"
 SPOTS="${SPOTS:-100000}"
-SHARD_SIZE="${SHARD_SIZE:-5000}"
+SHARD_SIZE="${SHARD_SIZE:-1000}"
+# v3: suit-symmetric ranges, realistic stack depths, early stop for low SPR. v2 reproduces the 2026-12 burst.
+SAMPLER="${SAMPLER:-v3}"
 ITERS="${ITERS:-150}"
 TARGET_EXPL="${TARGET_EXPL:-0.35}"
 BRANCH="${BRANCH:-main}"
@@ -41,7 +45,7 @@ echo "Mode:        ${MODE}"
 echo "Node ID:     ${NODE_ID}"
 echo "Arch:        $(uname -m) | CPUs: $(nproc)"
 echo "S3 Bucket:   s3://${S3_BUCKET}/golden_v2/${NODE_ID}/"
-echo "Seed Offset: ${SEED_OFFSET} | Spots: ${SPOTS} | Iters: ${ITERS} | TargetExpl: ${TARGET_EXPL}"
+echo "Seed Offset: ${SEED_OFFSET} | Spots: ${SPOTS} | Iters: ${ITERS} | TargetExpl: ${TARGET_EXPL} | Sampler: ${SAMPLER} | Shard: ${SHARD_SIZE}"
 
 # 1. Install build toolchain & AWS CLI if missing
 export DEBIAN_FRONTEND=noninteractive
@@ -85,11 +89,14 @@ cargo build --release --manifest-path crates/riverline-solver/Cargo.toml --examp
 BIN="${WORK_DIR}/crates/riverline-solver/target/release/examples/datagen"
 
 # 3. Pull any already-completed shards from S3 so interrupted Spot runs resume seamlessly
-aws s3 sync "s3://${S3_BUCKET}/golden_v2/${NODE_ID}/" "${DATA_DIR}/" --exclude "worker.log" || true
+aws s3 sync "s3://${S3_BUCKET}/golden_v2/${NODE_ID}/" "${DATA_DIR}/" --exclude "worker.log" --exclude "STOP" || true
+
+STOP_FILE="${DATA_DIR}/STOP"
+rm -f "${STOP_FILE}"
 
 # 4. Background S3 uploader + EC2 Spot 2-minute interruption watcher
 sync_to_s3() {
-  aws s3 sync "${DATA_DIR}/" "s3://${S3_BUCKET}/golden_v2/${NODE_ID}/" --exclude "*.tmp" || true
+  aws s3 sync "${DATA_DIR}/" "s3://${S3_BUCKET}/golden_v2/${NODE_ID}/" --exclude "*.tmp" --exclude "STOP" || true
 }
 
 (
@@ -102,7 +109,12 @@ sync_to_s3() {
     if [ -n "${TOKEN}" ]; then
       HTTP_CODE="$(curl -s -m 2 -o /dev/null -w "%{http_code}" -H "X-aws-ec2-metadata-token: ${TOKEN}" "http://169.254.169.254/latest/meta-data/spot/instance-action" || true)"
       if [ "${HTTP_CODE}" = "200" ]; then
-        echo "[SPOT WARNING] 2-minute interruption notice received! Flushing finished shards to S3..."
+        echo "[SPOT WARNING] 2-minute interruption notice: asking datagen to stop and save partial shards..."
+        touch "${STOP_FILE}"
+        for _ in $(seq 1 20); do
+          pgrep -f "examples/datagen" >/dev/null 2>&1 || break
+          sleep 5
+        done
         sync_to_s3
         exit 0
       fi
@@ -141,6 +153,8 @@ if [ "${MODE}" = "bakeoff" ]; then
     --spr-min 0.1 --spr-max 25 \
     --pot-min 4 --pot-max 120 \
     --seed-offset "${SEED_OFFSET}" \
+    --sampler "${SAMPLER}" \
+    --stop-file "${STOP_FILE}" \
     --threads "$(nproc)"
 else
   echo "=== Running BURST (${SPOTS} golden_v2 spots, shard=${SHARD_SIZE}) ==="
@@ -155,6 +169,8 @@ else
     --spr-min 0.1 --spr-max 25 \
     --pot-min 4 --pot-max 120 \
     --seed-offset "${SEED_OFFSET}" \
+    --sampler "${SAMPLER}" \
+    --stop-file "${STOP_FILE}" \
     --threads "$(nproc)"
 fi
 T_END="$(date +%s)"

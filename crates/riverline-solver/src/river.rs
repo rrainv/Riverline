@@ -636,102 +636,28 @@ impl RiverSolverCore {
         let avg_by_node: Vec<Vec<f64>> = (0..n_nodes).map(|id| self.avg_strategy_for_node(id)).collect();
         let (oop_ev_bb, ip_ev_bb) = self.eval_avg_strategy_ev(&avg_by_node);
 
-        fn eval_pairwise_terminal(
-            this: &RiverSolverCore,
-            node_id: usize,
-            traverser: u8,
-            opp_reach: &[f64],
-        ) -> Vec<f64> {
-            let r = this.r;
-            let node = &this.nodes[node_id];
-            let is_fold = node.terminal_reason == 0;
-            let rake_bb = this.compute_rake(node.invest0, node.invest1, !is_fold);
-            let mut cfv = vec![0.0; r];
-
-            if is_fold {
-                let payoff = if node.player == 0 {
-                    if traverser == 0 {
-                        -node.invest0
-                    } else {
-                        this.pot_bb + node.invest0 - rake_bb
-                    }
-                } else if traverser == 0 {
-                    this.pot_bb + node.invest1 - rake_bb
-                } else {
-                    -node.invest1
-                };
-                for i in 0..r {
-                    let a0 = this.card0[i];
-                    let a1 = this.card1[i];
-                    let mut sum_opp = 0.0;
-                    for j in 0..r {
-                        let w = opp_reach[j];
-                        if w == 0.0 {
-                            continue;
-                        }
-                        let b0 = this.card0[j];
-                        let b1 = this.card1[j];
-                        if a0 == b0 || a0 == b1 || a1 == b0 || a1 == b1 {
-                            continue;
-                        }
-                        sum_opp += w;
-                    }
-                    cfv[i] = payoff * sum_opp;
-                }
-                return cfv;
-            }
-
-            let commit = node.invest0;
-            let win_payoff = this.pot_bb + commit - rake_bb;
-            let tie_payoff = (this.pot_bb - rake_bb) * 0.5;
-            let lose_payoff = -commit;
-
-            for i in 0..r {
-                let a0 = this.card0[i];
-                let a1 = this.card1[i];
-                let my_score = this.scores[i];
-                let mut acc = 0.0;
-                for j in 0..r {
-                    let w = opp_reach[j];
-                    if w == 0.0 {
-                        continue;
-                    }
-                    let b0 = this.card0[j];
-                    let b1 = this.card1[j];
-                    if a0 == b0 || a0 == b1 || a1 == b0 || a1 == b1 {
-                        continue;
-                    }
-                    let opp_score = this.scores[j];
-                    if my_score > opp_score {
-                        acc += w * win_payoff;
-                    } else if my_score < opp_score {
-                        acc += w * lose_payoff;
-                    } else {
-                        acc += w * tie_payoff;
-                    }
-                }
-                cfv[i] = acc;
-            }
-            cfv
-        }
-
+        // Terminal values use the same O(R) card-removal evaluator as the DCFR traversal
+        // (was an O(R^2) pairwise loop with identical payoffs).
         fn br_cfv(
-            this: &RiverSolverCore,
+            this: &mut RiverSolverCore,
             avg_by_node: &[Vec<f64>],
             node_id: usize,
             br_player: u8,
             opp_reach: &[f64],
         ) -> Vec<f64> {
             let r = this.r;
-            let node = &this.nodes[node_id];
-            if node.is_terminal {
-                return eval_pairwise_terminal(this, node_id, br_player, opp_reach);
+            if this.nodes[node_id].is_terminal {
+                let mut cfv = vec![0.0; r];
+                this.eval_terminal_cfv(node_id, br_player, opp_reach, &mut cfv);
+                return cfv;
             }
-            let na = node.action_next.len();
-            if node.player == br_player {
+            let player = this.nodes[node_id].player;
+            let kids = this.nodes[node_id].action_next.clone();
+            let na = kids.len();
+            if player == br_player {
                 let mut best = vec![f64::NEG_INFINITY; r];
                 for a in 0..na {
-                    let child = br_cfv(this, avg_by_node, node.action_next[a], br_player, opp_reach);
+                    let child = br_cfv(this, avg_by_node, kids[a], br_player, opp_reach);
                     for i in 0..r {
                         if child[i] > best[i] {
                             best[i] = child[i];
@@ -748,7 +674,7 @@ impl RiverSolverCore {
                 for j in 0..r {
                     next_opp[j] = opp_reach[j] * avg[base + j];
                 }
-                let child = br_cfv(this, avg_by_node, node.action_next[a], br_player, &next_opp);
+                let child = br_cfv(this, avg_by_node, kids[a], br_player, &next_opp);
                 for i in 0..r {
                     out[i] += child[i];
                 }
@@ -756,8 +682,10 @@ impl RiverSolverCore {
             out
         }
 
-        let oop_br_cfv = br_cfv(self, &avg_by_node, 0, 0, &self.ip_prior);
-        let ip_br_cfv = br_cfv(self, &avg_by_node, 0, 1, &self.oop_prior);
+        let ip_prior = self.ip_prior.clone();
+        let oop_prior = self.oop_prior.clone();
+        let oop_br_cfv = br_cfv(self, &avg_by_node, 0, 0, &ip_prior);
+        let ip_br_cfv = br_cfv(self, &avg_by_node, 0, 1, &oop_prior);
         let mut oop_br_sum = 0.0;
         let mut ip_br_sum = 0.0;
         for i in 0..self.r {

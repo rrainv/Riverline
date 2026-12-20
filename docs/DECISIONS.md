@@ -424,3 +424,11 @@ Full table: `reference/GEMINI_TRIAGE_2026-11-13.md`. The review itself: `referen
 - **`AH-4` One navigation level per room:** the Postflop Lab's Solver / Playbook / ICM parts are tabs in the Solver room strip (state in `strategyStore.postflopLabTabSignal`), not an inner switch.
 - **`AH-5` Room width:** Play and Learn grow to `--room-max` (1760px) instead of a fixed 1120px cap. Settings keeps 1120px: it is a form, and widening it broke tab centring.
 - **`AH-6` Docs hygiene (2026-12-20):** `STATE.md` is a snapshot under about 8 KB, replaced rather than appended; its history moved to `docs/archive/`. One current solver plan (`SOLVER_PLAN.md`); superseded solver critiques, one-off audits and playtests live in `docs/archive/`.
+
+## AI. Solver audit applied (2026-12-20)
+
+- **`AI-1` Desktop release builds use thin LTO** (owner: build time matters less than speed). Full release build measured at 6 min 11 s.
+- **`AI-2` Preflop EQR tables regenerated** with the corrected `t^gamma` DCFR averaging (owner yes; 21 s, largest change 0.5 percentage points).
+- **`AI-3` New datagen runs use sampler v3** (suit-symmetric ranges, stack and pot sampled together, early stop for low SPR) with 1,000-spot shards and the interruption stop file. Sampler v2 stays available and reproduces existing data byte for byte; the sampler version is stored in every shard header.
+- **`AI-4` No zero-reach pruning in DCFR:** measured on 44 spots it saved no time and doubled exploitability. Do not re-add without a new measurement.
+- **`AI-5` Training loss changes stay behind flags** until a Colab A/B on the same data shows they lower validation error; defaults reproduce the trained models.
