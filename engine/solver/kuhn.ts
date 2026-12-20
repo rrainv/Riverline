@@ -106,7 +106,7 @@ export function solveKuhnDcfr(iterations = 1500): KuhnSolveResult {
   for (let t = 1; t <= iterations; t += 1) {
     const posDisc = t === 1 ? 1 : Math.pow(t - 1, 1.5) / (Math.pow(t - 1, 1.5) + 1);
     const negDisc = t === 1 ? 1 : 0.5;
-    const stratWeight = Math.pow(t / (t + 1), 2);
+    const stratWeight = Math.pow(t, 2);
     for (let c0 = 0; c0 < 3; c0 += 1) {
       for (let c1 = 0; c1 < 3; c1 += 1) {
         if (c0 === c1) continue;

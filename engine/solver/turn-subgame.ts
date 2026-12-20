@@ -807,7 +807,7 @@ export function createTurnSolverSession(
       const posDisc =
         t === 1 ? 1 : Math.pow(t - 1, params.alpha) / (Math.pow(t - 1, params.alpha) + 1);
       const negDisc = t === 1 ? 1 : 0.5;
-      const stratWeight = Math.pow(t / (t + 1), params.gamma);
+      const stratWeight = Math.pow(t, params.gamma);
       traverseTurn(0, 0, ones, ipPrior, posDisc, negDisc, stratWeight, scratch);
       traverseTurn(0, 1, ones, oopPrior, posDisc, negDisc, stratWeight, scratch);
     }

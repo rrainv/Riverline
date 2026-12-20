@@ -328,7 +328,7 @@ export function solveRiverSubgameExactIcm(
   for (let t = 1; t <= params.iterations; t += 1) {
     const posDisc = t === 1 ? 1 : Math.pow(t - 1, params.alpha) / (Math.pow(t - 1, params.alpha) + 1);
     const negDisc = t === 1 ? 1 : params.beta === 0 ? 0.5 : Math.pow(t - 1, params.beta) / (Math.pow(t - 1, params.beta) + 1);
-    const stratW = Math.pow(t / (t + 1), params.gamma);
+    const stratW = Math.pow(t, params.gamma);
     traverse(0, 0, ones, combos.ipPrior, posDisc, negDisc, stratW, scratchCfv);
     traverse(0, 1, ones, combos.oopPrior, posDisc, negDisc, stratW, scratchCfv);
   }
