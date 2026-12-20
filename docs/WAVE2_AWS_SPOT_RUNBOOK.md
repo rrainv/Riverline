@@ -55,8 +55,9 @@ Launch **4 Spot instances** of the winning type (`c7g.16xlarge` or `c7a.16xlarge
 | Burst 1 (2026-12-19) | `c7g-node2` | `1500000` | `125000` | `1,500,000 .. 1,624,999` |
 | Local v2 train | (5700X) | `2000000` | `25000` | `2,000,000 .. 2,024,999` |
 | Validation | (5700X) | `9000000` | `2000` | `9,000,000 .. 9,001,999` |
+| Local benchmarks only (not training data) | (Ryzen) | `7000000`, `7100000` | small | `7,000,000 .. 7,199,999` reserved |
 
-**Next free offsets:** start new nodes at `3000000`, `3500000`, `4000000`, `4500000` (up to 499,999 spots each). Use `ITERS=150 TARGET_EXPL=0.35`, the same as burst 1.
+**Next free offsets (round 2, 2026-12-20 plan):** the bakeoff of the new code uses `3000000` (2,000 spots). Round 2 nodes start at `3100000`, `3600000`, `4100000`, `4600000` (up to 499,999 spots each). Use `ITERS=150 TARGET_EXPL=0.35` as in burst 1, plus `SAMPLER=v3` (the worker's default now) and the default 1,000-spot shards. Burst 1 was sampler v2; keep the sampler version with each dataset (it is in the shard header and manifest).
 
 **User data template (change `NODE_ID` and `SEED_OFFSET` per box):**
 ```bash

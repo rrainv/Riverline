@@ -13,10 +13,12 @@ The one current solver plan. History and the audits behind it are in `docs/archi
 | `golden_v1` shards | various | 105k | ~0.5–0.7 (pre-`F5`) | 2026-12-12 |
 | `turn_val_v2_400it` | 9,000,000+ | 2,000 | 0.069 | 2026-12-18, local |
 | `turn_train_v2_local` | 2,000,000+ | 25,000 | 0.677 (100 iters, cap hit) | 2026-12-18/19, local |
-| AWS `c7g-node1` | 1,000,000+ | 125,000 | 0.36 (150 iters, target 0.35) | 2026-12-19/20, running |
-| AWS `c7g-node2` | 1,500,000+ | 125,000 | ~0.36 | 2026-12-19/20, running |
+| AWS `c7g-node1` | 1,000,000+ | 125,000 | 0.36 (150 iters, target 0.35) | 2026-12-19/20, sampler v2 |
+| AWS `c7g-node2` | 1,500,000+ | 125,000 | ~0.36 | 2026-12-19/20, sampler v2 |
 
-Both AWS nodes: 1.8 spots/s each, started 19:04 UTC Dec 19, expected done about 14:30 UTC Dec 20. Estimated cost of the burst $19–25 (spot price model, check billing).
+AWS burst at 10:18 UTC Dec 20: 99k of 125k spots per node, 19 shards each in S3, 1.8 spots/s, about 4 hours left (done about 14:30 UTC). Estimated cost $19–25 (spot price model, check billing). Its data is valid; the sampler v2 stack mix (38% of spots deeper than 150 bb effective) only makes it less efficient, not wrong.
+
+**Measured 2026-12-20 (44 spots, AWS flags, 22 threads, Ryzen):** old code 325 s; new turn core 188 s (1.73x) with sampler v2; sampler v3 on its deeper, more realistic spots 180 s with fewer iterations (112 vs 120). Label noise between two equally valid solves (float-rounding change only): mean 0.07% pot, p99 0.7% pot, so far below model error (1.6%).
 
 **Models (Drive `Riverline/models`), all trained on `golden_v1`:**
 
@@ -37,26 +39,40 @@ Both AWS nodes: 1.8 spots/s each, started 19:04 UTC Dec 19, expected done about 
 
 ## 3. The plan, in order (each step has a gate)
 
-1. **When the burst ends ($0).** Stop both instances. Copy the 50 shards (~5 GB) from S3 to Drive `Riverline/data`. Update the runbook seed table with the offsets actually used (node1 1,000,000; node2 1,500,000; local 2,000,000).
-2. **Runtime gate for DeepSets ($0, desktop).** Export B2 to ONNX, run `src-tauri/examples/bench_flop_ort.rs` at batch 49, FP32 and INT8 `keep_edges`.
-   Gate: if DeepSets is within the flop latency budget, the shipping model is a DeepSets model and student distillation is dropped.
-3. **v2 teacher and data curve on Colab (about 120–180 CU).** Same B2 shape on the 250k AWS spots, scored on `turn_val_v2_400it`: (a) 62k / 125k / 250k subsets, (b) one wider variant (w256, 3 rounds), (c) 250k plus the 25k local set (noisier labels) to see if it helps.
-   Gate: if error still falls from 125k to 250k, more data pays; go to step 5. If it is flat, skip step 5.
-4. **On-policy turn ranges ($0, code).** The plan calls for 20–25% of v2 data to come from turn ranges that a flop solve actually reaches. The datagen range mix today is realistic, recursive and node-locked only. Add an on-policy mode that uses the step 3 teacher inside the flop solver to harvest ranges.
-5. **Datagen fixes, then AWS round 2.** First (code, $0): suit-symmetric range sampling, joint stack/pot sampling with a realistic SPR mix, smaller shards with a flush on interruption, active-union DCFR. Benchmark on `turn_val_v2_400it` that labels match. Then the run (about $45–55, keep about $20 in reserve).** 400–500k more spots with `--iters 150 --target-expl 0.35`, 20–25% on-policy, new disjoint seeds (start at 3,000,000). Stop instances when done.
-6. **Final teacher on Colab (about 150–250 CU).** All v2 data, best shape from step 3. INT8 `keep_edges`, pack `RLM2` with `abstraction_id` 3 and the trained ranges. Keep about 300 CU in reserve.
-7. **Rust ship gate ($0).** `golden_flop` best-response exploitability on 50–100 flops with the real model, leaf-tolerance sweep {0, 0.02, 0.05, 0.1}. Ship only if median exploitability ≤ 1.0% pot and worst ≤ 3.0% pot (`AF-6`).
-8. **Wire into the app (Wave 3).** One Rust `SolverOracle` behind Solver, Play, Duel, Record → solver check and Review, every answer with its tier badge (Estimated, in-abstraction).
+1. **When the burst ends ($0, owner).** The workers shut themselves down (`AUTO_SHUTDOWN=1`); confirm both instances show `stopped`/`terminated`. Copy the 50 shards (~5 GB) from S3 to Drive `Riverline/data`.
+2. **Runtime gate for DeepSets ($0, desktop).** Export B2 to ONNX, run `src-tauri/examples/bench_flop_ort.rs` at batch 49, FP32 and INT8 `keep_edges`. Reference today: the INT8 flat student takes about 90–97 ms per flop iteration on flop 0.
+   Gate: if DeepSets fits the flop latency budget, the shipping model is DeepSets and student distillation is dropped.
+3. **v2 teacher and data curve on Colab (about 150–200 CU).** First `python tools/train_turn_mlp.py --selftest` (seconds). Then B2 shape on the 250k AWS spots, scored on `turn_val_v2_400it`: (a) 62k / 125k / 250k subsets; (b) at 125k, one run each with `--loss-norm pot_plus_stack --loss-scale sqrt`, `--uniform-weight 0.1`, `--rake-loss-kind huber --rake-loss 0.1`; (c) one wider variant (w256, 3 rounds).
+   Gate: keep a loss change only if it lowers val wMAE; if error still falls from 125k to 250k, more data pays (step 5).
+4. **AWS bakeoff of the new code (about $1).** `MODE=bakeoff SAMPLER=v3`, 2,000 spots on one `c7g.16xlarge`, seeds 3,000,000+. Measures ARM spots/s for the new core and v3 sampler, and gives a v3 sample to compare against v2 in the step 3 model.
+5. **AWS round 2 (about $40–50, keep about $20 in reserve).** Sampler v3, 1,000-spot shards with the stop file, `--iters 150 --target-expl 0.35`, new seeds from 3,100,000. If step 4 confirms about 1.8x per spot, $40 buys roughly 600–800k spots instead of about 400k. Size it from the step 3 data curve.
+6. **Active-union solving (code, $0, optional before step 5).** DCFR on combos either player holds (54% of combos on average), then one best-response pass for the rest. Expected about 1.6x more. It changes what the labels of unheld combos mean (best-response value instead of their own average strategy's value), so it needs its own label comparison on `turn_val_v2_400it` before any data is generated with it.
+7. **On-policy turn ranges ($0, code).** 20–25% of later data from turn ranges a flop solve actually reaches (the step 3 teacher inside the flop solver).
+8. **Final teacher on Colab (about 150–250 CU).** All v2 data, best shape and loss from step 3. INT8 `keep_edges`, pack `RLM2` with `abstraction_id` 3. Keep about 300 CU in reserve.
+9. **Rust ship gate ($0).** `golden_flop` best-response exploitability on 50–100 flops with the real model, leaf-tolerance sweep {0, 0.02, 0.05, 0.1}. Ship only if median ≤ 1.0% pot and worst ≤ 3.0% pot (`AF-6`).
+10. **Wire into the app (Wave 3).** One Rust solver interface behind Solver, Play, Duel, Record → solver check and Review. The desktop turn solve then builds its tree and canonical river branches in Rust (today JS builds them and sends about 2 MB per solve, with no suit merging); the flop preset defaults to the model's bet menu (`golden_v2`: 33/75/125%, raise cap 1); a custom menu solves without the neural leaf and says so.
 
-## 3b. External solver audit (2026-12-20), checked against the code
+## 3b. External solver audit (2026-12-20): what was done
 
-The owner pasted a 40-item audit. What the code shows:
-
-- **Fixed today:** TS solvers, preflop EQR script and shipped WASM used `(t/(t+1))^γ` as the DCFR average weight (Rust had `t^γ` since Dec 18); turn range EVs were not zero-sum (now weighted by unblocked opponent mass, Rust test asserts OOP + IP = pot); turn progress measured every 50 iterations instead of 25 and ran the final best response twice; training full-hand mode solved the turn with the flop solver and the turn card dead.
-- **True, worth doing before AWS round 2 (step 5):** per-combo random dropout in `datagen.rs` breaks suit symmetry so fewer rivers merge; pot and SPR are sampled independently (on the burst config 38% of spots have effective stacks above 150 bb, 26% above 300 bb; with no rake only SPR matters, so the real cost is the SPR mix, about 17% of spots above SPR 10); `SHARD_SIZE=5000` with no flush on a spot interruption; DCFR runs on all 1,128 combos instead of the active union; turn fold payoffs loop over every river branch (closed form exists); per-leaf allocations in the Rayon loop.
-- **True, desktop:** the turn IPC builds rivers in JS and passes `iso_perms: Vec::new()` (no suit merging on desktop turn solves); ORT session has no graph-optimisation or thread settings; `lto = false` (chosen in v0.2.5 for fast release builds).
-- **Overstated or moot:** the bet-menu mismatch (#18) and the "3.06% MAE" label (#22) concern the native flop-neural solve, which the UI does not call yet; the label is accurate for the JS leaf net that is used. Strided regret matching (#5) is a modest vectorisation gain, not page thrashing. Exact float equality in flop isomorphism (#17) can only lose merges, never give wrong numbers.
-- **Ideas to test, not facts:** PCFR+ (#7), active-combo DeepSets export (#28, same outputs if inactive combos really pool to zero, verify on the B2 graph), factored first layer (#29), loss re-weighting (#20, #21), batched validation (#31).
+| Item | Status |
+|---|---|
+| Turn range EVs not zero-sum (#14), turn progress cadence and double BR (#16), training turn street (#15), `.rlm` names (#22) | Fixed (commit `2539e04`) |
+| DCFR average weight in TS solvers, WASM and preflop script (#19, wider than reported) | Fixed; preflop tables regenerated (largest change 0.5 points) |
+| Turn RAM and allocations (#2, #3, #4), strided regret matching (#5) | Fixed: shared river topology, per-depth scratch, unit-stride regret matching, no per-leaf allocation in the parallel loop. Bit-identical labels. |
+| Closed-form turn fold (#1) | Done when all 48 rivers are present; unit-tested against the 48-river sum |
+| Zero-reach pruning (#6) | Tried and dropped: no speed-up, exploitability doubled |
+| O(R^2) river best response (#9) | Fixed (O(R)); WASM vs TS parity within 1e-6 |
+| Suit-symmetric sampling (#23), joint stack/pot (#25), shard size + interruption flush (#27) | Done as `--sampler v3`, `--stop-file`, 1,000-spot shards (v2 still reproduces existing data byte for byte) |
+| Active-union DCFR (#24) | Step 6; label meaning changes for unheld combos |
+| ORT session tuning (#34) | Done; no measurable change (within noise). GPU providers (DirectML) need an extra DLL: owner's call |
+| `lto = "thin"` (#35) | Done; full desktop release build 6 min 11 s |
+| Factored DeepSets first layers (#29), batched validation (#31), loss and rake-loss options (#20, #21) | Done; loss changes are flags to A/B in step 3 |
+| Active-combo-only DeepSets export (#28) | Not applicable: the flop solver needs leaf values for every combo, including ones with zero reach at that leaf |
+| Native turn tree in Rust (#33), flop LRU/progress/combo EVs (#36), bet-menu contract (#18) | Step 10 |
+| Flop mega-batching and simultaneous updates (#12), flop all-in matrix compaction (#11), PCFR+ (#7) | Open ideas: measure on `golden_flop` when step 9 runs |
+| Smaller evaluator tables (#8), parallel BR (#10) | Low value: setup and BR are a few percent of datagen time |
+| `tract` removal (#39) | Kept as a feature-gated fallback per `AF-6` until the ship gate passes |
+| Retire the TS solver (#38) | Proposed as `D-new-2` in `DECISIONS_REVIEW_2026-12-20.md` |
 
 ## 4. Rules
 

@@ -14,7 +14,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 - Health pass (2026-12-20): dead Home code and two unimported modules removed, about 100 unused catalogue keys removed, `.gitignore` fixed, docs archived (see below).
 - Tooling and fixes (2026-12-20, `chore/health-tooling`): Vite 8, Vitest 5, Preact 11, TypeScript 7, jsdom 31, Playwright 1.66; oxlint and knip added as gates and to CI. Fixed: Nights dealer hooks after an early return (#38), flaky test teardown that made `npm test` exit 1, DCFR average weight in the TS solvers / preflop script / shipped WASM, non-zero-sum turn range EVs, training full-hand turn solved by the flop solver. Decisions review for the owner: `docs/DECISIONS_REVIEW_2026-12-20.md`.
 
-**Solver.** See `docs/SOLVER_PLAN.md`. Shipping models are still trained on `golden_v1` (pre-`F5`) data; a `golden_v2` burst of 250k spots is running on AWS (done about 14:30 UTC 2026-12-20).
+**Solver.** See `docs/SOLVER_PLAN.md`. 2026-12-20: external audit applied (`SOLVER_PLAN.md` §3b): turn core 1.7x faster with bit-identical labels, O(R) river best response, datagen sampler v3 and interruption-safe shards, thin LTO, preflop tables regenerated. AWS burst 1 (250k spots, sampler v2) finishes about 14:30 UTC 2026-12-20.
 
 ## Gates (last full runs)
 
