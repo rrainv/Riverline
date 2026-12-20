@@ -1,6 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
-import { isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import type {
   HomeNextStepAction,
   HomeNextStepItem,
@@ -8,12 +7,12 @@ import type {
 } from '../../../domain/home';
 import type { SavedObjectTagId } from '../../../domain/storage';
 import type { StrategyFamilyId, StrategySpotRowId } from '../../../engine-api';
-import { formatNumber, loc, t, tNodes } from '../../../i18n';
+import { formatNumber, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { Lamp, type LampMood } from '../../kit/lamp/Lamp';
-import { Panel } from '../../kit/panel/Panel';
+import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
 import styles from './HomeRoom.module.css';
@@ -175,36 +174,20 @@ const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
 function getWarmupVerdict(id: string): string {
   switch (id) {
     case 'k72r':
-      return loc(
-        'BTN owns range and nut advantage on K-7-2r; small 33% c-bets print with high-card equity.',
-        'У BTN преимущество диапазона и натсов на K-7-2r; мелкий контбет 33% отлично работает с оверкартами.',
-        'ל-BTN יש יתרון טווח ונאטס על K-7-2r; הימור המשך קטן של 33% עובד מצוין עם קלפים גבוהים.',
-      );
+      return t('home.warmup.verdict.k72r');
     case '986tt':
-      return loc(
-        'BB holds more two-pair and straights on 9-8-6; protect your check-back range with unimproved overcards.',
-        'У BB больше двух пар и стритов на 9-8-6; защищайте чек-бэк не попавшими оверкартами.',
-        'ל-BB יש יותר זוגיים וסטרייטים על 9-8-6; הגן על טווח הצ׳ק-בק עם אוברקארדס שלא פגעו.',
-      );
+      return t('home.warmup.verdict.986tt');
     case 'a72r':
-      return loc(
-        'Dry Ace-high flops heavily favor the preflop raiser; range-betting 33% folds out BB equity cheaply.',
-        'Сухие тузовые флопы сильно в пользу префлоп-рейзера; ставка 33% дёшево выбивает эквити BB.',
-        'פלופ יבש עם אס נוטה חזק לרייזר; הימור 33% מקפל את האקוויטי של BB בזול.',
-      );
+      return t('home.warmup.verdict.a72r');
     default:
-      return loc(
-        'At low SPR, 33% sets up a clean turn jam while keeping worse Qx and 9x calling.',
-        'При низком SPR ставка 33% готовит чистый пуш на тёрне, удерживая слабые Qx и 9x.',
-        'ב-SPR נמוך, 33% מכין אול-אין נקי בטרן ומשאיר ידי Qx ו-9x חלשות בקול.',
-      );
+      return t('home.warmup.verdict.q94r');
   }
 }
 
 function getWarmupOptionLabel(label: string): string {
-  if (label === 'Check') return loc('Check', 'Чек', 'צ׳ק');
-  if (label === 'Bet 33%') return loc('Bet 33%', 'Бет 33%', 'בט 33%');
-  if (label === 'Bet 75%') return loc('Bet 75%', 'Бет 75%', 'בט 75%');
+  if (label === 'Check') return t('home.warmup.option.check');
+  if (label === 'Bet 33%') return t('home.warmup.option.bet33');
+  if (label === 'Bet 75%') return t('home.warmup.option.bet75');
   return label;
 }
 
@@ -381,20 +364,27 @@ export function HomeRoom({
         name: prefs.playerName.trim(),
       })
     : t(`home.greeting.${greetingBucket}`);
-  // The live game night already has its own tile on the right, so never repeat it as the center CTA.
+  // The live game night has its own block in Your hands, so never repeat it as the next step.
   const primaryStep =
     visitState !== 'first_visit'
       ? nextSteps.find((s) => !(nightCard && s.action.kind === 'continue_night'))
       : undefined;
   const primaryStepContent = primaryStep ? renderStepContent(primaryStep) : undefined;
+  const moreSteps = primaryStep
+    ? nextSteps
+        .filter((s) => s !== primaryStep && !(nightCard && s.action.kind === 'continue_night'))
+        .slice(0, 2)
+    : [];
+  // One primary button per view (AK-1): Play now owns it until anything is recorded,
+  // then the next step in Your hands does. Both doors keep the same size.
+  const handsHavePrimary = visitState !== 'first_visit';
+  const arrow = t('home.door.arrow');
 
   return (
     <div className={styles.room}>
-
-      {/* Symmetrical 3-Column Card Room Stage (matches C · Card Room mockup) */}
       <div className={cx(styles.cardRoomStage, !showProgressWing && styles.cardRoomStageNoWing)}>
         {/* Left wing: leak map and this week. With nothing recorded yet the hero
-            already says so, so the wing steps aside and the table gets the room. */}
+            already says so, so the wing steps aside and the doors get the room. */}
         {showProgressWing && (
         <div className={styles.wingCol}>
           <Panel
@@ -486,7 +476,7 @@ export function HomeRoom({
                 onClick={() => onOpenTraining('hub')}
               >
                 <span>{t('home.week.openTraining')}</span>
-                <span aria-hidden="true">›</span>
+                <span aria-hidden="true">{arrow}</span>
               </button>
             </div>
             <div className={styles.weekMetrics}>
@@ -547,8 +537,7 @@ export function HomeRoom({
         </div>
         )}
 
-        {/* Center Mosaic: Hero Tile + 2-Tile Bottom Bento Row wrapping underneath */}
-        <div className={styles.bentoCenterCol}>
+        <div className={styles.centerCol}>
           <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading" data-tour="home-hero">
             {prefs.showLamp && (
               <div className={styles.lampStage}>
@@ -559,389 +548,236 @@ export function HomeRoom({
                 />
               </div>
             )}
-            <div className={styles.eyebrow}>{t('home.teacher.eyebrow')}</div>
-            <h1 id="home-greeting-heading" className={styles.heroGreeting}>
-              {greetingText}
-            </h1>
-            <p className={styles.heroTeacherLine}>
-              {visitState === 'first_visit'
-                ? t('home.coach.firstVisitSummary')
-                : t('home.coach.returningSummary', { count: nextSteps.length })}
-            </p>
-            {hasAnyError && <p className={styles.errorNote}>{t('home.coach.partialError')}</p>}
-
-            <button
-              type="button"
-              className={styles.heroFeltOval}
-              data-tour="home-felt"
-              onClick={() => onOpenTraining('solver_table')}
-              onFocus={triggerCardFidget}
-              onMouseEnter={triggerCardFidget}
-              aria-label="Play a live hand against the solver"
-            >
-              <span key={fidgetDealTick} className={styles.heroFeltCards} dir="ltr">
-                <span className={styles.flipCardA}>
-                  <PlayingCard card={fidgetCards[0]} />
-                </span>
-                <span className={styles.flipCardB}>
-                  <PlayingCard card={fidgetCards[1]} />
-                </span>
-              </span>
-              {easterEgg && (
-                <span key={`egg-${fidgetDealTick}`} className={styles.feltEasterEgg}>
-                  {easterEgg}
-                </span>
-              )}
-              <span className={styles.feltClickHint}>
-                {loc(
-                  'Click table to deal a live hand →',
-                  'Нажмите на стол, чтобы раздать руку →',
-                  '← לחץ על השולחן לחלוקת יד חיה',
-                )}
-              </span>
-            </button>
+            <div className={styles.heroText}>
+              <div className={styles.eyebrow}>{t('home.teacher.eyebrow')}</div>
+              <h1 id="home-greeting-heading" className={styles.heroGreeting}>
+                {greetingText}
+              </h1>
+              <p className={styles.heroTeacherLine}>
+                {visitState === 'first_visit'
+                  ? t('home.coach.firstVisitSummary')
+                  : t('home.coach.returningSummary', { count: nextSteps.length })}
+              </p>
+              {hasAnyError && <p className={styles.errorNote}>{t('home.coach.partialError')}</p>}
+            </div>
           </section>
 
-          <div className={styles.bentoBottomRow}>
-            <div
-              className={styles.bentoWarmupTile}
-              data-tour="home-warmup"
-              onPointerMove={(e) => {
-                const el = e.currentTarget;
-                const rect = el.getBoundingClientRect();
-                el.style.setProperty('--px', `${Math.round(e.clientX - rect.left)}px`);
-                el.style.setProperty('--py', `${Math.round(e.clientY - rect.top)}px`);
-              }}
-            >
-              <div className={styles.warmupTileHead}>
-                <span className={styles.eyebrow}>{loc('Daily spot', 'Ежедневный спот', 'ספוט יומי')}</span>
-                <span className={styles.warmupSpotPill} dir="ltr">
-                  <PokerNotation>{activeWarmup.heroText}</PokerNotation>
-                  <span className={styles.warmupDivider}>·</span>
-                  <span>{activeWarmup.spotLabel}</span>
-                </span>
-              </div>
-              <div className={styles.warmupBtns}>
-                {activeWarmup.options.map((opt, idx) => {
-                  const picked = warmupChoice === idx;
-                  const isBest = warmupChoice !== null && idx === activeWarmup.bestIdx;
-                  return (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      className={
-                        isBest
-                          ? `${styles.warmupBtn} ${styles.warmupBtnBest}`
-                          : picked
-                            ? `${styles.warmupBtn} ${styles.warmupBtnPicked}`
-                            : styles.warmupBtn
-                      }
-                      onClick={() => setWarmupChoice(idx)}
-                    >
-                      <span>{getWarmupOptionLabel(opt.label)}</span>
-                      {warmupChoice !== null && (
-                        <span className={styles.warmupPct} dir="ltr">{`${opt.pct}%`}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              {warmupChoice === null && (
-                <p className={styles.warmupVerdictText}>
-                  {loc(
-                    'Pick an action to reveal the baseline mix and quick verdict.',
-                    'Выберите действие, чтобы увидеть базовый микс и разбор.',
-                    'בחר פעולה כדי לחשוף את מיקס הבסיס וההסבר.',
+          <div className={styles.doors}>
+            {/* Door 1: Play now. Needs no recorded hands. */}
+            <Panel label={t('home.door.play.label')} title={t('home.door.play.title')}>
+              <div className={styles.doorBody}>
+                <button
+                  type="button"
+                  className={styles.heroFeltOval}
+                  data-tour="home-felt"
+                  onClick={() => onOpenTraining('solver_table')}
+                  onFocus={triggerCardFidget}
+                  onMouseEnter={triggerCardFidget}
+                  aria-label={t('home.door.play.feltAria')}
+                >
+                  <span key={fidgetDealTick} className={styles.heroFeltCards} dir="ltr">
+                    <span className={styles.flipCardA}>
+                      <PlayingCard card={fidgetCards[0]} />
+                    </span>
+                    <span className={styles.flipCardB}>
+                      <PlayingCard card={fidgetCards[1]} />
+                    </span>
+                  </span>
+                  {easterEgg && (
+                    <span key={`egg-${fidgetDealTick}`} className={styles.feltEasterEgg}>
+                      {easterEgg}
+                    </span>
                   )}
-                </p>
-              )}
-              {warmupChoice !== null && (
-                <div className={styles.warmupVerdictRow}>
-                  <p className={styles.warmupVerdictText}>{getWarmupVerdict(activeWarmup.verdict)}</p>
-                  <div className={styles.warmupVerdictActions}>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setWarmupIdx((i) => (i + 1) % HOME_WARMUP_SPOTS.length);
-                        setWarmupChoice(null);
-                      }}
-                    >
-                      {loc('Next spot', 'Следующий спот', 'ספוט הבא')}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => onOpenTraining('pokerdle')}
-                    >
-                      {loc('Daily Pokerdle', 'Pokerdle дня', 'Pokerdle יומי')}
-                    </Button>
-                    <Button
-                      variant="primary"
-                      onClick={() => onOpenStrategy('postflopLab')}
-                    >
-                      {loc('Inspect in Solver', 'Открыть в солвере', 'בדוק בסולבר')}
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
+                  <span className={styles.feltClickHint}>{t('home.door.play.feltHint')}</span>
+                </button>
 
-            {nightCard ? (
-              <Panel>
-                <div className={styles.bentoNightTile}>
-                  <div className={styles.bentoNightHead}>
-                    <span className={styles.eyebrow}>{t('home.night.heading')}</span>
-                    <Chip>
-                      {nightCard.status === 'settled'
-                        ? t('nights.status.settled')
-                        : t('nights.status.active')}
-                    </Chip>
-                  </div>
-                  <div className={styles.bentoNightTitleRow}>
-                    <span className={styles.bentoNightTitle}>{nightCard.title}</span>
-                    <span className={styles.bentoNightTotal} dir="ltr">
-                      <PokerNotation>{formatNightMoneyDisplay(nightCard.totalInDisplay)}</PokerNotation>
+                <div className={styles.doorActions}>
+                  <Button
+                    variant={handsHavePrimary ? 'secondary' : 'primary'}
+                    onClick={() => onOpenTraining('solver_table')}
+                  >
+                    {t('home.door.play.dealCta')}
+                  </Button>
+                  <Button variant="secondary" onClick={() => onOpenTraining('duel')}>
+                    {t('training.hub.seat.duelTitle')}
+                  </Button>
+                  <Button variant="secondary" onClick={() => onOpenTraining('sandbox')}>
+                    {t('training.rail.sandbox')}
+                  </Button>
+                </div>
+
+                <div className={styles.warmupWell} data-tour="home-warmup">
+                  <div className={styles.warmupTileHead}>
+                    <span className={styles.eyebrow}>{t('home.warmup.heading')}</span>
+                    <span className={styles.warmupSpotPill} dir="ltr">
+                      <PokerNotation>{activeWarmup.heroText}</PokerNotation>
+                      <span className={styles.warmupDivider}>·</span>
+                      <span>{activeWarmup.spotLabel}</span>
                     </span>
                   </div>
-                  <div className={styles.bentoNightActions}>
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        onOpenNights(
-                          nightCard.sessionId,
-                          nightCard.status === 'settled' ? 'settle' : 'ledger',
-                        )
-                      }
-                    >
-                      {t('home.night.openNight')}
-                    </Button>
-                    {nightCard.firstLinkedHandId && (
-                      <Button
-                        variant="secondary"
-                        onClick={() => onOpenReview(nightCard.firstLinkedHandId!)}
-                      >
-                        {t('home.night.reviewHand')}
-                      </Button>
-                    )}
+                  <div className={styles.warmupBtns}>
+                    {activeWarmup.options.map((opt, idx) => {
+                      const picked = warmupChoice === idx;
+                      const isBest = warmupChoice !== null && idx === activeWarmup.bestIdx;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          className={
+                            isBest
+                              ? `${styles.warmupBtn} ${styles.warmupBtnBest}`
+                              : picked
+                                ? `${styles.warmupBtn} ${styles.warmupBtnPicked}`
+                                : styles.warmupBtn
+                          }
+                          onClick={() => setWarmupChoice(idx)}
+                        >
+                          <span>{getWarmupOptionLabel(opt.label)}</span>
+                          {warmupChoice !== null && (
+                            <span className={styles.warmupPct} dir="ltr">{`${opt.pct}%`}</span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
+                  {warmupChoice === null ? (
+                    <p className={styles.warmupVerdictText}>{t('home.warmup.prompt')}</p>
+                  ) : (
+                    <div className={styles.warmupVerdictRow}>
+                      <p className={styles.warmupVerdictText}>{getWarmupVerdict(activeWarmup.verdict)}</p>
+                      <div className={styles.warmupVerdictActions}>
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setWarmupIdx((i) => (i + 1) % HOME_WARMUP_SPOTS.length);
+                            setWarmupChoice(null);
+                          }}
+                        >
+                          {t('home.warmup.next')}
+                        </Button>
+                        <Button variant="secondary" onClick={() => onOpenTraining('pokerdle')}>
+                          {t('home.warmup.pokerdle')}
+                        </Button>
+                        <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
+                          {t('home.warmup.inspect')}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </Panel>
-            ) : (
-              <Panel>
-                <div className={styles.bentoNightTile}>
-                  <span className={styles.eyebrow}>
-                    {visitState === 'first_visit'
-                      ? loc('Quick start', 'Быстрый старт', 'התחלה מהירה')
-                      : loc('Recommended next', 'Следующий шаг', 'הצעד הבא')}
-                  </span>
-                  <span className={styles.bentoNightTitle}>
-                    {primaryStepContent ? primaryStepContent.title : t('home.firstVisit.title')}
-                  </span>
-                  <div className={styles.bentoNightActions}>
-                    {primaryStep && primaryStepContent ? (
+
+                <button type="button" className={styles.doorLink} onClick={() => onOpenTraining('hub')}>
+                  <span>{`${t('home.door.play.all')} ${arrow}`}</span>
+                </button>
+              </div>
+            </Panel>
+
+            {/* Door 2: Your hands. Record, review, drill. */}
+            <Panel
+              label={t('home.door.hands.label')}
+              title={primaryStepContent ? primaryStepContent.title : t('home.firstVisit.title')}
+            >
+              <div className={styles.doorBody}>
+                <p className={styles.doorReason}>
+                  {primaryStepContent ? primaryStepContent.reason : t('home.door.hands.firstReason')}
+                </p>
+                <div className={styles.doorActions}>
+                  {primaryStep && primaryStepContent ? (
+                    <>
                       <Button variant="primary" onClick={() => runAction(primaryStep.action)}>
                         {primaryStepContent.cta}
                       </Button>
-                    ) : (
-                      <Button variant="primary" onClick={onOpenHandRecorder}>
+                      {primaryStep.action.kind !== 'record_hand' && (
+                        <Button variant="secondary" onClick={onOpenHandRecorder}>
+                          {t('home.firstVisit.primaryCta')}
+                        </Button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        variant={handsHavePrimary ? 'primary' : 'secondary'}
+                        onClick={onOpenHandRecorder}
+                      >
                         {t('home.firstVisit.primaryCta')}
                       </Button>
-                    )}
-                  </div>
+                      {!nightCard && (
+                        <Button variant="secondary" onClick={() => onOpenNights()}>
+                          {t('home.door.hands.startNight')}
+                        </Button>
+                      )}
+                    </>
+                  )}
                 </div>
-              </Panel>
-            )}
-          </div>
-        </div>
 
-        {/* Right Wing: Full-Height Studio Modes Bento Tile */}
-        <div className={styles.wingCol}>
-          <Panel label={loc('Studio modes', 'Режимы студии', 'מצבי הסטודיו')} fullHeight>
-            <div
-              className={styles.modeMenuList}
-              onPointerMove={(e) => {
-                const target = (e.target as HTMLElement | null)?.closest('button');
-                if (!target) return;
-                const rect = target.getBoundingClientRect();
-                target.style.setProperty('--mx', `${Math.round(e.clientX - rect.left)}px`);
-                target.style.setProperty('--my', `${Math.round(e.clientY - rect.top)}px`);
-              }}
-            >
-              <button
-                type="button"
-                className={styles.modeMenuRow}
-                onClick={() => onOpenStrategy('postflopLab')}
-              >
-                <svg viewBox="0 0 96 72" className={styles.modeCardBg} aria-hidden="true">
-                  <rect x="18" y="8" width="14" height="14" rx="2" fill="currentColor" opacity="0.65" />
-                  <rect x="36" y="8" width="14" height="14" rx="2" fill="currentColor" opacity="0.4" />
-                  <rect x="54" y="8" width="14" height="14" rx="2" fill="currentColor" opacity="0.22" />
-                  <rect x="72" y="8" width="14" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.45" />
-                  <rect x="18" y="26" width="14" height="14" rx="2" fill="currentColor" opacity="0.45" />
-                  <rect x="36" y="26" width="14" height="14" rx="2" fill="currentColor" opacity="0.72" />
-                  <rect x="54" y="26" width="14" height="14" rx="2" fill="currentColor" opacity="0.3" />
-                  <rect x="72" y="26" width="14" height="14" rx="2" fill="currentColor" opacity="0.18" />
-                  <rect x="18" y="44" width="14" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.35" />
-                  <rect x="36" y="44" width="14" height="14" rx="2" fill="currentColor" opacity="0.32" />
-                  <rect x="54" y="44" width="14" height="14" rx="2" fill="currentColor" opacity="0.58" />
-                  <rect x="72" y="44" width="14" height="14" rx="2" fill="currentColor" opacity="0.42" />
-                </svg>
-                <span className={styles.modeIconBox} aria-hidden="true">
-                  <svg viewBox="0 0 16 16" className={styles.modeIcon}>
-                    <rect x="2" y="2" width="5" height="5" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                    <rect x="9" y="2" width="5" height="5" rx="1" fill="currentColor" opacity="0.55" />
-                    <rect x="2" y="9" width="5" height="5" rx="1" fill="currentColor" opacity="0.3" />
-                    <rect x="9" y="9" width="5" height="5" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                  </svg>
-                </span>
-                <span className={styles.modeMenuBody}>
-                  <span className={styles.modeMenuLabel}>
-                    {loc('Postflop DCFR Solver', 'Постфлоп DCFR-солвер', 'סולבר DCFR לפוסטפלופ')}
-                  </span>
-                  <span className={styles.modeMenuSub}>
-                    {loc(
-                      '13x13 strategy matrix, node-locking and convergence',
-                      'Матрица 13x13, нод-локинг и график сходимости',
-                      'מטריצת 13x13, נעילת צמתים וגרף התכנסות',
-                    )}
-                  </span>
-                </span>
-                <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
-              </button>
-              <button
-                type="button"
-                className={styles.modeMenuRow}
-                onClick={() => onOpenTraining('duel')}
-              >
-                <svg viewBox="0 0 96 72" className={styles.modeCardBg} aria-hidden="true">
-                  <ellipse cx="56" cy="58" rx="34" ry="12" fill="none" stroke="currentColor" strokeWidth="1.4" opacity="0.4" />
-                  <rect x="36" y="14" width="22" height="32" rx="3.5" transform="rotate(-10 47 30)" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.55" />
-                  <rect x="52" y="12" width="22" height="32" rx="3.5" transform="rotate(9 63 28)" fill="currentColor" opacity="0.22" stroke="currentColor" strokeWidth="1.5" />
-                  <circle cx="63" cy="28" r="3" fill="currentColor" opacity="0.65" />
-                </svg>
-                <span className={styles.modeIconBox} aria-hidden="true">
-                  <svg viewBox="0 0 16 16" className={styles.modeIcon}>
-                    <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                    <circle cx="8" cy="8" r="2" fill="currentColor" />
-                  </svg>
-                </span>
-                <span className={styles.modeMenuBody}>
-                  <span className={styles.modeMenuLabel}>
-                    {loc('Heads-up duel vs Astra', 'Хедз-ап дуэль с Astra', 'דו-קרב ראש בראש מול Astra')}
-                  </span>
-                  <span className={styles.modeMenuSub}>
-                    {loc(
-                      '10-hand live match with a solver review of the biggest pot',
-                      'Матч из 10 раздач с разбором крупнейшего банка солвером',
-                      'משחק של 10 ידיים עם סקירת סולבר לקופה הגדולה',
-                    )}
-                  </span>
-                </span>
-                <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
-              </button>
-              <button
-                type="button"
-                className={styles.modeMenuRow}
-                onClick={() => onOpenEquity()}
-              >
-                <svg viewBox="0 0 96 72" className={styles.modeCardBg} aria-hidden="true">
-                  <rect x="18" y="42" width="9" height="20" rx="2" fill="currentColor" opacity="0.28" />
-                  <rect x="31" y="30" width="9" height="32" rx="2" fill="currentColor" opacity="0.45" />
-                  <rect x="44" y="36" width="9" height="26" rx="2" fill="currentColor" opacity="0.35" />
-                  <rect x="57" y="18" width="9" height="44" rx="2" fill="currentColor" opacity="0.65" />
-                  <rect x="70" y="10" width="9" height="52" rx="2" fill="currentColor" opacity="0.82" />
-                  <path d="M18 38 C32 28, 44 34, 58 18 S74 12, 82 8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
-                </svg>
-                <span className={styles.modeIconBox} aria-hidden="true">
-                  <svg viewBox="0 0 16 16" className={styles.modeIcon}>
-                    <path d="M2.5 12.5V8.5M6.2 12.5V5.5M9.8 12.5V7M13.5 12.5V3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                  </svg>
-                </span>
-                <span className={styles.modeMenuBody}>
-                  <span className={styles.modeMenuLabel}>
-                    {loc('Equity & runout matrix', 'Эквити и матрица ранаутов', 'אקוויטי ומטריצת ראנאאוטים')}
-                  </span>
-                  <span className={styles.modeMenuSub}>
-                    {isTauriDesktop()
-                      ? loc(
-                          '45-card native Rust exact runouts and range heat',
-                          'Точный расчёт 45 ранаутов на Rust и теплокарта',
-                          'חישוב מדויק של 45 ראנאאוטים ב-Rust ומפת חום',
-                        )
-                      : loc(
-                          '45-card exact runout sweep and range heat map',
-                          'Точный расчёт 45 ранаутов и теплокарта диапазона',
-                          'סריקה מדויקת של 45 ראנאאוטים ומפת חום לטווח',
-                        )}
-                  </span>
-                </span>
-                <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
-              </button>
-              <button
-                type="button"
-                className={styles.modeMenuRow}
-                onClick={() => onOpenTraining('gauntlet')}
-              >
-                <svg viewBox="0 0 96 72" className={styles.modeCardBg} aria-hidden="true">
-                  <path d="M16 50 L32 38 L48 44 L64 24 L80 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 3" opacity="0.55" />
-                  <circle cx="16" cy="50" r="4" fill="currentColor" opacity="0.4" />
-                  <circle cx="32" cy="38" r="4" fill="currentColor" opacity="0.55" />
-                  <circle cx="48" cy="44" r="4" fill="currentColor" opacity="0.5" />
-                  <circle cx="64" cy="24" r="4.5" fill="currentColor" opacity="0.72" />
-                  <circle cx="80" cy="18" r="5.5" fill="currentColor" opacity="0.88" />
-                </svg>
-                <span className={styles.modeIconBox} aria-hidden="true">
-                  <svg viewBox="0 0 16 16" className={styles.modeIcon}>
-                    <path d="M9 2L3.5 9h4.2L7 14l5.5-7H8.3L9 2z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-                  </svg>
-                </span>
-                <span className={styles.modeMenuBody}>
-                  <span className={styles.modeMenuLabel}>
-                    {loc('5-spot friend gauntlet', 'Испытание из 5 спотов', 'אתגר 5 ספוטים לחברים')}
-                  </span>
-                  <span className={styles.modeMenuSub}>
-                    {loc(
-                      'Timed quiz with shareable RLG1 challenge codes',
-                      'Тест на время с кодами вызова RLG1 для друзей',
-                      'חידון מתוזמן עם קודי אתגר RLG1 לשיתוף',
-                    )}
-                  </span>
-                </span>
-                <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
-              </button>
-              <button
-                type="button"
-                className={styles.modeMenuRow}
-                onClick={onOpenHandRecorder}
-              >
-                <svg viewBox="0 0 96 72" className={styles.modeCardBg} aria-hidden="true">
-                  <line x1="16" y1="36" x2="82" y2="36" stroke="currentColor" strokeWidth="1.4" opacity="0.4" />
-                  <circle cx="22" cy="36" r="4" fill="currentColor" opacity="0.45" />
-                  <circle cx="42" cy="36" r="4" fill="currentColor" opacity="0.6" />
-                  <circle cx="62" cy="36" r="4" fill="currentColor" opacity="0.72" />
-                  <circle cx="80" cy="36" r="5" fill="currentColor" opacity="0.9" />
-                  <rect x="52" y="12" width="16" height="20" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.3" opacity="0.45" />
-                  <rect x="64" y="14" width="16" height="20" rx="2.5" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="1.3" />
-                </svg>
-                <span className={styles.modeIconBox} aria-hidden="true">
-                  <svg viewBox="0 0 16 16" className={styles.modeIcon}>
-                    <rect x="3" y="2.2" width="10" height="11.6" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                    <path d="M5.5 6h5M5.5 8.8h5M5.5 11.4h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                  </svg>
-                </span>
-                <span className={styles.modeMenuBody}>
-                  <span className={styles.modeMenuLabel}>{t('home.firstVisit.primaryCta')}</span>
-                  <span className={styles.modeMenuSub}>
-                    {loc(
-                      'Tap-flow logger, shorthand and an inline solver check',
-                      'Быстрая запись раздач, шортхенд и проверка солвером',
-                      'תיעוד ידיים מהיר, קיצורים ובדיקת סולבר מובנית',
-                    )}
-                  </span>
-                </span>
-                <span className={styles.modeMenuArrow} aria-hidden="true">{loc('›', '›', '‹')}</span>
-              </button>
-            </div>
-          </Panel>
+                {moreSteps.length > 0 && (
+                  <PanelSection label={t('home.door.hands.more')}>
+                    <ul className={styles.moreSteps}>
+                      {moreSteps.map((step) => {
+                        const content = renderStepContent(step);
+                        return (
+                          <li key={step.id}>
+                            <button
+                              type="button"
+                              className={styles.moreStep}
+                              onClick={() => runAction(step.action)}
+                            >
+                              <span className={styles.moreStepTitle}>{content.title}</span>
+                              <span className={styles.moreStepCta}>
+                                {content.cta}
+                                <span aria-hidden="true"> {arrow}</span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </PanelSection>
+                )}
+
+                {nightCard && (
+                  <PanelSection label={t('home.night.heading')}>
+                    <div className={styles.nightHead}>
+                      <span className={styles.nightTitle}>{nightCard.title}</span>
+                      <Chip>
+                        {nightCard.status === 'settled'
+                          ? t('nights.status.settled')
+                          : t('nights.status.active')}
+                      </Chip>
+                      <span className={styles.nightTotal} dir="ltr">
+                        <PokerNotation>{formatNightMoneyDisplay(nightCard.totalInDisplay)}</PokerNotation>
+                      </span>
+                    </div>
+                    <div className={styles.doorActions}>
+                      <Button
+                        variant="secondary"
+                        onClick={() =>
+                          onOpenNights(
+                            nightCard.sessionId,
+                            nightCard.status === 'settled' ? 'settle' : 'ledger',
+                          )
+                        }
+                      >
+                        {t('home.night.openNight')}
+                      </Button>
+                      {nightCard.firstLinkedHandId && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => onOpenReview(nightCard.firstLinkedHandId!)}
+                        >
+                          {t('home.night.reviewHand')}
+                        </Button>
+                      )}
+                    </div>
+                  </PanelSection>
+                )}
+
+                <button type="button" className={styles.doorLink} onClick={() => onOpenReview()}>
+                  <span>{`${t('home.door.hands.all')} ${arrow}`}</span>
+                </button>
+              </div>
+            </Panel>
+          </div>
         </div>
       </div>
     </div>

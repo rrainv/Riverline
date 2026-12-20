@@ -115,6 +115,64 @@ describe('HomeRoom (/)', () => {
     expect(onOpenHandRecorder).toHaveBeenCalledTimes(1);
   });
 
+  it('shows two front doors and gives the one primary button to Play now on a first visit', async () => {
+    const store = createHomeStore({ nowFn: () => new Date('2026-11-16T09:00:00').getTime() });
+    store.applyPreset('first_visit');
+    const onOpenTraining = vi.fn();
+    const onOpenNights = vi.fn();
+    render(
+      <HomeRoom
+        store={store}
+        onOpenTraining={onOpenTraining}
+        onOpenStrategy={vi.fn()}
+        onOpenReview={vi.fn()}
+        onOpenHandRecorder={vi.fn()}
+        onOpenEquity={vi.fn()}
+        onOpenNights={onOpenNights}
+      />,
+      host,
+    );
+    await flush();
+
+    expect(host.textContent).toContain('Play now');
+    expect(host.textContent).toContain('Your hands');
+    expect(host.textContent).not.toContain('Studio modes');
+    const primaries = Array.from(host.querySelectorAll<HTMLButtonElement>('button[data-audit-allow="accent-fill"]'));
+    expect(primaries.map((b) => b.textContent)).toEqual(['Deal a hand']);
+
+    primaries[0]!.click();
+    expect(onOpenTraining).toHaveBeenCalledWith('solver_table');
+    findButtonByText(host, 'All ways to play').click();
+    expect(onOpenTraining).toHaveBeenCalledWith('hub');
+    findButtonByText(host, 'Start a game night').click();
+    expect(onOpenNights).toHaveBeenCalledWith();
+  });
+
+  it('gives the one primary button to the next step in Your hands once there is data', async () => {
+    const store = createHomeStore({ nowFn: () => new Date('2026-11-16T20:00:00').getTime() });
+    store.applyPreset('returning');
+    const onOpenReview = vi.fn();
+    render(
+      <HomeRoom
+        store={store}
+        onOpenTraining={vi.fn()}
+        onOpenStrategy={vi.fn()}
+        onOpenReview={onOpenReview}
+        onOpenHandRecorder={vi.fn()}
+        onOpenEquity={vi.fn()}
+        onOpenNights={vi.fn()}
+      />,
+      host,
+    );
+    await flush();
+
+    const primaries = Array.from(host.querySelectorAll<HTMLButtonElement>('button[data-audit-allow="accent-fill"]'));
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0]!.textContent).not.toBe('Deal a hand');
+    findButtonByText(host, 'All your hands').click();
+    expect(onOpenReview).toHaveBeenCalledWith();
+  });
+
   it('switches presentation cleanly between en, ru, and he', async () => {
     const store = createHomeStore({
       nowFn: () => new Date('2026-11-16T14:00:00').getTime(),
