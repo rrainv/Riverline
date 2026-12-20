@@ -76,6 +76,20 @@ AWS burst at 10:18 UTC Dec 20: 99k of 125k spots per node, 19 shards each in S3,
 | `tract` removal (#39) | Kept as a feature-gated fallback per `AF-6` until the ship gate passes |
 | Retire the TS solver (#38) | Proposed as `D-new-2` in `DECISIONS_REVIEW_2026-12-20.md` |
 
+## 3c. Open experiments (owner, 2026-12-20: "when we have time, find out what they give and whether they are worth it")
+
+Each one is measured before anything ships. "Worth it" means the gain clears the bar below on the stated benchmark; otherwise it is dropped and recorded here with its numbers.
+
+| # | Experiment | How to measure | Worth it if |
+|---|---|---|---|
+| E1 | **Active-union DCFR** (audit #24): DCFR on combos either player holds (54% on average), then one best-response pass labels the rest | 44 spots, AWS flags, seeds 7,000,000 (same as the 2026-12-20 runs); time, exploitability, and label difference on held combos vs current code; compare unheld-combo labels (best response vs current) | 1.4x or more faster, held-combo labels within the float-noise band (mean under 0.1% pot), and a teacher trained on such labels is no worse on `turn_val_v2_400it` |
+| E2 | **Flop solve speed** (audit #12): one network call per flop iteration for all leaves (mega-batching), simultaneous instead of alternating updates, a non-zero leaf tolerance after warm-up | `bench_flop_ort`, flops 0 and 3, INT8 student; ms per iteration and strategy difference against today's output; then `golden_flop` exploitability | 2x or more faster with exploitability no worse than today on `golden_flop` |
+| E3 | **PCFR+ instead of DCFR** (audit #7) | Iterations needed to reach 0.35% pot on 44 turn spots, and on the river benchmark spots | Same exploitability in 40% fewer iterations or better (would cut datagen cost and desktop solve time) |
+| E4 | **GPU inference on Windows (DirectML)** (audit #34) | `bench_flop_ort` with the DirectML execution provider on the owner's PC; needs `DirectML.dll` shipped beside `onnxruntime.dll` (licence check first) | 2x or more faster flop solves on the owner's hardware, and a clean CPU fallback when no GPU is usable |
+| E5 | **Native turn tree in Rust** (audit #33): Rust builds the turn tree and merged river branches, the app sends about 15 KB instead of about 2 MB | Desktop turn solve time and UI-thread time on 3 spots (dry, two-tone, monotone), exact accuracy mode | Measurably faster solves or no UI stall; same tree node ids as the TypeScript builder (inspection must not change) |
+| E6 | **Flop all-in matrix on active combos** (audit #11) | Setup time of a flop solve with typical single-raised-pot ranges | Setup time is a noticeable share of a flop solve (over 10%) and drops by half or more |
+| E7 | **Closing the student gap** | Distil the v2 teacher into flat students: more teacher-labelled rows from v3 ranges, a wider student if latency allows | Student within 0.6 points of the teacher's val wMAE at no more than about 110 ms per flop iteration |
+
 ## 4. Rules
 
 - Never mix pre-`F5` and post-`F5` labels in one training run.
