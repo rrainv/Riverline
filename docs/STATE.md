@@ -2,7 +2,7 @@
 
 A snapshot, not a log: what is true now and what is next. Keep it under about 8 KB; when something is finished, replace its line instead of appending. History up to 2026-12-20 is in `docs/archive/STATE_HISTORY_2026-11-14_to_2026-12-20.md`.
 
-**Last updated:** 2026-12-20. `main` at v0.2.36 (Waves AB and AC merged). Last public release: v0.2.35 (GitHub, Windows NSIS installer with auto-update).
+**Last updated:** 2026-12-20 (evening). `main` at v0.2.36 plus the tooling and solver-fix branch. No public release yet: GitHub releases (latest tag v0.2.35; v0.2.36 was never tagged) are the owner's audit builds.
 
 ## What is true now
 
@@ -12,6 +12,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 - AB: suit-coloured card text (follows the 2-/4-colour deck), range bar contrast, Lamp-narrated guided walkthrough with stable `data-tour` anchors.
 - AC: shared imports validated (night packs through the engine ledger check before any write; spot codes in `src/domain/solver/spotCode.ts`; gauntlet codes); layout (wider rooms, one primary per view, pinned Review table, one Solver navigation level); room scroll restore fixed; per-room window titles; "solver baseline" wording instead of GTO authority (`AH-2`); felt ring and mix-bar pointer no longer widen their panels.
 - Health pass (2026-12-20): dead Home code and two unimported modules removed, about 100 unused catalogue keys removed, `.gitignore` fixed, docs archived (see below).
+- Tooling and fixes (2026-12-20, `chore/health-tooling`): Vite 8, Vitest 5, Preact 11, TypeScript 7, jsdom 31, Playwright 1.66; oxlint and knip added as gates and to CI. Fixed: Nights dealer hooks after an early return (#38), flaky test teardown that made `npm test` exit 1, DCFR average weight in the TS solvers / preflop script / shipped WASM, non-zero-sum turn range EVs, training full-hand turn solved by the flop solver. Decisions review for the owner: `docs/DECISIONS_REVIEW_2026-12-20.md`.
 
 **Solver.** See `docs/SOLVER_PLAN.md`. Shipping models are still trained on `golden_v1` (pre-`F5`) data; a `golden_v2` burst of 250k spots is running on AWS (done about 14:30 UTC 2026-12-20).
 
@@ -19,20 +20,24 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 
 | Gate | Result |
 |---|---|
-| `npm run typecheck` | exit 0 |
-| `npm test` | 110 files, 406 tests passed (after the health pass) |
+| `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy`, `build` | exit 0 (2026-12-20) |
+| `npm test` | 111 files, 409 tests passed |
 | `npm run golden` | 2 files, 5 tests passed |
-| `npm run check:raw`, `npm run check:copy` | ok |
+| `npm run benchmark:solver` | 16/16 passed |
+| `cargo test --release --lib` (solver crate) | 22 passed; `cargo check` (desktop) clean |
 | `npm run audit:layout` (full) | exit 1: 150 failures, all in kit specimen sheets (`kit_button` long Russian label, `kit_choice`); 812 before Wave AC |
 | `npm run audit:theme` (full) | exit 1: 38 of 42 runs fail, mostly Hand setup clipping; last run predates the felt-ring fix, re-run needed |
 
 ## What is next
 
 1. **Release v0.3.0 "friends beta"** (stabilise, do not add features): green both audits; run one real home-game night with the app (Nights, Record a hand, Review) and log what breaks; fix P1s; decide how Mac friends get it (browser build or a macOS bundle).
-2. **Solver:** `docs/SOLVER_PLAN.md` steps 1–3 (stop AWS, copy shards, DeepSets runtime gate, v2 teacher and data curve on Colab).
-3. **Code health, in small slices:** split the four 2,100–2,800-line rooms (`PostflopSolverView`, `ReviewRoom`, `HandRoom`, `EquityRoom`); move inline `loc()` strings into the catalogue room by room; add a linter for unused code.
+2. **Solver:** `docs/SOLVER_PLAN.md` steps 1–3 (stop AWS, copy shards, DeepSets runtime gate, v2 teacher and data curve on Colab); datagen fixes before any second AWS run (section 3b, from the external audit).
+3. **Code health, in small slices:** split the four 2,100–2,800-line rooms (`PostflopSolverView`, `ReviewRoom`, `HandRoom`, `EquityRoom`) and move their inline `loc()` strings into the catalogue at the same time, one room per session; hook dependencies (#40); unused exports from `knip`.
+4. **CI:** the workflow has not run since 2026-12-11 (#41).
 
 ## Open with the owner
+
+- Corrections to `docs/DECISIONS_REVIEW_2026-12-20.md` (then appended to `DECISIONS.md`).
 
 - Release channel: should every merged patch auto-update installed copies, or should friends get a slower "stable" channel?
 - Mac support: browser build link, or macOS bundle (Apple signing needs a paid developer account).
