@@ -432,3 +432,10 @@ Full table: `reference/GEMINI_TRIAGE_2026-11-13.md`. The review itself: `referen
 - **`AI-3` New datagen runs use sampler v3** (suit-symmetric ranges, stack and pot sampled together, early stop for low SPR) with 1,000-spot shards and the interruption stop file. Sampler v2 stays available and reproduces existing data byte for byte; the sampler version is stored in every shard header.
 - **`AI-4` No zero-reach pruning in DCFR:** measured on 44 spots it saved no time and doubled exploitability. Do not re-add without a new measurement.
 - **`AI-5` Training loss changes stay behind flags** until a Colab A/B on the same data shows they lower validation error; defaults reproduce the trained models.
+
+## AJ. Solver experiments E1–E7 (2026-12-20, numbers in `SOLVER_PLAN.md` 3c)
+
+- **`AJ-1` Active-union turn solving is opt-in** (`datagen --active-union`, label `solver_version` 3): 1.65x less CPU per spot, held-combo labels unchanged within 0.002% pot, unheld combos labelled by best response. Use it for data only after a Colab A/B shows a teacher trained on it is no worse on `turn_val_v2_400it`; never mix version 2 and 3 shards in one training set.
+- **`AJ-2` Turn and river solvers stay on DCFR:** PCFR+ needed 206 iterations against DCFR's 116 to reach 0.35% pot on 44 spots. Do not revisit without a new measurement.
+- **`AJ-3` The flop solver keeps per-leaf, alternating updates:** simultaneous updates are 2.1–2.4x faster per iteration but scored worse on the monotone golden flop. Retest on the step 9 flop suite with the v2 student.
+- **`AJ-4` The flop all-in matrix stays as it is:** its setup is 0.04–1.1% of a flop solve.

@@ -207,7 +207,9 @@ def main() -> int:
         raise ValueError(
             f"Train abstraction_id ({train_ds.abstraction_id}) != Val abstraction_id ({val_ds.abstraction_id})"
         )
-    if train_ds.solver_version != val_ds.solver_version:
+    # Version 3 (active-union labels) differs from 2 only on combos neither player holds, so a
+    # v2 validation set may score a v3-trained model; any other mismatch mixes label meanings.
+    if train_ds.solver_version != val_ds.solver_version and {train_ds.solver_version, val_ds.solver_version} != {2, 3}:
         raise ValueError(
             f"Train solver_version ({train_ds.solver_version}) != Val solver_version ({val_ds.solver_version}) "
             f"(refusing to mix pre-F5 and post-F5 shards)"

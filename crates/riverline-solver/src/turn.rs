@@ -467,6 +467,9 @@ pub struct TurnRootReport {
     pub oop_ev_bb: f64,
     pub ip_ev_bb: f64,
     pub exploitability_bb: f64,
+    /// Per-combo best-response EVs (bb) against the opponent's average strategy.
+    pub oop_combo_br: Vec<f64>,
+    pub ip_combo_br: Vec<f64>,
 }
 
 impl TurnSolverCore {
@@ -580,26 +583,78 @@ impl TurnSolverCore {
         self.iteration
     }
 
-    /// Runs a single external DCFR traversal of this Turn->River subtree from root node 0.
-    /// Used by the 3-street Golden Exact Flop solver to compose Flop -> Turn -> River exactly.
-    #[allow(clippy::too_many_arguments)]
-    pub fn traverse_turn_step(
-        &mut self,
-        traverser: u8,
-        own_reach: &[f64],
-        opp_reach: &[f64],
-        pos_disc: f64,
-        neg_disc: f64,
-        strat_weight: f64,
-        out_cfv: &mut [f64],
-    ) {
-        self.traverse_turn(0, traverser, own_reach, opp_reach, pos_disc, neg_disc, strat_weight, out_cfv);
+    /// Copies the average-strategy sums of `src`, a core solved over a subset of this core's
+    /// combos (same turn tree, same river branches in the same order), into this core. Combos
+    /// `src` lacks keep empty sums. Used by active-union solving: solve only the combos either
+    /// player holds, then value the others by best response on the full core.
+    pub fn import_average_strategy(&mut self, src: &TurnSolverCore) {
+        assert_eq!(self.turn_nodes.len(), src.turn_nodes.len(), "turn trees differ");
+        assert_eq!(self.branches.len(), src.branches.len(), "river branches differ");
+        let pair = |a: u8, b: u8| (a.min(b) as usize) * 52 + a.max(b) as usize;
+        let mut turn_idx = vec![usize::MAX; 52 * 52];
+        for i in 0..self.r_turn {
+            turn_idx[pair(self.turn_card0[i], self.turn_card1[i])] = i;
+        }
+        let map_turn: Vec<usize> = (0..src.r_turn)
+            .map(|k| {
+                let t = turn_idx[pair(src.turn_card0[k], src.turn_card1[k])];
+                assert!(t != usize::MAX, "source combo missing from this core");
+                t
+            })
+            .collect();
+        let (r, rs) = (self.r_turn, src.r_turn);
+        for n in 0..self.turn_nodes.len() {
+            let dst = &mut self.turn_cum_strat[n];
+            let sv = &src.turn_cum_strat[n];
+            if dst.is_empty() {
+                continue;
+            }
+            let na = dst.len() / r;
+            assert_eq!(sv.len(), na * rs, "turn node {n} differs");
+            for a in 0..na {
+                for (k, &t) in map_turn.iter().enumerate() {
+                    dst[a * r + t] = sv[a * rs + k];
+                }
+            }
+        }
+        for b_idx in 0..self.branches.len() {
+            let bd = &self.branches[b_idx];
+            let bs = &src.branches[b_idx];
+            let mut river_idx = vec![usize::MAX; 52 * 52];
+            for j in 0..bd.card0.len() {
+                river_idx[pair(bd.card0[j], bd.card1[j])] = j;
+            }
+            let map_river: Vec<usize> = (0..bs.card0.len())
+                .map(|k| {
+                    let j = river_idx[pair(bs.card0[k], bs.card1[k])];
+                    assert!(j != usize::MAX, "source river combo missing from branch {b_idx}");
+                    j
+                })
+                .collect();
+            let (rb, rbs) = (bd.card0.len(), bs.card0.len());
+            for n in 0..self.turn_nodes.len() {
+                if self.river_subtrees[n].is_empty() {
+                    continue;
+                }
+                let dsub = &mut self.river_subtrees[n][b_idx];
+                let ssub = &src.river_subtrees[n][b_idx];
+                for (rn, dst) in dsub.cum_strat.iter_mut().enumerate() {
+                    if dst.is_empty() {
+                        continue;
+                    }
+                    let sv = &ssub.cum_strat[rn];
+                    let na = dst.len() / rb;
+                    assert_eq!(sv.len(), na * rbs, "river node {rn} differs");
+                    for a in 0..na {
+                        for (k, &j) in map_river.iter().enumerate() {
+                            dst[a * rb + j] = sv[a * rbs + k];
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    /// Evaluates the average strategy of this Turn->River subtree from root node 0.
-    pub fn eval_avg_turn_root(&mut self, traverser: u8, opp_reach: &[f64]) -> Vec<f64> {
-        self.eval_avg_turn(0, traverser, opp_reach)
-    }
 
     #[allow(clippy::too_many_arguments)]
     fn eval_river_terminal_f32(
@@ -1247,9 +1302,17 @@ impl TurnSolverCore {
             oop_z += oop_p[i] * oop_valid_opp[i];
             ip_z += ip_p[i] * ip_valid_opp[i];
         }
+        let oop_br: Vec<f64> = (0..self.r_turn)
+            .map(|i| if oop_valid_opp[i] > 1e-12 { oop_br_vec[i] / oop_valid_opp[i] } else { 0.0 })
+            .collect();
+        let ip_br: Vec<f64> = (0..self.r_turn)
+            .map(|i| if ip_valid_opp[i] > 1e-12 { ip_br_vec[i] / ip_valid_opp[i] } else { 0.0 })
+            .collect();
         TurnRootReport {
             oop_combo_evs: oop_ev,
             ip_combo_evs: ip_ev,
+            oop_combo_br: oop_br,
+            ip_combo_br: ip_br,
             oop_ev_bb: if oop_z > 1e-12 { oop_ev_num / oop_z } else { 0.0 },
             ip_ev_bb: if ip_z > 1e-12 { ip_ev_num / ip_z } else { 0.0 },
             exploitability_bb: expl_bb,
@@ -1937,6 +2000,72 @@ mod iso_tests {
                     assert!((closed[i] - summed[i]).abs() <= tol, "node {id} player {player} combo {i}: {} vs {}", closed[i], summed[i]);
                 }
             }
+        }
+    }
+
+    /// A small turn spot with river subtrees: every third combo held by OOP, every fifth by IP.
+    fn small_spot() -> (Vec<u8>, Vec<u8>, Vec<f64>, Vec<f64>, [u8; 4]) {
+        let board = [48u8, 37u8, 22u8, 9u8];
+        let mut blocked = [false; 52];
+        for &b in &board {
+            blocked[b as usize] = true;
+        }
+        let (mut tc0, mut tc1, mut op, mut ip) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut k = 0usize;
+        for c0 in 0..52u8 {
+            if blocked[c0 as usize] { continue; }
+            for c1 in (c0 + 1)..52u8 {
+                if blocked[c1 as usize] { continue; }
+                // Keep the list small for test speed; combos 0 mod 2 only.
+                k += 1;
+                if k % 2 != 0 { continue; }
+                tc0.push(c0);
+                tc1.push(c1);
+                op.push(if k % 3 == 0 { 1.0 } else { 0.0 });
+                ip.push(if k % 5 == 0 { 1.0 } else { 0.0 });
+            }
+        }
+        (tc0, tc1, op, ip, board)
+    }
+
+    fn small_core(tc0: Vec<u8>, tc1: Vec<u8>, op: Vec<f64>, ip: Vec<f64>, board: [u8; 4]) -> TurnSolverCore {
+        let (pot, stack) = (10.0, 30.0);
+        let nodes = build_street_tree(pot, stack, &[0.66], &[1.0], 1, true);
+        let mut tmpl: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = vec![None; nodes.len()];
+        for (id, node) in nodes.iter().enumerate() {
+            if node.is_terminal && node.terminal_reason == 1 && stack - node.invest0 > 0.05 {
+                let pot_r = pot + node.invest0 * 2.0;
+                tmpl[id] = Some((pot_r, node.invest0, build_street_tree(pot_r, stack - node.invest0, &[0.66], &[1.0], 1, true)));
+            }
+        }
+        let branches = build_canonical_river_branches(board, &tc0, &tc1, &op, &ip);
+        TurnSolverCore::new(pot, 0.0, 0.0, 1.5, 0.0, 2.0, tc0, tc1, op, ip, nodes, branches, tmpl)
+    }
+
+    #[test]
+    fn active_union_matches_full_solve_on_held_combos() {
+        let (tc0, tc1, op, ip, board) = small_spot();
+        let held: Vec<usize> = (0..tc0.len()).filter(|&i| op[i] > 0.0 || ip[i] > 0.0).collect();
+        assert!(held.len() < tc0.len());
+        let pick_u8 = |v: &[u8]| held.iter().map(|&i| v[i]).collect::<Vec<u8>>();
+        let pick_f = |v: &[f64]| held.iter().map(|&i| v[i]).collect::<Vec<f64>>();
+        let mut small = small_core(pick_u8(&tc0), pick_u8(&tc1), pick_f(&op), pick_f(&ip), board);
+        let mut full = small_core(tc0.clone(), tc1.clone(), op.clone(), ip.clone(), board);
+        let mut labelled = small_core(tc0.clone(), tc1.clone(), op.clone(), ip.clone(), board);
+        small.step_iterations(40);
+        full.step_iterations(40);
+        labelled.import_average_strategy(&small);
+        let a = full.compute_root_report();
+        let b = labelled.compute_root_report();
+        assert!((a.exploitability_bb - b.exploitability_bb).abs() < 1e-4, "{} vs {}", a.exploitability_bb, b.exploitability_bb);
+        for &i in &held {
+            assert!((a.oop_combo_evs[i] - b.oop_combo_evs[i]).abs() < 1e-3, "oop {i}");
+            assert!((a.ip_combo_evs[i] - b.ip_combo_evs[i]).abs() < 1e-3, "ip {i}");
+        }
+        // A best response is never worth less than the combo's own average strategy.
+        for i in 0..tc0.len() {
+            assert!(a.oop_combo_br[i] >= a.oop_combo_evs[i] - 1e-6);
+            assert!(a.ip_combo_br[i] >= a.ip_combo_evs[i] - 1e-6);
         }
     }
 
