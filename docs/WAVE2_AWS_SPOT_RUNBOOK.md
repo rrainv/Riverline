@@ -57,7 +57,7 @@ Launch **4 Spot instances** of the winning type (`c7g.16xlarge` or `c7a.16xlarge
 | Validation | (5700X) | `9000000` | `2000` | `9,000,000 .. 9,001,999` |
 | Local benchmarks only (not training data) | (Ryzen) | `7000000`, `7100000` | small | `7,000,000 .. 7,199,999` reserved |
 
-**Next free offsets (round 2, 2026-12-20 plan):** the bakeoff of the new code uses `3000000` (2,000 spots). Round 2 nodes start at `3100000`, `3600000`, `4100000`, `4600000` (up to 499,999 spots each). Use `ITERS=150 TARGET_EXPL=0.35` as in burst 1, plus `SAMPLER=v3` (the worker's default now) and the default 1,000-spot shards. Burst 1 was sampler v2; keep the sampler version with each dataset (it is in the shard header and manifest).
+**Next free offsets (round 2, 2026-12-20 plan):** the bakeoff of the new code uses `3000000` (2,000 spots). Round 2 nodes start at `3100000`, `3600000`, `4100000`, `4600000` (up to 499,999 spots each). Use `ITERS=150 TARGET_EXPL=0.35` as in burst 1, plus `SAMPLER=v3` (the worker's default now) and the default 1,000-spot shards. Burst 1 was sampler v2; keep the sampler version with each dataset (it is in the shard header and manifest). Resuming a sampler v2 run on the current code needs `SAMPLER=v2`: datagen refuses to overwrite shards made with another sampler.
 
 **User data template (change `NODE_ID` and `SEED_OFFSET` per box):**
 ```bash

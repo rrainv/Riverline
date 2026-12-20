@@ -817,6 +817,22 @@ fn main() {
             let hi = ((k + 1) * shard_size).min(spots);
             let count = hi - lo;
             let final_path = format!("{stem}.part{k:05}.rtsd");
+            // Never overwrite shards made with another sampler (for example a relaunched v2 run
+            // whose worker now defaults to v3): stop and let the operator pass --sampler.
+            if let Ok(bytes) = fs::read(&final_path) {
+                if bytes.len() >= 32 {
+                    let mut h = [0u8; 32];
+                    h.copy_from_slice(&bytes[..32]);
+                    if &h[0..4] == b"RTSD" && header_sampler(&h) != sampler {
+                        eprintln!(
+                            "{final_path} was made with sampler v{}, this run uses v{sampler}. Refusing to mix; pass --sampler v{} to resume it.",
+                            header_sampler(&h),
+                            header_sampler(&h)
+                        );
+                        std::process::exit(2);
+                    }
+                }
+            }
             if shard_is_complete(Path::new(&final_path), abstraction_id, count, sampler) {
                 total_done += count;
                 println!("shard {k}/{n_shards}: complete (solver_v{SOLVER_VERSION}), skipping");
