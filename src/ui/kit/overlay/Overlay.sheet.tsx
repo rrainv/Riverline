@@ -21,6 +21,7 @@ export function OverlaySheetEntry() {
   return (
     <div className={styles.specimenBlock} role="region" aria-label={t('kit.overlay.sectionTitle')}>
       <StateMatrix
+        wideCells
         title={t('kit.overlay.sectionTitle')}
         states={{
           rest: (

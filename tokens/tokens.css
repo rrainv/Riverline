@@ -19,6 +19,7 @@
   --root-bg: radial-gradient(ellipse 105% 95% at 50% 34%,#267251 0%,#174d37 52%,#0c271c 100%);  /* page background */
   --root-glow: rgba(255,226,160,.22);  /* warm lamp glow at the top of the page; transparent in light themes */
   --panel-bg: linear-gradient(180deg,rgba(34,50,42,.90),rgba(13,23,18,.90));  /* every panel */
+  --panel-solid: #16231c;  /* flat panel colour for color-mix(); --panel-bg is a gradient in dark themes */
   --panel-border: 1px solid rgba(255,255,255,.14);  /* panel edge */
   --shadow: inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(0,0,0,.28),0 1px 2px rgba(0,0,0,.40),0 18px 40px rgba(0,0,0,.46);  /* panel shadow */
   --well: rgba(0,0,0,.28);  /* recessed fields: inputs, tracks inside panels */
@@ -198,7 +199,8 @@
   --bg: #0a1f16;
   --root-bg: radial-gradient(ellipse 85% 75% at 50% 36%,#2f7a5c 0%,#1a5640 46%,#08170f 100%);
   --panel-bg: linear-gradient(180deg,rgba(28,56,44,.90),rgba(10,26,19,.90));
-  --sel-bg: color-mix(in srgb,#e8cf84 10%,var(--panel-bg));
+  --panel-solid: #12281f;
+  --sel-bg: color-mix(in srgb,#e8cf84 10%,var(--panel-solid));
   --dock-bg: rgba(11,30,22,.82);
   --pill-bg: rgba(11,30,22,.78);
 
@@ -230,6 +232,7 @@
   --bg: #0d1219;
   --root-bg: radial-gradient(ellipse 85% 75% at 50% 36%,#2f3b4d 0%,#1b2330 46%,#090d13 100%);
   --panel-bg: linear-gradient(180deg,rgba(40,52,68,.90),rgba(16,23,33,.90));
+  --panel-solid: #1a2430;
   --sel-bg: color-mix(in srgb,#7fb2e5 10%,transparent);
   --dock-bg: rgba(16,23,33,.86);
   --pill-bg: rgba(18,26,38,.82);
@@ -271,6 +274,7 @@
   --bg: #120d26;
   --root-bg: radial-gradient(ellipse 85% 75% at 50% 36%,#44366f 0%,#241b47 46%,#0d0a1e 100%);
   --panel-bg: linear-gradient(180deg,rgba(48,39,86,.90),rgba(20,14,42,.90));
+  --panel-solid: #20193d;
   --sel-bg: color-mix(in srgb,#b9a2ff 10%,transparent);
   --dock-bg: rgba(20,15,42,.86);
   --pill-bg: rgba(24,18,50,.82);
@@ -315,6 +319,7 @@
   --bg: #000;
   --root-bg: #000;
   --panel-bg: #0d0d0d;
+  --panel-solid: #0d0d0d;
   --panel-border: 1px solid rgba(255,255,255,.6);
   --shadow: none;
   --sel-bg: color-mix(in srgb,#ffffff 10%,transparent);
@@ -364,6 +369,7 @@
   --root-bg: linear-gradient(180deg,#f4f7f4,#e6ede8);
   --root-glow: transparent;
   --panel-bg: #ffffff;
+  --panel-solid: #ffffff;
   --panel-border: 1px solid rgba(16,40,28,.18);
   --shadow: 0 1px 2px rgba(16,40,28,.10),0 12px 28px rgba(16,40,28,.12);
   --well: rgba(16,40,28,.045);
@@ -376,6 +382,9 @@
   --pill-bg: #ffffff;
   --seg-gap: rgba(255,255,255,.92);
   --seg-ink: #ffffff;
+  --seg-call: #1d8052;  /* white segment text needs a deeper fill than --act-check (4.9:1) */
+  --seg-raise-1: #b6522d;  /* deeper than --act-bet-sm for white text (4.9:1) */
+  --seg-brass: #8a6c26;  /* deeper than --brass for white text (4.9:1) */
   --act-fold: #cfd8dc;
   --act-fold-text: #37474f;
   --act-check: #1f8a58;
@@ -457,6 +466,7 @@
   --root-bg: linear-gradient(180deg,#f6f1e7,#ece4d3);
   --root-glow: transparent;
   --panel-bg: #fdfaf3;
+  --panel-solid: #fdfaf3;
   --panel-border: 1px solid rgba(48,36,12,.18);
   --shadow: 0 1px 2px rgba(48,36,12,.10),0 12px 28px rgba(48,36,12,.12);
   --well: rgba(48,36,12,.045);
@@ -469,6 +479,9 @@
   --pill-bg: #ffffff;
   --seg-gap: rgba(255,255,255,.92);
   --seg-ink: #ffffff;
+  --seg-call: #1d8052;  /* white segment text needs a deeper fill than --act-check (4.9:1) */
+  --seg-raise-1: #b6522d;  /* deeper than --act-bet-sm for white text (4.9:1) */
+  --seg-brass: #8a6c26;  /* deeper than --brass for white text (4.9:1) */
   --act-fold: #cfd8dc;
   --act-fold-text: #37474f;
   --act-check: #1f8a58;

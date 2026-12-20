@@ -8,12 +8,15 @@
   padding-inline: var(--sp-5);
   border-radius: var(--radius-pill);
   border: 1px solid var(--line2);
-  background: transparent;
+  /* Recessed like Chip, so text holds 4.5:1 on the bright page gradient. */
+  background: var(--well);
   color: var(--text);
   font-size: var(--fs-small);
   font-weight: var(--fw-medium);
   line-height: var(--lh-tight);
-  white-space: nowrap;
+  /* Long labels wrap inside the container instead of overflowing it. */
+  max-inline-size: 100%;
+  text-wrap: balance;
   font-variant-numeric: var(--num);
   user-select: none;
   -webkit-user-select: none;
@@ -46,14 +49,14 @@
 
 .selected {
   border-color: var(--accent);
-  background: var(--sel-bg);
+  background: linear-gradient(var(--sel-bg), var(--sel-bg)), var(--well);
   color: var(--text);
   font-weight: var(--fw-semibold);
 }
 
 .selected:hover:not(:disabled),
 .selected[data-state='hover'] {
-  background: var(--sel-bg);
+  background: linear-gradient(var(--sel-bg), var(--sel-bg)), var(--well);
   color: var(--text);
 }
 
@@ -116,7 +119,9 @@
   font-size: var(--fs-small);
   font-weight: var(--fw-medium);
   line-height: var(--lh-tight);
-  white-space: nowrap;
+  /* Long labels wrap inside the container instead of overflowing it. */
+  max-inline-size: 100%;
+  text-wrap: balance;
   font-variant-numeric: var(--num);
   user-select: none;
   -webkit-user-select: none;
@@ -147,7 +152,9 @@
 .segmentChecked {
   border-color: var(--accent);
   background: var(--sel-bg);
-  color: var(--accent-text);
+  /* Same as a selected chip: the accent border marks selection; accent text on
+     the accent-tinted fill falls under 4.5:1 in some themes. */
+  color: var(--text);
   font-weight: var(--fw-semibold);
 }
 

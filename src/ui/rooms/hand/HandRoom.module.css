@@ -66,7 +66,7 @@
 }
 
 .recPillSettled {
-  background: color-mix(in srgb, var(--ok) 18%, var(--well));
+  background: color-mix(in srgb, var(--ok) 10%, var(--well));
   border-color: color-mix(in srgb, var(--ok) 60%, transparent);
   color: var(--ok-text);
 }
@@ -432,7 +432,7 @@
 }
 
 .streetBadgeDone {
-  background: color-mix(in srgb, var(--ok) 14%, var(--well));
+  background: color-mix(in srgb, var(--ok) 4%, var(--well));
   border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
   color: var(--ok-text);
 }
@@ -482,7 +482,7 @@
   gap: var(--sp-1);
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line2);
   background: var(--tint);
   color: var(--text2);
   font-family: var(--font-num);

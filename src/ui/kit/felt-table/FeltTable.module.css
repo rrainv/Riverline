@@ -4,6 +4,9 @@
   max-width: 740px;
   height: 312px;
   margin-block-start: var(--sp-4);
+  /* The hero seat's name tag hangs below the stage box; keep that room so the
+     next sibling never sits under it. */
+  margin-block-end: var(--sp-8);
   margin-inline: auto;
   user-select: none;
 }
@@ -350,7 +353,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--brass);
+  background: var(--seg-brass);
   color: var(--seg-ink);
   font-family: var(--font-num);
   font-size: var(--fs-micro);

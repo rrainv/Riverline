@@ -680,8 +680,8 @@
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line2));
   background: linear-gradient(
     145deg,
-    color-mix(in srgb, var(--accent) 11%, var(--panel-bg)),
-    var(--panel-bg) 68%
+    color-mix(in srgb, var(--accent) 11%, var(--panel-solid)),
+    var(--panel-solid) 68%
   );
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--accent) 28%, transparent),
@@ -859,7 +859,7 @@
   min-block-size: var(--h-chip);
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line2);
   background: var(--tint);
   color: var(--text2);
   font-family: var(--font);
