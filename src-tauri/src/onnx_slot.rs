@@ -281,6 +281,14 @@ impl TractTurnOracle {
             .unwrap_or(4);
         let session = ort::session::Session::builder(env)
             .map_err(|e| format!("Failed to create ORT session builder: {e}"))?
+            // All graph optimisations (fusions, constant folding, layout), one sequential
+            // inter-op lane so ORT's pools do not compete with the solver's own threads.
+            .with_optimization_level(ort::session::builder::GraphOptimizationLevel::All)
+            .map_err(|e| format!("Failed to configure ORT graph optimisation: {e}"))?
+            .with_parallel_execution(false)
+            .map_err(|e| format!("Failed to configure ORT execution mode: {e}"))?
+            .with_inter_threads(1)
+            .map_err(|e| format!("Failed to configure ORT threads: {e}"))?
             .with_intra_threads(threads)
             .map_err(|e| format!("Failed to configure ORT threads: {e}"))?
             .commit_from_memory(onnx_bytes)
