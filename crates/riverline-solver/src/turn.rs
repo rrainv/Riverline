@@ -2,6 +2,7 @@
 //! Zero external dependencies so it compiles cleanly to both native x86_64 and `wasm32-unknown-unknown`.
 
 use crate::river::RiverNodeFlat;
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct RiverBranchSpec {
@@ -39,87 +40,122 @@ fn scatter_branch_cfv(b: &RiverBranchSpec, cfv_r: &[f32], unit_ws: f64, out_cfv:
 struct RiverSubtreeState {
     pot_at_river: f64,
     commit: f64,
-    nodes: Vec<RiverNodeFlat>,
+    /// River tree topology, shared by every river branch of one turn leaf.
+    nodes: Arc<[RiverNodeFlat]>,
     regrets: Vec<Vec<f32>>,
     cum_strat: Vec<Vec<f32>>,
-    sigma: Vec<Vec<f32>>,
-    action_cfvs: Vec<Vec<Vec<f32>>>,
-    next_reach: Vec<Vec<f32>>,
-    opp_child_cfv: Vec<Vec<f32>>,
 }
 
 impl RiverSubtreeState {
-    fn new(pot_at_river: f64, commit: f64, nodes: Vec<RiverNodeFlat>, r_branch: usize) -> Self {
+    fn new(pot_at_river: f64, commit: f64, nodes: Arc<[RiverNodeFlat]>, r_branch: usize) -> Self {
         let n = nodes.len();
         let mut regrets = Vec::with_capacity(n);
         let mut cum_strat = Vec::with_capacity(n);
-        let mut sigma = Vec::with_capacity(n);
-        let mut action_cfvs = Vec::with_capacity(n);
-        let mut next_reach = Vec::with_capacity(n);
-        let mut opp_child_cfv = Vec::with_capacity(n);
-        for node in &nodes {
+        for node in nodes.iter() {
             if node.is_terminal {
                 regrets.push(Vec::new());
                 cum_strat.push(Vec::new());
-                sigma.push(Vec::new());
-                action_cfvs.push(Vec::new());
-                next_reach.push(Vec::new());
-                opp_child_cfv.push(Vec::new());
             } else {
-                let na = node.action_next.len();
-                let len = na * r_branch;
+                let len = node.action_next.len() * r_branch;
                 regrets.push(vec![0.0f32; len]);
                 cum_strat.push(vec![0.0f32; len]);
-                sigma.push(vec![0.0f32; len]);
-                action_cfvs.push((0..na).map(|_| vec![0.0f32; r_branch]).collect());
-                next_reach.push(vec![0.0f32; r_branch]);
-                opp_child_cfv.push(vec![0.0f32; r_branch]);
             }
         }
-        Self {
-            pot_at_river,
-            commit,
-            nodes,
-            regrets,
-            cum_strat,
-            sigma,
-            action_cfvs,
-            next_reach,
-            opp_child_cfv,
-        }
+        Self { pot_at_river, commit, nodes, regrets, cum_strat }
     }
 }
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
-#[cfg(feature = "parallel")]
+/// Most actions any river node may have (check/call/fold plus bet and raise sizes and all-in).
+const MAX_RIVER_ACTIONS: usize = 16;
+
+/// Working buffers for one depth of a river traversal. Reused across nodes, branches and
+/// iterations, so a river subtree only stores its regrets and strategy sums.
+#[derive(Default)]
+struct LevelBufs {
+    sigma: Vec<f32>,
+    child: Vec<f32>,
+    reach: Vec<f32>,
+    inv_pos: Vec<f32>,
+}
+
+/// Reusable O(R) scratch for river terminal evaluation and traversal (one per thread).
 struct RiverScratch {
+    max_r: usize,
     card_sum: [f64; 52],
     lower_card: [f64; 52],
     bucket_card: [f64; 52],
     by_live_idx: Vec<f64>,
     bucket_by_live_idx: Vec<f64>,
+    #[cfg(feature = "parallel")]
     own_r: Vec<f32>,
+    #[cfg(feature = "parallel")]
     opp_r: Vec<f32>,
+    levels: Vec<LevelBufs>,
 }
 
-#[cfg(feature = "parallel")]
 impl RiverScratch {
     fn new(max_r: usize) -> Self {
         Self {
+            max_r,
             card_sum: [0.0; 52],
             lower_card: [0.0; 52],
             bucket_card: [0.0; 52],
             by_live_idx: vec![0.0; max_r],
             bucket_by_live_idx: vec![0.0; max_r],
+            #[cfg(feature = "parallel")]
             own_r: vec![0.0; max_r],
+            #[cfg(feature = "parallel")]
             opp_r: vec![0.0; max_r],
+            levels: Vec::new(),
         }
+    }
+
+    /// Grows the buffers so branches of up to `max_r` combos fit.
+    #[cfg(feature = "parallel")]
+    fn ensure(&mut self, max_r: usize) {
+        if max_r > self.max_r {
+            *self = Self::new(max_r);
+        }
+    }
+
+    fn take_level(&mut self, depth: usize, na: usize) -> LevelBufs {
+        while self.levels.len() <= depth {
+            self.levels.push(LevelBufs::default());
+        }
+        let mut lv = std::mem::take(&mut self.levels[depth]);
+        let wide = na * self.max_r;
+        if lv.sigma.len() < wide {
+            lv.sigma.resize(wide, 0.0);
+            lv.child.resize(wide, 0.0);
+        }
+        if lv.reach.len() < self.max_r {
+            lv.reach.resize(self.max_r, 0.0);
+            lv.inv_pos.resize(self.max_r, 0.0);
+        }
+        lv
+    }
+
+    #[inline]
+    fn put_level(&mut self, depth: usize, lv: LevelBufs) {
+        self.levels[depth] = lv;
     }
 }
 
-#[cfg(feature = "parallel")]
+/// Parameters of one DCFR iteration, shared by every node it visits.
+#[derive(Clone, Copy)]
+struct IterParams {
+    pot_bb: f64,
+    rake_pct: f64,
+    rake_cap_bb: f64,
+    traverser: u8,
+    pos_disc: f32,
+    neg_disc: f32,
+    strat_weight: f32,
+}
+
 #[inline]
 fn compute_rake_free(rake_pct: f64, rake_cap_bb: f64, total_pot: f64, has_action: bool) -> f64 {
     if rake_pct > 0.0 && has_action {
@@ -130,9 +166,63 @@ fn compute_rake_free(rake_pct: f64, rake_cap_bb: f64, total_pot: f64, has_action
     }
 }
 
-#[cfg(feature = "parallel")]
+/// Unit-stride regret matching: `sigma[a*r + i]` from `reg[a*r + i]` (positive regrets normalised,
+/// uniform where no regret is positive). Same arithmetic order as the per-combo form.
+#[inline]
+fn regret_match_f32(reg: &[f32], na: usize, r: usize, inv_pos: &mut [f32], sigma: &mut [f32]) {
+    let ps = &mut inv_pos[..r];
+    ps.fill(0.0);
+    for a in 0..na {
+        let ra = &reg[a * r..(a + 1) * r];
+        for i in 0..r {
+            let v = ra[i];
+            if v > 0.0 {
+                ps[i] += v;
+            }
+        }
+    }
+    for v in ps.iter_mut() {
+        *v = if *v <= 0.0 { -1.0 } else { 1.0f32 / *v };
+    }
+    let uniform = 1.0f32 / (na as f32);
+    for a in 0..na {
+        let ra = &reg[a * r..(a + 1) * r];
+        let sa = &mut sigma[a * r..(a + 1) * r];
+        for i in 0..r {
+            let inv = ps[i];
+            let v = ra[i];
+            sa[i] = if inv < 0.0 { uniform } else if v > 0.0 { v * inv } else { 0.0 };
+        }
+    }
+}
+
+#[inline]
+fn regret_match_f64(reg: &[f64], na: usize, r: usize, sig: &mut [f64]) {
+    let uniform = 1.0 / (na as f64);
+    for i in 0..r {
+        let mut pos_sum = 0.0;
+        for a in 0..na {
+            let v = reg[a * r + i];
+            if v > 0.0 {
+                pos_sum += v;
+            }
+        }
+        if pos_sum <= 0.0 {
+            for a in 0..na {
+                sig[a * r + i] = uniform;
+            }
+        } else {
+            let inv = 1.0 / pos_sum;
+            for a in 0..na {
+                let v = reg[a * r + i];
+                sig[a * r + i] = if v > 0.0 { v * inv } else { 0.0 };
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-fn eval_river_terminal_f32_detached(
+fn eval_river_terminal(
     b: &RiverBranchSpec,
     scratch: &mut RiverScratch,
     pot_bb: f64,
@@ -235,36 +325,32 @@ fn eval_river_terminal_f32_detached(
     }
 }
 
-#[cfg(feature = "parallel")]
+/// One DCFR traversal of a river subtree for one river branch. Used by the serial and the
+/// parallel turn paths alike.
 #[allow(clippy::too_many_arguments)]
-fn traverse_river_f32_detached(
+fn traverse_river(
     b: &RiverBranchSpec,
     sub: &mut RiverSubtreeState,
     scratch: &mut RiverScratch,
-    pot_bb: f64,
-    rake_pct: f64,
-    rake_cap_bb: f64,
+    prm: IterParams,
     r_node_id: usize,
-    traverser: u8,
+    depth: usize,
     own_reach: &[f32],
     opp_reach: &[f32],
-    pos_disc: f32,
-    neg_disc: f32,
-    strat_weight: f32,
     out_cfv: &mut [f32],
 ) {
     if sub.nodes[r_node_id].is_terminal {
-        let node_clone = sub.nodes[r_node_id].clone();
-        eval_river_terminal_f32_detached(
+        let node = &sub.nodes[r_node_id];
+        eval_river_terminal(
             b,
             scratch,
-            pot_bb,
-            rake_pct,
-            rake_cap_bb,
+            prm.pot_bb,
+            prm.rake_pct,
+            prm.rake_cap_bb,
             sub.pot_at_river,
             sub.commit,
-            &node_clone,
-            traverser,
+            node,
+            prm.traverser,
             opp_reach,
             out_cfv,
         );
@@ -272,113 +358,61 @@ fn traverse_river_f32_detached(
     }
 
     let r = b.card0.len();
-    let na = sub.nodes[r_node_id].action_next.len();
-    let node_player = sub.nodes[r_node_id].player;
+    let (na, node_player, kids) = {
+        let node = &sub.nodes[r_node_id];
+        let na = node.action_next.len();
+        assert!(na <= MAX_RIVER_ACTIONS, "river node has {na} actions");
+        let mut kids = [0usize; MAX_RIVER_ACTIONS];
+        kids[..na].copy_from_slice(&node.action_next);
+        (na, node.player, kids)
+    };
 
-    {
-        let reg = &sub.regrets[r_node_id];
-        let sig = &mut sub.sigma[r_node_id];
-        let uniform = 1.0f32 / (na as f32);
-        for i in 0..r {
-            let mut pos_sum = 0.0f32;
-            for a in 0..na {
-                let v = reg[a * r + i];
-                if v > 0.0 {
-                    pos_sum += v;
-                }
-            }
-            if pos_sum <= 0.0 {
-                for a in 0..na {
-                    sig[a * r + i] = uniform;
-                }
-            } else {
-                let inv = 1.0f32 / pos_sum;
-                for a in 0..na {
-                    let v = reg[a * r + i];
-                    sig[a * r + i] = if v > 0.0 { v * inv } else { 0.0 };
-                }
-            }
-        }
-    }
+    let mut lv = scratch.take_level(depth, na);
+    regret_match_f32(&sub.regrets[r_node_id], na, r, &mut lv.inv_pos, &mut lv.sigma);
 
-    if node_player == traverser {
-        out_cfv.fill(0.0);
+    out_cfv[..r].fill(0.0);
+    if node_player == prm.traverser {
         for a in 0..na {
             let base = a * r;
-            let mut next_own = std::mem::take(&mut sub.next_reach[r_node_id]);
-            for i in 0..r {
-                let s = sub.sigma[r_node_id][base + i];
-                let ow = own_reach[i] * s;
-                next_own[i] = ow;
-                sub.cum_strat[r_node_id][base + i] += strat_weight * ow;
+            {
+                let cum = &mut sub.cum_strat[r_node_id];
+                for i in 0..r {
+                    let ow = own_reach[i] * lv.sigma[base + i];
+                    lv.reach[i] = ow;
+                    cum[base + i] += prm.strat_weight * ow;
+                }
             }
-            let child_id = sub.nodes[r_node_id].action_next[a];
-            let mut child_cfv = std::mem::take(&mut sub.action_cfvs[r_node_id][a]);
-            traverse_river_f32_detached(
-                b,
-                sub,
-                scratch,
-                pot_bb,
-                rake_pct,
-                rake_cap_bb,
-                child_id,
-                traverser,
-                &next_own,
-                opp_reach,
-                pos_disc,
-                neg_disc,
-                strat_weight,
-                &mut child_cfv,
-            );
+            let LevelBufs { reach, child, .. } = &mut lv;
+            traverse_river(b, sub, scratch, prm, kids[a], depth + 1, &reach[..r], opp_reach, &mut child[base..base + r]);
             for i in 0..r {
-                out_cfv[i] += sub.sigma[r_node_id][base + i] * child_cfv[i];
+                out_cfv[i] += lv.sigma[base + i] * lv.child[base + i];
             }
-            sub.action_cfvs[r_node_id][a] = child_cfv;
-            sub.next_reach[r_node_id] = next_own;
         }
+        let reg = &mut sub.regrets[r_node_id];
         for a in 0..na {
             let base = a * r;
-            let child_cfv = &sub.action_cfvs[r_node_id][a];
-            let reg = &mut sub.regrets[r_node_id];
             for i in 0..r {
                 let prev = reg[base + i];
-                let disc = if prev >= 0.0 { prev * pos_disc } else { prev * neg_disc };
-                reg[base + i] = disc + (child_cfv[i] - out_cfv[i]);
+                let disc = if prev >= 0.0 { prev * prm.pos_disc } else { prev * prm.neg_disc };
+                reg[base + i] = disc + (lv.child[base + i] - out_cfv[i]);
             }
         }
     } else {
-        out_cfv.fill(0.0);
         for a in 0..na {
             let base = a * r;
-            let mut next_opp = std::mem::take(&mut sub.next_reach[r_node_id]);
+            // No zero-reach pruning: measured on 44 datagen spots it saved no time and doubled
+            // exploitability, because the skipped subtree's strategy stops training.
             for j in 0..r {
-                next_opp[j] = opp_reach[j] * sub.sigma[r_node_id][base + j];
+                lv.reach[j] = opp_reach[j] * lv.sigma[base + j];
             }
-            let child_id = sub.nodes[r_node_id].action_next[a];
-            let mut child_cfv = std::mem::take(&mut sub.opp_child_cfv[r_node_id]);
-            traverse_river_f32_detached(
-                b,
-                sub,
-                scratch,
-                pot_bb,
-                rake_pct,
-                rake_cap_bb,
-                child_id,
-                traverser,
-                own_reach,
-                &next_opp,
-                pos_disc,
-                neg_disc,
-                strat_weight,
-                &mut child_cfv,
-            );
+            let LevelBufs { reach, child, .. } = &mut lv;
+            traverse_river(b, sub, scratch, prm, kids[a], depth + 1, own_reach, &reach[..r], &mut child[..r]);
             for i in 0..r {
-                out_cfv[i] += child_cfv[i];
+                out_cfv[i] += lv.child[i];
             }
-            sub.opp_child_cfv[r_node_id] = child_cfv;
-            sub.next_reach[r_node_id] = next_opp;
         }
     }
+    scratch.put_level(depth, lv);
 }
 
 pub struct TurnSolverCore {
@@ -409,16 +443,20 @@ pub struct TurnSolverCore {
     // Indexed by `turn_node_id`, empty unless `turn_node` is a showdown leaf with remaining stack.
     river_subtrees: Vec<Vec<RiverSubtreeState>>,
 
-    // Reusable O(R) scratch buffers (hoisted for zero-allocation traversal)
-    card_sum: [f64; 52],
-    lower_card: [f64; 52],
-    bucket_card: [f64; 52],
-    by_live_idx: Vec<f64>,
-    bucket_by_live_idx: Vec<f64>,
+    /// Serial-path scratch (the parallel path keeps one per worker thread).
+    scratch: RiverScratch,
+    #[cfg(feature = "parallel")]
+    max_r: usize,
     branch_own_r: Vec<f32>,
     branch_opp_r: Vec<f32>,
     branch_cfv_r: Vec<f32>,
-    iteration: u32,
+    /// Output slots for the parallel branch loop: `num_branches * max_r`, allocated once.
+    #[cfg(feature = "parallel")]
+    branch_cfv_pool: Vec<f32>,
+    /// True when the branches are exactly the 48 river cards (merged or not), so a turn fold's
+    /// card removal has a closed form.
+    full_river_cover: bool,
+        iteration: u32,
 }
 
 /// Root summary of a turn solve: per-combo EVs (bb), range EVs (bb) and exploitability (bb).
@@ -481,9 +519,10 @@ impl TurnSolverCore {
             }
 
             if let Some(Some((pot_r, commit, r_nodes))) = river_template_by_turn_leaf.get(id) {
+                let topology: Arc<[RiverNodeFlat]> = Arc::from(r_nodes.clone());
                 let subs = branches
                     .iter()
-                    .map(|b| RiverSubtreeState::new(*pot_r, *commit, r_nodes.clone(), b.card0.len()))
+                    .map(|b| RiverSubtreeState::new(*pot_r, *commit, Arc::clone(&topology), b.card0.len()))
                     .collect();
                 river_subtrees.push(subs);
             } else {
@@ -497,6 +536,10 @@ impl TurnSolverCore {
             .max()
             .unwrap_or(r_turn)
             .max(r_turn);
+        let river_cards: usize = branches.iter().map(|b| 1 + b.iso_perms.len()).sum();
+        let full_river_cover = river_cards == 48 && branches.iter().all(|b| (b.weight - 1.0).abs() < 1e-12);
+        #[cfg(feature = "parallel")]
+        let branch_cfv_pool = vec![0.0f32; branches.len() * max_r];
 
         Self {
             r_turn,
@@ -520,14 +563,15 @@ impl TurnSolverCore {
             turn_next_reach,
             turn_opp_child_cfv,
             river_subtrees,
-            card_sum: [0.0; 52],
-            lower_card: [0.0; 52],
-            bucket_card: [0.0; 52],
-            by_live_idx: vec![0.0; max_r],
-            bucket_by_live_idx: vec![0.0; max_r],
+            scratch: RiverScratch::new(max_r),
+            #[cfg(feature = "parallel")]
+            max_r,
             branch_own_r: vec![0.0; max_r],
             branch_opp_r: vec![0.0; max_r],
             branch_cfv_r: vec![0.0; max_r],
+            #[cfg(feature = "parallel")]
+            branch_cfv_pool,
+            full_river_cover,
             iteration: 0,
         }
     }
@@ -557,20 +601,7 @@ impl TurnSolverCore {
         self.eval_avg_turn(0, traverser, opp_reach)
     }
 
-    #[inline]
-    fn compute_rake(&self, total_pot: f64, has_action: bool) -> f64 {
-        if self.rake_pct > 0.0 && has_action {
-            let cap = if self.rake_cap_bb > 0.0 {
-                self.rake_cap_bb
-            } else {
-                total_pot
-            };
-            (total_pot * self.rake_pct).min(cap)
-        } else {
-            0.0
-        }
-    }
-
+    #[allow(clippy::too_many_arguments)]
     fn eval_river_terminal_f32(
         &mut self,
         branch_idx: usize,
@@ -581,227 +612,48 @@ impl TurnSolverCore {
         opp_reach: &[f32],
         out_cfv: &mut [f32],
     ) {
-        let b = &self.branches[branch_idx];
-        let r = b.card0.len();
-        self.card_sum = [0.0; 52];
-        let mut total_x = 0.0f64;
+        eval_river_terminal(
+            &self.branches[branch_idx],
+            &mut self.scratch,
+            self.pot_bb,
+            self.rake_pct,
+            self.rake_cap_bb,
+            pot_at_river,
+            turn_commit,
+            node,
+            traverser,
+            opp_reach,
+            out_cfv,
+        );
+    }
 
-        for j in 0..r {
-            let x = opp_reach[j] as f64;
-            self.by_live_idx[j] = x;
+    /// Turn fold payoff when the branches cover all 48 rivers: every disjoint opponent combo
+    /// survives on 44 of the 48 rivers, so the card-removal sum has a closed form (exact, f64).
+    fn turn_fold_closed_form(&self, node: &RiverNodeFlat, traverser: u8, opp_reach: &[f64], out_cfv: &mut [f64]) {
+        let total_pot = self.pot_bb + node.invest0 + node.invest1;
+        let rake_bb = compute_rake_free(self.rake_pct, self.rake_cap_bb, total_pot, node.invest0 > 0.0 || node.invest1 > 0.0);
+        let payoff = if node.player == 0 {
+            if traverser == 0 { -node.invest0 } else { self.pot_bb + node.invest0 - rake_bb }
+        } else if traverser == 0 {
+            self.pot_bb + node.invest1 - rake_bb
+        } else {
+            -node.invest1
+        };
+        let mut card_sum = [0.0f64; 52];
+        let mut total = 0.0f64;
+        for j in 0..self.r_turn {
+            let x = opp_reach[j];
             if x == 0.0 {
                 continue;
             }
-            total_x += x;
-            self.card_sum[b.card0[j] as usize] += x;
-            self.card_sum[b.card1[j] as usize] += x;
+            total += x;
+            card_sum[self.turn_card0[j] as usize] += x;
+            card_sum[self.turn_card1[j] as usize] += x;
         }
-
-        let total_pot = pot_at_river + node.invest0 + node.invest1;
-        let is_fold = node.terminal_reason == 0;
-        let rake_bb = self.compute_rake(total_pot, !is_fold || turn_commit > 0.0 || node.invest0 > 0.0 || node.invest1 > 0.0);
-
-        if is_fold {
-            let payoff = if node.player == 0 {
-                if traverser == 0 {
-                    -(turn_commit + node.invest0)
-                } else {
-                    self.pot_bb + turn_commit + node.invest0 - rake_bb
-                }
-            } else if traverser == 0 {
-                self.pot_bb + turn_commit + node.invest1 - rake_bb
-            } else {
-                -(turn_commit + node.invest1)
-            };
-            for i in 0..r {
-                let valid_opp = total_x
-                    - self.card_sum[b.card0[i] as usize]
-                    - self.card_sum[b.card1[i] as usize]
-                    + self.by_live_idx[i];
-                out_cfv[i] = (payoff * valid_opp) as f32;
-            }
-            return;
-        }
-
-        let total_commit = turn_commit + node.invest0;
-        let win_payoff = self.pot_bb + total_commit - rake_bb;
-        let tie_payoff = (self.pot_bb - rake_bb) * 0.5;
-        let lose_payoff = -total_commit;
-
-        self.lower_card = [0.0; 52];
-        let mut lower_total = 0.0;
-
-        for bk in 0..b.bucket_starts.len() {
-            let start = b.bucket_starts[bk];
-            let end = b.bucket_ends[bk];
-            let mut bucket_total = 0.0;
-            self.bucket_card = [0.0; 52];
-
-            for j in start..end {
-                let x = opp_reach[j] as f64;
-                self.bucket_by_live_idx[j] = x;
-                if x == 0.0 {
-                    continue;
-                }
-                bucket_total += x;
-                self.bucket_card[b.card0[j] as usize] += x;
-                self.bucket_card[b.card1[j] as usize] += x;
-            }
-
-            for i in start..end {
-                let c0 = b.card0[i] as usize;
-                let c1 = b.card1[i] as usize;
-                let valid_opp = total_x - self.card_sum[c0] - self.card_sum[c1] + self.by_live_idx[i];
-                let win_reach = lower_total - self.lower_card[c0] - self.lower_card[c1];
-                let tie_reach = bucket_total - self.bucket_card[c0] - self.bucket_card[c1] + self.bucket_by_live_idx[i];
-                let lose_reach = valid_opp - win_reach - tie_reach;
-                out_cfv[i] = (win_reach * win_payoff + tie_reach * tie_payoff + lose_reach * lose_payoff) as f32;
-            }
-
-            if bucket_total != 0.0 {
-                lower_total += bucket_total;
-                for c in 0..52 {
-                    self.lower_card[c] += self.bucket_card[c];
-                }
-            }
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn traverse_river_f32(
-        &mut self,
-        turn_leaf_id: usize,
-        branch_idx: usize,
-        r_node_id: usize,
-        traverser: u8,
-        own_reach: &[f32],
-        opp_reach: &[f32],
-        pos_disc: f32,
-        neg_disc: f32,
-        strat_weight: f32,
-        out_cfv: &mut [f32],
-    ) {
-        let is_term = self.river_subtrees[turn_leaf_id][branch_idx].nodes[r_node_id].is_terminal;
-        if is_term {
-            let pot_r = self.river_subtrees[turn_leaf_id][branch_idx].pot_at_river;
-            let commit = self.river_subtrees[turn_leaf_id][branch_idx].commit;
-            let node_clone = self.river_subtrees[turn_leaf_id][branch_idx].nodes[r_node_id].clone();
-            self.eval_river_terminal_f32(branch_idx, pot_r, commit, &node_clone, traverser, opp_reach, out_cfv);
-            return;
-        }
-
-        let r = self.branches[branch_idx].card0.len();
-        let na = self.river_subtrees[turn_leaf_id][branch_idx].nodes[r_node_id].action_next.len();
-        let node_player = self.river_subtrees[turn_leaf_id][branch_idx].nodes[r_node_id].player;
-
-        // Current strategy (regret matching)
-        {
-            let sub = &mut self.river_subtrees[turn_leaf_id][branch_idx];
-            let reg = &sub.regrets[r_node_id];
-            let sig = &mut sub.sigma[r_node_id];
-            let uniform = 1.0f32 / (na as f32);
-            for i in 0..r {
-                let mut pos_sum = 0.0f32;
-                for a in 0..na {
-                    let v = reg[a * r + i];
-                    if v > 0.0 {
-                        pos_sum += v;
-                    }
-                }
-                if pos_sum <= 0.0 {
-                    for a in 0..na {
-                        sig[a * r + i] = uniform;
-                    }
-                } else {
-                    let inv = 1.0f32 / pos_sum;
-                    for a in 0..na {
-                        let v = reg[a * r + i];
-                        sig[a * r + i] = if v > 0.0 { v * inv } else { 0.0 };
-                    }
-                }
-            }
-        }
-
-        if node_player == traverser {
-            out_cfv.fill(0.0);
-            for a in 0..na {
-                let base = a * r;
-                let mut next_own = std::mem::take(&mut self.river_subtrees[turn_leaf_id][branch_idx].next_reach[r_node_id]);
-                {
-                    let sub = &mut self.river_subtrees[turn_leaf_id][branch_idx];
-                    for i in 0..r {
-                        let s = sub.sigma[r_node_id][base + i];
-                        let ow = own_reach[i] * s;
-                        next_own[i] = ow;
-                        sub.cum_strat[r_node_id][base + i] += strat_weight * ow;
-                    }
-                }
-                let child_id = self.river_subtrees[turn_leaf_id][branch_idx].nodes[r_node_id].action_next[a];
-                let mut child_cfv = std::mem::take(&mut self.river_subtrees[turn_leaf_id][branch_idx].action_cfvs[r_node_id][a]);
-                self.traverse_river_f32(
-                    turn_leaf_id,
-                    branch_idx,
-                    child_id,
-                    traverser,
-                    &next_own,
-                    opp_reach,
-                    pos_disc,
-                    neg_disc,
-                    strat_weight,
-                    &mut child_cfv,
-                );
-                {
-                    let sub = &mut self.river_subtrees[turn_leaf_id][branch_idx];
-                    for i in 0..r {
-                        out_cfv[i] += sub.sigma[r_node_id][base + i] * child_cfv[i];
-                    }
-                    sub.action_cfvs[r_node_id][a] = child_cfv;
-                    sub.next_reach[r_node_id] = next_own;
-                }
-            }
-            let sub = &mut self.river_subtrees[turn_leaf_id][branch_idx];
-            for a in 0..na {
-                let base = a * r;
-                let child_cfv = &sub.action_cfvs[r_node_id][a];
-                let reg = &mut sub.regrets[r_node_id];
-                for i in 0..r {
-                    let prev = reg[base + i];
-                    let disc = if prev >= 0.0 { prev * pos_disc } else { prev * neg_disc };
-                    reg[base + i] = disc + (child_cfv[i] - out_cfv[i]);
-                }
-            }
-        } else {
-            out_cfv.fill(0.0);
-            for a in 0..na {
-                let base = a * r;
-                let mut next_opp = std::mem::take(&mut self.river_subtrees[turn_leaf_id][branch_idx].next_reach[r_node_id]);
-                {
-                    let sub = &self.river_subtrees[turn_leaf_id][branch_idx];
-                    for j in 0..r {
-                        next_opp[j] = opp_reach[j] * sub.sigma[r_node_id][base + j];
-                    }
-                }
-                let child_id = self.river_subtrees[turn_leaf_id][branch_idx].nodes[r_node_id].action_next[a];
-                let mut child_cfv = std::mem::take(&mut self.river_subtrees[turn_leaf_id][branch_idx].opp_child_cfv[r_node_id]);
-                self.traverse_river_f32(
-                    turn_leaf_id,
-                    branch_idx,
-                    child_id,
-                    traverser,
-                    own_reach,
-                    &next_opp,
-                    pos_disc,
-                    neg_disc,
-                    strat_weight,
-                    &mut child_cfv,
-                );
-                for i in 0..r {
-                    out_cfv[i] += child_cfv[i];
-                }
-                let sub = &mut self.river_subtrees[turn_leaf_id][branch_idx];
-                sub.opp_child_cfv[r_node_id] = child_cfv;
-                sub.next_reach[r_node_id] = next_opp;
-            }
+        let scale = payoff * (44.0 / 48.0);
+        for i in 0..self.r_turn {
+            let valid = total - card_sum[self.turn_card0[i] as usize] - card_sum[self.turn_card1[i] as usize] + opp_reach[i];
+            out_cfv[i] = scale * valid;
         }
     }
 
@@ -821,8 +673,13 @@ impl TurnSolverCore {
         if self.turn_nodes[node_id].is_terminal {
             let is_fold = self.turn_nodes[node_id].terminal_reason == 0;
             if is_fold {
-                // C1 fix: route turn fold payoffs through the river branches (using hoisted scratch)
-                // so folds carry the exact same valid-river card-removal scaling as showdown/river leaves.
+                if self.full_river_cover {
+                    let fold_node = self.turn_nodes[node_id].clone();
+                    self.turn_fold_closed_form(&fold_node, traverser, opp_reach, out_cfv);
+                    return;
+                }
+                // Partial river sets: route the fold through the branches so it carries the same
+                // card-removal scaling as the showdown and river leaves.
                 out_cfv.fill(0.0);
                 let inv_w = 1.0 / self.total_river_weight;
                 let num_branches = self.branches.len();
@@ -866,58 +723,52 @@ impl TurnSolverCore {
                 action_next: Vec::new(),
             };
 
+            let prm = IterParams {
+                pot_bb: self.pot_bb,
+                rake_pct: self.rake_pct,
+                rake_cap_bb: self.rake_cap_bb,
+                traverser,
+                pos_disc: pos_disc as f32,
+                neg_disc: neg_disc as f32,
+                strat_weight: strat_weight as f32,
+            };
+
             #[cfg(feature = "parallel")]
             if has_subtrees && num_branches > 1 {
-                let pot_bb = self.pot_bb;
-                let rake_pct = self.rake_pct;
-                let rake_cap_bb = self.rake_cap_bb;
+                thread_local! {
+                    static TL_SCRATCH: std::cell::RefCell<Option<RiverScratch>> = const { std::cell::RefCell::new(None) };
+                }
+                let max_r = self.max_r;
                 let branches = &self.branches;
-                let max_r = self.branch_own_r.len();
-                let pos_d = pos_disc as f32;
-                let neg_d = neg_disc as f32;
-                let strat_w = strat_weight as f32;
-
-                let branch_cfvs: Vec<Vec<f32>> = self.river_subtrees[node_id]
+                let pool = &mut self.branch_cfv_pool;
+                self.river_subtrees[node_id]
                     .par_iter_mut()
+                    .zip(pool.par_chunks_mut(max_r))
                     .enumerate()
-                    .map_init(
-                        || RiverScratch::new(max_r),
-                        |scratch, (b_idx, sub)| {
+                    .for_each(|(b_idx, (sub, out))| {
+                        TL_SCRATCH.with(|cell| {
+                            let mut guard = cell.borrow_mut();
+                            let scratch = guard.get_or_insert_with(|| RiverScratch::new(max_r));
+                            scratch.ensure(max_r);
                             let b = &branches[b_idx];
                             let rb = b.card0.len();
+                            let mut own = std::mem::take(&mut scratch.own_r);
+                            let mut opp = std::mem::take(&mut scratch.opp_r);
                             for i in 0..rb {
                                 let t_idx = b.river_to_turn_idx[i];
-                                scratch.own_r[i] = own_reach[t_idx] as f32;
-                                scratch.opp_r[i] = opp_reach[t_idx] as f32;
+                                own[i] = own_reach[t_idx] as f32;
+                                opp[i] = opp_reach[t_idx] as f32;
                             }
-                            let mut cfv_out = vec![0.0f32; rb];
-                            let own_slice = scratch.own_r[..rb].to_vec();
-                            let opp_slice = scratch.opp_r[..rb].to_vec();
-                            traverse_river_f32_detached(
-                                b,
-                                sub,
-                                scratch,
-                                pot_bb,
-                                rake_pct,
-                                rake_cap_bb,
-                                0,
-                                traverser,
-                                &own_slice,
-                                &opp_slice,
-                                pos_d,
-                                neg_d,
-                                strat_w,
-                                &mut cfv_out,
-                            );
-                            cfv_out
-                        },
-                    )
-                    .collect();
-
-                for (b_idx, cfv_r) in branch_cfvs.iter().enumerate() {
+                            traverse_river(b, sub, scratch, prm, 0, 0, &own[..rb], &opp[..rb], &mut out[..rb]);
+                            scratch.own_r = own;
+                            scratch.opp_r = opp;
+                        });
+                    });
+                for b_idx in 0..num_branches {
                     let b = &self.branches[b_idx];
+                    let rb = b.card0.len();
                     let weight_scale = b.weight * inv_w;
-                    scatter_branch_cfv(b, cfv_r, weight_scale, out_cfv);
+                    scatter_branch_cfv(b, &self.branch_cfv_pool[b_idx * max_r..b_idx * max_r + rb], weight_scale, out_cfv);
                 }
                 return;
             }
@@ -934,16 +785,15 @@ impl TurnSolverCore {
                     opp_r[i] = opp_reach[t_idx] as f32;
                 }
                 if has_subtrees {
-                    self.traverse_river_f32(
-                        node_id,
-                        b_idx,
+                    traverse_river(
+                        &self.branches[b_idx],
+                        &mut self.river_subtrees[node_id][b_idx],
+                        &mut self.scratch,
+                        prm,
                         0,
-                        traverser,
+                        0,
                         &own_r[..rb],
                         &opp_r[..rb],
-                        pos_disc as f32,
-                        neg_disc as f32,
-                        strat_weight as f32,
                         &mut cfv_r[..rb],
                     );
                 } else {
@@ -967,27 +817,7 @@ impl TurnSolverCore {
 
         let na = self.turn_nodes[node_id].action_next.len();
         let node_player = self.turn_nodes[node_id].player;
-        {
-            let reg = &self.turn_regrets[node_id];
-            let sig = &mut self.turn_sigma[node_id];
-            let uniform = 1.0 / (na as f64);
-            for i in 0..r {
-                let mut pos_sum = 0.0;
-                for a in 0..na {
-                    let v = reg[a * r + i];
-                    if v > 0.0 { pos_sum += v; }
-                }
-                if pos_sum <= 0.0 {
-                    for a in 0..na { sig[a * r + i] = uniform; }
-                } else {
-                    let inv = 1.0 / pos_sum;
-                    for a in 0..na {
-                        let v = reg[a * r + i];
-                        sig[a * r + i] = if v > 0.0 { v * inv } else { 0.0 };
-                    }
-                }
-            }
-        }
+        regret_match_f64(&self.turn_regrets[node_id], na, r, &mut self.turn_sigma[node_id]);
 
         if node_player == traverser {
             out_cfv.fill(0.0);
@@ -1188,6 +1018,10 @@ impl TurnSolverCore {
         let node = self.turn_nodes[node_id].clone();
         if node.is_terminal {
             let mut out = vec![0.0f64; r];
+            if node.terminal_reason == 0 && self.full_river_cover {
+                self.turn_fold_closed_form(&node, br_player, opp_reach, &mut out);
+                return out;
+            }
             let inv_w = 1.0 / self.total_river_weight;
             let num_branches = self.branches.len();
             let is_fold = node.terminal_reason == 0;
@@ -1491,6 +1325,10 @@ impl TurnSolverCore {
         let node = self.turn_nodes[node_id].clone();
         if node.is_terminal {
             let mut out = vec![0.0f64; r];
+            if node.terminal_reason == 0 && self.full_river_cover {
+                self.turn_fold_closed_form(&node, traverser, opp_reach, &mut out);
+                return out;
+            }
             let inv_w = 1.0 / self.total_river_weight;
             let num_branches = self.branches.len();
             let is_fold = node.terminal_reason == 0;
@@ -2055,4 +1893,51 @@ mod iso_tests {
             assert!((ip_full[i] - ip_iso[i]).abs() < 1e-4, "ip EV[{i}] mismatch: {} vs {}", ip_full[i], ip_iso[i]);
         }
     }
+
+    #[test]
+    fn closed_form_turn_fold_matches_the_48_river_sum() {
+        let board = [48u8, 37u8, 22u8, 9u8];
+        let mut blocked = [false; 52];
+        for &b in &board {
+            blocked[b as usize] = true;
+        }
+        let (mut tc0, mut tc1) = (Vec::new(), Vec::new());
+        for c0 in 0..52u8 {
+            if blocked[c0 as usize] { continue; }
+            for c1 in (c0 + 1)..52u8 {
+                if blocked[c1 as usize] { continue; }
+                tc0.push(c0);
+                tc1.push(c1);
+            }
+        }
+        let n = tc0.len();
+        // Deterministic uneven reach with some zeros.
+        let reach: Vec<f64> = (0..n).map(|i| if i % 7 == 0 { 0.0 } else { ((i * 37) % 101) as f64 / 101.0 }).collect();
+        let prior = vec![1.0 / n as f64; n];
+        let turn_nodes = build_street_tree(10.0, 30.0, &[0.66], &[1.0], 1, true);
+        let tmpl: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = vec![None; turn_nodes.len()];
+        let branches = build_unmerged_48_branches(board, &tc0, &tc1);
+        let mut core = TurnSolverCore::new(
+            10.0, 0.05, 1.0, 1.5, 0.0, 2.0,
+            tc0, tc1, prior.clone(), prior, turn_nodes.clone(), branches, tmpl,
+        );
+        assert!(core.full_river_cover);
+        let folds: Vec<usize> = (0..turn_nodes.len())
+            .filter(|&id| turn_nodes[id].is_terminal && turn_nodes[id].terminal_reason == 0)
+            .collect();
+        assert!(!folds.is_empty());
+        for &id in &folds {
+            for player in 0..2u8 {
+                core.full_river_cover = true;
+                let closed = core.br_turn(id, player, &reach);
+                core.full_river_cover = false;
+                let summed = core.br_turn(id, player, &reach);
+                for i in 0..n {
+                    let tol = 1e-5 * summed[i].abs().max(1.0);
+                    assert!((closed[i] - summed[i]).abs() <= tol, "node {id} player {player} combo {i}: {} vs {}", closed[i], summed[i]);
+                }
+            }
+        }
+    }
+
 }

@@ -37,7 +37,8 @@ opt-level = 2
 
 [profile.release]
 opt-level = 3
-lto = false
+# Thin LTO: cross-crate inlining (solver crate into the app) at a modest build-time cost.
+lto = "thin"
 codegen-units = 16
 # panic = "unwind" (default): a panic inside a solve is returned to the UI as an error by
 # spawn_blocking instead of aborting the whole app and any unsaved study data.
