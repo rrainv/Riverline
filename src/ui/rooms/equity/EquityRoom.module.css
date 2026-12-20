@@ -155,6 +155,11 @@
   box-shadow: inset 0 2px 0 var(--accent);
 }
 
+/* --text2 drops under 4.5:1 on the accent-tinted selection fill. */
+.kpiTileActive .kpiLabel {
+  color: var(--text);
+}
+
 .kpiLabel {
   font-size: var(--fs-micro);
   font-weight: var(--fw-semibold);

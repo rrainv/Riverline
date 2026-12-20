@@ -148,7 +148,7 @@
   min-block-size: 0;
   padding: clamp(8px, 1.1vh, 14px) var(--sp-4);
   border-radius: var(--radius-s);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line2);
   background: linear-gradient(
     145deg,
     color-mix(in srgb, var(--accent) 5%, var(--well)),
@@ -249,8 +249,8 @@
   border-radius: var(--radius);
   background: radial-gradient(
     115% 85% at 50% 25%,
-    color-mix(in srgb, var(--accent) 8%, var(--panel-bg)),
-    var(--panel-bg)
+    color-mix(in srgb, var(--accent) 8%, var(--panel-solid)),
+    var(--panel-solid)
   );
   border: var(--panel-border);
   box-shadow: var(--shadow);
@@ -1233,6 +1233,7 @@
 
 .bentoNightHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
@@ -1250,9 +1251,8 @@
   font-size: var(--fs-lead);
   font-weight: var(--fw-semibold);
   color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-inline-size: 0;
+  text-wrap: balance;
 }
 
 .bentoNightTotal {

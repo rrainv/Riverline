@@ -33,9 +33,12 @@ export type SheetStateMap = Partial<Record<SheetStateKey, ComponentChildren>>;
 export function StateMatrix({
   states,
   title,
+  wideCells = false,
 }: {
   states: SheetStateMap;
   title?: ComponentChildren;
+  /** Wider specimen cells for floating content (tooltips, dialogs) that must fit its own cell. */
+  wideCells?: boolean;
 }) {
   const presentKeys = SHEET_STATE_ORDER.filter((key) => {
     const cell = states[key];
@@ -57,7 +60,7 @@ export function StateMatrix({
           )}
         </div>
       )}
-      <div className={styles.matrix}>
+      <div className={wideCells ? `${styles.matrix} ${styles.matrixWide}` : styles.matrix}>
         {presentKeys.map((key) => {
           const cell = states[key];
           return (

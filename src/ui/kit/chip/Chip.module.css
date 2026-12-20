@@ -7,6 +7,9 @@
   padding-inline: var(--sp-5);
   border-radius: var(--radius-pill);
   border: 1px solid var(--line2);
+  /* A recessed fill keeps --text2 at 4.5:1 when a chip sits on the bright
+     page gradient rather than inside a panel. */
+  background: var(--well);
   font-size: var(--fs-caption);
   font-weight: var(--fw-regular);
   line-height: var(--lh-tight);

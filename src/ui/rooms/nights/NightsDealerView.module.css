@@ -190,8 +190,8 @@
   border-radius: var(--radius);
   background: radial-gradient(
     ellipse 85% 78% at 50% 50%,
-    color-mix(in srgb, var(--accent) 7%, var(--panel-bg)) 0%,
-    var(--panel-bg) 74%
+    color-mix(in srgb, var(--accent) 7%, var(--panel-solid)) 0%,
+    var(--panel-solid) 74%
   );
   border: 1px solid var(--line2);
   box-shadow: var(--shadow);
@@ -358,7 +358,7 @@
 
 .miniBtn:hover {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel-bg));
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-solid));
 }
 
 /* ─── Center Felt Oval (Pot + Board + Street) ─── */

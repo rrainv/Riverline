@@ -13,7 +13,10 @@
   font-weight: var(--fw-medium);
   line-height: var(--lh-tight);
   text-align: center;
-  white-space: nowrap;
+  /* Long labels (Russian runs two to three times English) wrap inside the
+     container instead of overflowing it. */
+  max-inline-size: 100%;
+  text-wrap: balance;
   font-variant-numeric: var(--num);
   user-select: none;
   -webkit-user-select: none;
@@ -65,7 +68,7 @@
   border-color: var(--line2);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--text) 4%, var(--panel-bg)) 0%,
+    color-mix(in srgb, var(--text) 4%, var(--panel-solid)) 0%,
     var(--well) 100%
   );
   color: var(--text);

@@ -151,6 +151,11 @@
   gap: var(--sp-2);
 }
 
+/* Room for a 260px tooltip bubble plus cell padding. */
+.matrixWide {
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+}
+
 .cell {
   display: flex;
   flex-direction: column;

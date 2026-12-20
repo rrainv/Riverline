@@ -50,6 +50,8 @@ export function Button({
       aria-label={ariaLabel}
       aria-describedby={ariaDescribedBy}
       data-state={forceState}
+      // The accent fill is dark in light themes by design: not a dark leftover.
+      data-audit-allow={variant === 'primary' ? 'accent-fill' : undefined}
       onClick={(event) => {
         if (inert) {
           event.preventDefault();

@@ -95,7 +95,8 @@
 
 /* ---- Semantic poker action accents (emerald Check/Call, crimson Bet/Raise, ruby All-in, slate Fold) */
 .ticketToneFold {
-  border-inline-start: 3px solid var(--act-fold);
+  /* Fold is the neutral tone; --act-fold is too close to the panel to show an edge. */
+  border-inline-start: 3px solid var(--line3);
   background: color-mix(in srgb, var(--act-fold) 16%, var(--well));
 }
 
@@ -208,6 +209,9 @@
 }
 
 .ladderRow {
+  /* Cost tips anchor to the whole row, so a wrapped row never pushes one
+     outside the panel. */
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -215,7 +219,6 @@
 }
 
 .ladderCell {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
@@ -349,6 +352,8 @@
   left: 50%;
   bottom: calc(100% + var(--sp-2));
   transform: translateX(-50%);
+  inline-size: max-content;
+  max-inline-size: 100%;
   padding: var(--sp-2) var(--sp-4);
   border-radius: var(--radius-s);
   background: var(--overlay-bg);
@@ -357,7 +362,7 @@
   box-shadow: var(--overlay-shadow);
   font-size: var(--fs-caption);
   line-height: var(--lh-tight);
-  white-space: nowrap;
+  text-align: center;
   pointer-events: none;
   opacity: 0;
   z-index: var(--z-overlay);

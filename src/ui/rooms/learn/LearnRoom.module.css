@@ -917,7 +917,7 @@
 
 .shapeBarLabel {
   font-size: var(--fs-micro);
-  color: var(--text3);
+  color: var(--text2);
   text-align: center;
   white-space: nowrap;
 }

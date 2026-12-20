@@ -70,7 +70,7 @@
   max-inline-size: 600px;
   padding: var(--sp-5);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--overlay-bg) 94%, var(--panel-bg));
+  background: color-mix(in srgb, var(--overlay-bg) 94%, var(--panel-solid));
   border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--overlay-line));
   color: var(--overlay-ink);
   box-shadow: var(--elev-4);

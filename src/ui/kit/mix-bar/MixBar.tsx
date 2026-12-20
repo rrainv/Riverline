@@ -67,6 +67,7 @@ export function MixBar({
             className={cx(styles.segment, styles[`tone_${seg.tone}`])}
             style={{ width: `${seg.pct}%` }}
             title={seg.label}
+            data-audit-allow="action-colour"
           >
             {seg.pct >= 8 ? seg.label : ''}
           </div>

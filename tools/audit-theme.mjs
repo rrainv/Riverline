@@ -89,7 +89,17 @@ const collectFn = () => {
     }
     const vScroll = findVScroll(p);
     const sr = vScroll ? vScroll.getBoundingClientRect() : null;
-    const outOfScrollVert = Boolean(sr && (r.bottom > sr.bottom - 1 || r.top < sr.top + 1));
+    // Every vertically clipping ancestor counts, not only the nearest scroller:
+    // text in a nested scroller that an outer scroller has hidden is not on screen.
+    let outOfScrollVert = false;
+    for (let c = p.parentElement; c && c !== document.body; c = c.parentElement) {
+      if (getComputedStyle(c).overflowY === 'visible') continue;
+      const cr = c.getBoundingClientRect();
+      if (r.bottom > cr.bottom - 1 || r.top < cr.top + 1) {
+        outOfScrollVert = true;
+        break;
+      }
+    }
     const cx = Math.min(innerWidth - 1, Math.max(0, (r.left + r.right) / 2));
     const cy = Math.min(innerHeight - 1, Math.max(0, (r.top + r.bottom) / 2));
     const top = document.elementFromPoint(cx, cy);
@@ -149,6 +159,7 @@ const collectFn = () => {
       fw: +cs.fontWeight || 400,
       dis,
       op,
+      col: cs.color,
       path: elPath(p),
     });
   }
@@ -300,7 +311,10 @@ async function run() {
   for (const runInfo of capturedRuns) {
     const args = [ANALYZE_PY, runInfo.dir];
     if (runInfo.light) args.push('light');
-    const res = spawnSync(pythonCmd, args, { encoding: 'utf8' });
+    const res = spawnSync(pythonCmd, args, {
+      encoding: 'utf8',
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+    });
     const summaryLine = (res.stdout || '').trim().split(/\r?\n/)[0] || '';
     console.log(`[${runInfo.label}] ${summaryLine}`);
     if (res.status !== 0) {

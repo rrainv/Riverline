@@ -1,8 +1,18 @@
 // Layout audit against production build served by vite preview.
 // Usage: node tools/audit-layout.mjs [--no-build] [--room=<room[,room2]>] [--only-new]
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { startPreviewServer } from './preview-server.mjs';
 import { LOCALES, selectAuditStates, THEMES, VIEWPORTS, waitForSettled } from './f1-states.mjs';
+
+const REPORT_PATH = path.join(
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
+  '.tmp',
+  'audit-layout',
+  'failures.json',
+);
 
 const auditFn = () => {
   const out = [];
@@ -132,15 +142,28 @@ const auditFn = () => {
   }
 
   // 2. Text overlaps between unrelated elements in the active layer
+  // The part of a leaf that its clipping ancestors actually show. Every
+  // clipping ancestor counts, not only the nearest scroller: text inside a
+  // nested scroller that an outer scroller has scrolled away is not on screen.
   const visibleRectInScroll = (L) => {
-    if (!L.vScroll) return L.r;
-    const sr = L.vScroll.getBoundingClientRect();
-    return {
-      left: Math.max(L.r.left, sr.left),
-      right: Math.min(L.r.right, sr.right),
-      top: Math.max(L.r.top, sr.top),
-      bottom: Math.min(L.r.bottom, sr.bottom),
-    };
+    const v = { left: L.r.left, right: L.r.right, top: L.r.top, bottom: L.r.bottom };
+    let a = L.el.parentElement;
+    while (a && a !== document.body) {
+      const cs = getComputedStyle(a);
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+        const ar = a.getBoundingClientRect();
+        if (cs.overflowX !== 'visible') {
+          v.left = Math.max(v.left, ar.left);
+          v.right = Math.min(v.right, ar.right);
+        }
+        if (cs.overflowY !== 'visible') {
+          v.top = Math.max(v.top, ar.top);
+          v.bottom = Math.min(v.bottom, ar.bottom);
+        }
+      }
+      a = a.parentElement;
+    }
+    return v;
   };
   const activeLeaves = activeDialog ? leaves.filter((L) => L.inDialog) : leaves;
   for (let i = 0; i < activeLeaves.length; i++) {
@@ -425,9 +448,13 @@ async function run() {
     await preview.close();
   }
 
+  fs.mkdirSync(path.dirname(REPORT_PATH), { recursive: true });
+  fs.writeFileSync(REPORT_PATH, JSON.stringify({ failures, pageErrors }, null, 1), 'utf8');
+
   console.log(
     `audit:layout checked ${checkedStates} states across ${THEMES.length} themes x ${LOCALES.length} languages x ${VIEWPORTS.length} viewports | failures: ${failures.length} | page errors: ${pageErrors.length}`,
   );
+  if (failures.length > 25) console.error(`  (first 25 shown; all in ${REPORT_PATH})`);
   for (const f of failures.slice(0, 25)) {
     console.error(`  FAIL [${f.scope}] (${f.defects.length}):`);
     for (const d of f.defects.slice(0, 8)) {

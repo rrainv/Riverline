@@ -9,8 +9,12 @@ import collections
 import glob
 import json
 import os
+import re
 import sys
 from PIL import Image
+
+# Labels include Russian and Hebrew; a Windows console code page cannot print them.
+sys.stdout.reconfigure(encoding='utf-8')
 
 d = sys.argv[1]
 light = len(sys.argv) > 2 and sys.argv[2] == 'light'
@@ -28,6 +32,30 @@ def lum(p):
 def cr(a, b):
     x, y = lum(a), lum(b)
     return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+
+
+THIN_GLYPHS = {'·', '•', '/', '|', '×', '–', '-'}
+
+
+def parse_rgba(css):
+    m = re.match(r'rgba?\(([^)]+)\)', css)
+    if not m:
+        return None
+    v = [float(x) for x in m.group(1).replace('/', ',').split(',') if x.strip()]
+    return (v[0], v[1], v[2], v[3] if len(v) > 3 else 1.0)
+
+
+def patch_lum(px, x, y, W, H):
+    v = sorted(
+        lum(px[min(W - 1, max(0, x + dx)), min(H - 1, max(0, y + dy))])
+        for dx in range(-4, 5)
+        for dy in range(-4, 5)
+    )
+    return v[len(v) // 2]
+
+
+def inside(x, y, b):
+    return b['x'] <= x <= b['x'] + b['w'] and b['y'] <= y <= b['y'] + b['h']
 
 
 ALLOW = ('pc.bk', '.bk', 'mfelt', 'sharecard', 'sharetext', '.sw', 'swatch', 'felt', 'oval', 'pc.', 'span.pc', 'lampw', 'disc', 'btn', 'chip.acc')
@@ -62,6 +90,14 @@ for jf in sorted(f for f in glob.glob(os.path.join(d, '*.json')) if not os.path.
         k = max(2, len(pts) // 60)
         fgp = ds[:k]
         fg = tuple(sum(c[i] for c in fgp) / k for i in range(3))
+        # A lone thin glyph (separator dot, slash, close cross) covers too few
+        # pixels to sample: anti-aliasing reads lighter than the ink. Use the
+        # computed text colour, composited on the measured background.
+        if L['t'].strip() in THIN_GLYPHS and L.get('col'):
+            ink = parse_rgba(L['col'])
+            if ink:
+                a = ink[3]
+                fg = tuple(ink[i] * a + bg[i] * (1 - a) for i in range(3))
         c = cr(fg, bg)
         big = L['fs'] >= 24 or (L['fs'] >= 18.6 and L['fw'] >= 700)
         need = 3.0 if big else 4.5
@@ -80,12 +116,21 @@ for jf in sorted(f for f in glob.glob(os.path.join(d, '*.json')) if not os.path.
                 fails[key] = (round(c, 2), need, st, int(L['fs']))
     per[st] = nf
     if light:
+        # Case-insensitive: CSS-module class names are camelCase (heroFeltOval).
+        allowed = [B for B in J['boxes'] if B.get('allow') or any(a in B['path'].lower() for a in ALLOW)]
         for B in J['boxes']:
-            if B.get('allow') or any(a in B['path'] for a in ALLOW):
+            if B.get('allow') or any(a in B['path'].lower() for a in ALLOW):
                 continue
             xs = [min(W - 1, max(0, int(B['x'] + B['w'] * f))) for f in (0.12, 0.5, 0.88)]
             ys = [min(H - 1, max(0, int(B['y'] + B['h'] * f))) for f in (0.2, 0.8)]
-            lm = sorted(lum(px[x, y]) for x in xs for y in ys)[2]
+            # Only the box's own surface counts: skip sample points that land on
+            # an allowed dark child (felt, card back, accent button).
+            pts = [(x, y) for x in xs for y in ys if not any(inside(x, y, A) for A in allowed)]
+            if len(pts) < 3:
+                continue
+            # Median of a 9x9 patch per point: a sample that lands on a glyph
+            # stroke reads the surface behind it, not the text.
+            lm = sorted(patch_lum(px, x, y, W, H) for x, y in pts)[2]
             if lm < 0.10:
                 dark.setdefault(B['path'], (round(lm, 3), st))
     for B in J['borders']:
