@@ -135,7 +135,7 @@ export function CommandPalette({
           .join(' ')
           .toLowerCase(),
       })),
-    [lang, activeRoute, showDevKit],
+    [lang, showDevKit],
   );
 
   const items = useMemo(

@@ -97,8 +97,10 @@ export function RangeWalkView({ store }: RangeWalkViewProps) {
     river: new Set(['strong', 'one_pair', 'draw']),
   }));
 
-  const keptBuckets =
-    street === 'preflop' ? new Set(RANGE_WALK_BUCKETS) : keptByStreet[street];
+  const keptBuckets = useMemo(
+    () => (street === 'preflop' ? new Set(RANGE_WALK_BUCKETS) : keptByStreet[street]),
+    [street, keptByStreet],
+  );
   const villainProfiles = allVillainProfilesSignal.value;
   const customProfiles = villainProfiles.filter((p) => !p.builtIn);
 

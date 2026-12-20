@@ -166,7 +166,7 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [ex, grade, loading, store]);
+  }, [ex, grade, loading, store, confidence]);
 
   useEffect(() => {
     if (!grade || loading) return;

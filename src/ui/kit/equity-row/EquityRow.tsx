@@ -394,6 +394,7 @@ export function EquityList({
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const prevTopsRef = useRef<Map<string, number>>(new Map());
+  const rowKeysKey = rowKeys.join('|');
 
   useLayoutEffect(() => {
     const el = listRef.current;
@@ -420,7 +421,7 @@ export function EquityList({
     });
 
     prevTopsRef.current = nextTops;
-  }, [rowKeys.join('|')]);
+  }, [rowKeysKey]);
 
   return (
     <div
