@@ -35,3 +35,4 @@ cfv-river-dataset-v1.json
 
 # Local dev-server launch config for the Claude desktop app
 .claude/launch.json
+tsconfig.tsbuildinfo
