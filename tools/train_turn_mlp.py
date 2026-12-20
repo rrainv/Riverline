@@ -26,6 +26,7 @@ import json
 import math
 import os
 import struct
+import sys
 import time
 from pathlib import Path
 from typing import List, Tuple
@@ -785,10 +786,11 @@ def main():
         help="Loss normalization: `pot` (legacy v1) or `pot_plus_stack` (scales by 1/(1+SPR) for deep v2 spots)",
     )
     parser.add_argument("--out", type=str, default="models/turn_mlp_v1.pt")
-    args = parser.parse_args()
-    if args.selftest:
+    if "--selftest" in sys.argv[1:]:
+        # Runs without --train/--val so it can be checked before any data is in place.
         selftest_factored_layers()
         return
+    args = parser.parse_args()
 
     train_paths = sorted(p for pat in args.train for p in (glob.glob(pat) or [pat]))
     val_paths = sorted(p for pat in args.val for p in (glob.glob(pat) or [pat]))
