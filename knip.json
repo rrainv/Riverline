@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/main.tsx",
+    "src/engine-api/*.worker.ts",
+    "src/test/setup.ts",
+    "tools/*.mjs",
+    "vite.config.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "engine/**/*.ts", "tools/**/*.mjs"],
+  "ignore": ["docs/**", "src-tauri/**", "crates/**"],
+  "ignoreDependencies": ["@fontsource-variable/inter", "@fontsource-variable/rubik", "oxlint"],
+  "rules": {
+    "exports": "warn",
+    "types": "warn",
+    "nsExports": "warn",
+    "nsTypes": "warn",
+    "enumMembers": "warn",
+    "duplicates": "warn"
+  }
+}

@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, TargetedMouseEvent } from 'preact';
 import { t } from '../../../i18n';
 import { cx, type ForcedState } from '../state';
 import styles from './Button.module.css';
@@ -8,7 +8,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'danger';
 export interface ButtonProps {
   variant?: ButtonVariant;
   children: ComponentChildren;
-  onClick?: (event: JSX.TargetedMouseEvent<HTMLButtonElement>) => void;
+  onClick?: (event: TargetedMouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   /** Waiting for an answer: the label stays, the button does not act. */
   loading?: boolean;

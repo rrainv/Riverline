@@ -486,8 +486,6 @@ pub async fn solve_turn_native(
             .collect();
 
         let pot_bb = request.pot_bb;
-        let oop_prior_copy = request.oop_prior.clone();
-        let ip_prior_copy = request.ip_prior.clone();
 
         let mut core = TurnSolverCore::new(
             pot_bb,
@@ -507,6 +505,8 @@ pub async fn solve_turn_native(
 
         let max_iter = request.max_iterations.max(1);
         let chunk = 10u32;
+        // Exploitability is measured every 25 iterations; the final one is measured once, after the loop.
+        let check_every = 25u32;
         let mut stop_reason = "max_iterations".to_string();
 
         while core.iteration() < max_iter {
@@ -514,11 +514,12 @@ pub async fn solve_turn_native(
                 stop_reason = "cancelled".to_string();
                 break;
             }
-            let step = (max_iter - core.iteration()).min(chunk);
+            let iter_before = core.iteration();
+            let step = (max_iter - iter_before).min(chunk);
             core.step_iterations(step);
 
             let iter_now = core.iteration();
-            let check_br = iter_now == max_iter || iter_now % 25 == 0;
+            let check_br = iter_now < max_iter && iter_now / check_every > iter_before / check_every;
             let expl_pct = if check_br {
                 let (_, _, expl_bb) = core.compute_best_response();
                 Some((expl_bb / pot_bb.max(1e-6)) * 100.0)
@@ -544,28 +545,14 @@ pub async fn solve_turn_native(
             }
         }
 
-        let (root_oop_combo_evs, root_ip_combo_evs, expl_bb) =
-            core.compute_root_evs_and_exploitability();
+        // Range EVs weight each combo by its unblocked opponent mass (zero-sum with no rake).
+        let report = core.compute_root_report();
         let root_avg_strategy = core.avg_turn_strategy_for_node(0);
-
-        let mut oop_w = 0.0f64;
-        let mut oop_ev_sum = 0.0f64;
-        let mut ip_w = 0.0f64;
-        let mut ip_ev_sum = 0.0f64;
-        for i in 0..oop_prior_copy.len() {
-            let ow = oop_prior_copy[i];
-            if ow > 0.0 {
-                oop_w += ow;
-                oop_ev_sum += ow * root_oop_combo_evs[i];
-            }
-            let iw = ip_prior_copy[i];
-            if iw > 0.0 {
-                ip_w += iw;
-                ip_ev_sum += iw * root_ip_combo_evs[i];
-            }
-        }
-        let oop_ev_bb = if oop_w > 1e-12 { oop_ev_sum / oop_w } else { 0.0 };
-        let ip_ev_bb = if ip_w > 1e-12 { ip_ev_sum / ip_w } else { 0.0 };
+        let root_oop_combo_evs = report.oop_combo_evs;
+        let root_ip_combo_evs = report.ip_combo_evs;
+        let expl_bb = report.exploitability_bb;
+        let oop_ev_bb = report.oop_ev_bb;
+        let ip_ev_bb = report.ip_ev_bb;
         let exploitability_pct_pot = (expl_bb / pot_bb.max(1e-6)) * 100.0;
 
         let response = NativeRiverSolveResponse {

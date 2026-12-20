@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { CSSProperties } from 'preact';
 import { t } from '../../../i18n';
 import { cx } from '../state';
 import styles from './MixBar.module.css';
@@ -77,7 +77,7 @@ export function MixBar({
         <div className={styles.pointerLane}>
           <div
             className={styles.pointerMover}
-            style={{ '--you-pos': clampedYou } as JSX.CSSProperties}
+            style={{ '--you-pos': clampedYou } as CSSProperties}
           >
             <div className={styles.pointerPin}>
               <span className={styles.pointerArrow} aria-hidden="true" />

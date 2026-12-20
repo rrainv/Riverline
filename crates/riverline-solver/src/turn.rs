@@ -421,6 +421,16 @@ pub struct TurnSolverCore {
     iteration: u32,
 }
 
+/// Root summary of a turn solve: per-combo EVs (bb), range EVs (bb) and exploitability (bb).
+#[derive(Clone, Debug)]
+pub struct TurnRootReport {
+    pub oop_combo_evs: Vec<f64>,
+    pub ip_combo_evs: Vec<f64>,
+    pub oop_ev_bb: f64,
+    pub ip_ev_bb: f64,
+    pub exploitability_bb: f64,
+}
+
 impl TurnSolverCore {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -1314,6 +1324,13 @@ impl TurnSolverCore {
     /// Computes both per-combo normalized root EVs (for ALL live combos, including zero-reach)
     /// and exact non-negative exploitability (`NashConv / 2` in bb) in a single pass.
     pub fn compute_root_evs_and_exploitability(&mut self) -> (Vec<f64>, Vec<f64>, f64) {
+        let report = self.compute_root_report();
+        (report.oop_combo_evs, report.ip_combo_evs, report.exploitability_bb)
+    }
+
+    /// Root per-combo EVs, range EVs and exploitability. Range EVs weight each combo by its
+    /// prior times its unblocked opponent mass, so with no rake `oop_ev_bb + ip_ev_bb` equals the pot.
+    pub fn compute_root_report(&mut self) -> TurnRootReport {
         let oop_p = self.oop_prior.clone();
         let ip_p = self.ip_prior.clone();
         let oop_cfv = self.eval_avg_turn(0, 0, &ip_p);
@@ -1390,7 +1407,19 @@ impl TurnSolverCore {
         } else {
             0.0
         };
-        (oop_ev, ip_ev, expl_bb)
+        let mut oop_z = 0.0f64;
+        let mut ip_z = 0.0f64;
+        for i in 0..self.r_turn {
+            oop_z += oop_p[i] * oop_valid_opp[i];
+            ip_z += ip_p[i] * ip_valid_opp[i];
+        }
+        TurnRootReport {
+            oop_combo_evs: oop_ev,
+            ip_combo_evs: ip_ev,
+            oop_ev_bb: if oop_z > 1e-12 { oop_ev_num / oop_z } else { 0.0 },
+            ip_ev_bb: if ip_z > 1e-12 { ip_ev_num / ip_z } else { 0.0 },
+            exploitability_bb: expl_bb,
+        }
     }
 
     fn eval_avg_river_f32(
@@ -2013,6 +2042,14 @@ mod iso_tests {
         let (oop_iso, ip_iso, expl_iso) = core_iso.compute_root_evs_and_exploitability();
 
         assert!((expl_full - expl_iso).abs() < 1e-4, "expl mismatch: {expl_full} vs {expl_iso}");
+        // Range EVs are zero-sum with no rake: together they split the pot.
+        let report = core_full.compute_root_report();
+        assert!(
+            (report.oop_ev_bb + report.ip_ev_bb - 10.0).abs() < 1e-6,
+            "range EVs must add up to the pot: {} + {}",
+            report.oop_ev_bb,
+            report.ip_ev_bb
+        );
         for i in 0..n {
             assert!((oop_full[i] - oop_iso[i]).abs() < 1e-4, "oop EV[{i}] mismatch: {} vs {}", oop_full[i], oop_iso[i]);
             assert!((ip_full[i] - ip_iso[i]).abs() < 1e-4, "ip EV[{i}] mismatch: {} vs {}", ip_full[i], ip_iso[i]);

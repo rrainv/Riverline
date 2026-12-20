@@ -133,6 +133,9 @@ npm run typecheck
 npm test                 # Vitest behaviour tests
 npm run golden           # exact golden fixtures from tools/eqexact.py
 npm run check:raw        # no raw colours, durations or curves outside tokens/
+npm run lint             # oxlint, warnings fail (style-noise rules off in .oxlintrc.json)
+npm run knip             # unused files and dependencies
+npm run check:copy       # banned product wording
 npm run audit:layout     # Playwright against vite preview: overlap, covered/clipped text (LTR+RTL), rim text, tab alignment, small targets
 npm run audit:theme      # Playwright + Pillow against vite preview: contrast, dark leftovers, invisible borders; all 7 themes
 ```

@@ -13,6 +13,7 @@ interface RoomErrorBoundaryProps {
 interface RoomErrorBoundaryState {
   readonly error: Error | null;
   readonly copied: boolean;
+  readonly roomKey: string;
 }
 
 /**
@@ -20,7 +21,7 @@ interface RoomErrorBoundaryState {
  * so the dock, navigation, and other rooms remain responsive with zero white-screen loss.
  */
 export class RoomErrorBoundary extends Component<RoomErrorBoundaryProps, RoomErrorBoundaryState> {
-  override state: RoomErrorBoundaryState = { error: null, copied: false };
+  override state: RoomErrorBoundaryState = { error: null, copied: false, roomKey: this.props.roomKey };
 
   static override getDerivedStateFromError(error: Error): Partial<RoomErrorBoundaryState> {
     return { error, copied: false };
@@ -30,10 +31,13 @@ export class RoomErrorBoundary extends Component<RoomErrorBoundaryProps, RoomErr
     recordDiagnostic('error', `Room crash in ${this.props.roomKey}: ${error.message}`, error.stack);
   }
 
-  override componentDidUpdate(prevProps: RoomErrorBoundaryProps): void {
-    if (prevProps.roomKey !== this.props.roomKey && this.state.error !== null) {
-      this.setState({ error: null, copied: false });
-    }
+  // Leaving the crashed room clears the error before the next render.
+  static override getDerivedStateFromProps(
+    props: RoomErrorBoundaryProps,
+    state: RoomErrorBoundaryState,
+  ): Partial<RoomErrorBoundaryState> | null {
+    if (props.roomKey === state.roomKey) return null;
+    return { error: null, copied: false, roomKey: props.roomKey };
   }
 
   override render() {

@@ -582,7 +582,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     } else {
       const baseFreqs = existing?.actionFrequencies ?? actionFrequencies;
       const mergedBuckets: Partial<Record<SolverHandBucketId, readonly number[]>> = {
-        ...(existing?.bucketActionFrequencies ?? {}),
+        ...existing?.bucketActionFrequencies,
         [bucketScope]: actionFrequencies,
       };
       nodeLocksSignal.value = [

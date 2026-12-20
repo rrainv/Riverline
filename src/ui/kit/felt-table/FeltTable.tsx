@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from 'preact';
+import type { CSSProperties, ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
@@ -247,7 +247,7 @@ function AnimatedPotValue({ pot, potUnit }: { pot: number; potUnit: string }) {
   useEffect(() => {
     const startVal = prevPotRef.current;
     prevPotRef.current = pot;
-    if (startVal === pot || pot < startVal || motionIsInstant()) {
+    if (pot <= startVal || motionIsInstant()) {
       setDisplayPot(pot);
       return;
     }
@@ -331,7 +331,7 @@ function FeltHandTable({
         <div className={styles.ringLayer} aria-hidden="true">
           <div
             className={styles.ringMover}
-            style={{ '--ring-x': activeSlot.x, '--ring-y': activeSlot.y } as JSX.CSSProperties}
+            style={{ '--ring-x': activeSlot.x, '--ring-y': activeSlot.y } as CSSProperties}
           >
             <div className={styles.ringCircle} />
           </div>
@@ -351,7 +351,7 @@ function FeltHandTable({
                   '--to-x': 50,
                   '--to-y': 40,
                   '--chip-idx': idx,
-                } as JSX.CSSProperties
+                } as CSSProperties
               }
             >
               <span className={styles.flyingChip} />
@@ -403,7 +403,7 @@ function FeltHandTable({
             {seat.bet && (
               <div
                 className={styles.betChip}
-                style={{ '--bet-x': slot.betX, '--bet-y': slot.betY } as JSX.CSSProperties}
+                style={{ '--bet-x': slot.betX, '--bet-y': slot.betY } as CSSProperties}
               >
                 <span className={styles.chipPip} aria-hidden="true" />
                 <PokerNotation>{seat.bet}</PokerNotation>
@@ -420,7 +420,7 @@ function FeltHandTable({
                 seat.isHero && styles.seatHero,
                 isActive && styles.seatActive,
               )}
-              style={{ '--seat-x': slot.x, '--seat-y': slot.y } as JSX.CSSProperties}
+              style={{ '--seat-x': slot.x, '--seat-y': slot.y } as CSSProperties}
               data-seat-id={seat.id}
               data-folded={seat.folded ? 'true' : undefined}
             >
@@ -551,7 +551,7 @@ function FeltMenuTable({
               slot.tagAbove && styles.tagAbove,
               seat.selected && styles.menuSeatSelected,
             )}
-            style={{ '--seat-x': slot.x, '--seat-y': slot.y } as JSX.CSSProperties}
+            style={{ '--seat-x': slot.x, '--seat-y': slot.y } as CSSProperties}
           >
             <span className={styles.disc} data-audit-allow="true">
               <SeatIcon emblem={seat.emblem} />

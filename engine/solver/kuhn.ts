@@ -49,7 +49,6 @@ export function solveKuhnDcfr(iterations = 1500): KuhnSolveResult {
     c1: number,
     p0Reach: number,
     p1Reach: number,
-    t: number,
     posDisc: number,
     negDisc: number,
     stratWeight: number,
@@ -79,12 +78,12 @@ export function solveKuhnDcfr(iterations = 1500): KuhnSolveResult {
 
     const u0 =
       player === 0
-        ? cfr(nextHist0, c0, c1, p0Reach * s0, p1Reach, t, posDisc, negDisc, stratWeight)
-        : cfr(nextHist0, c0, c1, p0Reach, p1Reach * s0, t, posDisc, negDisc, stratWeight);
+        ? cfr(nextHist0, c0, c1, p0Reach * s0, p1Reach, posDisc, negDisc, stratWeight)
+        : cfr(nextHist0, c0, c1, p0Reach, p1Reach * s0, posDisc, negDisc, stratWeight);
     const u1 =
       player === 0
-        ? cfr(nextHist1, c0, c1, p0Reach * s1, p1Reach, t, posDisc, negDisc, stratWeight)
-        : cfr(nextHist1, c0, c1, p0Reach, p1Reach * s1, t, posDisc, negDisc, stratWeight);
+        ? cfr(nextHist1, c0, c1, p0Reach * s1, p1Reach, posDisc, negDisc, stratWeight)
+        : cfr(nextHist1, c0, c1, p0Reach, p1Reach * s1, posDisc, negDisc, stratWeight);
 
     const nodeUtil = s0 * u0 + s1 * u1;
     const oppReach = player === 0 ? p1Reach : p0Reach;
@@ -107,11 +106,11 @@ export function solveKuhnDcfr(iterations = 1500): KuhnSolveResult {
   for (let t = 1; t <= iterations; t += 1) {
     const posDisc = t === 1 ? 1 : Math.pow(t - 1, 1.5) / (Math.pow(t - 1, 1.5) + 1);
     const negDisc = t === 1 ? 1 : 0.5;
-    const stratWeight = Math.pow(t / (t + 1), 2);
+    const stratWeight = Math.pow(t, 2);
     for (let c0 = 0; c0 < 3; c0 += 1) {
       for (let c1 = 0; c1 < 3; c1 += 1) {
         if (c0 === c1) continue;
-        cfr('', c0, c1, 1 / 6, 1 / 6, t, posDisc, negDisc, stratWeight);
+        cfr('', c0, c1, 1 / 6, 1 / 6, posDisc, negDisc, stratWeight);
       }
     }
   }

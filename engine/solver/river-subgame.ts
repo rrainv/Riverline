@@ -675,7 +675,7 @@ export function createRiverSolverSession(
           : params.beta === 0
             ? 0.5
             : Math.pow(t - 1, params.beta) / (Math.pow(t - 1, params.beta) + 1);
-      const stratWeight = Math.pow(t / (t + 1), params.gamma);
+      const stratWeight = Math.pow(t, params.gamma);
 
       // Alternating DCFR updates: OOP first, then IP using updated OOP regrets
       traverse(0, 0, rootOnes, combos.ipPrior, posDisc, negDisc, stratWeight, cfvScratch);

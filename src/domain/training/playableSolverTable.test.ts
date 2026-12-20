@@ -68,4 +68,17 @@ describe('Playable Solver Table Store', () => {
     expect(fh.stateSignal.value?.history.length).toBe(3);
     expect(fh.totalEvLossBbSignal.value).toBeGreaterThanOrEqual(0);
   });
+
+  it('solves the turn street on the four-card board, also against a locked opponent', () => {
+    for (const opponent of ['gto', 'calling_station'] as const) {
+      const fh = createFullHandSolverStore();
+      fh.dealNewHand(2, opponent);
+      fh.submitStreetAction('Check');
+      const turn = fh.stateSignal.value;
+      expect(turn?.street).toBe('turn');
+      expect(turn?.board.length).toBe(4);
+      expect(turn?.options.length).toBeGreaterThan(1);
+      expect(Number.isFinite(turn?.bestEvBb)).toBe(true);
+    }
+  });
 });

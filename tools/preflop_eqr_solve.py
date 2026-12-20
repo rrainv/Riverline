@@ -167,7 +167,7 @@ def solve_eqr_spot(
     for t in range(1, iters + 1):
         pos_w = 1.0 if t == 1 else ((t - 1) ** alpha) / (((t - 1) ** alpha) + 1.0)
         neg_w = 0.5
-        sw = (t / (t + 1.0)) ** gamma
+        sw = t ** gamma  # DCFR: iteration t weighted by t^gamma (matches the Rust core)
 
         s_open = _regret_match(r_ip_open)
         s_def = _regret_match(r_oop_def)

@@ -2,6 +2,7 @@ import { computed, signal } from '@preact/signals';
 import {
   createFlopSolverSession,
   createRiverSolverSession,
+  createTurnSolverSession,
   encodeCard,
   evaluateSevenCodesUnchecked,
   expandHandClassesToComboMap,
@@ -10,6 +11,7 @@ import {
   type RiverSubgameSpec,
   type SolvedNodeInspection,
   type SolverNodeLock,
+  type TurnSubgameSpec,
 } from '../../../engine';
 import {
   createWasmRiverSolverSession,
@@ -145,14 +147,45 @@ function solveStreetNode(
     return inspectRiverNode(run({ ...spec, nodeLocks: locks }, 100), 0);
   }
 
-  // Flop (3 cards) or Turn (4 cards -> evaluated with Flop depth-limited DCFR + Neural CFV leaf)
+  if (board.length === 4) {
+    // Turn: the real turn solver with the turn card on the board (sampled rivers keep it quick).
+    const spec: TurnSubgameSpec = {
+      spotId: `fh-turn-${board.join('')}`,
+      turnBoard: [board[0]!, board[1]!, board[2]!, board[3]!],
+      potBb,
+      effectiveStackBb: stackBb,
+      oopRangeByCombo: oopMap,
+      ipRangeByCombo: ipMap,
+      turnBetMenu: menu,
+      riverBetMenu: menu,
+      riverSamplingMode: 'stratified_fast',
+      fastRiverTargetCount: 8,
+    };
+    const run = (s: TurnSubgameSpec, iters: number) => {
+      const sess = createTurnSolverSession(s, { alpha: 1.5, beta: 0, gamma: 2, iterations: iters });
+      sess.stepIterations(iters);
+      return sess;
+    };
+    const base = run(spec, opponent === 'gto' ? 80 : 30);
+    if (opponent === 'gto') return base.inspectNode(0);
+    const root = base.inspectNode(0);
+    const locks: SolverNodeLock[] = [];
+    for (const a of root.actions) {
+      if (a.isTerminal || a.kind === 'check') continue;
+      const ch = base.inspectNode(a.nextNodeId);
+      const lk = buildOppLock(a.nextNodeId, ch.actions.length, opponent);
+      if (lk) locks.push(lk);
+    }
+    return run({ ...spec, nodeLocks: locks }, 80).inspectNode(0);
+  }
+
+  // Flop: depth-limited DCFR with the neural CFV leaf
   const cfv = getCachedCfvLeafNet();
   const leafEval = cfv ? (inp: Parameters<typeof predictCfvLeaf>[1]) => predictCfvLeaf(cfv, inp) : null;
   const flopBoard: readonly [string, string, string] = [board[0]!, board[1]!, board[2]!];
   const spec = {
     spotId: `fh-street-${board.join('')}`,
     flopBoard,
-    deadCards: board.length === 4 ? [board[3]!] : [],
     potBb,
     effectiveStackBb: stackBb,
     oopRangeByCombo: oopMap,

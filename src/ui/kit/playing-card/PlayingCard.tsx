@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { CSSProperties } from 'preact';
 import { t } from '../../../i18n';
 import { cx } from '../state';
 import styles from './PlayingCard.module.css';
@@ -99,7 +99,7 @@ export function PlayingCard({
     '--fold-dx': foldDx,
     '--fold-dy': foldDy,
     '--fold-rot': foldRot,
-  } as JSX.CSSProperties;
+  } as CSSProperties;
 
   let resolvedLabel = ariaLabel;
   if (!resolvedLabel) {

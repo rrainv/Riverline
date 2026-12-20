@@ -184,6 +184,7 @@ export function KitSheet() {
 
       {iframeFrame ? (
         <div className={styles.viewportStage}>
+          {/* oxlint-disable-next-line react/iframe-missing-sandbox -- dev harness frames our own app, which needs scripts and its own storage */}
           <iframe
             title={`${t('kit.harness.viewportLabel')} ${iframeFrame.width}x${iframeFrame.height}`}
             src={iframeSrc}
