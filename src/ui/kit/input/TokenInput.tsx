@@ -75,6 +75,7 @@ export function TokenInput({
       setNudgeKey((k) => k + 1);
     }
     prevInvalidTokenRef.current = firstInvalid?.token;
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the invalid token text, not the evaluation object
   }, [firstInvalid?.token]);
 
   const commitSegments = (raw: string) => {

@@ -130,6 +130,7 @@ export function PushFoldIcmView() {
     if (desktop) {
       void runSolve();
     }
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- one solve when the desktop engine appears; later solves are user-started
   }, [desktop]);
 
   function applyPreset(preset: PushFoldPreset) {

@@ -293,6 +293,7 @@ export function AppShell({
   useEffect(() => {
     window.addEventListener('resize', measureSubNavPill);
     return () => window.removeEventListener('resize', measureSubNavPill);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- listener re-bound whenever the measured inputs change
   }, [activeRoute, activeSectionId, railCollapsed, focusMode, hasMultipleSections, lang]);
 
   return (

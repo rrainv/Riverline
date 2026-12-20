@@ -246,6 +246,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
       const next = [...prev, { iter, pct }];
       return next.length > 32 ? next.slice(next.length - 32) : next;
     });
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the progress fields it records
   }, [progress?.iteration, progress?.exploitabilityPctPot]);
 
   useEffect(() => {
@@ -254,6 +255,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
       return;
     }
     setCustomLockPcts(inspection.actions.map((a) => Math.round(a.frequency * 100)));
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- seed lock sliders once per node; frequencies keep moving while solving
   }, [inspection?.nodeId, inspection?.actions.length]);
 
   useEffect(() => {

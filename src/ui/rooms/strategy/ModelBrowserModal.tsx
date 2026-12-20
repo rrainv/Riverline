@@ -55,6 +55,7 @@ export function ModelBrowserModal({
     if (open) {
       void refresh();
     }
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- refresh on open only; it reads the current custom folder
   }, [open]);
 
   const filtered = entries.filter((e) => {

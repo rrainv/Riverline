@@ -142,6 +142,7 @@ export function InlineEquityDrawer({
 
   useEffect(() => {
     setSource(defaultSource === 'showed' && !revealedVillainCards ? 'any' : defaultSource);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on revealedKey, the string form of revealedVillainCards
   }, [defaultSource, revealedKey]);
 
   const resolvedSource: InlineEquitySourceId =
@@ -327,6 +328,7 @@ export function InlineEquityDrawer({
       }
       setRunoutsLoading(false);
     })();
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on string keys of hero, board, source and range; objects are rebuilt every render
   }, [open, lockedMessage, heroKey, effectiveBoardKey, resolvedSource, revealedKey, trimmedCustomRange]);
 
   const sourceOptions: EquityOverlaySourceOption[] = [

@@ -137,6 +137,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
     } else {
       playTableSound('warn');
     }
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on duelTerminalKey: one sound per finished hand
   }, [duelTerminalKey]);
 
   const canDealNext = Boolean(

@@ -50,6 +50,7 @@ export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
   useEffect(() => {
     window.addEventListener('resize', measureIndicator);
     return () => window.removeEventListener('resize', measureIndicator);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- listener re-bound whenever the measured inputs change
   }, [activeDockRoom, lang, focusMode, focusRevealed]);
 
   return (

@@ -139,10 +139,13 @@ export function BlindsClockPanel({ store }: { readonly store?: NightsStore } = {
     return JSON.stringify(payload);
   };
 
+  // The companion page polls every 5 s; push at the same cadence so its clock does not freeze.
+  const lanTick = Math.floor(secondsLeft / 5);
   useEffect(() => {
     if (!lanInfo?.running) return;
     void updateLanCompanion(buildLanSnapshotJson());
-  }, [lanInfo?.running, levelIndex, store?.activeAccountingSignal.value]);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- buildLanSnapshotJson reads the values listed here
+  }, [lanInfo?.running, levelIndex, lanTick, store?.activeNightSignal.value, store?.activeAccountingSignal.value]);
 
   const face = (
     <div className={styles.clockFace}>

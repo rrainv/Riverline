@@ -24,7 +24,7 @@
         "varsIgnorePattern": "^_"
       }
     ],
-    "react-hooks/exhaustive-deps": "off",
+    "react-hooks/exhaustive-deps": "error",
     "react/react-in-jsx-scope": "off",
     "react/no-unknown-property": "off",
     "react/refs": "off",
