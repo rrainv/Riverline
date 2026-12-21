@@ -64,6 +64,21 @@ function playPct(entry) {
   return (100 * total) / totalCombos;
 }
 
+// Smoothness: a first-in range cannot jump between neighbouring depths. A solver or tree fault shows up
+// here even when every tree reports a tiny exploitability (it did: a forced fold once tripled the open
+// range at 30 bb). Depths at or below 25 bb are skipped, where the jam option changes the tree.
+const MAX_OPEN_JUMP_PCT = 12;
+for (const [key, list] of byKey) {
+  if (!key.includes('|rfi|')) continue;
+  const deep = list.filter((e) => e.stack > 25).sort((a, b) => a.stack - b.stack);
+  for (let i = 1; i < deep.length; i += 1) {
+    const jump = Math.abs(playPct(deep[i]) - playPct(deep[i - 1]));
+    if (jump > MAX_OPEN_JUMP_PCT) {
+      problems.push(`open range jumps ${jump.toFixed(1)} points from ${deep[i - 1].stack}bb to ${deep[i].stack}bb: ${key}`);
+    }
+  }
+}
+
 // Interpolation error: predict depth d from its neighbours, compare combo-weighted mean abs error.
 const errors = new Map();
 for (const [key, list] of byKey) {

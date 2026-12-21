@@ -5,7 +5,9 @@
 //! - Fixed raise sizes per level (open, 3-bet, 4-bet, then jam); a raise that would commit about
 //!   45% of the stack or more becomes a jam.
 //! - At most two players see a flop: once a player has called the current bet, players behind
-//!   may only fold or raise. Limps are off unless `allow_limp` is set.
+//!   may only fold or raise. After a re-raise only the two raisers stay in; everyone else folds
+//!   without a decision (no cold 4-bets, no caller reply to a squeeze). Limps are off unless
+//!   `allow_limp` is set.
 //! - A pot that reaches a flop is shared between the two players in proportion to
 //!   `equity x realization`, normalized so the pot is conserved before rake.
 //! - Card removal between two hands is exact (the 169x169 conditionals); between more than two
@@ -306,10 +308,11 @@ impl Builder<'_> {
                 s.invest[p] = t;
                 s.max_bet = t;
                 s.last_raise_to = t;
-                s.last_raiser = Some(p as u8);
                 s.raise_level += 1;
                 s.acted = bit(p);
                 s.callers = 0;
+                narrow_to_the_raisers(&mut s, p);
+                s.last_raiser = Some(p as u8);
             }
             Act::AllIn => {
                 s.invest[p] = self.cfg.stack_bb;
@@ -317,10 +320,11 @@ impl Builder<'_> {
                 if self.cfg.stack_bb > s.max_bet + 1e-9 {
                     s.max_bet = self.cfg.stack_bb;
                     s.last_raise_to = self.cfg.stack_bb;
-                    s.last_raiser = Some(p as u8);
                     s.raise_level += 1;
                     s.acted = bit(p);
                     s.callers = 0;
+                    narrow_to_the_raisers(&mut s, p);
+                    s.last_raiser = Some(p as u8);
                 } else {
                     s.acted |= bit(p);
                     s.callers += 1;
@@ -363,6 +367,22 @@ impl Builder<'_> {
         id
     }
 }
+
+/// At most two players see a flop, and after a re-raise only the two raisers stay in: every other hand
+/// folds without a decision (a cold 4-bet and a caller's reply to a squeeze are not modelled). Anything
+/// looser forces somebody to fold a hand they would call with, which bends the whole tree.
+/// Must run before `last_raiser` is updated to `p`.
+fn narrow_to_the_raisers(s: &mut St, p: usize) {
+    if let Some(previous) = s.last_raiser.map(usize::from) {
+        if s.raise_level >= 2 && previous != p {
+            s.live = bit(p) | bit(previous);
+        }
+    }
+}
+
+/// Strategy-sum weight below which a hand counts as never reaching a node (full reach sums to about a
+/// third of the iteration count).
+const UNREACHED_SUM: f64 = 0.5;
 
 fn initial_state(cfg: &PreflopConfig) -> St {
     let n = cfg.n_players;
@@ -653,9 +673,23 @@ impl Solver<'_> {
 
     fn snapshot_avg(&mut self) {
         for node in 0..self.nodes.len() {
-            if self.nodes[node].kind == Kind::Decision {
-                self.avg[node] = self.strat_sum[node].clone();
+            if self.nodes[node].kind != Kind::Decision {
+                continue;
             }
+            let mut avg = self.strat_sum[node].clone();
+            // A hand that almost never gets here has no meaningful average (only the uniform first
+            // iterations). Its regrets were still updated, so use the current strategy for it.
+            let current = self.sigma(node, Mode::Train);
+            let na = self.nodes[node].acts.len();
+            for h in 0..NC {
+                let reached: f64 = (0..na).map(|a| avg[a * NC + h] as f64).sum();
+                if reached < UNREACHED_SUM {
+                    for a in 0..na {
+                        avg[a * NC + h] = current[a * NC + h] as f32;
+                    }
+                }
+            }
+            self.avg[node] = avg;
         }
     }
 
@@ -772,7 +806,8 @@ impl PreflopSolution {
 }
 
 /// One solved decision node in a form the app can store: the spots a player can name (first in,
-/// facing an open, facing a 3-bet, a 4-bet or a 5-bet jam, with only folds in between).
+/// facing an open, and, for a 3-bet, a 4-bet or a 5-bet jam, the player who was just re-raised,
+/// with only folds in between).
 pub struct SpotExport {
     /// `rfi`, `facing_open`, `facing_3bet`, `facing_4bet` or `facing_5bet`.
     pub kind: &'static str,
@@ -845,7 +880,10 @@ impl PreflopSolution {
         if only_folds_and_raises && nd.acts.len() >= 2 {
             let raisers: Vec<usize> =
                 path.iter().filter(|(_, a)| matches!(a, Act::Raise(_) | Act::AllIn)).map(|(p, _)| *p).collect();
-            if raisers.len() < SPOT_KINDS.len() {
+            // A cold player facing two or more raises is never asked about (the app refuses those
+            // spots), so only the player who was re-raised is exported for 3-bets and beyond.
+            let asked = raisers.len() < 2 || raisers[raisers.len() - 2] == nd.player as usize;
+            if raisers.len() < SPOT_KINDS.len() && asked {
                 let mix = self.node_mix(id);
                 out.push(SpotExport {
                     kind: SPOT_KINDS[raisers.len()],
@@ -917,6 +955,10 @@ mod tests {
         let spots = sol.export_spots(&labels);
         assert!(spots.iter().any(|s| s.kind == "rfi" && s.position == "BTN" && s.history.is_empty()));
         assert!(spots.iter().any(|s| s.kind == "facing_open" && s.raisers == vec!["BTN".to_string()]));
+        assert!(
+            !spots.iter().any(|s| s.kind == "facing_3bet" && s.raisers.first().map(String::as_str) != Some(s.position.as_str())),
+            "a cold player facing a 3-bet must not be exported"
+        );
         for s in &spots {
             assert_eq!(s.freq_u8.len(), s.actions.len() * NC);
             for h in 0..NC {
@@ -955,5 +997,35 @@ mod tests {
         assert!(btn > 15.0 && btn < 75.0, "BTN opens {btn}%");
         assert!(sol.exploitability_bb < 0.5, "exploitability {} bb", sol.exploitability_bb);
         assert!(sol.node_count() > 100);
+    }
+
+    fn class(label: &str) -> usize {
+        HAND_CLASS_LABELS.iter().position(|l| *l == label).unwrap()
+    }
+
+    #[test]
+    fn after_a_re_raise_only_the_two_raisers_decide_and_aces_re_raise() {
+        let cfg = PreflopConfig { n_players: 3, stack_bb: 30.0, iterations: 300, ..PreflopConfig::default() };
+        let sol = solve_preflop(&cfg).unwrap();
+        let aa = class("AA");
+        // The big blind facing an open and a call: aces must squeeze.
+        let squeeze = sol.mix_at("r2.5-c").unwrap();
+        let fold = squeeze.actions.iter().position(|a| matches!(a, Act::Fold)).unwrap();
+        assert!(squeeze.freq[fold][aa] < 0.05, "AA folds {}", squeeze.freq[fold][aa]);
+        // The next decision is the opener's; the first caller is out and gets none.
+        assert_eq!(sol.mix_at("r2.5-c-r12.5").unwrap().player, 0);
+        let answer = sol.mix_at("r2.5-c-r12.5-j").unwrap();
+        assert_eq!(answer.player, 2);
+        assert!(answer.actions.iter().any(|a| matches!(a, Act::Call)));
+        // Facing a single open, aces never fold and the button's opener is re-raised sometimes.
+        let bb = sol.mix_at("r2.5-f").unwrap();
+        let raise_any: f64 = bb.actions.iter().enumerate().filter(|(_, a)| matches!(a, Act::Raise(_) | Act::AllIn)).map(|(i, _)| bb.freq[i][aa]).sum();
+        assert!(raise_any > 0.5, "AA re-raises {raise_any}");
+        // A hand that never opens still gets an answer to a 3-bet: trash folds, not an even split.
+        // (the big blind is folded without a decision once the small blind 3-bets)
+        let vs_three = sol.mix_at("r2.5-r10").unwrap();
+        assert_eq!(vs_three.player, 0);
+        let fold = vs_three.actions.iter().position(|a| matches!(a, Act::Fold)).unwrap();
+        assert!(vs_three.freq[fold][class("72o")] > 0.9, "72o folds {}", vs_three.freq[fold][class("72o")]);
     }
 }
