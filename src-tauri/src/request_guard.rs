@@ -981,7 +981,7 @@ mod flop_contract_tests {
         let req: NativeFlopNeuralSolveRequest = serde_json::from_str(json).expect("camelCase fields match");
         assert_eq!(req.board.len(), 3);
         assert_eq!(req.card0.len(), req.oop_prior.len());
-        assert_eq!(req.nodes.len(), 57);
+        assert_eq!(req.nodes.len(), 51);
         assert_eq!(req.abstraction.as_deref(), Some("golden_v2"));
         validate_flop(&req).expect("request passes the guard");
     }

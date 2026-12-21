@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GOLDEN_V2_BET_MENU } from './abstractions';
+import { GOLDEN_V2_BET_MENU, GOLDEN_V2_FLOP_MENU } from './abstractions';
 import { buildStreetBaselineVerdict, walkObservedActions } from './baseline-path';
 import { buildRiverTree } from './river-subgame';
 
@@ -7,9 +7,23 @@ const tree = buildRiverTree(12, 42, GOLDEN_V2_BET_MENU);
 
 describe('golden_v2 tree', () => {
   it('has the node counts of the Rust trees the ship gate ran on', () => {
-    // Measured with bench_flop_ort (golden_v2): pot 12 / stack 42 gave 57 nodes, pot 18 / stack 18 gave 33.
+    // Measured with bench_flop_ort (golden_v2) before the SPR snap: pot 12 / stack 42 gave 57 nodes,
+    // pot 18 / stack 18 gave 33. The plain menu is still what the turn and river solvers use.
     expect(buildRiverTree(12, 42, GOLDEN_V2_BET_MENU)).toHaveLength(57);
     expect(buildRiverTree(18, 18, GOLDEN_V2_BET_MENU)).toHaveLength(33);
+  });
+
+  it('the flop tree turns raises that leave less than the trained SPR into all-ins, like the Rust tree', () => {
+    // bench_flop_ort with the snapped tree: pot 12 / stack 42 gives 51 nodes, pot 18 / stack 18 gives 33.
+    const snapped = buildRiverTree(12, 42, GOLDEN_V2_FLOP_MENU);
+    expect(snapped).toHaveLength(51);
+    expect(buildRiverTree(18, 18, GOLDEN_V2_FLOP_MENU)).toHaveLength(33);
+    for (const node of snapped) {
+      if (!node.terminal || node.reason !== 'showdown') continue;
+      const left = 42 - Math.max(node.invest0, node.invest1);
+      const pot = 12 + node.invest0 + node.invest1;
+      if (left > 0.05) expect(left / pot).toBeGreaterThanOrEqual(1 / 14);
+    }
   });
 });
 

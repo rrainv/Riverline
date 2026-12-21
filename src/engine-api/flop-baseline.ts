@@ -2,7 +2,7 @@ import {
   buildRiverTree,
   buildStreetBaselineVerdict,
   GOLDEN_V2_ABSTRACTION_ID,
-  GOLDEN_V2_BET_MENU,
+  GOLDEN_V2_FLOP_MENU,
   HOLDEM_COMBOS,
   HOLDEM_DECK,
   walkObservedActions,
@@ -128,7 +128,7 @@ export function buildFlopBaselineRequest(params: FlopBaselineParams): {
     oop.push(o);
     ip.push(i);
   }
-  const tree = buildRiverTree(params.potBb, params.effectiveStackBb, GOLDEN_V2_BET_MENU);
+  const tree = buildRiverTree(params.potBb, params.effectiveStackBb, GOLDEN_V2_FLOP_MENU);
   const nodes = tree.map((node) => ({
     isTerminal: node.terminal,
     player: node.terminal ? (node.folder ?? 0) : node.player,

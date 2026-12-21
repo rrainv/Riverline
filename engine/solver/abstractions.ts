@@ -14,3 +14,16 @@ export const GOLDEN_V2_BET_MENU: RiverBetMenu = Object.freeze({
   raiseCap: 1,
   includeAllIn: true,
 });
+
+/**
+ * Smallest stack-to-pot ratio the neural turn model was trained on (`trainedSprMin` in its
+ * manifest, 1/14). The flop tree turns any bet or raise that would be called leaving less than
+ * this behind into an all-in, so the model is never asked about positions outside what it saw.
+ */
+export const GOLDEN_V2_MIN_LEAF_SPR = 1 / 14;
+
+/** The `golden_v2` menu as used for the flop tree that goes to the neural model. */
+export const GOLDEN_V2_FLOP_MENU: RiverBetMenu = Object.freeze({
+  ...GOLDEN_V2_BET_MENU,
+  minLeafSpr: GOLDEN_V2_MIN_LEAF_SPR,
+});

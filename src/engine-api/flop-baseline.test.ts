@@ -58,9 +58,9 @@ describe('buildFlopBaselineRequest', () => {
     expect(request.abstraction).toBe('golden_v2');
   });
 
-  it('sends the golden_v2 tree (57 nodes at pot 12, stack 42) with fold and showdown reasons', () => {
-    expect(built.request.nodes).toHaveLength(57);
-    expect(built.tree).toHaveLength(57);
+  it('sends the golden_v2 flop tree (51 nodes at pot 12, stack 42) with fold and showdown reasons', () => {
+    expect(built.request.nodes).toHaveLength(51);
+    expect(built.tree).toHaveLength(51);
     const terminals = built.request.nodes.filter((n) => n.isTerminal);
     expect(terminals.some((n) => n.terminalReason === 1)).toBe(true);
     expect(terminals.some((n) => n.terminalReason === 0)).toBe(true);

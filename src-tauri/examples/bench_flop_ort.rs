@@ -16,7 +16,7 @@
 
 use riverline_desktop_lib::onnx_slot::TractTurnOracle;
 use riverline_solver::flop::{FlopNeuralSolverCore, TrainedBox};
-use riverline_solver::turn::build_street_tree;
+use riverline_solver::turn::{build_street_tree_min_spr, GOLDEN_V2_MIN_LEAF_SPR};
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -279,7 +279,8 @@ fn main() {
         None => build_compact_ranges(board),
     };
     let range_combos = fc0.len();
-    let nodes = build_street_tree(spec.pot_bb, spec.eff_stack_bb, bet_pcts, raise_pcts, raise_cap, true);
+    let min_leaf_spr = if abstraction == "golden_v2" { GOLDEN_V2_MIN_LEAF_SPR } else { 0.0 };
+    let nodes = build_street_tree_min_spr(spec.pot_bb, spec.eff_stack_bb, bet_pcts, raise_pcts, raise_cap, true, min_leaf_spr);
     let node_count = nodes.len();
     let mut core = FlopNeuralSolverCore::new(
         board,

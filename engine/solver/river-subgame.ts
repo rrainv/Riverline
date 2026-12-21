@@ -230,6 +230,14 @@ export function buildRiverTree(
   betMenu: RiverBetMenu,
 ): RiverTreeNode[] {
   const nodes: RiverTreeNode[] = [];
+  const minLeafSpr = betMenu.minLeafSpr ?? 0;
+
+  /** True when, once `totalInvest` is matched by both players, too little stack is left behind the pot. */
+  function leafSprTooLow(totalInvest: number): boolean {
+    if (!(minLeafSpr > 0)) return false;
+    const left = effectiveStackBb - totalInvest;
+    return left > 0.05 && left / (potBb + 2 * totalInvest) < minLeafSpr;
+  }
 
   function makeTerminal(
     reason: 'fold' | 'showdown',
@@ -274,7 +282,7 @@ export function buildRiverTree(
         const targets = new Map<number, { kind: SolverActionKind; label: string }>();
         for (const pct of betMenu.betPcts) {
           const snapped = Math.min(remaining, snapHalfBb(potNow * pct));
-          const isAllIn = snapped >= remaining - 0.05;
+          const isAllIn = snapped >= remaining - 0.05 || leafSprTooLow(ownInvest + snapped);
           const betAmt = isAllIn ? remaining : snapped;
           if (!targets.has(betAmt)) {
             targets.set(betAmt, {
@@ -315,7 +323,7 @@ export function buildRiverTree(
           const snappedTo = snapHalfBb(maxCommit + raiseBy);
           const toCommit = Math.min(effectiveStackBb, snappedTo);
           if (toCommit <= maxCommit + 0.05) continue;
-          const isAllIn = toCommit >= effectiveStackBb - 0.05;
+          const isAllIn = toCommit >= effectiveStackBb - 0.05 || leafSprTooLow(toCommit);
           const finalCommit = isAllIn ? effectiveStackBb : toCommit;
           if (!targets.has(finalCommit)) {
             targets.set(finalCommit, {

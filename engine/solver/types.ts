@@ -17,6 +17,12 @@ export interface RiverBetMenu {
   readonly raisePcts: readonly number[];
   readonly raiseCap: number;
   readonly includeAllIn: boolean;
+  /**
+   * When set, a bet or raise that would leave less than this stack-to-pot ratio behind once called
+   * becomes an all-in. Used for flop trees, whose end-of-street positions go to a neural model
+   * that was never trained below this ratio.
+   */
+  readonly minLeafSpr?: number;
 }
 
 export type SolverHandBucketId = 'strong' | 'medium' | 'weak';

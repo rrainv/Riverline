@@ -15,7 +15,9 @@
 
 use riverline_solver::eval::evaluate_seven_codes;
 use riverline_solver::river::RiverNodeFlat;
-use riverline_solver::turn::{build_street_tree, RiverBranchSpec, TurnSolverCore};
+use riverline_solver::turn::{
+    build_street_tree, build_street_tree_min_spr, RiverBranchSpec, TurnSolverCore, GOLDEN_V2_MIN_LEAF_SPR,
+};
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -159,7 +161,8 @@ impl ExactFlopSolver {
     ) -> Self {
         let r_flop = flop_card0.len();
         let (bet_pcts, raise_pcts, raise_cap) = abstraction_params(abstraction);
-        let flop_nodes = build_street_tree(pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, true);
+        let min_leaf_spr = if abstraction == "golden_v2" { GOLDEN_V2_MIN_LEAF_SPR } else { 0.0 };
+        let flop_nodes = build_street_tree_min_spr(pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, true, min_leaf_spr);
 
         let mut blocked3 = [false; 52];
         for &b in &board { blocked3[b as usize] = true; }
