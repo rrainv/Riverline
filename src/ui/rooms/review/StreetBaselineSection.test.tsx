@@ -62,7 +62,7 @@ describe('StreetBaselineSection', () => {
 
   it('offers a user-started check and says how long it takes', () => {
     const onRun = vi.fn();
-    render(<StreetBaselineSection street="flop" state={{ status: 'idle' }} handClass="AKs" onRun={onRun} />, host);
+    render(<StreetBaselineSection street="flop" state={{ status: 'idle' }} handClass="AKs" onRun={onRun} onCancel={() => {}} />, host);
     expect(host.textContent).toContain('Heads-up pots only');
     const btn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Check against the baseline'));
     btn!.click();
@@ -70,7 +70,7 @@ describe('StreetBaselineSection', () => {
   });
 
   it('shows the mix, the verdict, the size mapping, the range note and the coverage share', () => {
-    render(<StreetBaselineSection street="flop" state={ready} handClass="AKs" onRun={() => {}} />, host);
+    render(<StreetBaselineSection street="flop" state={ready} handClass="AKs" onRun={() => {}} onCancel={() => {}} />, host);
     const text = host.textContent ?? '';
     expect(text).toContain('Estimated');
     expect(text).toContain('Neural flop solve');
@@ -83,12 +83,25 @@ describe('StreetBaselineSection', () => {
     expect(text).not.toMatch(/mistake|GTO/i);
   });
 
+  it('says which street is being solved and lets the user cancel', () => {
+    const onCancel = vi.fn();
+    render(
+      <StreetBaselineSection street="turn" state={{ status: 'loading', phase: 'flop' }} handClass="AKs" onRun={() => {}} onCancel={onCancel} />,
+      host,
+    );
+    expect(host.textContent).toContain('Solving the flop…');
+    expect(host.textContent).toContain('0 s');
+    const btn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Cancel');
+    btn!.click();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it('explains an unavailable baseline and offers to retry', () => {
-    render(<StreetBaselineSection street="flop" state={{ status: 'unavailable', reason: 'multiway' }} handClass="AKs" onRun={() => {}} />, host);
+    render(<StreetBaselineSection street="flop" state={{ status: 'unavailable', reason: 'multiway' }} handClass="AKs" onRun={() => {}} onCancel={() => {}} />, host);
     expect(host.textContent).toContain('heads-up pots only');
     render(null, host);
     render(
-      <StreetBaselineSection street="flop" state={{ status: 'unavailable', reason: 'solve_failed', detail: 'boom' }} handClass="AKs" onRun={() => {}} />,
+      <StreetBaselineSection street="flop" state={{ status: 'unavailable', reason: 'solve_failed', detail: 'boom' }} handClass="AKs" onRun={() => {}} onCancel={() => {}} />,
       host,
     );
     expect(host.textContent).toContain('The solve failed: boom');

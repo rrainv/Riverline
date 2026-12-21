@@ -21,11 +21,13 @@ import {
 } from '../../engine-api';
 import type { PokerState } from '../../../engine';
 import {
+  getBundledModelsDir,
   getDesktopDefaultModelsDir,
   getNativeCapabilities,
   isTauriDesktop,
   loadDesktopTurnModel,
   scanDesktopModelsFolder,
+  tauriInvoke,
 } from '../desktop/desktopBridge';
 import type { SavedHandPayload } from '../storage/types';
 import type { ReplayFrameMeta } from './types';
@@ -47,7 +49,7 @@ export type StreetBaselineUnavailableReason =
 
 export type StreetBaselineState =
   | { readonly status: 'idle' }
-  | { readonly status: 'loading' }
+  | { readonly status: 'loading'; readonly phase?: BaselineStreet }
   | {
       readonly status: 'ready';
       readonly street: BaselineStreet;
@@ -205,22 +207,31 @@ export interface StreetBaselineInputs {
   readonly stateAtFrame: (frameIndex: number) => PokerState;
   readonly flopBridge?: FlopNeuralBridge;
   readonly solverClient?: SolverClient;
+  /** Called when a street starts solving, so the screen can say which one. */
+  readonly onPhase?: (street: BaselineStreet) => void;
   /** Skips the desktop check and model loading (tests). */
   readonly skipModelSetup?: boolean;
 }
 
-/** Loads a model from the default models folder when none is loaded. Plain `.onnx` only: no key. */
+/**
+ * Loads a flop model when none is loaded: the one shipped inside the installer first, then the
+ * user's models folder. Plain `.onnx` with its manifest beside it; no key.
+ */
 export async function ensureFlopModelLoaded(): Promise<'ready' | 'no_model'> {
   const caps = await getNativeCapabilities();
   if (!caps?.nativeSolver) return 'no_model';
   if (caps.loadedOnnxModel) return 'ready';
-  const dir = await getDesktopDefaultModelsDir();
-  if (!dir) return 'no_model';
-  const found = (await scanDesktopModelsFolder(dir)).filter((m) => m.fileName.toLowerCase().endsWith('.onnx'));
-  const pick = found.find((m) => m.fileName.toLowerCase().includes('int8')) ?? found[0];
-  if (!pick) return 'no_model';
-  const status = await loadDesktopTurnModel(pick.fullPath);
-  return status?.loadedModelPath ? 'ready' : 'no_model';
+  const dirs = [await getBundledModelsDir(), await getDesktopDefaultModelsDir()].filter(
+    (d): d is string => Boolean(d),
+  );
+  for (const dir of dirs) {
+    const found = (await scanDesktopModelsFolder(dir)).filter((m) => m.fileName.toLowerCase().endsWith('.onnx'));
+    const pick = found.find((m) => m.fileName.toLowerCase().includes('int8')) ?? found[0];
+    if (!pick) continue;
+    const status = await loadDesktopTurnModel(pick.fullPath);
+    if (status?.loadedModelPath) return 'ready';
+  }
+  return 'no_model';
 }
 
 const unavailable = (
@@ -288,6 +299,7 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
       heroIsOop: ranges.heroIsOop,
       startRanges: { oopRange: ranges.oopRange, ipRange: ranges.ipRange },
       solveStreet: async (facts, narrowed) => {
+        input.onPhase?.(facts.street);
         if (facts.street === 'flop') {
           const solve = await solveFlopBaseline(
             {
@@ -331,7 +343,14 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
     };
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
+    if (/cancel/i.test(detail)) return { status: 'idle' };
     if (/No Turn CFV neural model/i.test(detail)) return unavailable('no_model');
     return unavailable('solve_failed', detail);
   }
+}
+
+/** Stops a running baseline solve (native flop, turn or river). Safe to call when none is running. */
+export function cancelStreetBaseline(client: SolverClient = getSharedSolverClient()): void {
+  client.cancel();
+  if (isTauriDesktop()) void tauriInvoke('cancel_native_solve').catch(() => {});
 }

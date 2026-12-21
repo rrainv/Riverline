@@ -746,6 +746,11 @@ export interface MessageCatalogue {
   'review.baseline.unsupported.five_bet_or_more': string;
   'review.baseline.unsupported.bad_input': string;
   'review.baseline.street.run': string;
+  'review.baseline.street.loading.flop': string;
+  'review.baseline.street.loading.turn': string;
+  'review.baseline.street.loading.river': string;
+  'review.baseline.street.elapsed': string;
+  'review.baseline.street.cancel': string;
   'review.baseline.street.heading.flop': string;
   'review.baseline.street.heading.turn': string;
   'review.baseline.street.heading.river': string;
@@ -756,7 +761,6 @@ export interface MessageCatalogue {
   'review.baseline.street.evGap': string;
   'review.baseline.street.leftRange.flop': string;
   'review.baseline.street.leftRange.turn': string;
-  'review.baseline.street.loading': string;
   'review.baseline.street.spot': string;
   'review.baseline.street.kind.check': string;
   'review.baseline.street.kind.call': string;

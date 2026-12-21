@@ -95,6 +95,24 @@ describe('computeStreetBaseline', () => {
     expect(r.effectiveStackBb).toBeGreaterThan(0);
   });
 
+  it('goes back to idle when the solve is cancelled', async () => {
+    const { inputs } = setup();
+    const cancelled: FlopNeuralBridge = {
+      solve: async () => {
+        throw new Error('Solve cancelled');
+      },
+      inspect: async () => null,
+    };
+    expect(await computeStreetBaseline({ ...inputs, flopBridge: cancelled })).toEqual({ status: 'idle' });
+  });
+
+  it('reports each street as it starts solving', async () => {
+    const { inputs } = setup();
+    const phases: string[] = [];
+    await computeStreetBaseline({ ...inputs, flopBridge: uniformBridge(), onPhase: (p) => phases.push(p) });
+    expect(phases).toEqual(['flop']);
+  });
+
   it('turns a native failure into an unavailable state with the message', async () => {
     const { inputs } = setup();
     const failing: FlopNeuralBridge = {

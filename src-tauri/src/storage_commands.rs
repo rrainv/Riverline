@@ -112,6 +112,25 @@ pub struct DetectedOnnxModel {
     pub val_wmae_pct: Option<f64>,
 }
 
+/// The `models` folder inside the app's bundled resources, if the installer shipped one with
+/// at least one `.onnx` file. Windows can hand back a verbatim (`\\?\`) path; the folder
+/// validators reject that prefix, so it is stripped here.
+pub fn bundled_models_dir_from(resource_dir: &Path) -> Option<PathBuf> {
+    let raw = resource_dir.to_string_lossy();
+    let cleaned = raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string();
+    let dir = Path::new(&cleaned).join("models");
+    let has_model = fs::read_dir(&dir).ok()?.flatten().any(|e| {
+        e.path().extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("onnx"))
+    });
+    has_model.then_some(dir)
+}
+
+#[tauri::command]
+pub fn get_bundled_models_dir(app: tauri::AppHandle) -> Option<String> {
+    let resource_dir = app.path().resource_dir().ok()?;
+    bundled_models_dir_from(&resource_dir).map(|p| p.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 pub fn get_default_models_dir(app: tauri::AppHandle) -> Result<String, String> {
     let base = app
@@ -283,6 +302,19 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.path);
         }
+    }
+
+    #[test]
+    fn bundled_models_dir_needs_an_onnx_file_and_survives_a_verbatim_prefix() {
+        let guard = TempDirGuard::new("bundled");
+        assert!(bundled_models_dir_from(&guard.path).is_none());
+        let models = guard.path.join("models");
+        fs::create_dir_all(&models).unwrap();
+        assert!(bundled_models_dir_from(&guard.path).is_none());
+        fs::write(models.join("student_int8.onnx"), b"x").unwrap();
+        assert_eq!(bundled_models_dir_from(&guard.path), Some(models.clone()));
+        let verbatim = PathBuf::from(format!(r"\\?\{}", guard.path.display()));
+        assert_eq!(bundled_models_dir_from(&verbatim), Some(models));
     }
 
     #[test]

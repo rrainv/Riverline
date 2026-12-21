@@ -27,7 +27,7 @@ import type {
   ReviewStore,
 } from '../../../domain/review';
 import { preflopVerdictForDecision } from '../../../domain/review/preflopBaseline';
-import { computeStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
+import { cancelStreetBaseline, computeStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { unwrap } from '../../../domain/review/reviewHelpers';
 import { StreetBaselineSection } from './StreetBaselineSection';
 import { PreflopBaselineSection } from './PreflopBaselineSection';
@@ -780,9 +780,17 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
       decisionSeq: currentDecision.actionMeta.seq,
       frames: snap.frames,
       stateAtFrame: (i) => unwrap(store.engine.sync.projectReplayState(snap.replaySource, i), 'projectReplayState'),
+      onPhase: (phase) => {
+        if (flopBaselineRun.current === run) setFlopBaseline({ key, state: { status: 'loading', phase } });
+      },
     }).then((state) => {
       if (flopBaselineRun.current === run) setFlopBaseline({ key, state });
     });
+  };
+  const cancelStreetBaselineRun = () => {
+    flopBaselineRun.current += 1;
+    cancelStreetBaseline();
+    setFlopBaseline(null);
   };
   const flopBaselineState: StreetBaselineState =
     flopBaseline && flopBaseline.key === decisionKey ? flopBaseline.state : { status: 'idle' };
@@ -1818,6 +1826,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     state={flopBaselineState}
                     handClass={handClassOfCards(record.payload.heroCards) ?? ''}
                     onRun={runStreetBaseline}
+                    onCancel={cancelStreetBaselineRun}
                     wipeKey={frameIndex}
                   />
                 )}

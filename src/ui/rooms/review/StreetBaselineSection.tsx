@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'preact/hooks';
 import type { StreetBaselineState, StreetBaselineUnavailableReason } from '../../../domain/review/streetBaseline';
 import { formatNumber, t } from '../../../i18n';
 import type { MessageKey } from '../../../i18n/types';
@@ -11,6 +12,7 @@ interface StreetBaselineSectionProps {
   readonly state: StreetBaselineState;
   readonly handClass: string;
   readonly onRun: () => void;
+  readonly onCancel: () => void;
   readonly wipeKey?: number;
 }
 
@@ -33,6 +35,12 @@ const HEADING_KEY: Readonly<Record<'flop' | 'turn' | 'river', MessageKey>> = {
   flop: 'review.baseline.street.heading.flop',
   turn: 'review.baseline.street.heading.turn',
   river: 'review.baseline.street.heading.river',
+};
+
+const LOADING_KEY: Readonly<Record<'flop' | 'turn' | 'river', MessageKey>> = {
+  flop: 'review.baseline.street.loading.flop',
+  turn: 'review.baseline.street.loading.turn',
+  river: 'review.baseline.street.loading.river',
 };
 
 const UNAVAILABLE_KEY: Readonly<Record<StreetBaselineUnavailableReason, MessageKey>> = {
@@ -61,7 +69,18 @@ function actionLabel(kind: string, amountBb: number | null): string {
  * where the action you played sits in it. User-started, because a solve can take a minute.
  * Numbers come from the engine; nothing is computed here beyond layout.
  */
-export function StreetBaselineSection({ street, state, handClass, onRun, wipeKey = 0 }: StreetBaselineSectionProps) {
+export function StreetBaselineSection({ street, state, handClass, onRun, onCancel, wipeKey = 0 }: StreetBaselineSectionProps) {
+  const [elapsed, setElapsed] = useState(0);
+  const loading = state.status === 'loading';
+  useEffect(() => {
+    if (!loading) {
+      setElapsed(0);
+      return undefined;
+    }
+    const started = Date.now();
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [loading]);
   const headingText = t(HEADING_KEY[street]);
   const heading = <span className={styles.label}>{headingText}</span>;
 
@@ -80,11 +99,17 @@ export function StreetBaselineSection({ street, state, handClass, onRun, wipeKey
   }
 
   if (state.status === 'loading') {
+    const phase = state.phase ?? street;
     return (
       <section className={styles.section} aria-label={headingText} aria-busy="true">
-        {heading}
+        <div className={styles.head}>
+          {heading}
+          <Button variant="secondary" onClick={onCancel}>
+            {t('review.baseline.street.cancel')}
+          </Button>
+        </div>
         <p className={styles.note} role="status">
-          {t('review.baseline.street.loading')}
+          {t(LOADING_KEY[phase])} {t('review.baseline.street.elapsed', { seconds: formatNumber(elapsed) })}
         </p>
       </section>
     );
