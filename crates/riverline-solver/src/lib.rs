@@ -3,6 +3,7 @@
 
 pub mod eval;
 pub mod flop;
+pub mod preflop;
 pub mod pushfold;
 pub mod river;
 pub mod runouts;
