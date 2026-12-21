@@ -104,25 +104,33 @@ function bandFor(pct: number): PreflopVerdictBand {
   return 'far';
 }
 
-/**
- * Compares one recorded preflop decision with the preflop baseline anchors.
- * Every number comes from `queryMultidimensionalPreflop`; this only classifies the spot,
- * looks up the hero's hand class and bands the played action. Tier is always `estimated`
- * because the anchors are (see `preflop-interpolator.ts`).
- */
-export function buildPreflopVerdict(input: PreflopVerdictInput): PreflopVerdict {
-  const { actions, decisionIndex } = input;
-  const decision = actions[decisionIndex];
-  const handClass = handClassOfCards(input.heroCards);
-  if (!decision || !handClass || !PREFLOP_HAND_CLASSES.includes(handClass)) {
-    return { status: 'unsupported', reason: 'bad_input' };
-  }
+export interface PreflopSpotClassification {
+  readonly spotClass: PreflopSpotClass;
+  readonly position: string;
+  /** The opener when the actor was not the opener; null otherwise. */
+  readonly openerPosition: string | null;
+  readonly limpersCount: number;
+  /** Players who called an open before the actor acted. The baseline ignores them. */
+  readonly callersIgnored: number;
+  readonly openSizeBb: number | null;
+  readonly threeBetSizeBb: number | null;
+}
 
-  const before = actions.slice(0, decisionIndex);
+/**
+ * Names the preflop spot a recorded action was taken in. The same classification serves
+ * the verdict (hero) and range tracking (every player), so there is one authority.
+ */
+export function classifyPreflopSpot(
+  actions: readonly PreflopVerdictAction[],
+  index: number,
+): PreflopSpotClassification | { readonly unsupported: PreflopVerdictUnsupportedReason } {
+  const decision = actions[index];
+  if (!decision) return { unsupported: 'bad_input' };
+  const before = actions.slice(0, index);
   const raisesBefore = before.filter((a) => isRaise(a.type));
   const raiseCount = raisesBefore.length;
   const openerPosition = raisesBefore[0]?.positionLabel ?? null;
-  const heroIsOpener = openerPosition !== null && openerPosition === decision.positionLabel;
+  const actorIsOpener = openerPosition !== null && openerPosition === decision.positionLabel;
 
   let spotClass: PreflopSpotClass;
   let limpersCount = 0;
@@ -134,33 +142,73 @@ export function buildPreflopVerdict(input: PreflopVerdictInput): PreflopVerdict 
     else spotClass = limpersCount > 0 ? 'preflop_facing_limp' : 'preflop_rfi';
   } else if (raiseCount === 1) {
     spotClass = 'preflop_facing_open';
-    callersIgnored = before.filter(
-      (a, i) => a.type === 'call' && i > actions.indexOf(raisesBefore[0]!),
-    ).length;
+    const openIndex = actions.indexOf(raisesBefore[0]!);
+    callersIgnored = before.filter((a, i) => a.type === 'call' && i > openIndex).length;
   } else if (raiseCount === 2) {
-    if (!heroIsOpener) return { status: 'unsupported', reason: 'cold_three_bet' };
+    if (!actorIsOpener) return { unsupported: 'cold_three_bet' };
     spotClass = 'preflop_facing_3bet';
   } else if (raiseCount === 3) {
-    const heroThreeBet = raisesBefore[1]?.positionLabel === decision.positionLabel;
-    if (!heroThreeBet) return { status: 'unsupported', reason: 'cold_four_bet' };
+    const actorThreeBet = raisesBefore[1]?.positionLabel === decision.positionLabel;
+    if (!actorThreeBet) return { unsupported: 'cold_four_bet' };
     spotClass = 'preflop_facing_4bet';
   } else {
-    return { status: 'unsupported', reason: 'five_bet_or_more' };
+    return { unsupported: 'five_bet_or_more' };
   }
 
-  const openSizeMilli = raisesBefore[0]?.amountToMilliBb;
+  const openMilli = raisesBefore[0]?.amountToMilliBb;
   const threeBetMilli = raisesBefore[1]?.amountToMilliBb;
-  const result = queryMultidimensionalPreflop({
-    tableSize: input.seatCount,
-    stackDepthBb: input.stackBb,
+  return {
     spotClass,
     position: decision.positionLabel,
-    openerPosition: heroIsOpener ? null : openerPosition,
-    openSizeBb: openSizeMilli != null ? openSizeMilli / 1000 : null,
-    threeBetSizeBb: threeBetMilli != null ? threeBetMilli / 1000 : null,
+    openerPosition: actorIsOpener ? null : openerPosition,
     limpersCount,
-    poolStyle: input.poolStyle ?? 'standard',
+    callersIgnored,
+    openSizeBb: openMilli != null ? openMilli / 1000 : null,
+    threeBetSizeBb: threeBetMilli != null ? threeBetMilli / 1000 : null,
+  };
+}
+
+/** Baseline anchors for one classified spot. Every number comes from the interpolator. */
+export function queryPreflopSpot(
+  spot: PreflopSpotClassification,
+  seatCount: number,
+  stackBb: number,
+  poolStyle: PreflopPoolStyle = 'standard',
+): MultidimensionalPreflopResult {
+  return queryMultidimensionalPreflop({
+    tableSize: seatCount,
+    stackDepthBb: stackBb,
+    spotClass: spot.spotClass,
+    position: spot.position,
+    openerPosition: spot.openerPosition,
+    openSizeBb: spot.openSizeBb,
+    threeBetSizeBb: spot.threeBetSizeBb,
+    limpersCount: spot.limpersCount,
+    poolStyle,
   });
+}
+
+/** How a recorded action maps onto the baseline's three-way mix. */
+export function baselineKindOf(type: PreflopVerdictAction['type']): PreflopVerdictAction3 {
+  return playedKind(type);
+}
+
+/**
+ * Compares one recorded preflop decision with the preflop baseline anchors.
+ * Every number comes from `queryMultidimensionalPreflop`; this only classifies the spot,
+ * looks up the hero's hand class and bands the played action. Tier is always `estimated`
+ * because the anchors are (see `preflop-interpolator.ts`).
+ */
+export function buildPreflopVerdict(input: PreflopVerdictInput): PreflopVerdict {
+  const decision = input.actions[input.decisionIndex];
+  const handClass = handClassOfCards(input.heroCards);
+  if (!decision || !handClass || !PREFLOP_HAND_CLASSES.includes(handClass)) {
+    return { status: 'unsupported', reason: 'bad_input' };
+  }
+  const spot = classifyPreflopSpot(input.actions, input.decisionIndex);
+  if ('unsupported' in spot) return { status: 'unsupported', reason: spot.unsupported };
+
+  const result = queryPreflopSpot(spot, input.seatCount, input.stackBb, input.poolStyle);
   const mix = result.frequencies[handClass];
   if (!result.available || !mix) return { status: 'unsupported', reason: 'bad_input' };
 
@@ -169,13 +217,13 @@ export function buildPreflopVerdict(input: PreflopVerdictInput): PreflopVerdict 
   return {
     status: 'ready',
     tier: 'estimated',
-    spotClass,
+    spotClass: spot.spotClass,
     position: decision.positionLabel,
-    openerPosition: heroIsOpener ? null : openerPosition,
+    openerPosition: spot.openerPosition,
     handClass,
     stackBb: input.stackBb,
-    limpersCount,
-    callersIgnored,
+    limpersCount: spot.limpersCount,
+    callersIgnored: spot.callersIgnored,
     mix,
     played,
     playedBaselinePct,

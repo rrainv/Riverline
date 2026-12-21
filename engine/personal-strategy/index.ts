@@ -16,3 +16,4 @@ export * from './causal-teacher';
 export * from './hand-explainer';
 export * from './multiway-heuristic';
 export * from './multiway-honest';
+export * from './preflop-ranges';

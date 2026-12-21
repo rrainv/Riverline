@@ -45,3 +45,14 @@ Multiway strategy, opponent anchors, ICM verdicts, custom-size translation measu
 - The owner can open the example hand and see a verdict on every hero decision, in the app, at 1920x1080 and 1366x768.
 - Gates pass with output pasted (typecheck, test, golden, check:raw, lint, knip, check:copy, audit:layout and audit:theme scoped to review).
 - `docs/STATE.md` updated; unmeasured items listed as not run.
+
+## Progress and plan changes (2026-12-21, during the build)
+
+**Done (branch `feat/review-solver-verdicts`):**
+1. Preflop verdict (`engine/personal-strategy/preflop-verdict.ts`, Review section `PreflopBaselineSection`). Gates run: typecheck, lint, knip, check:raw, check:copy, golden, full `npm test` (427 passed), `audit:layout --room=review` (88 states, 0 failures), `audit:theme --room=review` (22 runs, 0 failures). Not confirmed: that the audited Review states include a preflop decision; checked by eye in English and Hebrew instead.
+2. Range tracker (`engine/range-tracker.ts`) and heads-up preflop ranges at the flop (`engine/personal-strategy/preflop-ranges.ts`): Bayes narrowing per hand class, dead cards removed, hero's own hand kept at a small weight when the baseline never plays it, suit-permutation test, multiway refused. The classification of a spot is shared with the verdict (`classifyPreflopSpot`), so there is one authority.
+
+**Plan changes:**
+- **Order.** Turn and river ranges depend on the flop action, which needs a flop strategy. Step 3 is now the flop bridge and flop verdict, step 4 the turn and river verdicts (narrowed by the flop solve), step 5 the fallback ladder.
+- **Existing Review solver paths use invented ranges.** The "Solver check" button in `ReviewRoom.tsx` (turn and river decisions) gives both players one fixed 17-class list, always makes hero out of position, forces hero's class into it, and labels the result "GTO". The "solve current street" hand-off sends a fixed out-of-position range plus hero's cards. Both are replaced by solves from the tracked ranges in steps 3 to 5, and the button's wording changes with them.
+- Hero's actual hand outside the baseline range is itself shown as a fact ("your hand is outside the baseline range").
