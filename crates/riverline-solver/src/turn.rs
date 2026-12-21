@@ -655,6 +655,27 @@ impl TurnSolverCore {
         }
     }
 
+    /// Runs a single external DCFR traversal of this Turn->River subtree from root node 0.
+    /// Used by the 3-street Golden Exact Flop solver to compose Flop -> Turn -> River exactly.
+    #[allow(clippy::too_many_arguments)]
+    pub fn traverse_turn_step(
+        &mut self,
+        traverser: u8,
+        own_reach: &[f64],
+        opp_reach: &[f64],
+        pos_disc: f64,
+        neg_disc: f64,
+        strat_weight: f64,
+        out_cfv: &mut [f64],
+    ) {
+        self.traverse_turn(0, traverser, own_reach, opp_reach, pos_disc, neg_disc, strat_weight, out_cfv);
+    }
+
+    /// Evaluates the average strategy of this Turn->River subtree from root node 0.
+    pub fn eval_avg_turn_root(&mut self, traverser: u8, opp_reach: &[f64]) -> Vec<f64> {
+        self.eval_avg_turn(0, traverser, opp_reach)
+    }
+
 
     #[allow(clippy::too_many_arguments)]
     fn eval_river_terminal_f32(

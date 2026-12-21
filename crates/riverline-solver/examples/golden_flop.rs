@@ -854,6 +854,7 @@ fn main() {
     let mut out_dir = String::from("data/golden_flops");
     let mut lock_strategy_path: Option<String> = None;
     let mut abstraction = String::from("golden_v1");
+    let mut skip_baselines = false;
 
     let mut i = 1;
     while i < args.len() {
@@ -864,6 +865,8 @@ fn main() {
             "--out-dir" => { i += 1; out_dir = args[i].clone(); }
             "--lock-strategy" => { i += 1; lock_strategy_path = Some(args[i].clone()); }
             "--abstraction" => { i += 1; abstraction = args[i].clone(); }
+            // Ship-gate runs only need the neural score; the two baselines cost about 16 of 27 minutes per flop.
+            "--skip-baselines" => { skip_baselines = true; }
             other => { eprintln!("Unknown flag: {other}"); std::process::exit(1); }
         }
         i += 1;
@@ -891,23 +894,32 @@ fn main() {
         eq_oop + eq_ip
     );
 
+    let nan3 = (f64::NAN, f64::NAN, f64::NAN);
     // 2. Honest Baseline A: pure_equity (exact all-1,176-runout check-down equity)
-    let pe_strat = solve_depth_limited_baseline(
-        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, false, 300,
-    );
-    let (pe_oop_r, pe_ip_r, pe_mean_r) = score_locked_flop_regret(
-        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, eq_oop, eq_ip, &pe_strat, iters, threads,
-    );
-    println!("BASELINE pure_equity locked-flop regret: OOP={pe_oop_r:.3}% IP={pe_ip_r:.3}% MEAN={pe_mean_r:.3}% pot");
+    let (pe_oop_r, pe_ip_r, pe_mean_r) = if skip_baselines { nan3 } else {
+        let pe_strat = solve_depth_limited_baseline(
+            board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, false, 300,
+        );
+        score_locked_flop_regret(
+            board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, eq_oop, eq_ip, &pe_strat, iters, threads,
+        )
+    };
+    if skip_baselines { println!("BASELINES skipped (--skip-baselines)"); } else {
+        println!("BASELINE pure_equity locked-flop regret: OOP={pe_oop_r:.3}% IP={pe_ip_r:.3}% MEAN={pe_mean_r:.3}% pot");
+    }
 
     // 3. Honest Baseline B: equity_realization (IP 1.05x, OOP 0.90x)
-    let eqr_strat = solve_depth_limited_baseline(
-        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, true, 300,
-    );
-    let (eqr_oop_r, eqr_ip_r, eqr_mean_r) = score_locked_flop_regret(
-        board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, eq_oop, eq_ip, &eqr_strat, iters, threads,
-    );
-    println!("BASELINE equity_realization locked-flop regret: OOP={eqr_oop_r:.3}% IP={eqr_ip_r:.3}% MEAN={eqr_mean_r:.3}% pot");
+    let (eqr_oop_r, eqr_ip_r, eqr_mean_r) = if skip_baselines { nan3 } else {
+        let eqr_strat = solve_depth_limited_baseline(
+            board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, true, 300,
+        );
+        score_locked_flop_regret(
+            board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, eq_oop, eq_ip, &eqr_strat, iters, threads,
+        )
+    };
+    if !skip_baselines {
+        println!("BASELINE equity_realization locked-flop regret: OOP={eqr_oop_r:.3}% IP={eqr_ip_r:.3}% MEAN={eqr_mean_r:.3}% pot");
+    }
 
     // 4. Optional Neural MLP Strategy Evaluation (--lock-strategy)
     let mut mlp_line = String::from("null");
@@ -928,7 +940,11 @@ fn main() {
             "NEURAL MLP ({strat_path}) locked-flop regret: OOP={mlp_oop_r:.3}% IP={mlp_ip_r:.3}% MEAN={mlp_mean_r:.3}% pot | root_top_action_agree={root_agree_pct:.2}%"
         );
         let beats_both = mlp_mean_r < pe_mean_r && mlp_mean_r < eqr_mean_r;
-        println!("GATE VERDICT (MLP < both baselines): {}", if beats_both { "PASS" } else { "FAIL" });
+        if skip_baselines {
+            println!("GATE VERDICT (MLP < both baselines): not evaluated (--skip-baselines); use the MEAN regret above");
+        } else {
+            println!("GATE VERDICT (MLP < both baselines): {}", if beats_both { "PASS" } else { "FAIL" });
+        }
         mlp_line = format!(
             "{{\"oop\": {:.4}, \"ip\": {:.4}, \"mean\": {:.4}, \"root_top_action_agree_pct\": {:.4}, \"beats_both_baselines\": {}}}",
             mlp_oop_r, mlp_ip_r, mlp_mean_r, root_agree_pct, beats_both
