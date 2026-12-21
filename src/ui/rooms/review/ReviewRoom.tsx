@@ -867,17 +867,20 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
       });
       coachMood =
         evalData.heroEquityPct >= evalData.requiredEquityPct + 15 ? 'celebrating' : 'approving';
-    } else {
+    } else if (evalData.heroEquityPct >= evalData.requiredEquityPct) {
       coachText = t('review.decision.goodCallBody', {
         needed: neededPctText,
         had: heroHadPctText,
       });
       coachMood =
-        evalData.heroEquityPct >= evalData.requiredEquityPct + 15
-          ? 'celebrating'
-          : evalData.heroEquityPct >= evalData.requiredEquityPct
-            ? 'approving'
-            : 'speaking';
+        evalData.heroEquityPct >= evalData.requiredEquityPct + 15 ? 'celebrating' : 'approving';
+    } else {
+      // Below the price but no chips called (a fold, or a raise): state the price, praise nothing.
+      coachText = t('review.decision.belowPriceBody', {
+        needed: neededPctText,
+        had: heroHadPctText,
+      });
+      coachMood = 'speaking';
     }
   }
 

@@ -794,6 +794,7 @@ export interface MessageCatalogue {
   'review.decision.mistakeTitle': string;
   'review.decision.mistakeBody': string;
   'review.decision.goodCallBody': string;
+  'review.decision.belowPriceBody': string;
   'review.decision.exactOpenBody': string;
   'review.decision.sampledKnownBody': string;
   'review.decision.counterfactualBody': string;

@@ -811,6 +811,7 @@ export const he: MessageCatalogue = {
   'review.decision.mistakeTitle': 'מתחת למחיר הקול מול היד שנחשפה (בדיעבד)',
   'review.decision.mistakeBody': 'בדיעבד מול {cards} נדרשו {needed} והיו לך {had}. לא ראית את הקלפים האלה בזמן ההחלטה: תעד את המחשבה שלך למטה והשווה מול ריינג׳ יריב למעלה.',
   'review.decision.goodCallBody': 'נדרשו {needed} והאקוויטי שלך היה {had}. המחיר הצדיק את הקול.',
+  'review.decision.belowPriceBody': 'בדיעבד, מול היד שנחשפה: לקול נדרשו {needed} והאקוויטי היה {had}.',
   'review.decision.exactOpenBody': 'בנקודה זו היו להירו {had} אקוויטי מול היד שנחשפה ({cards}).',
   'review.decision.sampledKnownBody': 'בנקודה זו היו להירו כ-{had} אקוויטי עם {cards} גלויים ב-{trials} דגימות. מאחר שעדיין נותרו קלפים סגורים או רחובות פתוחים, האקוויטי מוערך בדגימה ו-Riverline לא מסמן זאת כטעות מתמטית.',
   'review.decision.counterfactualBody': 'מול ריינג׳ {range}, להירו יש {had} אקוויטי. הנחת ריינג׳ שונה אינה מגדירה מהלך כטעות.',

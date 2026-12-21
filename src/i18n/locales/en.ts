@@ -802,6 +802,7 @@ export const en: MessageCatalogue = {
   'review.decision.mistakeTitle': 'Behind the price against the revealed hand (hindsight)',
   'review.decision.mistakeBody': 'In hindsight against {cards}, you needed {needed} and had {had}. You did not see those cards when acting: record your thinking below and compare against Tight, Standard, or Loose opponent ranges above.',
   'review.decision.goodCallBody': 'You needed {needed} and had {had}. This price cleared the threshold against the opponent hand.',
+  'review.decision.belowPriceBody': 'In hindsight, against the revealed hand, a call needed {needed} and had {had}.',
   'review.decision.exactOpenBody': 'At this point Hero held {had} equity against the revealed hand ({cards}).',
   'review.decision.sampledKnownBody': 'At this point Hero held about {had} equity with {cards} revealed across {trials} sampled runouts. Equity is sampled when unknown live cards or multi-street runouts remain, so Riverline does not call this a math mistake.',
   'review.decision.counterfactualBody': 'Against a {range} opponent range, Hero holds {had} equity. Disagreement with a baseline range alone does not label a play a mistake.',
