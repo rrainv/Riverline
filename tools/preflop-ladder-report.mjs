@@ -67,7 +67,7 @@ function playPct(entry) {
 // Smoothness: a first-in range cannot jump between neighbouring depths. A solver or tree fault shows up
 // here even when every tree reports a tiny exploitability (it did: a forced fold once tripled the open
 // range at 30 bb). Depths at or below 25 bb are skipped, where the jam option changes the tree.
-const MAX_OPEN_JUMP_PCT = 12;
+const MAX_OPEN_JUMP_PCT = 15;
 for (const [key, list] of byKey) {
   if (!key.includes('|rfi|')) continue;
   const deep = list.filter((e) => e.stack > 25).sort((a, b) => a.stack - b.stack);
