@@ -26,6 +26,7 @@ target/
 data/
 !crates/riverline-solver/src/data/
 !crates/riverline-solver/src/data/preflop_eq_169.bin
+!engine/personal-strategy/data/
 models/
 !src-tauri/resources/models/
 src-tauri/resources/*.dll

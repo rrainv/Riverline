@@ -2,9 +2,9 @@
 //! every tree to one JSON file. Deterministic: same code and arguments give the same bytes.
 //!
 //!   cargo run --release --manifest-path crates/riverline-solver/Cargo.toml --example preflop_ladder -- \
-//!     --out tools/data/preflop-ladder-v1.json --sizes 2,3,6,8 --threads 6
+//!     --out engine/personal-strategy/data/preflop-ladder-v1.json --sizes 2,3,6,8 --threads 6
 //!
-//! Optional: `--formats cash,tourney`, `--depths 10,20,40,100`, `--iters 300`.
+//! Optional: `--formats cash,cash_norake,tourney_bba`, `--depths 10,20,40,100`, `--iters 300`.
 
 use riverline_solver::preflop::{solve_preflop, PreflopConfig, SpotExport};
 use riverline_solver::pushfold::{default_seat_labels, HAND_CLASS_LABELS};
@@ -15,7 +15,8 @@ use std::time::Instant;
 #[derive(Clone)]
 struct Job {
     n: usize,
-    tourney: bool,
+    /// `cash` (5% rake, 2.5 bb cap), `cash_norake` or `tourney_bba` (big-blind ante, no rake).
+    format: &'static str,
     stack: f64,
 }
 
@@ -42,7 +43,7 @@ fn ladder_config(job: &Job, iterations: u32) -> PreflopConfig {
         n_players: job.n,
         stack_bb: job.stack,
         ante_bb: 0.0,
-        bb_ante_bb: if job.tourney { 1.0 } else { 0.0 },
+        bb_ante_bb: if job.format == "tourney_bba" { 1.0 } else { 0.0 },
         open_size_bb: if deep { 2.5 } else if mid { 2.2 } else { 2.0 },
         sb_open_size_bb: if deep { 3.0 } else if mid { 2.5 } else { 2.0 },
         hu_open_size_bb: if deep { 2.5 } else { 2.0 },
@@ -52,12 +53,19 @@ fn ladder_config(job: &Job, iterations: u32) -> PreflopConfig {
         jam_max_stack_bb: 25.0,
         jam_only: false,
         allow_limp: false,
-        rake_pct: if job.tourney { 0.0 } else { 0.05 },
-        rake_cap_bb: if job.tourney { 0.0 } else { 2.5 },
+        rake_pct: if job.format == "cash" { 0.05 } else { 0.0 },
+        rake_cap_bb: if job.format == "cash" { 2.5 } else { 0.0 },
         eqr_ip: if deep { 1.06 } else { 1.05 },
         eqr_oop: if deep { 0.88 } else { 0.90 },
         iterations,
     }
+}
+
+/// A solved tree as written to the output: its JSON text plus the numbers the summary needs.
+struct Frag {
+    text: String,
+    exploitability: f64,
+    seconds: f64,
 }
 
 struct Out {
@@ -69,6 +77,30 @@ struct Out {
     spots: Vec<SpotExport>,
 }
 
+/// The JSON object for one solved tree.
+fn fragment(o: &Out) -> String {
+    let mut json = String::new();
+    json.push_str(&format!(
+        "{{\"tableSize\":{},\"format\":\"{}\",\"stackBb\":{},\"rakePct\":{},\"rakeCapBb\":{},\"bbAnteBb\":{},\"openBb\":{},\"sbOpenBb\":{},\"huOpenBb\":{},\"threeBetIpMult\":{},\"threeBetOopMult\":{},\"fourBetMult\":{},\"eqrIp\":{},\"eqrOop\":{},\"iterations\":{},\"nodes\":{},\"exploitabilityBb\":{},\"spots\":[",
+        o.job.n, o.job.format, num(o.job.stack), num(o.cfg.rake_pct), num(o.cfg.rake_cap_bb),
+        num(o.cfg.bb_ante_bb), num(o.cfg.open_size_bb), num(o.cfg.sb_open_size_bb), num(o.cfg.hu_open_size_bb),
+        num(o.cfg.three_bet_ip), num(o.cfg.three_bet_oop), num(o.cfg.four_bet), num(o.cfg.eqr_ip), num(o.cfg.eqr_oop),
+        o.cfg.iterations, o.nodes, num(o.exploitability)
+    ));
+    for (si, s) in o.spots.iter().enumerate() {
+        if si > 0 { json.push(','); }
+        json.push_str(&format!(
+            "{{\"kind\":\"{}\",\"history\":\"{}\",\"seat\":{},\"position\":\"{}\",\"raisers\":[{}],\"actions\":[{}],\"freq\":\"{}\"}}",
+            s.kind, s.history, s.seat, s.position,
+            s.raisers.iter().map(|r| format!("\"{r}\"")).collect::<Vec<_>>().join(","),
+            s.actions.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(","),
+            base64(&s.freq_u8)
+        ));
+    }
+    json.push_str("]}");
+    json
+}
+
 fn num(v: f64) -> String {
     let s = format!("{v:.6}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -76,12 +108,17 @@ fn num(v: f64) -> String {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let mut out_path = String::from("tools/data/preflop-ladder-v1.json");
+    let mut out_path = String::from("engine/personal-strategy/data/preflop-ladder-v1.json");
     let mut sizes: Vec<usize> = vec![2, 3, 6, 8];
-    let mut formats = vec!["cash".to_string(), "tourney".to_string()];
+    let mut formats = vec!["cash".to_string(), "cash_norake".to_string(), "tourney_bba".to_string()];
     let mut depths: Vec<f64> = vec![10.0, 12.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 80.0, 100.0];
+    // Deep stacks (150 and 200 bb) only for the smaller tables, where they matter and cost little.
+    let mut deep_sizes: Vec<usize> = vec![2, 3, 6];
     let mut iters = 300u32;
     let mut threads = 4usize;
+    // Each finished tree is written here at once, and trees already there are not solved again,
+    // so an interrupted run loses at most the trees that were in progress.
+    let mut cache_dir = String::new();
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -89,7 +126,9 @@ fn main() {
             "--sizes" => { i += 1; sizes = args[i].split(',').map(|v| v.parse().unwrap()).collect(); }
             "--formats" => { i += 1; formats = args[i].split(',').map(str::to_string).collect(); }
             "--depths" => { i += 1; depths = args[i].split(',').map(|v| v.parse().unwrap()).collect(); }
+            "--deep-sizes" => { i += 1; deep_sizes = args[i].split(',').filter(|v| !v.is_empty()).map(|v| v.parse().unwrap()).collect(); }
             "--iters" => { i += 1; iters = args[i].parse().unwrap(); }
+            "--cache-dir" => { i += 1; cache_dir = args[i].clone(); }
             "--threads" => { i += 1; threads = args[i].parse().unwrap(); }
             other => { eprintln!("unknown flag {other}"); std::process::exit(1); }
         }
@@ -98,8 +137,18 @@ fn main() {
     let mut jobs = Vec::new();
     for &n in &sizes {
         for f in &formats {
-            for &stack in &depths {
-                jobs.push(Job { n, tourney: f == "tourney", stack });
+            let mut these = depths.clone();
+            if deep_sizes.contains(&n) {
+                these.extend([150.0, 200.0]);
+            }
+            for &stack in &these {
+                let format: &'static str = match f.as_str() {
+                    "cash" => "cash",
+                    "cash_norake" => "cash_norake",
+                    "tourney_bba" => "tourney_bba",
+                    other => panic!("unknown format {other}"),
+                };
+                jobs.push(Job { n, format, stack });
             }
         }
     }
@@ -107,7 +156,10 @@ fn main() {
     let mut order: Vec<usize> = (0..jobs.len()).collect();
     order.sort_by_key(|&k| std::cmp::Reverse((jobs[k].n, jobs[k].stack as u64)));
     let next = AtomicUsize::new(0);
-    let results: Mutex<Vec<(usize, Out)>> = Mutex::new(Vec::new());
+    let results: Mutex<Vec<(usize, Frag)>> = Mutex::new(Vec::new());
+    if !cache_dir.is_empty() {
+        std::fs::create_dir_all(&cache_dir).expect("create cache dir");
+    }
     let t_all = Instant::now();
     std::thread::scope(|scope| {
         for _ in 0..threads {
@@ -118,6 +170,24 @@ fn main() {
                 }
                 let k = order[slot];
                 let job = jobs[k].clone();
+                let cache_file = if cache_dir.is_empty() {
+                    None
+                } else {
+                    Some(format!("{cache_dir}/{}_{}_{}_{}.frag", job.n, job.format, job.stack, iters))
+                };
+                if let Some(path) = &cache_file {
+                    if let Ok(text) = std::fs::read_to_string(path) {
+                        if let Some((head, body)) = text.split_once('\n') {
+                            let mut parts = head.split(' ');
+                            let (Some(e), Some(sec)) = (parts.next(), parts.next()) else { continue };
+                            if let (Ok(expl), Ok(seconds)) = (e.parse::<f64>(), sec.parse::<f64>()) {
+                                eprintln!("{} players {} {} bb: cached", job.n, job.format, job.stack);
+                                results.lock().unwrap().push((k, Frag { text: body.to_string(), exploitability: expl, seconds }));
+                                continue;
+                            }
+                        }
+                    }
+                }
                 let cfg = ladder_config(&job, iters);
                 let t0 = Instant::now();
                 let sol = solve_preflop(&cfg).expect("solve");
@@ -126,12 +196,16 @@ fn main() {
                 let secs = t0.elapsed().as_secs_f64();
                 eprintln!(
                     "{} players {} {} bb: {} nodes, expl {:.5} bb, {:.0} s, {} spots",
-                    job.n, if job.tourney { "tourney" } else { "cash" }, job.stack, sol.node_count(),
-                    sol.exploitability_bb, secs, spots.len()
+                    job.n, job.format, job.stack, sol.node_count(), sol.exploitability_bb, secs, spots.len()
                 );
-                results.lock().unwrap().push((k, Out {
-                    job, cfg, nodes: sol.node_count(), exploitability: sol.exploitability_bb, seconds: secs, spots,
-                }));
+                let out = Out { job, cfg, nodes: sol.node_count(), exploitability: sol.exploitability_bb, seconds: secs, spots };
+                let frag = Frag { text: fragment(&out), exploitability: out.exploitability, seconds: out.seconds };
+                if let Some(path) = &cache_file {
+                    let tmp = format!("{path}.tmp");
+                    std::fs::write(&tmp, format!("{} {}\n{}", frag.exploitability, frag.seconds, frag.text)).expect("write cache");
+                    std::fs::rename(&tmp, path).expect("finish cache file");
+                }
+                results.lock().unwrap().push((k, frag));
             });
         }
     });
@@ -145,24 +219,7 @@ fn main() {
     json.push_str("],\"configs\":[");
     for (idx, (_, o)) in results.iter().enumerate() {
         if idx > 0 { json.push(','); }
-        json.push_str(&format!(
-            "{{\"tableSize\":{},\"format\":\"{}\",\"stackBb\":{},\"rakePct\":{},\"rakeCapBb\":{},\"bbAnteBb\":{},\"openBb\":{},\"sbOpenBb\":{},\"huOpenBb\":{},\"threeBetIpMult\":{},\"threeBetOopMult\":{},\"fourBetMult\":{},\"eqrIp\":{},\"eqrOop\":{},\"iterations\":{},\"nodes\":{},\"exploitabilityBb\":{},\"spots\":[",
-            o.job.n, if o.job.tourney { "tourney_bba" } else { "cash" }, num(o.job.stack), num(o.cfg.rake_pct), num(o.cfg.rake_cap_bb),
-            num(o.cfg.bb_ante_bb), num(o.cfg.open_size_bb), num(o.cfg.sb_open_size_bb), num(o.cfg.hu_open_size_bb),
-            num(o.cfg.three_bet_ip), num(o.cfg.three_bet_oop), num(o.cfg.four_bet), num(o.cfg.eqr_ip), num(o.cfg.eqr_oop),
-            o.cfg.iterations, o.nodes, num(o.exploitability)
-        ));
-        for (si, s) in o.spots.iter().enumerate() {
-            if si > 0 { json.push(','); }
-            json.push_str(&format!(
-                "{{\"kind\":\"{}\",\"history\":\"{}\",\"seat\":{},\"position\":\"{}\",\"raisers\":[{}],\"actions\":[{}],\"freq\":\"{}\"}}",
-                s.kind, s.history, s.seat, s.position,
-                s.raisers.iter().map(|r| format!("\"{r}\"")).collect::<Vec<_>>().join(","),
-                s.actions.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(","),
-                base64(&s.freq_u8)
-            ));
-        }
-        json.push_str("]}");
+        json.push_str(&o.text);
     }
     json.push_str("]}");
     std::fs::write(&out_path, &json).expect("write output");
