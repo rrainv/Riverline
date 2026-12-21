@@ -83,12 +83,16 @@ export interface StreetActionOption {
   /** Street total in bb for bets, raises and all-ins; null for check, call and fold. */
   readonly amountBb: number | null;
   readonly freqPct: number;
+  /** Expected value of this action for the hand, in bb, when the solver reports it (turn and river). */
+  readonly evBb?: number;
 }
 
 export interface StreetBaselineVerdict {
   readonly options: readonly StreetActionOption[];
   readonly playedIndex: number;
   readonly playedPct: number;
+  /** Played action's EV minus the best action's EV (zero or negative), in bb, when EVs exist. */
+  readonly evGapBb?: number;
   readonly band: BaselineBand;
   readonly sizeMatch: TreeWalkStep['sizeMatch'];
 }
@@ -105,23 +109,34 @@ export function buildStreetBaselineVerdict(params: {
   readonly comboIndex: number;
   readonly playedActionIndex: number;
   readonly sizeMatch: TreeWalkStep['sizeMatch'];
+  /** Per-action EV for this hand, aligned with the node's actions, when known. */
+  readonly evsBb?: readonly (number | undefined)[];
 }): StreetBaselineVerdict | null {
   const { node, strategy, comboCount, comboIndex } = params;
   if (node.terminal) return null;
   const na = node.actions.length;
   if (strategy.length !== na * comboCount || comboIndex < 0 || comboIndex >= comboCount) return null;
-  const options = node.actions.map((a, i) => ({
-    label: a.label,
-    kind: a.kind,
-    amountBb: a.amountBb,
-    freqPct: Math.round((strategy[i * comboCount + comboIndex] ?? 0) * 1000) / 10,
-  }));
+  const options: StreetActionOption[] = node.actions.map((a, i) => {
+    const ev = params.evsBb?.[i];
+    return {
+      label: a.label,
+      kind: a.kind,
+      amountBb: a.amountBb,
+      freqPct: Math.round((strategy[i * comboCount + comboIndex] ?? 0) * 1000) / 10,
+      ...(ev !== undefined && Number.isFinite(ev) ? { evBb: ev } : {}),
+    };
+  });
+  const evs = options.map((o) => o.evBb).filter((v): v is number => v !== undefined);
+  const playedEv = options[params.playedActionIndex]?.evBb;
+  const evGapBb =
+    playedEv !== undefined && evs.length === options.length ? Math.min(0, playedEv - Math.max(...evs)) : undefined;
   const played = options[params.playedActionIndex];
   if (!played) return null;
   return {
     options,
     playedIndex: params.playedActionIndex,
     playedPct: played.freqPct,
+    ...(evGapBb !== undefined ? { evGapBb } : {}),
     band: baselineBandFor(played.freqPct),
     sizeMatch: params.sizeMatch,
   };
