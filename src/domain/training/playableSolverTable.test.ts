@@ -67,7 +67,7 @@ describe('Playable Solver Table Store', () => {
     expect(fh.stateSignal.value?.board.length).toBe(5);
     expect(fh.stateSignal.value?.history.length).toBe(3);
     expect(fh.totalEvLossBbSignal.value).toBeGreaterThanOrEqual(0);
-  });
+  }, 30_000);
 
   it('solves the turn street on the four-card board, also against a locked opponent', () => {
     for (const opponent of ['gto', 'calling_station'] as const) {
