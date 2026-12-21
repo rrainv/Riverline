@@ -967,3 +967,22 @@ mod tests {
         assert!(validate_river(&r).unwrap_err().contains("normalization_z"));
     }
 }
+
+#[cfg(test)]
+mod flop_contract_tests {
+    use super::*;
+    use crate::solver_commands::NativeFlopNeuralSolveRequest;
+
+    /// `flop_request.json` is produced by the TypeScript `buildFlopBaselineRequest`. If a field is
+    /// renamed on either side, this test fails instead of the first real solve.
+    #[test]
+    fn request_built_in_typescript_deserializes_and_validates() {
+        let json = include_str!("../tests/fixtures/flop_request.json");
+        let req: NativeFlopNeuralSolveRequest = serde_json::from_str(json).expect("camelCase fields match");
+        assert_eq!(req.board.len(), 3);
+        assert_eq!(req.card0.len(), req.oop_prior.len());
+        assert_eq!(req.nodes.len(), 57);
+        assert_eq!(req.abstraction.as_deref(), Some("golden_v2"));
+        validate_flop(&req).expect("request passes the guard");
+    }
+}

@@ -80,6 +80,8 @@ export function walkObservedActions(
 export interface StreetActionOption {
   readonly label: string;
   readonly kind: string;
+  /** Street total in bb for bets, raises and all-ins; null for check, call and fold. */
+  readonly amountBb: number | null;
   readonly freqPct: number;
 }
 
@@ -111,6 +113,7 @@ export function buildStreetBaselineVerdict(params: {
   const options = node.actions.map((a, i) => ({
     label: a.label,
     kind: a.kind,
+    amountBb: a.amountBb,
     freqPct: Math.round((strategy[i * comboCount + comboIndex] ?? 0) * 1000) / 10,
   }));
   const played = options[params.playedActionIndex];

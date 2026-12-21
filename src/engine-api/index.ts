@@ -75,6 +75,8 @@ export {
   lookupPreflopEqrSpot,
   queryMultidimensionalPreflop,
   buildPreflopVerdict,
+  buildPreflopRangesAtFlop,
+  holdemComboIdForCards,
   handClassOfCards,
   querySpotBaselineRegistry,
   interpolateFamilyCutoff,
@@ -82,6 +84,8 @@ export {
   expandHandClassesToComboMap,
   type MultidimensionalPreflopQuery,
   type PreflopVerdict,
+  type PreflopRanges,
+  type ObservedStreetAction,
   type PreflopVerdictAction,
   type PreflopVerdictBand,
   type PreflopVerdictReady,
@@ -310,3 +314,12 @@ export {
   strategyContextKey,
   WEIGHTED_EQUITY_REQUEST_VERSION,
 } from '../../engine/index';
+export {
+  FLOP_BASELINE_ITERATIONS,
+  judgeFlopDecision,
+  solveFlopBaseline,
+  type FlopBaselineSolve,
+  type FlopBaselineStats,
+  type FlopDecisionJudgement,
+  type FlopNeuralBridge,
+} from './flop-baseline';

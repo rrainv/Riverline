@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   REPLAY_FRAME_OPERATIONS,
+  handClassOfCards,
   realizeHandStory,
   type HandCategory,
   type HandStoryFacts,
@@ -27,6 +28,9 @@ import type {
   ReviewStore,
 } from '../../../domain/review';
 import { preflopVerdictForDecision } from '../../../domain/review/preflopBaseline';
+import { computeFlopBaseline, type FlopBaselineState } from '../../../domain/review/flopBaseline';
+import { unwrap } from '../../../domain/review/reviewHelpers';
+import { FlopBaselineSection } from './FlopBaselineSection';
 import { PreflopBaselineSection } from './PreflopBaselineSection';
 import { navigateTo } from '../../../domain/shellState';
 import type { ExternalSolverSpotInput } from '../../../domain/solver';
@@ -292,6 +296,8 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const [batchAuditReport, setBatchAuditReport] = useState<BatchAuditReport | null>(null);
   const [selectedPresetProfileId, setSelectedPresetProfileId] = useState<string | null>(null);
   const [revealHindsightCards, setRevealHindsightCards] = useState(false);
+  const [flopBaseline, setFlopBaseline] = useState<{ key: string; state: FlopBaselineState } | null>(null);
+  const flopBaselineRun = useRef(0);
   const [inlineGto, setInlineGto] = useState<{
     readonly decisionKey: string;
     readonly status: 'solving' | 'done' | 'error';
@@ -776,6 +782,22 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
     currentDecision && currentDecision.street === 'preflop'
       ? preflopVerdictForDecision(record.payload, currentDecision.actionMeta.seq)
       : null;
+  const runFlopBaseline = () => {
+    if (!currentDecision || !decisionKey) return;
+    const key = decisionKey;
+    const run = (flopBaselineRun.current += 1);
+    setFlopBaseline({ key, state: { status: 'loading' } });
+    void computeFlopBaseline({
+      payload: record.payload,
+      decisionSeq: currentDecision.actionMeta.seq,
+      frames: snap.frames,
+      stateAtFrame: (i) => unwrap(store.engine.sync.projectReplayState(snap.replaySource, i), 'projectReplayState'),
+    }).then((state) => {
+      if (flopBaselineRun.current === run) setFlopBaseline({ key, state });
+    });
+  };
+  const flopBaselineState: FlopBaselineState =
+    flopBaseline && flopBaseline.key === decisionKey ? flopBaseline.state : { status: 'idle' };
   const retryChoice = decisionKey ? retryChoiceByKey[decisionKey] : undefined;
   const retryMasked = Boolean(retryEnabled && currentDecision && !retryChoice);
 
@@ -1797,6 +1819,15 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
 
                 {preflopVerdict && (
                   <PreflopBaselineSection verdict={preflopVerdict} wipeKey={frameIndex} />
+                )}
+
+                {currentDecision && currentDecision.street === 'flop' && (
+                  <FlopBaselineSection
+                    state={flopBaselineState}
+                    handClass={handClassOfCards(record.payload.heroCards) ?? ''}
+                    onRun={runFlopBaseline}
+                    wipeKey={frameIndex}
+                  />
                 )}
 
                 {pokerState.board.length >= 4 && record.payload.heroCards && decisionKey && (
