@@ -1,3 +1,4 @@
+import { baselineBandFor, type BaselineBand } from '../baseline-band';
 import { PREFLOP_HAND_CLASSES } from '../hand-class';
 import {
   queryMultidimensionalPreflop,
@@ -27,8 +28,7 @@ export interface PreflopVerdictInput {
 
 export type PreflopVerdictAction3 = 'raise' | 'call' | 'fold';
 
-/** How far the played action is from the baseline mix. Provisional thresholds, see constants. */
-export type PreflopVerdictBand = 'close' | 'differs' | 'far';
+export type PreflopVerdictBand = BaselineBand;
 
 export type PreflopVerdictUnsupportedReason =
   | 'cold_three_bet'
@@ -64,15 +64,6 @@ export interface PreflopVerdictUnsupported {
 
 export type PreflopVerdict = PreflopVerdictReady | PreflopVerdictUnsupported;
 
-/**
- * Provisional bands on the baseline's own frequency for the action played (percent).
- * At least CLOSE_MIN: the baseline plays that action often enough that it is close.
- * Below DIFFERS_MIN: far. Between: differs. Not yet derived from a measured error;
- * revisit once the blunder-rate benchmark exists.
- */
-export const PREFLOP_VERDICT_CLOSE_MIN_PCT = 25;
-export const PREFLOP_VERDICT_DIFFERS_MIN_PCT = 8;
-
 const RANKS = 'AKQJT98765432';
 
 /** `['As','Kd']` becomes `AKo`; pairs become `QQ`. Returns null for malformed cards. */
@@ -96,12 +87,6 @@ function playedKind(type: PreflopVerdictAction['type']): PreflopVerdictAction3 {
   if (type === 'fold') return 'fold';
   if (type === 'call' || type === 'check') return 'call';
   return 'raise';
-}
-
-function bandFor(pct: number): PreflopVerdictBand {
-  if (pct >= PREFLOP_VERDICT_CLOSE_MIN_PCT) return 'close';
-  if (pct >= PREFLOP_VERDICT_DIFFERS_MIN_PCT) return 'differs';
-  return 'far';
 }
 
 export interface PreflopSpotClassification {
@@ -227,7 +212,7 @@ export function buildPreflopVerdict(input: PreflopVerdictInput): PreflopVerdict 
     mix,
     played,
     playedBaselinePct,
-    band: bandFor(playedBaselinePct),
+    band: baselineBandFor(playedBaselinePct),
     closeCall: result.closeCallHandClasses.includes(handClass),
     derivation: result.derivation,
     qualifier: result.qualifier,

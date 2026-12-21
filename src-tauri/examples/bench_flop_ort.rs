@@ -57,6 +57,66 @@ fn parse_card(s: &str) -> u8 {
     rank * 4 + suit
 }
 
+/// Timing-only wide ranges (about `oop_pct` and `ip_pct` percent of all combos, ranked by a crude
+/// strength score). Not a calibrated range; it exists to measure how solve time scales with range width.
+fn build_wide_ranges(board: [u8; 3], oop_pct: f64, ip_pct: f64) -> (Vec<u8>, Vec<u8>, Vec<f64>, Vec<f64>) {
+    let mut blocked = [false; 52];
+    for &b in &board {
+        blocked[b as usize] = true;
+    }
+    let mut combos: Vec<(u8, u8, f64)> = Vec::new();
+    for c0 in 0..52u8 {
+        if blocked[c0 as usize] {
+            continue;
+        }
+        for c1 in (c0 + 1)..52u8 {
+            if blocked[c1 as usize] {
+                continue;
+            }
+            let (r0, r1) = (c0 / 4, c1 / 4);
+            let (hi, lo) = (r0.max(r1) as f64, r0.min(r1) as f64);
+            let mut score = hi * 3.0 + lo * 1.5;
+            if r0 == r1 {
+                score += 20.0 + hi * 2.0;
+            }
+            if c0 % 4 == c1 % 4 {
+                score += 6.0;
+            }
+            if (hi - lo) <= 2.0 && r0 != r1 {
+                score += 3.0;
+            }
+            combos.push((c0, c1, score));
+        }
+    }
+    combos.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap());
+    let n = combos.len() as f64;
+    let oop_n = (n * oop_pct / 100.0).round() as usize;
+    let ip_n = (n * ip_pct / 100.0).round() as usize;
+    let mut c0s = Vec::new();
+    let mut c1s = Vec::new();
+    let mut oop_w = Vec::new();
+    let mut ip_w = Vec::new();
+    for (rank, (c0, c1, _)) in combos.iter().enumerate() {
+        let in_oop = rank < oop_n;
+        let in_ip = rank < ip_n;
+        if !in_oop && !in_ip {
+            continue;
+        }
+        c0s.push(*c0);
+        c1s.push(*c1);
+        oop_w.push(if in_oop { 1.0 } else { 0.0 });
+        ip_w.push(if in_ip { 1.0 } else { 0.0 });
+    }
+    let (os, is): (f64, f64) = (oop_w.iter().sum(), ip_w.iter().sum());
+    for v in &mut oop_w {
+        *v /= os;
+    }
+    for v in &mut ip_w {
+        *v /= is;
+    }
+    (c0s, c1s, oop_w, ip_w)
+}
+
 /// Exact mirror of `crates/riverline-solver/examples/golden_flop.rs::build_compact_ranges`.
 fn build_compact_ranges(board: [u8; 3]) -> (Vec<u8>, Vec<u8>, Vec<f64>, Vec<f64>) {
     let mut blocked = [false; 52];
@@ -135,6 +195,7 @@ fn main() {
     let mut iters: u32 = 150;
     let mut leaf_tol: f64 = 0.0;
     let mut disable_collapse = false;
+    let mut wide_pcts: Option<(f64, f64)> = None;
     let mut out_path: Option<String> = None;
     let mut abstraction = String::from("golden_v1");
 
@@ -167,6 +228,12 @@ fn main() {
             }
             "--disable-collapse" => {
                 disable_collapse = true;
+            }
+            "--wide" => {
+                // --wide OOP_PCT,IP_PCT: timing only, ranges are not calibrated.
+                i += 1;
+                let parts: Vec<f64> = args[i].split(',').map(|v| v.parse().expect("bad --wide")).collect();
+                wide_pcts = Some((parts[0], parts[1]));
             }
             "--out" => {
                 i += 1;
@@ -207,8 +274,13 @@ fn main() {
         }
     }
 
-    let (fc0, fc1, oop_p, ip_p) = build_compact_ranges(board);
+    let (fc0, fc1, oop_p, ip_p) = match wide_pcts {
+        Some((o, p)) => build_wide_ranges(board, o, p),
+        None => build_compact_ranges(board),
+    };
+    let range_combos = fc0.len();
     let nodes = build_street_tree(spec.pot_bb, spec.eff_stack_bb, bet_pcts, raise_pcts, raise_cap, true);
+    let node_count = nodes.len();
     let mut core = FlopNeuralSolverCore::new(
         board,
         spec.pot_bb,
@@ -248,7 +320,7 @@ fn main() {
         0.0
     };
     println!(
-        "bench_flop_ort | flop={flop_idx} ({}) abstraction={abstraction} pot={} eff={} | load={load_ms:.1}ms solve={solve_ms:.1}ms ({:.2}ms/iter) | unique_turns={} calls={} rows={} cache_hits={} oob={} max_ood={:.2} ood_rate={:.3} sym_fallbacks={}",
+        "bench_flop_ort | flop={flop_idx} R={range_combos} nodes={node_count} ({}) abstraction={abstraction} pot={} eff={} | load={load_ms:.1}ms solve={solve_ms:.1}ms ({:.2}ms/iter) | unique_turns={} calls={} rows={} cache_hits={} oob={} max_ood={:.2} ood_rate={:.3} sym_fallbacks={}",
         spec.name,
         spec.pot_bb,
         spec.eff_stack_bb,

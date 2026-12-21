@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { queryMultidimensionalPreflop } from './preflop-interpolator';
-import {
-  buildPreflopVerdict,
-  handClassOfCards,
-  PREFLOP_VERDICT_CLOSE_MIN_PCT,
-  type PreflopVerdictAction,
-} from './preflop-verdict';
+import { BASELINE_CLOSE_MIN_PCT } from '../baseline-band';
+import { buildPreflopVerdict, handClassOfCards, type PreflopVerdictAction } from './preflop-verdict';
 
 const f = (positionLabel: string): PreflopVerdictAction => ({ positionLabel, type: 'fold' });
 const raise = (positionLabel: string, bb: number): PreflopVerdictAction => ({
@@ -113,7 +109,7 @@ describe('buildPreflopVerdict', () => {
     expect(v.status).toBe('ready');
     if (v.status !== 'ready') return;
     expect(v.handClass).toBe('72o');
-    expect(v.playedBaselinePct).toBeLessThan(PREFLOP_VERDICT_CLOSE_MIN_PCT);
+    expect(v.playedBaselinePct).toBeLessThan(BASELINE_CLOSE_MIN_PCT);
     expect(v.band).toBe('far');
   });
 });

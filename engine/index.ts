@@ -24,6 +24,7 @@ export * from './game-rules';
 export * from './game-rules-compat';
 export * from './hand-class';
 export * from './holdem-combos';
+export * from './baseline-band';
 export * from './range-tracker';
 export * from './holdem-range';
 export * from './holdem-range-action';
