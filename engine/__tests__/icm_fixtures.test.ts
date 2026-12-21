@@ -28,6 +28,6 @@ describe('ICM fixtures shared with the Rust solver', () => {
   it('a stack of exactly zero is a player who is already out and takes nothing', () => {
     const r = calculateIcmEquities([20, 0, 10], [50, 30, 20]).equities;
     expect(r[1]).toBe(0);
-    expect(r[0] + r[2]).toBeCloseTo(80, 9);
+    expect(r[0]! + r[2]!).toBeCloseTo(80, 9);
   });
 });
