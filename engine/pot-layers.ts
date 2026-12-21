@@ -70,17 +70,33 @@ function effectiveContributionsBySeat(state: PokerState): SeatContribution[] {
   });
 }
 
-function potLayersFromContributions(contributions: readonly SeatContribution[]): PotLayer[] {
-  const thresholds = [
-    ...new Set(contributions.map((entry) => entry.amountMilliBb).filter((amount) => amount > 0)),
-  ].sort((left, right) => left - right);
-  const layers: PotLayer[] = [];
-  let contributionFloorMilliBb = 0;
+/**
+ * The layering rule behind every side pot: each distinct contribution level closes a layer, shared by
+ * everyone who put in at least that much. A layer with one contributor is an uncalled amount.
+ */
+export function contributionLayers<T>(
+  entries: readonly T[],
+  amountOf: (entry: T) => number,
+): { readonly floor: number; readonly ceiling: number; readonly contributors: readonly T[] }[] {
+  const thresholds = [...new Set(entries.map(amountOf).filter((amount) => amount > 0))].sort(
+    (left, right) => left - right,
+  );
+  let floor = 0;
+  return thresholds.map((ceiling) => {
+    const layer = { floor, ceiling, contributors: entries.filter((entry) => amountOf(entry) >= ceiling) };
+    floor = ceiling;
+    return layer;
+  });
+}
 
-  for (const contributionCeilingMilliBb of thresholds) {
-    const contributors = contributions.filter(
-      (entry) => entry.amountMilliBb >= contributionCeilingMilliBb,
-    );
+function potLayersFromContributions(contributions: readonly SeatContribution[]): PotLayer[] {
+  const layers: PotLayer[] = [];
+
+  for (const {
+    floor: contributionFloorMilliBb,
+    ceiling: contributionCeilingMilliBb,
+    contributors,
+  } of contributionLayers(contributions, (entry) => entry.amountMilliBb)) {
     if (contributors.length >= 2) {
       const amountMilliBb =
         (contributionCeilingMilliBb - contributionFloorMilliBb) * contributors.length;
@@ -98,7 +114,6 @@ function potLayersFromContributions(contributions: readonly SeatContribution[]):
           .map((entry) => entry.player.playerId),
       });
     }
-    contributionFloorMilliBb = contributionCeilingMilliBb;
   }
   return layers;
 }

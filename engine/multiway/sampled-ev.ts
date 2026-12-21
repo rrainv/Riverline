@@ -1,12 +1,14 @@
 import { encodeCard, evaluateSevenCodesUnchecked } from '../evaluator';
-import { HOLDEM_COMBOS } from '../holdem-combos';
 import { effectiveContinueShare, rangeClasses, type OpponentProfile } from './opponents';
+import { ALL_COMBOS, mulberry32, potShare, RunningStat, type ComboCodes, type PotEntry } from './sampling';
 
 export interface MultiwayOpponent {
   readonly id: string;
   readonly profile: OpponentProfile;
   /** Known hole cards (a revealed hand). Without them the hand is drawn from the profile's range. */
   readonly cards?: readonly [string, string];
+  /** Chips behind at the start of this street, in bb. Unlimited when absent; 0 for a player already all-in. */
+  readonly stackBb?: number;
 }
 
 export type MultiwayFacing = { readonly kind: 'none' } | { readonly kind: 'bet'; readonly betBb: number; readonly bettorId: string };
@@ -17,6 +19,8 @@ export interface MultiwayDecisionInput {
   readonly board: readonly string[];
   /** Pot before any bet being faced, in bb. */
   readonly potBb: number;
+  /** Hero's chips behind, in bb. Unlimited when absent. */
+  readonly heroStackBb?: number;
   readonly opponents: readonly MultiwayOpponent[];
   readonly facing: MultiwayFacing;
   /** Bet sizes in bb to evaluate when nothing is faced. Defaults to a third, two thirds and the whole pot. */
@@ -52,30 +56,6 @@ export interface MultiwayDecisionResult {
 
 const DEFAULT_SAMPLES = 20_000;
 const STRENGTH_SCENARIOS = 96;
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-interface ComboCodes {
-  readonly id: string;
-  readonly handClass: string;
-  readonly c0: number;
-  readonly c1: number;
-}
-
-const ALL_COMBOS: readonly ComboCodes[] = HOLDEM_COMBOS.map((c) => ({
-  id: c.id,
-  handClass: c.handClass,
-  c0: encodeCard(c.cards[0]),
-  c1: encodeCard(c.cards[1]),
-}));
 
 function score(hole0: number, hole1: number, board: readonly number[]): number {
   return evaluateSevenCodesUnchecked(hole0, hole1, board[0]!, board[1]!, board[2]!, board[3]!, board[4]!);
@@ -149,21 +129,6 @@ function streetOf(boardLength: number): 'flop' | 'turn' | 'river' {
   return boardLength === 3 ? 'flop' : boardLength === 4 ? 'turn' : 'river';
 }
 
-interface Welford {
-  n: number;
-  mean: number;
-  m2: number;
-}
-function push(w: Welford, x: number): void {
-  w.n += 1;
-  const d = x - w.mean;
-  w.mean += d / w.n;
-  w.m2 += d * (x - w.mean);
-}
-function se(w: Welford): number {
-  return w.n > 1 ? Math.sqrt(w.m2 / (w.n - 1) / w.n) : 0;
-}
-
 /**
  * What each option is worth against opponents described by profiles. Samples the opponents' hands from
  * their ranges and the unseen cards, applies each opponent's continue decision to a bet, and settles the
@@ -188,15 +153,23 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
   const bettorIndex = facing.kind === 'bet' ? input.opponents.findIndex((o) => o.id === facing.bettorId) : -1;
   if (facing.kind === 'bet' && bettorIndex < 0) throw new RangeError('The bettor is not among the opponents.');
 
+  const heroStack = input.heroStackBb ?? Infinity;
+  const stacks = input.opponents.map((o) => o.stackBb ?? Infinity);
   const sizes =
     facing.kind === 'none'
-      ? (input.betSizesBb ?? [input.potBb / 3, (2 * input.potBb) / 3, input.potBb]).map((b) => Math.round(b * 100) / 100)
+      ? [
+          ...new Set(
+            (input.betSizesBb ?? [input.potBb / 3, (2 * input.potBb) / 3, input.potBb]).map((b) =>
+              Math.min(heroStack, Math.round(b * 100) / 100),
+            ),
+          ),
+        ].filter((b) => b > 0)
       : [];
-  const ev: Record<string, Welford> = {};
+  const ev: Record<string, RunningStat> = {};
   const fold: Record<string, number> = {};
   const key = (a: string, amt: number | null) => `${a}:${amt ?? ''}`;
   const track = (a: string, amt: number | null) => {
-    ev[key(a, amt)] = { n: 0, mean: 0, m2: 0 };
+    ev[key(a, amt)] = new RunningStat();
     fold[key(a, amt)] = 0;
   };
   if (facing.kind === 'none') {
@@ -255,55 +228,50 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
     const heroScore = heroScoreFor(run);
     const oppScores = holes.map((h) => score(h.c0, h.c1, full));
 
-    // Hero's share of a pot contested with the opponents at `live` (indices into holes).
-    const shareAmong = (live: readonly number[]): number => {
-      let best = heroScore;
-      for (const i of live) best = Math.max(best, oppScores[i]!);
-      if (heroScore < best) return 0;
-      let tied = 1;
-      for (const i of live) if (oppScores[i] === best) tied += 1;
-      return 1 / tied;
+    // Hero's result when `put` chips go in on this street and `live` opponents reach showdown.
+    const net = (heroPut: number, put: readonly number[], live: ReadonlySet<number>): number => {
+      const entries: PotEntry[] = [{ putIn: heroPut, live: true, score: heroScore }];
+      holes.forEach((_, i) => entries.push({ putIn: put[i]!, live: live.has(i), score: oppScores[i]! }));
+      return potShare(entries, input.potBb, 0) - heroPut;
     };
+    // An opponent who is already all-in cannot fold; the others continue with the top of their range.
+    const continues = (i: number, price: number): boolean =>
+      stacks[i]! <= 0 || holes[i]!.rank < effectiveContinueShare(input.opponents[i]!.profile, street, price / input.potBb);
 
     if (facing.kind === 'none') {
-      const everyone = holes.map((_, i) => i);
-      push(ev[key('check', null)]!, shareAmong(everyone) * input.potBb);
+      const zeros = holes.map(() => 0);
+      ev[key('check', null)]!.push(net(0, zeros, new Set(holes.map((_, i) => i))));
       for (const b of sizes) {
-        const ratio = b / input.potBb;
-        const callers: number[] = [];
-        for (let i = 0; i < holes.length; i += 1) {
-          const share = effectiveContinueShare(input.opponents[i]!.profile, street, ratio);
-          if (holes[i]!.rank < share) callers.push(i);
-        }
+        const callers = new Set<number>();
+        const put = holes.map((_, i) => {
+          const price = Math.min(b, stacks[i]!);
+          if (!continues(i, price)) return 0;
+          callers.add(i);
+          return price;
+        });
         const k = key('bet', b);
-        if (callers.length === 0) {
-          fold[k] = (fold[k] ?? 0) + 1;
-          push(ev[k]!, input.potBb);
-        } else {
-          const pot = input.potBb + b + b * callers.length;
-          push(ev[k]!, shareAmong(callers) * pot - b);
-        }
+        if (callers.size === 0) fold[k] = (fold[k] ?? 0) + 1;
+        ev[k]!.push(net(b, put, callers));
       }
     } else {
+      ev[key('fold', null)]!.push(0);
       const bet = facing.betBb;
-      push(ev[key('fold', null)]!, 0);
-      const ratio = bet / input.potBb;
-      const callers: number[] = [bettorIndex];
-      for (let i = 0; i < holes.length; i += 1) {
-        if (i === bettorIndex) continue;
-        const share = effectiveContinueShare(input.opponents[i]!.profile, street, ratio);
-        if (holes[i]!.rank < share) callers.push(i);
-      }
-      // The pot holds the earlier pot, the bettor's bet, and one call from hero and from every other caller.
-      const pot = input.potBb + bet + bet * callers.length;
-      push(ev[key('call', bet)]!, shareAmong(callers) * pot - bet);
+      const callers = new Set<number>([bettorIndex]);
+      const put = holes.map((_, i) => {
+        if (i === bettorIndex) return bet;
+        const price = Math.min(bet, stacks[i]!);
+        if (!continues(i, price)) return 0;
+        callers.add(i);
+        return price;
+      });
+      ev[key('call', bet)]!.push(net(Math.min(bet, heroStack), put, callers));
     }
   }
 
   const options: MultiwayOptionEv[] = Object.entries(ev).map(([k, w]) => {
     const [action, amt] = k.split(':') as [MultiwayOptionEv['action'], string];
     const amountBb = amt === '' ? null : Number(amt);
-    const base = { action, amountBb, evBb: w.mean, standardErrorBb: se(w) };
+    const base = { action, amountBb, evBb: w.mean, standardErrorBb: w.standardError };
     return action === 'bet' && w.n > 0 ? { ...base, everyoneFoldsPct: (100 * (fold[k] ?? 0)) / w.n } : base;
   });
   let bestIndex = 0;

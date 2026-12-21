@@ -11,6 +11,8 @@ export interface OpponentProfile {
   readonly rangeShare: number;
   /** Share of those hands (top by strength on the board) that continue against a bet, per street. */
   readonly continueShare: Readonly<{ flop: number; turn: number; river: number }>;
+  /** Share of the limped range that calls a raise to 4 bb after limping (preflop only). */
+  readonly isoContinueShare: number;
   /** How much a bigger bet shrinks the continue share: 0 ignores size, 1 halves it at a pot-sized bet. */
   readonly sizeSensitivity: number;
   /** Share of the range that bets when checked to (the strongest hands). */
@@ -23,23 +25,23 @@ export const OPPONENT_PRESETS: Readonly<Record<'station' | 'limper' | 'nit' | 'r
   Object.freeze({
     station: {
       id: 'station', label: 'Calling station', rangeShare: 0.55,
-      continueShare: { flop: 0.8, turn: 0.72, river: 0.65 }, sizeSensitivity: 0.1, betShare: 0.12, bluffFraction: 0.05,
+      continueShare: { flop: 0.8, turn: 0.72, river: 0.65 }, sizeSensitivity: 0.1, betShare: 0.12, bluffFraction: 0.05, isoContinueShare: 0.85,
     },
     limper: {
       id: 'limper', label: 'Limper', rangeShare: 0.45,
-      continueShare: { flop: 0.55, turn: 0.45, river: 0.4 }, sizeSensitivity: 0.5, betShare: 0.15, bluffFraction: 0.1,
+      continueShare: { flop: 0.55, turn: 0.45, river: 0.4 }, sizeSensitivity: 0.5, betShare: 0.15, bluffFraction: 0.1, isoContinueShare: 0.7,
     },
     nit: {
       id: 'nit', label: 'Nit', rangeShare: 0.14,
-      continueShare: { flop: 0.6, turn: 0.5, river: 0.45 }, sizeSensitivity: 0.8, betShare: 0.3, bluffFraction: 0.05,
+      continueShare: { flop: 0.6, turn: 0.5, river: 0.45 }, sizeSensitivity: 0.8, betShare: 0.3, bluffFraction: 0.05, isoContinueShare: 0.35,
     },
     regular: {
       id: 'regular', label: 'Regular', rangeShare: 0.25,
-      continueShare: { flop: 0.55, turn: 0.42, river: 0.36 }, sizeSensitivity: 0.7, betShare: 0.35, bluffFraction: 0.3,
+      continueShare: { flop: 0.55, turn: 0.42, river: 0.36 }, sizeSensitivity: 0.7, betShare: 0.35, bluffFraction: 0.3, isoContinueShare: 0.45,
     },
     maniac: {
       id: 'maniac', label: 'Maniac', rangeShare: 0.6,
-      continueShare: { flop: 0.65, turn: 0.58, river: 0.5 }, sizeSensitivity: 0.2, betShare: 0.55, bluffFraction: 0.5,
+      continueShare: { flop: 0.65, turn: 0.58, river: 0.5 }, sizeSensitivity: 0.2, betShare: 0.55, bluffFraction: 0.5, isoContinueShare: 0.8,
     },
   } satisfies Record<string, OpponentProfile>);
 

@@ -10,6 +10,7 @@ const profile = (continueAll: number, over: Partial<OpponentProfile> = {}): Oppo
   sizeSensitivity: 0,
   betShare: 0.2,
   bluffFraction: 0,
+  isoContinueShare: continueAll,
   ...over,
 });
 
