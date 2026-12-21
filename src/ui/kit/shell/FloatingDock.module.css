@@ -103,6 +103,7 @@
 }
 
 .navItem {
+  position: relative;
   display: inline-flex;
   flex-direction: column;
   align-items: center;

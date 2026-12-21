@@ -68,23 +68,50 @@ export function shouldAutoOpenWelcome(): boolean {
 
 /** Top-level reactive triggers so Settings, TopBar, or Command Palette can launch onboarding anytime. */
 export const welcomeOpenSignal = signal<boolean>(shouldAutoOpenWelcome());
-export const tourOpenSignal = signal<boolean>(false);
+/**
+ * Guided tours. `welcome` is the first-run walkthrough; the others are short feature
+ * tours a user starts from a room ("Show me"), the Help button or the palette.
+ */
+export type TourId = 'welcome' | 'deal-hand' | 'solve-spot' | 'record-review' | 'equity-ranges' | 'game-night';
+
+export const activeTourSignal = signal<TourId | null>(null);
+
+export interface TourEvent {
+  readonly name: string;
+  readonly seq: number;
+}
+
+/** The last thing a room reported doing; a tour step that waits for it advances. */
+export const tourEventSignal = signal<TourEvent | null>(null);
+
+/** Rooms call this when the user does something a tour step may be waiting for. */
+export function emitTourEvent(name: string): void {
+  if (activeTourSignal.value === null) return;
+  tourEventSignal.value = { name, seq: (tourEventSignal.value?.seq ?? 0) + 1 };
+}
+
+export function startTour(id: TourId): void {
+  // Leaving the welcome walkthrough for a feature tour counts as finishing it.
+  if (activeTourSignal.value === 'welcome') saveOnboardingState({ tourCompleted: true });
+  welcomeOpenSignal.value = false;
+  tourEventSignal.value = null;
+  activeTourSignal.value = id;
+}
+
+export function endTour(): void {
+  if (activeTourSignal.value === 'welcome') saveOnboardingState({ tourCompleted: true });
+  activeTourSignal.value = null;
+}
 
 export function openWelcomeSetup(): void {
-  tourOpenSignal.value = false;
+  activeTourSignal.value = null;
   welcomeOpenSignal.value = true;
 }
 
 export function openBeginnerWalkthrough(): void {
-  welcomeOpenSignal.value = false;
-  tourOpenSignal.value = true;
+  startTour('welcome');
 }
 
 export function closeWelcomeSetup(): void {
   welcomeOpenSignal.value = false;
-}
-
-export function closeBeginnerWalkthrough(): void {
-  saveOnboardingState({ tourCompleted: true });
-  tourOpenSignal.value = false;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { emitTourEvent, startTour } from '../../../domain/onboarding/onboardingPrefs';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import { addPinnedNote } from '../../../domain/notes/pinboardStore';
 import { getSharedFullHandSolverStore } from '../../../domain/training/fullHandSolverStore';
@@ -120,7 +121,7 @@ export function PlayableSolverTableView() {
           )}
         </div>
 
-        <div className={styles.chipRow}>
+        <div className={styles.chipRow} data-tour="table-mode">
           <SegmentedControl<'rapid_5' | 'full_hand'>
             ariaLabel={t('training.solverTable.title')}
             value={tableMode}
@@ -248,12 +249,13 @@ export function PlayableSolverTableView() {
                 mood={fh.street === 'showdown' ? 'celebrating' : 'curious'}
                 accent={fh.street === 'showdown' ? 'emerald' : 'brass'}
                 eyebrow={loc('Solver Coach', 'Тренер · Солвер', 'מאמן · סולבר')}
+                showMe={{ label: t('tour.showMe'), onClick: () => startTour('deal-hand') }}
                 message={
                   fh.street === 'showdown'
                     ? loc(
-                        `Showdown reached (pot ${fh.potBb} bb). Review each street in the ledger on the right to see where EV was won or leaked.`,
-                        `Дошли до шоудауна (банк ${fh.potBb} bb). Проверьте каждый стрит в журнале справа, чтобы увидеть, где выиграно или потеряно EV.`,
-                        `הגענו לשואודאון (קופה ${fh.potBb} bb). סקור כל רחוב ביומן מימין כדי לראות איפה הושג או אבד EV.`,
+                        `Showdown reached (pot ${fh.potBb} bb). Review each street in the ledger on the right to see where your line and the solver baseline differ in EV.`,
+                        `Дошли до шоудауна (банк ${fh.potBb} bb). Проверьте каждый стрит в журнале справа, чтобы увидеть, где ваша линия и база солвера расходятся по EV.`,
+                        `הגענו לשואודאון (קופה ${fh.potBb} bb). סקור כל רחוב ביומן מימין כדי לראות איפה הקו שלך ובסיס הסולבר נבדלים ב-EV.`,
                       )
                     : loc(
                         `Full-hand mode (${fh.street.toUpperCase()}) · ${fh.potBb} bb pot with ${fh.stackBb} bb effective. Choose your line and watch the Solver adapt street by street.`,
@@ -344,9 +346,9 @@ export function PlayableSolverTableView() {
                   {fh.history.length === 0 ? (
                     <p className={styles.planBody}>
                       {loc(
-                        'Pick an action on the felt to see your street-by-street EV loss vs the solver.',
-                        'Выберите действие за столом, чтобы увидеть потерю EV по каждому стриту против солвера.',
-                        'בחר פעולה על השולחן כדי לראות את איבוד ה-EV שלך בכל רחוב מול הסולבר.',
+                        'Pick an action on the felt to see, street by street, how your line compares in EV with the solver baseline.',
+                        'Выберите действие за столом, чтобы по каждому стриту сравнить EV вашей линии с базой солвера.',
+                        'בחר פעולה על השולחן כדי להשוות, רחוב אחר רחוב, את ה-EV של הקו שלך לבסיס הסולבר.',
                       )}
                     </p>
                   ) : (
@@ -527,23 +529,24 @@ export function PlayableSolverTableView() {
                 }
                 accent={ans ? (ans.isAligned ? 'emerald' : 'coral') : 'brass'}
                 eyebrow={loc('Solver Coach', 'Тренер · Солвер', 'מאמן · סולבר')}
+                showMe={{ label: t('tour.showMe'), onClick: () => startTour('deal-hand') }}
                 message={
                   ans
                     ? ans.isAligned
                       ? loc(
-                          `Clean GTO play with ${hand.handClass}. ${localizeAction(ans.chosenLabel)} matches the solver mix (EV loss ${evLossVal.toFixed(2)} bb).`,
-                          `Чистая GTO-игра с ${hand.handClass}. ${localizeAction(ans.chosenLabel)} попадает в микс солвера (потеря EV ${evLossVal.toFixed(2)} bb).`,
-                          `מהלך GTO נקי עם ${hand.handClass}. ${localizeAction(ans.chosenLabel)} תואם למיקס הסולבר (הפסד EV ${evLossVal.toFixed(2)} bb).`,
+                          `${localizeAction(ans.chosenLabel)} with ${hand.handClass} is inside the solver baseline mix here (EV vs baseline ${evLossVal.toFixed(2)} bb). Estimated from a local solve.`,
+                          `${localizeAction(ans.chosenLabel)} с ${hand.handClass} входит в микс базы солвера (EV против базы ${evLossVal.toFixed(2)} bb). Оценка по локальному решению.`,
+                          `${localizeAction(ans.chosenLabel)} עם ${hand.handClass} נמצא בתוך המיקס של בסיס הסולבר כאן (EV מול הבסיס ${evLossVal.toFixed(2)} bb). הערכה מפתרון מקומי.`,
                         )
                       : loc(
-                          `${localizeAction(ans.chosenLabel)} leaks ${evLossVal.toFixed(2)} bb with ${hand.handClass} here. Solver prefers ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
-                          `${localizeAction(ans.chosenLabel)} теряет ${evLossVal.toFixed(2)} bb с ${hand.handClass}. Солвер предпочитает ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
-                          `${localizeAction(ans.chosenLabel)} מאבד ${evLossVal.toFixed(2)} bb עם ${hand.handClass}. הסולבר מעדיף ${localizeAction(hand.bestActionLabel)} (${domFreq}%).`,
+                          `${localizeAction(ans.chosenLabel)} with ${hand.handClass} is ${evLossVal.toFixed(2)} bb of EV below the solver baseline here, which prefers ${localizeAction(hand.bestActionLabel)} (${domFreq}%). Estimated from a local solve, not exact.`,
+                          `${localizeAction(ans.chosenLabel)} с ${hand.handClass} на ${evLossVal.toFixed(2)} bb EV ниже базы солвера, она предпочитает ${localizeAction(hand.bestActionLabel)} (${domFreq}%). Оценка по локальному решению, не точное значение.`,
+                          `${localizeAction(ans.chosenLabel)} עם ${hand.handClass} נמוך ב-${evLossVal.toFixed(2)} bb EV מבסיס הסולבר כאן, שמעדיף ${localizeAction(hand.bestActionLabel)} (${domFreq}%). הערכה מפתרון מקומי, לא מדויק.`,
                         )
                     : loc(
-                        `You hold ${hand.handClass} (${heroIsIp ? 'Last to act, IP' : 'First to act, OOP'}) with ${hand.stackBb} bb behind into a ${hand.potBb} bb pot. Pick your line below to see exact DCFR frequencies.`,
-                        `У вас ${hand.handClass} (${heroIsIp ? 'Последний ход, IP' : 'Первый ход, OOP'}), стек ${hand.stackBb} bb в банк ${hand.potBb} bb. Выберите линию ниже, чтобы увидеть частоты DCFR.`,
-                        `יש לך ${hand.handClass} (${heroIsIp ? 'אחרון לפעול, IP' : 'ראשון לפעול, OOP'}), ערימה ${hand.stackBb} bb מול קופה ${hand.potBb} bb. בחר מהלך למטה כדי לראות תדירויות DCFR.`,
+                        `You hold ${hand.handClass} (${heroIsIp ? 'Last to act, IP' : 'First to act, OOP'}) with ${hand.stackBb} bb behind into a ${hand.potBb} bb pot. Pick your line below to see the solver baseline frequencies.`,
+                        `У вас ${hand.handClass} (${heroIsIp ? 'Последний ход, IP' : 'Первый ход, OOP'}), стек ${hand.stackBb} bb в банк ${hand.potBb} bb. Выберите линию ниже, чтобы увидеть частоты базы солвера.`,
+                        `יש לך ${hand.handClass} (${heroIsIp ? 'אחרון לפעול, IP' : 'ראשון לפעול, OOP'}), ערימה ${hand.stackBb} bb מול קופה ${hand.potBb} bb. בחר מהלך למטה כדי לראות את תדירויות בסיס הסולבר.`,
                       )
                 }
                 compact
@@ -559,6 +562,7 @@ export function PlayableSolverTableView() {
                 />
 
                 <Panel
+                  tourAnchor="table-actions"
                   title={t('strategy.solver.actionsHeading')}
                   tier={{
                     tier: 'estimated',
@@ -579,6 +583,7 @@ export function PlayableSolverTableView() {
                         opt.kind === 'check' ? 'check' : opt.kind === 'fold' ? 'fold' : 'chip',
                       );
                       store.submitAction(opt.label);
+                      emitTourEvent('table.acted');
                     }}
                   />
                 </Panel>
@@ -586,6 +591,7 @@ export function PlayableSolverTableView() {
 
               <div className={styles.column}>
                 <Panel
+                  tourAnchor="table-verdict"
                   fullHeight
                   title={
                     coachMode === 'live_coach' && ans ? (
@@ -607,7 +613,7 @@ export function PlayableSolverTableView() {
                         <Chip>
                           <PokerNotation>
                             {evLossVal === 0
-                              ? loc('EV loss: 0 bb', 'Потеря EV: 0 bb', 'הפסד EV: 0 bb')
+                              ? loc('EV vs solver baseline: 0 bb', 'EV против базы солвера: 0 bb', 'EV מול בסיס הסולבר: 0 bb')
                               : t('strategy.solver.quiz.evLoss', {
                                   loss: formatNumber(evLossVal, { maximumFractionDigits: 2 }),
                                 })}
@@ -658,12 +664,13 @@ export function PlayableSolverTableView() {
                             </Button>
                           )}
                         </div>
-                        <div className={styles.verdictPrimaryAction}>
+                        <div className={styles.verdictPrimaryAction} data-tour="table-next">
                           <Button
                             variant="primary"
                             onClick={() => {
                               playTableSound('card');
                               store.nextHand();
+                              emitTourEvent('table.next');
                             }}
                           >
                             {t('strategy.solver.quiz.nextBtn')}
@@ -719,9 +726,9 @@ export function PlayableSolverTableView() {
                             : loc('You act first (Out of Position).', 'Вы ходите первым (Без позиции).', 'אתה פועל ראשון (מחוץ למיקום).')}
                         </PokerTerm>{' '}
                         {loc(
-                          'Pick an action below to reveal solver frequencies, EV loss, and takeaway.',
-                          'Выберите действие ниже, чтобы открыть частоты солвера, потерю EV и вывод.',
-                          'בחר פעולה למטה כדי לחשוף תדירויות סולבר, הפסד EV ומסקנה.',
+                          'Pick an action below to reveal the solver baseline frequencies, the EV comparison and a takeaway.',
+                          'Выберите действие ниже, чтобы открыть частоты базы солвера, сравнение EV и вывод.',
+                          'בחר פעולה למטה כדי לחשוף את תדירויות בסיס הסולבר, השוואת ה-EV ומסקנה.',
                         )}
                       </p>
                     </div>

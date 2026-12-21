@@ -1,4 +1,5 @@
 import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
+import { emitTourEvent } from '../onboarding/onboardingPrefs';
 import {
   getSharedEngineClient,
   HOLDEM_DECK,
@@ -309,6 +310,7 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
 
   function setCreateModalOpen(open: boolean): void {
     createModalOpenSignal.value = open;
+    if (open) emitTourEvent('nights.createOpened');
     errorMessageSignal.value = null;
   }
 

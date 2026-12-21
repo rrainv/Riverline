@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { isUnvisited } from '../../../domain/onboarding/discovery';
+import { NewDot } from '../new-dot/NewDot';
 import {
   DOCK_ROOM_IDS,
   getDockRoomId,
@@ -133,6 +135,7 @@ export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
               >
                 <RouteIcon route={roomId} size={22} />
                 <span>{t(`rooms.${roomId}.nav`)}</span>
+                {!isActive && isUnvisited(roomId) && <NewDot />}
               </button>
             );
           })}

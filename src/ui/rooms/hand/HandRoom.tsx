@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { startTour } from '../../../domain/onboarding/onboardingPrefs';
 import type { HandCategory } from '../../../engine-api';
 import {
   minimalCardsSignal,
@@ -1151,6 +1152,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                   : 'secondary'
               }
               confirmed={savedNotice}
+              tourAnchor="recorder-save"
               onClick={() => void handleSave()}
             >
               {state.terminal.isTerminal
@@ -1165,6 +1167,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
             {lastSavedRecord && lastSavedRecord.payload.handId === state.handId && (
               <Button
                 variant="secondary"
+                tourAnchor="recorder-open-review"
                 onClick={() => {
                   const reviewStore = getSharedReviewStore();
                   reviewStore.openSavedHand(lastSavedRecord);
@@ -1193,6 +1196,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
       <TeacherStrip
         compact
         eyebrow={loc('Logger Coach', 'Коуч записи', 'מאמן תיעוד')}
+        showMe={{ label: t('tour.showMe'), onClick: () => startTour('record-review') }}
         mood={loggerCoach.mood}
         accent={loggerCoach.accent}
         message={loggerCoach.message}
@@ -1757,7 +1761,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                   )}
 
                   {inputMode === 'shorthand' && (
-                    <div className={styles.shorthandBox}>
+                    <div className={styles.shorthandBox} data-tour="recorder-shorthand">
                       <TokenInput
                         tokens={[...shorthandTokens]}
                         onTokensChange={(next) => store.setShorthandTokens(next)}

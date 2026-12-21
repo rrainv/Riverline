@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { LearnGuidesPanel } from './LearnGuidesPanel';
 import { LEARN_CONCEPT_IDS, type LearnConceptId, type LearnTrainerMode } from '../../../engine-api';
 import type { LearnConceptStatus, LearnStore } from '../../../domain/learn';
 import {
@@ -759,6 +760,7 @@ export function LearnPathView({
             </Button>
           </div>
         </Panel>
+        <LearnGuidesPanel />
       </div>
 
       <div className={styles.detailColumn}>

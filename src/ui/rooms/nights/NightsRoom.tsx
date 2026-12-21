@@ -1,4 +1,5 @@
 import type { HomeGameUnitPresetId } from '../../../engine-api';
+import { startTour } from '../../../domain/onboarding/onboardingPrefs';
 import { formatNumber, loc, t } from '../../../i18n';
 import { NIGHTS_TAB_IDS, type NightsStore, type NightsTabId } from '../../../domain/nights';
 import { Button } from '../../kit/button/Button';
@@ -233,7 +234,7 @@ export function NightsRoom({
             <p className={styles.roomSubtitle}>{t('nights.subtitle')}</p>
           </div>
 
-          <div className={styles.headerControls}>
+          <div className={styles.headerControls} data-tour="nights-tabs">
             {!hideTabStrip && (
               <SegmentedControl<NightsTabId>
                 ariaLabel={t('nights.title')}
@@ -259,6 +260,7 @@ export function NightsRoom({
             {night && (
               <Button
                 variant="secondary"
+                tourAnchor="nights-new"
                 onClick={() => store.setCreateModalOpen(true)}
               >
                 {t('nights.actions.newNight')}
@@ -335,6 +337,7 @@ export function NightsRoom({
             mood={nightSummary.mood}
             accent={nightSummary.accent}
             eyebrow={loc('Night Debrief', 'Разбор вечера', 'סיכום ערב')}
+            showMe={{ label: t('tour.showMe'), onClick: () => startTour('game-night') }}
             message={nightSummary.message}
             bullets={nightSummary.bullets}
             action={nightSummary.action}

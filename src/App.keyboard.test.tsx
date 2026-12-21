@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import { initAppearance } from './domain/appearance';
 import { peekEquityStore, peekStrategyStore, resetLazyStoreCache } from './domain/lazyStores';
-import { tourOpenSignal, welcomeOpenSignal } from './domain/onboarding/onboardingPrefs';
+import { activeTourSignal, welcomeOpenSignal } from './domain/onboarding/onboardingPrefs';
 import {
   activeRouteSignal,
   focusModeSignal,
@@ -54,7 +54,7 @@ describe('App keyboard routing and CommandPalette spot intent wiring', () => {
     focusModeSignal.value = false;
     paletteOpenSignal.value = false;
     welcomeOpenSignal.value = false;
-    tourOpenSignal.value = false;
+    activeTourSignal.value = null;
     settingsSectionSignal.value = 'appearance';
 
     host = document.createElement('div');

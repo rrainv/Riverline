@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { emitTourEvent, startTour } from '../../../domain/onboarding/onboardingPrefs';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
   getNativeCapabilities,
@@ -228,6 +229,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
   useEffect(() => {
     if (prevStatusRef.current === 'running' && status === 'solved') {
       playTableSound('win');
+      emitTourEvent('solver.solved');
     }
     if (prevStatusRef.current !== 'running' && status === 'running') {
       setExplHistory([]);
@@ -1382,6 +1384,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               mood={solverTeacher.mood}
               accent={solverTeacher.accent}
               eyebrow={loc('Solver Teacher', 'Наставник · Солвер', 'מורה · סולבר')}
+              showMe={{ label: t('tour.showMe'), onClick: () => startTour('solve-spot') }}
               message={solverTeacher.message}
               bullets={solverTeacher.bullets}
               compact
@@ -1527,6 +1530,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               })()
             ) : inspection ? (
               <Panel
+                tourAnchor="solver-result"
                 title={t('strategy.solver.explorerHeading')}
                 tier={{
                   tier: 'estimated',
@@ -2096,6 +2100,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
               </Panel>
             ) : evSummary?.turnRootActions ? (
               <Panel
+                tourAnchor="solver-result"
                 title={t('strategy.solver.explorerHeading')}
                 tier={{ tier: 'estimated', detail: evSummary.abstractionLabel }}
               >

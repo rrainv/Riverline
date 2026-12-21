@@ -1,4 +1,6 @@
 import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
+import { t } from '../../i18n';
+import { activeTourSignal, emitTourEvent } from '../onboarding/onboardingPrefs';
 import {
   getSharedEngineClient,
   HOLDEM_DECK,
@@ -932,6 +934,7 @@ export function createHandRecorderStore(
 
     stepsSignal.value = [...compiled.steps];
     clearEphemeralInteraction();
+    emitTourEvent('recorder.applied');
     return true;
   }
 
@@ -1024,7 +1027,15 @@ export function createHandRecorderStore(
   }
 
   async function saveCurrentHand(): Promise<SavedHandRecord> {
-    const saved = await repository.saveHand(buildSavedPayload());
+    // A hand recorded inside the Record tour is an example: it stays out of Observed Play (C2).
+    const asExample = activeTourSignal.value === 'record-review';
+    const payload = buildSavedPayload();
+    const saved = await repository.saveHand(
+      asExample
+        ? { ...payload, excludedFromObservedPlay: true, handNote: t('tour.record.exampleNote') }
+        : payload,
+    );
+    emitTourEvent('recorder.saved');
     const linkedNightId = linkedNightSessionIdSignal.value;
     if (linkedNightId) {
       await repository.linkHandToNight({

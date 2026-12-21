@@ -23,6 +23,8 @@ export interface PanelProps {
   ariaLabel?: string;
   /** Stretch to fill the grid/flex track height and center body content vertically. */
   fullHeight?: boolean;
+  /** Names this panel for guided tours (`data-tour`); defaults to the generic "panel". */
+  tourAnchor?: string;
   children?: ComponentChildren;
 }
 
@@ -40,6 +42,7 @@ export function Panel({
   as: Tag = 'section',
   ariaLabel,
   fullHeight = false,
+  tourAnchor = 'panel',
   children,
 }: PanelProps) {
   const nested = useContext(InsidePanel);
@@ -65,7 +68,7 @@ export function Panel({
     <InsidePanel.Provider value={true}>
       <Tag
         className={cx(styles.panel, fullHeight && styles.panelFullHeight)}
-        data-tour="panel"
+        data-tour={tourAnchor}
         aria-labelledby={title !== undefined && titleId ? titleId : undefined}
         aria-label={ariaLabel}
         aria-busy={loading ? 'true' : undefined}

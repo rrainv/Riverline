@@ -25,7 +25,8 @@ export type CommandPaletteGroup =
   | 'hands'
   | 'matchups'
   | 'concepts'
-  | 'nights';
+  | 'nights'
+  | 'guides';
 
 export interface CommandPaletteItem {
   readonly id: string;
@@ -39,6 +40,7 @@ export interface CommandPaletteItem {
 
 const GROUP_ORDER: readonly CommandPaletteGroup[] = [
   'spot',
+  'guides',
   'recent',
   'rooms',
   'hands',

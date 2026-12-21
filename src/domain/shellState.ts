@@ -82,6 +82,8 @@ export const activeRouteSignal = signal<RouteId>('home');
 export const railCollapsedSignal = signal<boolean>(true);
 export const focusModeSignal = signal<boolean>(false);
 export const paletteOpenSignal = signal<boolean>(false);
+/** Text the palette opens with (the Help button opens it filtered to guided tours). */
+export const paletteQuerySignal = signal<string>('');
 export const returnContextSignal = signal<ReturnContext | null>(null);
 
 export const KIT_SECTION_IDS = [
@@ -166,12 +168,14 @@ export function toggleFocusMode(): void {
   focusModeSignal.value = !focusModeSignal.value;
 }
 
-export function openPalette(): void {
+export function openPalette(query = ''): void {
+  paletteQuerySignal.value = query;
   paletteOpenSignal.value = true;
 }
 
 export function closePalette(): void {
   paletteOpenSignal.value = false;
+  paletteQuerySignal.value = '';
 }
 
 export function syncRouteFromBrowserLocation(): RouteId {

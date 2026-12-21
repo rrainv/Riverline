@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { discoverySignal, setDiscoveryDotsEnabled } from '../../../domain/onboarding/discovery';
 import {
   appearanceSignal,
   DAILY_STUDY_GOALS,
@@ -24,6 +25,7 @@ const PREVIEW_CPS: Readonly<Record<TeacherTypingSpeed, number>> = {
 };
 
 export function SettingsTeacherSection() {
+  const discovery = discoverySignal.value;
   const prefs = appearanceSignal.value;
   const sampleText =
     prefs.teacherVoice === 'gentle'
@@ -192,6 +194,27 @@ export function SettingsTeacherSection() {
             </button>
           </div>
           <p className={styles.hint}>{t('settings.teacher.showLampHint')}</p>
+        </div>
+
+        <div className={styles.section}>
+          <div className={styles.sectionLabel}>{t('settings.teacher.discoveryLabel')}</div>
+          <div className={styles.toggleRow}>
+            <button
+              type="button"
+              aria-pressed={discovery.enabled}
+              className={cx(styles.toggleBtn, discovery.enabled && styles.toggleBtnActive)}
+              onClick={() => setDiscoveryDotsEnabled(!discovery.enabled)}
+            >
+              <span>{t('settings.teacher.discoveryDots')}</span>
+              <span
+                className={cx(styles.toggleTrack, discovery.enabled && styles.toggleTrackActive)}
+                aria-hidden="true"
+              >
+                <span className={styles.toggleThumb} />
+              </span>
+            </button>
+          </div>
+          <p className={styles.hint}>{t('settings.teacher.discoveryHint')}</p>
         </div>
 
         <div className={styles.section}>

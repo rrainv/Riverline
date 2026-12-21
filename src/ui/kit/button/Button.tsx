@@ -19,6 +19,8 @@ export interface ButtonProps {
   ariaDescribedBy?: string;
   forceState?: ForcedState;
   buttonRef?: (el: HTMLButtonElement | null) => void;
+  /** Names this button for guided tours (`data-tour`). */
+  tourAnchor?: string;
 }
 
 /**
@@ -37,6 +39,7 @@ export function Button({
   ariaDescribedBy,
   forceState,
   buttonRef,
+  tourAnchor,
 }: ButtonProps) {
   const inert = disabled || loading;
   return (
@@ -50,6 +53,7 @@ export function Button({
       aria-label={ariaLabel}
       aria-describedby={ariaDescribedBy}
       data-state={forceState}
+      data-tour={tourAnchor}
       // The accent fill is dark in light themes by design: not a dark leftover.
       data-audit-allow={variant === 'primary' ? 'accent-fill' : undefined}
       onClick={(event) => {

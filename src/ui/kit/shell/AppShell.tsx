@@ -1,4 +1,6 @@
 import type { ComponentChildren } from 'preact';
+import { isUnvisited, markVisited } from '../../../domain/onboarding/discovery';
+import { NewDot } from '../new-dot/NewDot';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   langSignal,
@@ -15,6 +17,7 @@ import {
   getDockRoomId,
   navigateTo,
   openPalette,
+  paletteQuerySignal,
   paletteOpenSignal,
   railCollapsedSignal,
   SESSION_PAD_STORAGE_KEY,
@@ -290,6 +293,13 @@ export function AppShell({
 
   const lang = langSignal.value;
   useLayoutEffect(measureSubNavPill, [activeRoute, activeSectionId, railCollapsed, focusMode, hasMultipleSections, lang]);
+  // Opening a room or tab clears its never-opened dot.
+  useEffect(() => {
+    markVisited(activeRoute);
+    const dockRoom = getDockRoomId(activeRoute);
+    if (dockRoom) markVisited(dockRoom);
+    if (activeSectionId) markVisited(`${activeRoute}:${activeSectionId}`);
+  }, [activeRoute, activeSectionId]);
   useEffect(() => {
     window.addEventListener('resize', measureSubNavPill);
     return () => window.removeEventListener('resize', measureSubNavPill);
@@ -474,6 +484,7 @@ export function AppShell({
                         aria-hidden="true"
                       />
                       <span>{section.label}</span>
+                      {!section.active && isUnvisited(`${activeRoute}:${section.id}`) && <NewDot />}
                       {section.badge !== undefined && (
                         <span className={styles.subNavBadge}>{section.badge}</span>
                       )}
@@ -538,6 +549,7 @@ export function AppShell({
         open={paletteOpen}
         activeRoute={activeRoute}
         returnFocusTo={searchButtonRef.current}
+        initialQuery={paletteQuerySignal.value}
         extraItems={paletteItems}
         onSelectSpotIntent={onSelectSpotIntent}
       />

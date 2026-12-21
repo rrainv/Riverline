@@ -30,7 +30,7 @@ export function NightsEmptyState({ store }: NightsEmptyStateProps) {
           </div>
 
           <div className={styles.emptyActions}>
-            <Button variant="primary" onClick={() => store.setCreateModalOpen(true)}>
+            <Button variant="primary" tourAnchor="nights-new" onClick={() => store.setCreateModalOpen(true)}>
               {t('nights.actions.newNight')}
             </Button>
             {pastCount > 0 && (
@@ -42,7 +42,7 @@ export function NightsEmptyState({ store }: NightsEmptyStateProps) {
         </div>
 
         <PanelSection>
-          <div className={styles.emptyGuideGrid}>
+          <div className={styles.emptyGuideGrid} data-tour="nights-guide">
             <div className={styles.emptyGuideCard}>
               <strong className={styles.emptyGuideTitle}>{t('nights.empty.stepBuyInsTitle')}</strong>
               <p className={styles.emptyGuideBody}>{t('nights.empty.stepBuyInsBody')}</p>

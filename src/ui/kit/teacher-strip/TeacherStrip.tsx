@@ -23,6 +23,11 @@ export interface TeacherStripProps {
     readonly label: string;
     readonly onClick: () => void;
   };
+  /** A guided tour of this view ("Show me"); shown beside the other controls. */
+  readonly showMe?: {
+    readonly label: string;
+    readonly onClick: () => void;
+  };
   readonly compact?: boolean;
   readonly className?: string;
 }
@@ -34,6 +39,7 @@ export function TeacherStrip({
   bullets,
   accent = 'brass',
   action,
+  showMe,
   compact = false,
   className,
 }: TeacherStripProps) {
@@ -120,6 +126,11 @@ export function TeacherStrip({
                   {expanded
                     ? loc('Hide why', 'Скрыть', 'הסתר')
                     : loc('Why?', 'Почему?', 'למה?')}
+                </button>
+              )}
+              {showMe && (
+                <button type="button" className={styles.whyBtn} onClick={showMe.onClick}>
+                  {showMe.label}
                 </button>
               )}
               {action && (
