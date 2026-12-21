@@ -15,6 +15,7 @@ import { Lamp, type LampMood } from '../../kit/lamp/Lamp';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
+import { HomeModeTiles } from './HomeModeTiles';
 import styles from './HomeRoom.module.css';
 
 export interface HomeRoomProps {
@@ -389,6 +390,7 @@ export function HomeRoom({
         <div className={styles.wingCol}>
           <Panel
             as="section"
+            fullHeight
             tier={
               topLeak
                 ? { tier: topLeak.tier, source: t('tier.source.baseline') }
@@ -460,7 +462,7 @@ export function HomeRoom({
             </div>
           </Panel>
 
-          <Panel loading={loading}>
+          <Panel loading={loading} fullHeight>
             <div className={styles.weekHeaderRow}>
               <div className={styles.weekHeadLeft}>
                 <span className={styles.eyebrow}>{t('home.week.heading')}</span>
@@ -564,7 +566,7 @@ export function HomeRoom({
 
           <div className={styles.doors}>
             {/* Door 1: Play now. Needs no recorded hands. */}
-            <Panel label={t('home.door.play.label')} title={t('home.door.play.title')} tourAnchor="home-play">
+            <Panel label={t('home.door.play.label')} title={t('home.door.play.title')} tourAnchor="home-play" fullHeight>
               <div className={styles.doorBody}>
                 <button
                   type="button"
@@ -675,10 +677,12 @@ export function HomeRoom({
             {/* Door 2: Your hands. Record, review, drill. */}
             <Panel
               tourAnchor="home-hands"
+              fullHeight
               label={t('home.door.hands.label')}
               title={primaryStepContent ? primaryStepContent.title : t('home.firstVisit.title')}
             >
-              <div className={styles.doorBody}>
+              <div className={cx(styles.doorBody, styles.doorBodySpread)}>
+                <div className={styles.doorHead}>
                 <p className={styles.doorReason}>
                   {primaryStepContent ? primaryStepContent.reason : t('home.door.hands.firstReason')}
                 </p>
@@ -710,6 +714,25 @@ export function HomeRoom({
                     </>
                   )}
                 </div>
+                </div>
+
+                {visitState === 'first_visit' && (
+                  <PanelSection label={t('home.door.hands.howHeading')}>
+                    <ol className={styles.howList}>
+                      {(['how1', 'how2', 'how3'] as const).map((id, index) => (
+                        <li key={id} className={styles.howItem}>
+                          <span className={styles.howNum} aria-hidden="true">
+                            {formatNumber(index + 1)}
+                          </span>
+                          <span className={styles.howBody}>
+                            <span className={styles.howTitle}>{t(`home.door.hands.${id}.title`)}</span>
+                            <span className={styles.howText}>{t(`home.door.hands.${id}.body`)}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </PanelSection>
+                )}
 
                 {moreSteps.length > 0 && (
                   <PanelSection label={t('home.door.hands.more')}>
@@ -779,6 +802,14 @@ export function HomeRoom({
               </div>
             </Panel>
           </div>
+
+          <HomeModeTiles
+            onOpenSolver={() => onOpenStrategy('postflopLab')}
+            onOpenDuel={() => onOpenTraining('duel')}
+            onOpenEquity={() => onOpenEquity()}
+            onOpenGauntlet={() => onOpenTraining('gauntlet')}
+            onOpenRecorder={onOpenHandRecorder}
+          />
         </div>
       </div>
     </div>
