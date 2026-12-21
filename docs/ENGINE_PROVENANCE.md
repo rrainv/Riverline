@@ -64,3 +64,19 @@ Every clean-room strict TypeScript module written in `engine/`, `src/engine-api/
 - **Left behind permanently:** `app/src/core/logic.js`, all `*-bootstrap.mjs` / `*-workspace.mjs` / `*-view-model.mjs` / `*-presentation*.mjs` glue, `account-identity/`, `account-profile/`, `authentication/`, `sync/`, `tutorial/`, `welcome-orientation*`, `app/assets/audio/foley/`, and all source-shape / CSS-reading tests.
 - **Deferred to their feature slices:** `personal-strategy/`, `training-memory/`, `saved-study-objects/`, and full hand-review / hand-history storage (now implemented across Slices 1–5; remaining future items tracked in `docs/STATE.md` and `docs/IDEA_BANK.md`).
 - **`engine/solver/` (Offline DCFR River & Turn-to-River Pilot, `tools/river_toy_exact.py`, `tools/pushfold_exact.py`, `tools/build-preflop-equity-matrix.mjs`, `tools/benchmark-solver.mjs`, `tools/solve-pilot.mjs`):** Clean-room Discounted CFR (`alpha = 1.5, beta = 0, gamma = 2`) implemented directly from Brown & Sandholm (2019), *"Solving Imperfect-Information Games via Discounted Regret Minimization"* (arXiv:1809.04040), paired with independent `O(R^2)` pairwise best-response verifiers (`computeRiverBestResponse`, `computeTurnBestResponsePairwise` in `best-response.ts`), raked & rake-free terminal evaluation (`rakePct`, `rakeCapBb`), Turn-to-River extension (`turn-subgame.ts`) with exact suit-isomorphic river compression + stratified weighted sampling (`river-compression.ts`), `Float32Array` river-subtree buffers, full Turn/River decision-node inspection (`tree-inspector.ts`), `evaluateSevenCodesUnchecked` as the single evaluator authority (`B6`), exact `169 x 169` preflop all-in equity matrix (`tools/data/preflop-equity-169x169.json`, `1,624,350` ordered pairs) driving `pushfold-hu-nash-exact-v2` (`< 0.00002 bb/hand` exploitability), automated benchmark harness (`npm run benchmark:solver`), and pre-solved static pilot artifacts (`pilot-catalog.ts`, `pushfold-table.ts`).
+
+## Shipped neural flop model (2026-12-21)
+
+Bundled in the installer under `models/` (source: `src-tauri/resources/models/`, committed; the app finds it through `get_bundled_models_dir`). Owner decision 2026-12-21: bundle it, accepting that the repository and releases are public.
+
+| | |
+|---|---|
+| File | `C2_student_1536x6_int8.onnx`, 64,627,912 bytes, SHA-256 `E88D8460410BA13B01E6063CA4616295C06C0254F90677A1901D2B9CB1BA4FE4`, INT8 variant `keep_edges` |
+| Manifest | `C2_student_1536x6.manifest.json` beside it (abstraction `golden_v2`, feature layout `turn-v1-2711`, trained pot 4 to 120 bb, SPR 0.0714 to 25, rake up to 6%, OOD output and threshold) |
+| Data | 249,999 `golden_v2` turn spots solved by this repository's own Rust solver on AWS spot instances (2026-12-19/20, sampler v2, 150 iterations). No third-party data, models or weights. |
+| Teacher | DeepSets width 256, 3 rounds, rake Huber loss, 60 epochs, validation weighted MAE 1.480% of pot (`turn_val_v2_400it`) |
+| Student | Flat 1536 x 6 MLP, 36.6M parameters, distilled from the teacher for 30 epochs with 3x synthetic rows; validation weighted MAE 2.473%. On 200 held-out spots: FP32 2.508%, INT8 2.670% |
+| Gate (previous flop tree) | ten golden flops, leaf tolerance 0: median 1.017% of pot, worst 1.750% (`docs/SOLVER_PLAN.md`, `docs/plans/2026-12-21-wiring-slice.md`); re-run on the snapped flop tree in `data/gate_c2b/` |
+| Licence | Own work (own code, own data, own training). Training ran on Google Colab. |
+
+Replacing the model means replacing both files, updating the SHA-256 here, and re-running the gate. Each new model adds its size to the repository history; if that becomes a problem, move the file to a release asset fetched at build time (as `onnxruntime.dll` is).

@@ -635,6 +635,22 @@ mod tests {
         meta.validate().unwrap();
     }
 
+    /// The model that ships in the installer. If its manifest stops describing a model the flop
+    /// solver can use, this fails before a release is built.
+    #[test]
+    fn shipped_model_has_a_valid_manifest_for_the_golden_v2_flop() {
+        let onnx = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/models/C2_student_1536x6_int8.onnx");
+        assert!(onnx.is_file(), "shipped model missing: {}", onnx.display());
+        let meta = read_sidecar_metadata(&onnx).unwrap().expect("shipped model has a manifest");
+        assert_eq!(meta.abstraction, "golden_v2");
+        assert_eq!(meta.feature_layout, "turn-v1-2711");
+        assert!(meta.ood_output, "the shipped model must carry the out-of-distribution output");
+        assert!(meta.ood_threshold.is_some());
+        assert!(!meta.rake_free, "the shipped model was trained with rake");
+        assert!(meta.trained_spr_min > 0.0 && meta.trained_spr_max > meta.trained_spr_min);
+        assert!(meta.trained_pot_min > 0.0 && meta.trained_pot_max > meta.trained_pot_min);
+    }
+
     #[test]
     fn int8_name_falls_back_to_the_fp32_manifest_and_no_manifest_is_none() {
         let dir = std::env::temp_dir().join(format!("riverline_sidecar_{}", std::process::id()));
