@@ -2,7 +2,7 @@
 
 A snapshot, not a log: what is true now and what is next. Keep it under about 8 KB; when something is finished, replace its line instead of appending. History up to 2026-12-20 is in `docs/archive/STATE_HISTORY_2026-11-14_to_2026-12-20.md`.
 
-**Last updated:** 2026-12-21. `main` at v0.2.36 plus the tooling and solver-fix branch. No public release yet: GitHub releases (latest tag v0.2.35; v0.2.36 was never tagged) are the owner's audit builds.
+**Last updated:** 2026-12-21. `main` at v0.3.0 (friends beta release candidate, tagged 2026-12-21 as a pre-release). No public release yet: GitHub releases (latest tag v0.2.35; v0.2.36 was never tagged) are the owner's audit builds.
 
 ## What is true now
 
@@ -33,7 +33,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 
 ## What is next
 
-1. **Release v0.3.0 "friends beta"** (stabilise, do not add features): both audits green (merged 2026-12-20, `AK-14`); pre-beta slice done 2026-12-21 (hooks #40 with bugs #46, #47; Learn list #45); no Mac for now (`AK-18`). Feature tours built 2026-12-21 (`AK-19`). Left: tag v0.3.0 (pre-release), install and check it, promote to stable; run one real home-game night and fix what breaks.
+1. **Release v0.3.0 "friends beta"** (stabilise, do not add features): both audits green (merged 2026-12-20, `AK-14`); pre-beta slice done 2026-12-21 (hooks #40 with bugs #46, #47; Learn list #45); no Mac for now (`AK-18`). Feature tours built 2026-12-21 (`AK-19`). Tagged v0.3.0 as a pre-release 2026-12-21. Left: install and check it, promote to stable; run one real home-game night and fix what breaks.
 2. **Solver:** `docs/SOLVER_PLAN.md` step 3 (v2 teacher runs, data curve, loss tests, distillation), then the AWS bakeoff (~$1) and round 2 (~$40–50) sized from the data curve.
 3. **Code health, in small slices:** split the four 2,100–2,800-line rooms (`PostflopSolverView`, `ReviewRoom`, `HandRoom`, `EquityRoom`) and move their inline `loc()` strings into the catalogue at the same time, one room per session; unused exports from `knip`.
 4. **CI:** runs again from 2026-12-20 (#41); both audit jobs should now pass.
