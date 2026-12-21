@@ -241,6 +241,17 @@
   animation: cardIn var(--dur-2) var(--ease-out) both;
 }
 
+/* A step that waits for the user: the instruction reads as the thing to do now. */
+.tryItWaiting {
+  font-size: var(--fs-small);
+  font-weight: var(--head-w);
+}
+
+/* The control to use: the ring keeps pulsing until the user acts. */
+.ringWaiting .ringGlow {
+  animation-delay: 0s;
+}
+
 .footer {
   display: flex;
   align-items: center;

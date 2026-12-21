@@ -15,6 +15,7 @@ import {
   getDockRoomId,
   navigateTo,
   openPalette,
+  paletteQuerySignal,
   paletteOpenSignal,
   railCollapsedSignal,
   SESSION_PAD_STORAGE_KEY,
@@ -538,6 +539,7 @@ export function AppShell({
         open={paletteOpen}
         activeRoute={activeRoute}
         returnFocusTo={searchButtonRef.current}
+        initialQuery={paletteQuerySignal.value}
         extraItems={paletteItems}
         onSelectSpotIntent={onSelectSpotIntent}
       />

@@ -4,12 +4,15 @@ import { detectSmartPaste, type SmartPasteDetection } from './domain/clipboard/s
 import { recordDiagnostic, startFrameStallMonitor } from './domain/diagnostics/flightRecorder';
 import type { PostflopLabTabId } from './domain/strategy';
 import {
-  closeBeginnerWalkthrough,
+  activeTourSignal,
   closeWelcomeSetup,
+  endTour,
   openBeginnerWalkthrough,
-  tourOpenSignal,
+  startTour,
+  tourEventSignal,
   welcomeOpenSignal,
 } from './domain/onboarding/onboardingPrefs';
+import { GUIDES, TOURS } from './ui/tours/featureTours';
 import {
   activeGameSettingsSignal,
   isTournamentGameSettings,
@@ -107,7 +110,7 @@ export function App() {
   void lazyStoreVersionSignal.value;
   const [pasteHint, setPasteHint] = useState<SmartPasteDetection | null>(null);
   const welcomeOpen = welcomeOpenSignal.value;
-  const tourOpen = tourOpenSignal.value;
+  const activeTour = activeTourSignal.value;
 
   useEffect(() => {
     const stopFrameMonitor = startFrameStallMonitor();
@@ -541,7 +544,19 @@ export function App() {
             updateAppearance({ theme: themeId });
           },
         }));
-        return [...quickActionItems, ...themeItems, ...settingsItems, ...handItems, ...matchupItems, ...conceptItems, ...nightItems];
+        const tourWords = ['tour', 'guide', 'help', 'show me', CATALOGUES.en?.['tour.paletteQuery'], CATALOGUES.ru?.['tour.paletteQuery'], CATALOGUES.he?.['tour.paletteQuery'], CATALOGUES.ru?.['topbar.help'], CATALOGUES.he?.['topbar.help']].join(' ');
+        const guideItems: CommandPaletteItem[] = [...GUIDES]
+          .sort((a, b) => Number(b.route === route) - Number(a.route === route))
+          .map((g) => ({
+            id: `tour:${g.id}`,
+            group: 'guides',
+            label: g.name(),
+            hint: t('tour.paletteHint'),
+            searchIndex: `${g.name()} ${g.summary()} ${tourWords}`.toLowerCase(),
+            iconRoute: g.route,
+            onSelect: () => startTour(g.id),
+          }));
+        return [...quickActionItems, ...guideItems, ...themeItems, ...settingsItems, ...handItems, ...matchupItems, ...conceptItems, ...nightItems];
       })()
     : undefined;
 
@@ -1467,10 +1482,9 @@ export function App() {
         }}
       />
       <GuidedTour
-        open={tourOpen}
-        onClose={() => {
-          closeBeginnerWalkthrough();
-        }}
+        tour={activeTour ? TOURS[activeTour] : null}
+        event={tourEventSignal.value}
+        onClose={endTour}
       />
     </>
   );

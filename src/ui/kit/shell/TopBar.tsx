@@ -182,7 +182,7 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
           type="button"
           className={styles.searchPill}
           data-tour="search"
-          onClick={openPalette}
+          onClick={() => openPalette()}
           aria-label={t('topbar.searchLabel')}
         >
           <span className={styles.searchLeft}>
@@ -215,6 +215,16 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
             </span>
           </button>
         )}
+
+        <button
+          type="button"
+          className={styles.pill}
+          data-tour="help"
+          onClick={() => openPalette(t('tour.paletteQuery'))}
+          aria-label={t('topbar.helpLabel')}
+        >
+          <span>{t('topbar.help')}</span>
+        </button>
 
         <button
           type="button"

@@ -25,7 +25,8 @@ export type CommandPaletteGroup =
   | 'hands'
   | 'matchups'
   | 'concepts'
-  | 'nights';
+  | 'nights'
+  | 'guides';
 
 export interface CommandPaletteItem {
   readonly id: string;
@@ -45,6 +46,7 @@ const GROUP_ORDER: readonly CommandPaletteGroup[] = [
   'matchups',
   'concepts',
   'nights',
+  'guides',
 ];
 
 function renderHighlightedLabel(label: string, rawQuery: string): ComponentChildren {

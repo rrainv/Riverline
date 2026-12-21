@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { emitTourEvent, startTour } from '../../../domain/onboarding/onboardingPrefs';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import { addPinnedNote } from '../../../domain/notes/pinboardStore';
 import { getSharedFullHandSolverStore } from '../../../domain/training/fullHandSolverStore';
@@ -120,7 +121,7 @@ export function PlayableSolverTableView() {
           )}
         </div>
 
-        <div className={styles.chipRow}>
+        <div className={styles.chipRow} data-tour="table-mode">
           <SegmentedControl<'rapid_5' | 'full_hand'>
             ariaLabel={t('training.solverTable.title')}
             value={tableMode}
@@ -248,6 +249,7 @@ export function PlayableSolverTableView() {
                 mood={fh.street === 'showdown' ? 'celebrating' : 'curious'}
                 accent={fh.street === 'showdown' ? 'emerald' : 'brass'}
                 eyebrow={loc('Solver Coach', 'Тренер · Солвер', 'מאמן · סולבר')}
+                showMe={{ label: t('tour.showMe'), onClick: () => startTour('deal-hand') }}
                 message={
                   fh.street === 'showdown'
                     ? loc(
@@ -527,6 +529,7 @@ export function PlayableSolverTableView() {
                 }
                 accent={ans ? (ans.isAligned ? 'emerald' : 'coral') : 'brass'}
                 eyebrow={loc('Solver Coach', 'Тренер · Солвер', 'מאמן · סולבר')}
+                showMe={{ label: t('tour.showMe'), onClick: () => startTour('deal-hand') }}
                 message={
                   ans
                     ? ans.isAligned
@@ -559,6 +562,7 @@ export function PlayableSolverTableView() {
                 />
 
                 <Panel
+                  tourAnchor="table-actions"
                   title={t('strategy.solver.actionsHeading')}
                   tier={{
                     tier: 'estimated',
@@ -579,6 +583,7 @@ export function PlayableSolverTableView() {
                         opt.kind === 'check' ? 'check' : opt.kind === 'fold' ? 'fold' : 'chip',
                       );
                       store.submitAction(opt.label);
+                      emitTourEvent('table.acted');
                     }}
                   />
                 </Panel>
@@ -586,6 +591,7 @@ export function PlayableSolverTableView() {
 
               <div className={styles.column}>
                 <Panel
+                  tourAnchor="table-verdict"
                   fullHeight
                   title={
                     coachMode === 'live_coach' && ans ? (
@@ -658,12 +664,13 @@ export function PlayableSolverTableView() {
                             </Button>
                           )}
                         </div>
-                        <div className={styles.verdictPrimaryAction}>
+                        <div className={styles.verdictPrimaryAction} data-tour="table-next">
                           <Button
                             variant="primary"
                             onClick={() => {
                               playTableSound('card');
                               store.nextHand();
+                              emitTourEvent('table.next');
                             }}
                           >
                             {t('strategy.solver.quiz.nextBtn')}
