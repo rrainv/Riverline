@@ -137,3 +137,20 @@ describe('queryMultidimensionalPreflop with the ladder', () => {
     expect(r.derivation).toBe('solved');
   });
 });
+
+describe('short stacks', () => {
+  it('answers a small open and an all-in open as different questions', () => {
+    const ask = (lastRaiseAllIn: boolean) =>
+      lookupPreflopLadder({
+        tableSize: 8, format: 'cash_norake', stackBb: 20, kind: 'facing_open', position: 'BTN', raisers: ['UTG'], lastRaiseAllIn,
+      })!;
+    const sized = ask(false);
+    const jam = ask(true);
+    expect(sized.allIn).toBe(false);
+    expect(jam.allIn).toBe(true);
+    // Against an all-in there is nothing to raise; against a small open aces move in.
+    expect(jam.frequencies.AA!.raise).toBe(0);
+    expect(jam.frequencies.AA!.call).toBeGreaterThan(0.98);
+    expect(sized.frequencies.AA!.raise).toBeGreaterThan(0.98);
+  });
+});

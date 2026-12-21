@@ -57,7 +57,8 @@ interface LadderEntry {
   readonly config: RawConfig;
   /** Spot key to decoded mix, filled on first use. */
   readonly decoded: Map<string, DecodedSpot>;
-  readonly raw: Map<string, RawSpot>;
+  /** Spots by name without the all-in marks: up to one per combination of raise types. */
+  readonly byName: Map<string, RawSpot[]>;
 }
 
 const CLASS_INDEX = new Map(LADDER.classOrder.map((label, i) => [label, i] as const));
@@ -71,7 +72,11 @@ for (const config of LADDER.configs) {
   list.push({
     config,
     decoded: new Map(),
-    raw: new Map(config.spots.map((s) => [spotKey(s.kind, s.position, s.raisers), s] as const)),
+    byName: config.spots.reduce((map, s) => {
+      const name = spotKey(s.kind, s.position, s.raisers.map((r) => r.replace('!', '')));
+      map.set(name, [...(map.get(name) ?? []), s]);
+      return map;
+    }, new Map<string, RawSpot[]>()),
   });
   entries.set(key, list);
 }
@@ -105,11 +110,30 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-function decode(entry: LadderEntry, key: string): DecodedSpot | null {
+const ALL_IN_MARK = '!';
+
+function isLastAllIn(raw: RawSpot): boolean {
+  return raw.raisers[raw.raisers.length - 1]?.endsWith(ALL_IN_MARK) ?? false;
+}
+
+/**
+ * The stored spot for a named one. Where the tree holds both a sized raise and an all-in by the same
+ * seats, the one asked for wins, then the one with the fewest all-ins.
+ */
+function pickSpot(entry: LadderEntry, key: string, lastAllIn: boolean): RawSpot | null {
+  const candidates = entry.byName.get(key);
+  if (!candidates) return null;
+  const allIns = (s: RawSpot) => s.raisers.filter((r) => r.endsWith(ALL_IN_MARK)).length;
+  return [...candidates].sort(
+    (x, y) =>
+      Number(isLastAllIn(x) !== lastAllIn) - Number(isLastAllIn(y) !== lastAllIn) || allIns(x) - allIns(y),
+  )[0]!;
+}
+
+function decode(entry: LadderEntry, raw: RawSpot): DecodedSpot {
+  const key = spotKey(raw.kind, raw.position, raw.raisers);
   const cached = entry.decoded.get(key);
   if (cached) return cached;
-  const raw = entry.raw.get(key);
-  if (!raw) return null;
   const bytes = base64ToBytes(raw.freq);
   const na = raw.actions.length;
   const three = new Float64Array(PREFLOP_HAND_CLASSES.length * 3);
@@ -136,9 +160,13 @@ export interface PreflopLadderQuery {
   readonly position: string;
   /** Positions of the raisers so far, in order (none for first in). */
   readonly raisers: readonly string[];
+  /** The last raise was all in. */
+  readonly lastRaiseAllIn?: boolean;
 }
 
 export interface PreflopLadderResult {
+  /** The spot answered is the one where the last raise was all in. */
+  readonly allIn: boolean;
   /** `solved` at a solved depth, `interpolated` between two, `clamped` beyond the ladder. */
   readonly derivation: 'solved' | 'interpolated' | 'clamped';
   readonly lowStackBb: number;
@@ -173,8 +201,14 @@ export function lookupPreflopLadder(q: PreflopLadderQuery): PreflopLadderResult 
   const list = entries.get(`${q.tableSize}|${q.format}`);
   if (!list) return null;
   const key = spotKey(q.kind, q.position, q.raisers);
-  const have = list.filter((e) => e.raw.has(key));
-  if (have.length === 0) return null;
+  const named = list.map((e) => ({ entry: e, raw: pickSpot(e, key, q.lastRaiseAllIn === true) }));
+  const found = named.flatMap((n) => (n.raw ? [{ entry: n.entry, raw: n.raw }] : []));
+  if (found.length === 0) return null;
+  // Do not mix depths that answer different questions (a sized raise against an all-in).
+  const wanted = found.filter((f) => isLastAllIn(f.raw) === (q.lastRaiseAllIn === true));
+  const usable = wanted.length > 0 ? wanted : found;
+  const have = usable.map((f) => f.entry);
+  const rawOf = new Map(usable.map((f) => [f.entry, f.raw]));
   const stack = q.stackBb;
   const first = have[0]!;
   const last = have[have.length - 1]!;
@@ -210,8 +244,8 @@ export function lookupPreflopLadder(q: PreflopLadderQuery): PreflopLadderResult 
   // The small blind opens to its own size in trees with three or more players.
   const openOf = (e: LadderEntry) =>
     q.tableSize > 2 && q.raisers[0] === 'SB' ? (e.config.sbOpenBb ?? e.config.openBb) : e.config.openBb;
-  const a = decode(lo, key);
-  const b = decode(hi, key);
+  const a = decode(lo, rawOf.get(lo)!);
+  const b = decode(hi, rawOf.get(hi)!);
   if (!a || !b) return null;
   const frequencies: Record<string, PreflopHandActionMix> = {};
   for (let h = 0; h < PREFLOP_HAND_CLASSES.length; h += 1) {
@@ -222,6 +256,7 @@ export function lookupPreflopLadder(q: PreflopLadderQuery): PreflopLadderResult 
   }
   return {
     derivation,
+    allIn: isLastAllIn(rawOf.get(lo)!),
     lowStackBb: lo.config.stackBb,
     highStackBb: hi.config.stackBb,
     weightHigh: t,

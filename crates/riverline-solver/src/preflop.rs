@@ -9,7 +9,8 @@
 //!   without a decision (no cold 4-bets, no caller reply to a squeeze). Limps are off unless
 //!   `allow_limp` is set.
 //! - A pot that reaches a flop is shared between the two players in proportion to
-//!   `equity x realization`, normalized so the pot is conserved before rake.
+//!   `equity x realization`, normalized so the pot is conserved before rake. Realization depends on
+//!   position and, through `eqr_spread`, on the hand class.
 //! - Card removal between two hands is exact (the 169x169 conditionals); between more than two
 //!   hands it is ignored.
 
@@ -51,6 +52,9 @@ pub struct PreflopConfig {
     /// Equity realization of the player in position / out of position when stack is behind.
     pub eqr_ip: f64,
     pub eqr_oop: f64,
+    /// How strongly realization depends on the hand itself (see `hand_realization`); 0 gives every
+    /// hand the same share of its equity.
+    pub eqr_spread: f64,
     pub iterations: u32,
 }
 
@@ -74,6 +78,7 @@ impl Default for PreflopConfig {
             rake_cap_bb: 0.0,
             eqr_ip: 1.0,
             eqr_oop: 1.0,
+            eqr_spread: 0.0,
             iterations: 400,
         }
     }
@@ -384,6 +389,9 @@ fn narrow_to_the_raisers(s: &mut St, p: usize) {
 /// third of the iteration count).
 const UNREACHED_SUM: f64 = 0.5;
 
+/// Suffix on a raiser's position in an exported spot when that raise was all in.
+pub const ALL_IN_MARK: char = '!';
+
 fn initial_state(cfg: &PreflopConfig) -> St {
     let n = cfg.n_players;
     let mut invest = [0.0; MAX_SEATS];
@@ -414,6 +422,37 @@ enum Pair {
     Even,
 }
 
+/// Relative share of its equity a hand class can collect after the flop: suited and connected hands
+/// more, offsuit and gapped low hands less. These are this project's assumptions, not measurements.
+pub fn hand_realization(class: usize, spread: f64) -> f64 {
+    let label = HAND_CLASS_LABELS[class].as_bytes();
+    let rank = |c: u8| "23456789TJQKA".bytes().position(|r| r == c).unwrap_or(0) as i32;
+    let (high, low) = (rank(label[0]), rank(label[1]));
+    if high == low {
+        return 1.0;
+    }
+    let suited = label[2] == b's';
+    // Two cards of ten or higher make strong top pairs whatever their suits.
+    if low >= 8 {
+        return (1.0 + spread * if suited { 0.04 } else { -0.01 }).max(0.3);
+    }
+    let suited = if suited { 0.08 } else { -0.08 };
+    let gap = match high - low - 1 {
+        0 => 0.0,
+        1 => -0.02,
+        2 => -0.04,
+        _ => -0.08,
+    };
+    // Ace and king high make strong pairs; a nine or lower rarely does.
+    let top = match high {
+        12 => 0.04,
+        11 => 0.02,
+        h if h <= 7 => -0.04,
+        _ => 0.0,
+    };
+    (1.0 + spread * (suited + gap + top)).max(0.3)
+}
+
 struct Matrices {
     /// `ms[pair][i * NC + j] = p_cond(i, j) * share(i, j)`.
     ms: HashMap<Pair, Vec<f64>>,
@@ -431,7 +470,11 @@ fn build_matrices(cfg: &PreflopConfig) -> Matrices {
         for i in 0..NC {
             for j in 0..NC {
                 let e = t.eq[i * NC + j];
-                let share = e * ri / (e * ri + (1.0 - e) * rj).max(1e-12);
+                // With no stack behind nothing is left to realize.
+                let spread = if pair == Pair::Even { 0.0 } else { cfg.eqr_spread };
+                let mine = ri * hand_realization(i, spread);
+                let theirs = rj * hand_realization(j, spread);
+                let share = e * mine / (e * mine + (1.0 - e) * theirs).max(1e-12);
                 m[i * NC + j] = t.p_cond[i * NC + j] * share;
             }
         }
@@ -878,8 +921,12 @@ impl PreflopSolution {
         }
         let only_folds_and_raises = path.iter().all(|(_, a)| matches!(a, Act::Fold | Act::Raise(_) | Act::AllIn));
         if only_folds_and_raises && nd.acts.len() >= 2 {
-            let raisers: Vec<usize> =
-                path.iter().filter(|(_, a)| matches!(a, Act::Raise(_) | Act::AllIn)).map(|(p, _)| *p).collect();
+            let raises: Vec<(usize, bool)> = path
+                .iter()
+                .filter(|(_, a)| matches!(a, Act::Raise(_) | Act::AllIn))
+                .map(|(p, a)| (*p, matches!(a, Act::AllIn)))
+                .collect();
+            let raisers: Vec<usize> = raises.iter().map(|(p, _)| *p).collect();
             // A cold player facing two or more raises is never asked about (the app refuses those
             // spots), so only the player who was re-raised is exported for 3-bets and beyond.
             let asked = raisers.len() < 2 || raisers[raisers.len() - 2] == nd.player as usize;
@@ -890,7 +937,14 @@ impl PreflopSolution {
                     history: nd.history.clone(),
                     seat: nd.player as usize,
                     position: labels.get(nd.player as usize).cloned().unwrap_or_default(),
-                    raisers: raisers.iter().map(|r| labels.get(*r).cloned().unwrap_or_default()).collect(),
+                    // An all-in raise is marked, or its spot would share a name with the sized raise.
+                    raisers: raises
+                        .iter()
+                        .map(|(r, all_in)| {
+                            let label = labels.get(*r).cloned().unwrap_or_default();
+                            if *all_in { format!("{label}{ALL_IN_MARK}") } else { label }
+                        })
+                        .collect(),
                     actions: nd.acts.iter().map(Act::token).collect(),
                     freq_u8: quantize(&mix),
                 });
@@ -1004,6 +1058,20 @@ mod tests {
     }
 
     #[test]
+    fn every_exported_spot_has_its_own_name_even_where_a_jam_and_a_raise_are_both_open() {
+        let cfg = PreflopConfig { n_players: 3, stack_bb: 20.0, iterations: 20, ..PreflopConfig::default() };
+        let sol = solve_preflop(&cfg).unwrap();
+        let labels: Vec<String> = ["BTN", "SB", "BB"].iter().map(|s| s.to_string()).collect();
+        let spots = sol.export_spots(&labels);
+        let mut seen = std::collections::HashSet::new();
+        for s in &spots {
+            assert!(seen.insert((s.kind, s.position.clone(), s.raisers.clone())), "twice: {} {} {:?}", s.kind, s.position, s.raisers);
+        }
+        assert!(spots.iter().any(|s| s.raisers == vec!["BTN".to_string()]));
+        assert!(spots.iter().any(|s| s.raisers == vec!["BTN!".to_string()]));
+    }
+
+    #[test]
     fn after_a_re_raise_only_the_two_raisers_decide_and_aces_re_raise() {
         let cfg = PreflopConfig { n_players: 3, stack_bb: 30.0, iterations: 300, ..PreflopConfig::default() };
         let sol = solve_preflop(&cfg).unwrap();
@@ -1027,5 +1095,18 @@ mod tests {
         assert_eq!(vs_three.player, 0);
         let fold = vs_three.actions.iter().position(|a| matches!(a, Act::Fold)).unwrap();
         assert!(vs_three.freq[fold][class("72o")] > 0.9, "72o folds {}", vs_three.freq[fold][class("72o")]);
+    }
+
+    #[test]
+    fn hand_dependent_realization_makes_the_big_blind_fold_more() {
+        assert!(hand_realization(class("72o"), 2.0) < hand_realization(class("T9s"), 2.0));
+        assert_eq!(hand_realization(class("88"), 2.0), 1.0);
+        assert_eq!(hand_realization(class("72o"), 0.0), 1.0);
+        let fold_pct = |eqr_spread: f64| {
+            let cfg = PreflopConfig { n_players: 2, stack_bb: 100.0, eqr_ip: 1.06, eqr_oop: 0.88, eqr_spread, hu_open_size_bb: 2.5, iterations: 300, ..PreflopConfig::default() };
+            let sol = solve_preflop(&cfg).unwrap();
+            sol.action_pct("r2.5", 0).unwrap()
+        };
+        assert!(fold_pct(2.0) > fold_pct(0.0) + 5.0, "{} vs {}", fold_pct(2.0), fold_pct(0.0));
     }
 }

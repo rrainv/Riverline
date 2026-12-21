@@ -34,6 +34,10 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// How strongly the hand itself changes realization (`hand_realization`). Chosen so the big blind's
+/// defence is not absurdly wide; an assumption, not a measurement.
+const REALIZATION_SPREAD: f64 = 2.0;
+
 /// Sizes and realization by depth. The realization constants are the ones of the older tables
 /// (`preflop-eqr.ts`); they are replaced by the closed-loop calibration (design step 2.4).
 fn ladder_config(job: &Job, iterations: u32) -> PreflopConfig {
@@ -57,6 +61,7 @@ fn ladder_config(job: &Job, iterations: u32) -> PreflopConfig {
         rake_cap_bb: if job.format == "cash" { 2.5 } else { 0.0 },
         eqr_ip: if deep { 1.06 } else { 1.05 },
         eqr_oop: if deep { 0.88 } else { 0.90 },
+        eqr_spread: REALIZATION_SPREAD,
         iterations,
     }
 }
@@ -81,10 +86,10 @@ struct Out {
 fn fragment(o: &Out) -> String {
     let mut json = String::new();
     json.push_str(&format!(
-        "{{\"tableSize\":{},\"format\":\"{}\",\"stackBb\":{},\"rakePct\":{},\"rakeCapBb\":{},\"bbAnteBb\":{},\"openBb\":{},\"sbOpenBb\":{},\"huOpenBb\":{},\"threeBetIpMult\":{},\"threeBetOopMult\":{},\"fourBetMult\":{},\"eqrIp\":{},\"eqrOop\":{},\"iterations\":{},\"nodes\":{},\"exploitabilityBb\":{},\"spots\":[",
+        "{{\"tableSize\":{},\"format\":\"{}\",\"stackBb\":{},\"rakePct\":{},\"rakeCapBb\":{},\"bbAnteBb\":{},\"openBb\":{},\"sbOpenBb\":{},\"huOpenBb\":{},\"threeBetIpMult\":{},\"threeBetOopMult\":{},\"fourBetMult\":{},\"eqrIp\":{},\"eqrOop\":{},\"eqrSpread\":{},\"iterations\":{},\"nodes\":{},\"exploitabilityBb\":{},\"spots\":[",
         o.job.n, o.job.format, num(o.job.stack), num(o.cfg.rake_pct), num(o.cfg.rake_cap_bb),
         num(o.cfg.bb_ante_bb), num(o.cfg.open_size_bb), num(o.cfg.sb_open_size_bb), num(o.cfg.hu_open_size_bb),
-        num(o.cfg.three_bet_ip), num(o.cfg.three_bet_oop), num(o.cfg.four_bet), num(o.cfg.eqr_ip), num(o.cfg.eqr_oop),
+        num(o.cfg.three_bet_ip), num(o.cfg.three_bet_oop), num(o.cfg.four_bet), num(o.cfg.eqr_ip), num(o.cfg.eqr_oop), num(o.cfg.eqr_spread),
         o.cfg.iterations, o.nodes, num(o.exploitability)
     ));
     for (si, s) in o.spots.iter().enumerate() {

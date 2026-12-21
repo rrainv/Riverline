@@ -19,6 +19,7 @@ fn main() {
             "--iters" => { i += 1; cfg.iterations = args[i].parse().unwrap(); }
             "--rake" => { i += 1; cfg.rake_pct = args[i].parse().unwrap(); cfg.rake_cap_bb = 3.0; }
             "--nodes-only" => { nodes_only = true; }
+            "--spread" => { i += 1; cfg.eqr_spread = args[i].parse().unwrap(); }
             "--history" => { i += 1; histories.push(args[i].clone()); }
             "--bb-ante" => { i += 1; cfg.bb_ante_bb = args[i].parse().unwrap(); }
             other => { eprintln!("unknown flag {other}"); std::process::exit(1); }

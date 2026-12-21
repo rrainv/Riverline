@@ -97,6 +97,11 @@ const LADDER_KIND: Partial<Record<PreflopSpotClass, PreflopLadderKind>> = {
   preflop_facing_4bet: 'facing_4bet',
 };
 
+/** A raise of most of the stack is played as all in. */
+function isAllInSize(sizeBb: number | null | undefined, stackBb: number): boolean {
+  return sizeBb != null && sizeBb >= 0.8 * stackBb;
+}
+
 /** The ladder names the heads-up button as the small blind. */
 function ladderPosition(tableSize: number, position: string): string {
   return tableSize === 2 && position === 'BTN' ? 'SB' : position;
@@ -153,6 +158,10 @@ function ladderResult(
     kind,
     position: ladderPosition(tableSize, query.position),
     raisers: raisers.map((r) => ladderPosition(tableSize, r)),
+    lastRaiseAllIn: isAllInSize(
+      kind === 'facing_open' ? query.openSizeBb : kind === 'facing_3bet' ? query.threeBetSizeBb : null,
+      query.stackDepthBb,
+    ),
   });
   if (!hit) return null;
   const poolFoldShift = poolStyle === 'loose_calling' ? -0.05 : poolStyle === 'tight_passive' ? 0.05 : 0;
@@ -171,7 +180,7 @@ function ladderResult(
   }
   const solvedOpenBb = hit.openBb;
   const openBb = query.openSizeBb ?? solvedOpenBb;
-  const priceAdjusted = kind === 'facing_open' && Math.abs(openBb - solvedOpenBb) > OPEN_SIZE_TOLERANCE_BB;
+  const priceAdjusted = kind === 'facing_open' && !hit.allIn && Math.abs(openBb - solvedOpenBb) > OPEN_SIZE_TOLERANCE_BB;
   if (priceAdjusted) {
     adjustForOpenSize(frequencies, openBb, solvedOpenBb);
     closeCallHandClasses.length = 0;
