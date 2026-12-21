@@ -59,3 +59,8 @@
 - The owner can run each of the five tours start to finish, in Firefox, at 1920×1080 and 1366×768, in EN, RU and HE.
 - `npm run typecheck`, `test`, `golden`, `check:raw`, `lint`, `knip`, `check:copy` pass, plus `audit:layout` and `audit:theme` on the affected rooms (output in the report).
 - `docs/STATE.md` updated. `DECISIONS.md` gets one line for the dot pattern and the tutorial-data rule.
+
+## Built (2026-12-21)
+- All five tours, Learn Guides, Help, Show me, palette, dots and the 7-step welcome with a chooser.
+- Changed from the plan: the Game night tour creates no practice night (the night log is append-only, so a practice night could only be archived, not discarded); it ends on New night instead.
+- Not done: audit sweeps of tour states (the audits run with no tour open); the first Deal step's card covers the felt it describes.

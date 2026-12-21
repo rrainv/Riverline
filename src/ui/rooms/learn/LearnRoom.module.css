@@ -925,3 +925,52 @@
   justify-content: space-between;
   gap: var(--sp-2);
 }
+
+/* Guided tours list: one quiet row per tour, the whole row starts it. */
+.guideList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.guideRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  inline-size: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+
+.guideRow:hover {
+  background: var(--hover);
+}
+
+.guideRow:active {
+  border-color: var(--accent);
+}
+
+.guideRow:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.guideName {
+  font-size: var(--fs-small);
+  font-weight: var(--head-w);
+}
+
+.guideSummary {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-snug);
+  color: var(--text2);
+}

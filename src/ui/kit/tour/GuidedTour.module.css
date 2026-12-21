@@ -338,3 +338,54 @@
 :global([data-motion='reduced']) .tryIt {
   animation: none;
 }
+
+/* Next-tour chooser: quiet rows, the whole row starts the tour. */
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: cardIn var(--dur-2) var(--ease-out) both;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  inline-size: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line2);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+
+.choice:hover {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+
+.choice:active {
+  border-color: var(--accent);
+}
+
+.choice:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.choiceLabel {
+  font-size: var(--fs-small);
+  font-weight: var(--head-w);
+}
+
+.choiceDetail {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-snug);
+  color: var(--text2);
+}

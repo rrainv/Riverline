@@ -1,4 +1,5 @@
 import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
+import { emitTourEvent } from '../onboarding/onboardingPrefs';
 import { createLruCache } from '../cache/lruCache';
 import { computeDesktopRunouts, isTauriDesktop } from '../desktop/desktopBridge';
 import {
@@ -897,6 +898,7 @@ export function createEquityStore(options: {
     }
     reconditionRangesAgainstBoardAndHands();
     triggerRecompute();
+    emitTourEvent('equity.playerAdded');
     return true;
   }
 

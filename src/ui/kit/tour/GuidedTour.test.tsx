@@ -3,7 +3,8 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initAppearance } from '../../../domain/appearance';
 import { activeRouteSignal } from '../../../domain/shellState';
-import { WELCOME_TOUR } from '../../tours/welcomeTour';
+import { activeTourSignal } from '../../../domain/onboarding/onboardingPrefs';
+import { TOURS } from '../../tours/featureTours';
 import { GuidedTour, type TourDefinition } from './GuidedTour';
 
 function buttonByText(text: string): HTMLButtonElement {
@@ -26,9 +27,9 @@ describe('GuidedTour', () => {
     host.remove();
   });
 
-  it('opens with the Lamp introducing itself and walks beat by beat into other rooms', () => {
+  it('opens with the Lamp introducing itself and moves through its chapters', () => {
     act(() => {
-      render(<GuidedTour tour={WELCOME_TOUR} event={null} onClose={() => undefined} />, host);
+      render(<GuidedTour tour={TOURS.welcome} event={null} onClose={() => undefined} />, host);
     });
     const dialog = () => document.querySelector('[role="dialog"]');
     expect(dialog()?.textContent).toContain('Hello, I am the Lamp');
@@ -36,19 +37,20 @@ describe('GuidedTour', () => {
     act(() => buttonByText('Next').click());
     expect(dialog()?.textContent).toContain('How I talk about numbers');
 
-    // Jump to the Solver chapter through its chapter button.
-    const solverChapter = document.querySelector('button[aria-label="Solver"]') as HTMLButtonElement;
-    act(() => solverChapter.click());
+    // Jump to the Home chapter through its chapter button.
+    activeRouteSignal.value = 'review';
+    const homeChapter = document.querySelector('button[aria-label="Home"]') as HTMLButtonElement;
+    act(() => homeChapter.click());
     const current = document.querySelector('button[aria-current="step"]');
-    expect(current?.getAttribute('aria-label')).toBe('Solver');
-    expect(activeRouteSignal.value).toBe('strategy');
-    expect(dialog()?.textContent).toContain('1 / 5');
+    expect(current?.getAttribute('aria-label')).toBe('Home');
+    expect(activeRouteSignal.value).toBe('home');
+    expect(dialog()?.textContent).toContain('1 / 2');
   });
 
   it('colours card text in the Lamp line and closes on Escape', () => {
     const onClose = vi.fn();
     act(() => {
-      render(<GuidedTour tour={WELCOME_TOUR} event={null} onClose={onClose} />, host);
+      render(<GuidedTour tour={TOURS.welcome} event={null} onClose={onClose} />, host);
     });
     act(() => (document.querySelector('button[aria-label="Getting around"]') as HTMLButtonElement).click());
     const hearts = Array.from(document.querySelectorAll('[role="dialog"] bdi')).filter(
@@ -62,15 +64,24 @@ describe('GuidedTour', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('finishes with Start studying on the last beat', () => {
+  it('ends with a choice of feature tour, or Start studying', () => {
     const onClose = vi.fn();
     act(() => {
-      render(<GuidedTour tour={WELCOME_TOUR} event={null} onClose={onClose} />, host);
+      render(<GuidedTour tour={TOURS.welcome} event={null} onClose={onClose} />, host);
     });
-    act(() => (document.querySelector('button[aria-label="Ready"]') as HTMLButtonElement).click());
+    act(() => (document.querySelector('button[aria-label="Pick a tour"]') as HTMLButtonElement).click());
+    const choice = Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) =>
+      b.textContent?.startsWith('Deal a hand'),
+    ) as HTMLButtonElement | undefined;
+    expect(choice).toBeDefined();
+    act(() => choice!.click());
+    expect(activeTourSignal.value).toBe('deal-hand');
+    activeTourSignal.value = null;
+
     act(() => buttonByText('Start studying').click());
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
   it('waits on a do-step until the room reports that action, then moves on', () => {
     const entered = vi.fn();
     const tour: TourDefinition = {

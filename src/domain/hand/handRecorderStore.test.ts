@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryStudyBackend, createStudyRepository } from '../storage';
 import { createEngineClient } from '../../engine-api';
+import { activeTourSignal } from '../onboarding/onboardingPrefs';
+import { computeMyPlayReport } from '../review/myPlayAnalytics';
 import { createHandRecorderStore } from './handRecorderStore';
 
 describe('handRecorderStore', () => {
@@ -297,6 +299,26 @@ describe('handRecorderStore', () => {
     expect(store.startingStackBbSignal.value).toBe(50);
 
     store.dispose();
+    engine.dispose();
+  });
+
+  it('keeps a hand saved inside the Record tour out of Observed Play (C2)', async () => {
+    const engine = createEngineClient({ mode: 'inline' });
+    const repo = createStudyRepository(createMemoryStudyBackend());
+    const store = createHandRecorderStore({ engine, repository: repo, autoLoadSaved: false });
+    store.setInputMode('shorthand');
+    store.setShorthandDraft('f f f r2.5 f c / Kh9s4d / x b4 c');
+    expect(store.applyShorthandLine()).toBe(true);
+
+    activeTourSignal.value = 'record-review';
+    const example = await store.saveCurrentHand();
+    activeTourSignal.value = null;
+    const real = await store.saveCurrentHand();
+
+    expect(example.payload.excludedFromObservedPlay).toBe(true);
+    expect(example.payload.handNote).toContain('Example');
+    expect(real.payload.excludedFromObservedPlay).toBeUndefined();
+    expect(computeMyPlayReport([example]).totalHands).toBe(0);
     engine.dispose();
   });
 });

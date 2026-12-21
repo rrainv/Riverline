@@ -72,7 +72,7 @@ export const welcomeOpenSignal = signal<boolean>(shouldAutoOpenWelcome());
  * Guided tours. `welcome` is the first-run walkthrough; the others are short feature
  * tours a user starts from a room ("Show me"), the Help button or the palette.
  */
-export type TourId = 'welcome' | 'deal-hand' | 'solve-spot';
+export type TourId = 'welcome' | 'deal-hand' | 'solve-spot' | 'record-review' | 'equity-ranges' | 'game-night';
 
 export const activeTourSignal = signal<TourId | null>(null);
 
@@ -91,6 +91,8 @@ export function emitTourEvent(name: string): void {
 }
 
 export function startTour(id: TourId): void {
+  // Leaving the welcome walkthrough for a feature tour counts as finishing it.
+  if (activeTourSignal.value === 'welcome') saveOnboardingState({ tourCompleted: true });
   welcomeOpenSignal.value = false;
   tourEventSignal.value = null;
   activeTourSignal.value = id;

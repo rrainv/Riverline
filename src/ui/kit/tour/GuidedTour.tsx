@@ -26,6 +26,15 @@ export interface TourStep {
   readonly waitFor?: string;
   /** Runs whenever the step opens (navigation, loading the example). */
   readonly enter?: () => void;
+  /** Options shown under the text (for example, which tour to take next). */
+  readonly choices?: () => readonly TourChoice[];
+}
+
+export interface TourChoice {
+  readonly id: string;
+  readonly label: string;
+  readonly detail?: string;
+  readonly onSelect: () => void;
 }
 
 export interface TourDefinition {
@@ -400,6 +409,17 @@ export function GuidedTour({ tour, event, onClose }: GuidedTourProps) {
               </p>
             </div>
           </div>
+
+          {step.choices && typed.done && (
+            <div className={styles.choices} role="group" aria-label={step.title()}>
+              {step.choices().map((choice) => (
+                <button key={choice.id} type="button" className={styles.choice} onClick={choice.onSelect}>
+                  <span className={styles.choiceLabel}>{choice.label}</span>
+                  {choice.detail && <span className={styles.choiceDetail}>{choice.detail}</span>}
+                </button>
+              ))}
+            </div>
+          )}
 
           {tryIt && typed.done && (
             <p className={cx(styles.tryIt, waiting && styles.tryItWaiting)} aria-live="polite">

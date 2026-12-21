@@ -1,4 +1,5 @@
 import { computed, effect, signal } from '@preact/signals';
+import { emitTourEvent } from '../onboarding/onboardingPrefs';
 import {
   EQUITY_REQUEST_SCHEMA_VERSION,
   getSharedEngineClient,
@@ -796,6 +797,7 @@ export function createReviewStore(options: CreateReviewStoreOptions = {}): Revie
   });
 
   function openSavedHand(record: SavedHandRecord): void {
+    emitTourEvent('review.opened');
     activeRecordSignal.value = record;
     replayBaseRecordSignal.value = record;
     const snap = buildReviewReplaySession(

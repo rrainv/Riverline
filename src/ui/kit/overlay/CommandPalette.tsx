@@ -40,13 +40,13 @@ export interface CommandPaletteItem {
 
 const GROUP_ORDER: readonly CommandPaletteGroup[] = [
   'spot',
+  'guides',
   'recent',
   'rooms',
   'hands',
   'matchups',
   'concepts',
   'nights',
-  'guides',
 ];
 
 function renderHighlightedLabel(label: string, rawQuery: string): ComponentChildren {

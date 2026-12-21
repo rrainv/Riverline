@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { startTour } from '../../../domain/onboarding/onboardingPrefs';
 import {
   computeBetSizingEvRows,
   computeHeroOutsAnalysis,
@@ -620,6 +621,7 @@ export function EquityRoom({
                 mood={mood}
                 accent={accent}
                 eyebrow={loc('Equity Teacher', 'Наставник · Эквити', 'מורה · אקוויטי')}
+                showMe={{ label: t('tour.showMe'), onClick: () => startTour('equity-ranges') }}
                 message={message}
                 bullets={bullets}
                 compact
@@ -628,7 +630,7 @@ export function EquityRoom({
           })()}
           <div className={styles.mainGrid}>
           <div className={styles.column}>
-            <Panel>
+            <Panel tourAnchor="equity-rows">
               <div className={styles.playersScrollBox}>
                 <EquityList rowKeys={players.map((p) => p.id)}>
                 {players.map((entry) => {
@@ -961,7 +963,7 @@ export function EquityRoom({
                 </EquityList>
               </div>
 
-              <div className={styles.addPlayerBox}>
+              <div className={styles.addPlayerBox} data-tour="equity-add">
                 <TextField
                   value={draftInput}
                   onValueChange={(next) => store.setDraftInput(next)}
@@ -1017,7 +1019,7 @@ export function EquityRoom({
               </div>
             </Panel>
 
-            <Panel title={t('equity.riverDist.heading')}>
+            <Panel tourAnchor="equity-board" title={t('equity.riverDist.heading')}>
               <div className={styles.boardBand}>
                 <div className={styles.boardRow}>
                   <div className={styles.boardFeltStrip} data-audit-allow="true">

@@ -1,12 +1,40 @@
-import { loadStrategyStore, loadTrainingStore } from '../../domain/lazyStores';
-import type { TourId } from '../../domain/onboarding/onboardingPrefs';
+import {
+  loadEquityStore,
+  loadHandStore,
+  loadStrategyStore,
+  loadTrainingStore,
+} from '../../domain/lazyStores';
+import { startTour, type TourId } from '../../domain/onboarding/onboardingPrefs';
 import { navigateTo, type RouteId } from '../../domain/shellState';
 import { t } from '../../i18n';
 import type { TourDefinition } from '../kit/tour/GuidedTour';
-import { WELCOME_TOUR } from './welcomeTour';
+import { buildWelcomeTour } from './welcomeTour';
 
 const dealSection = () => t('tour.deal.name');
 const solveSection = () => t('tour.solve.name');
+const recordSection = () => t('tour.record.name');
+const equitySection = () => t('tour.equity.name');
+const nightsSection = () => t('tour.nights.name');
+
+/** A short example hand for the default seat (button): folds to your raise, the big blind calls, check, bet, call. */
+const EXAMPLE_HAND_LINE = 'f f f r2.5 f c / Kh9s4d / x b4 c';
+
+/** Opens the recorder in typed mode with the example line waiting to be applied. */
+function loadExampleHand(): void {
+  navigateTo('hand');
+  void loadHandStore().then((rec) => {
+    rec.resetHand();
+    rec.setActiveSideTab('record');
+    rec.setInputMode('shorthand');
+    rec.setShorthandDraft(EXAMPLE_HAND_LINE);
+  });
+}
+
+/** Opens Equity with a range typed in the add-player box. */
+function loadEquityRange(): void {
+  navigateTo('equity');
+  void loadEquityStore().then((eq) => eq.setDraftInput('top 15%'));
+}
 
 /** Opens Play's solver table, where every hand is a spot from a real solve. */
 function openSolverTable(): void {
@@ -122,10 +150,144 @@ const SOLVE_SPOT_TOUR: TourDefinition = {
   ],
 };
 
+const RECORD_REVIEW_TOUR: TourDefinition = {
+  id: 'record-review',
+  steps: [
+    {
+      section: recordSection,
+      targets: ['recorder-shorthand'],
+      mood: 'speaking',
+      title: () => t('tour.record.s1.title'),
+      say: () => t('tour.record.s1.say'),
+      enter: loadExampleHand,
+    },
+    {
+      section: recordSection,
+      targets: ['recorder-shorthand'],
+      mood: 'curious',
+      title: () => t('tour.record.s2.title'),
+      say: () => t('tour.record.s2.say'),
+      tryIt: () => t('tour.record.s2.try'),
+      waitFor: 'recorder.applied',
+    },
+    {
+      section: recordSection,
+      targets: ['recorder-save'],
+      mood: 'curious',
+      title: () => t('tour.record.s3.title'),
+      say: () => t('tour.record.s3.say'),
+      tryIt: () => t('tour.record.s3.try'),
+      waitFor: 'recorder.saved',
+    },
+    {
+      section: recordSection,
+      targets: ['recorder-open-review'],
+      mood: 'curious',
+      title: () => t('tour.record.s4.title'),
+      say: () => t('tour.record.s4.say'),
+      tryIt: () => t('tour.record.s4.try', { button: t('review.actions.openReview') }),
+      waitFor: 'review.opened',
+    },
+    {
+      section: recordSection,
+      targets: ['review-table', 'panel'],
+      mood: 'thinking',
+      title: () => t('tour.record.s5.title'),
+      say: () => t('tour.record.s5.say'),
+    },
+    {
+      section: recordSection,
+      targets: ['teacher', 'tier'],
+      mood: 'celebrating',
+      title: () => t('tour.record.s6.title'),
+      say: () => t('tour.record.s6.say'),
+    },
+  ],
+};
+
+const EQUITY_TOUR: TourDefinition = {
+  id: 'equity-ranges',
+  steps: [
+    {
+      section: equitySection,
+      targets: ['equity-rows'],
+      mood: 'speaking',
+      title: () => t('tour.equity.s1.title'),
+      say: () => t('tour.equity.s1.say'),
+      enter: loadEquityRange,
+    },
+    {
+      section: equitySection,
+      targets: ['equity-add'],
+      mood: 'curious',
+      title: () => t('tour.equity.s2.title'),
+      say: () => t('tour.equity.s2.say'),
+      tryIt: () => t('tour.equity.s2.try', { button: t('equity.input.addBtn') }),
+      waitFor: 'equity.playerAdded',
+    },
+    {
+      section: equitySection,
+      targets: ['equity-rows'],
+      mood: 'thinking',
+      title: () => t('tour.equity.s3.title'),
+      say: () => t('tour.equity.s3.say'),
+    },
+    {
+      section: equitySection,
+      targets: ['equity-board'],
+      mood: 'celebrating',
+      title: () => t('tour.equity.s4.title'),
+      say: () => t('tour.equity.s4.say'),
+    },
+  ],
+};
+
+const GAME_NIGHT_TOUR: TourDefinition = {
+  id: 'game-night',
+  steps: [
+    {
+      section: nightsSection,
+      targets: ['nights-guide', 'nights-tabs'],
+      mood: 'speaking',
+      title: () => t('tour.nights.s1.title'),
+      say: () => t('tour.nights.s1.say'),
+      enter: () => navigateTo('nights'),
+    },
+    {
+      section: nightsSection,
+      targets: ['nights-tabs', 'subnav'],
+      mood: 'thinking',
+      title: () => t('tour.nights.s2.title'),
+      say: () => t('tour.nights.s2.say'),
+    },
+    {
+      section: nightsSection,
+      targets: ['nights-tabs', 'subnav'],
+      mood: 'thinking',
+      title: () => t('tour.nights.s3.title'),
+      say: () => t('tour.nights.s3.say'),
+    },
+    {
+      section: nightsSection,
+      targets: ['nights-new'],
+      mood: 'celebrating',
+      title: () => t('tour.nights.s4.title'),
+      say: () => t('tour.nights.s4.say'),
+      tryIt: () => t('tour.nights.s4.try', { button: t('nights.actions.newNight') }),
+      waitFor: 'nights.createOpened',
+    },
+  ],
+};
+
 export const TOURS: Readonly<Record<TourId, TourDefinition>> = {
-  welcome: WELCOME_TOUR,
+  welcome: buildWelcomeTour(() =>
+    GUIDES.map((g) => ({ id: g.id, label: g.name(), detail: g.summary(), onSelect: () => startTour(g.id) })),
+  ),
   'deal-hand': DEAL_HAND_TOUR,
   'solve-spot': SOLVE_SPOT_TOUR,
+  'record-review': RECORD_REVIEW_TOUR,
+  'equity-ranges': EQUITY_TOUR,
+  'game-night': GAME_NIGHT_TOUR,
 };
 
 /** Feature tours a user can pick (the welcome tour is reached from Settings). */
@@ -139,4 +301,7 @@ export interface GuideEntry {
 export const GUIDES: readonly GuideEntry[] = [
   { id: 'deal-hand', route: 'training', name: () => t('tour.deal.name'), summary: () => t('tour.deal.summary') },
   { id: 'solve-spot', route: 'strategy', name: () => t('tour.solve.name'), summary: () => t('tour.solve.summary') },
+  { id: 'record-review', route: 'hand', name: () => t('tour.record.name'), summary: () => t('tour.record.summary') },
+  { id: 'equity-ranges', route: 'equity', name: () => t('tour.equity.name'), summary: () => t('tour.equity.summary') },
+  { id: 'game-night', route: 'nights', name: () => t('tour.nights.name'), summary: () => t('tour.nights.summary') },
 ];

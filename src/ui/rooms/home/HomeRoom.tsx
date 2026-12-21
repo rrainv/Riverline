@@ -564,7 +564,7 @@ export function HomeRoom({
 
           <div className={styles.doors}>
             {/* Door 1: Play now. Needs no recorded hands. */}
-            <Panel label={t('home.door.play.label')} title={t('home.door.play.title')}>
+            <Panel label={t('home.door.play.label')} title={t('home.door.play.title')} tourAnchor="home-play">
               <div className={styles.doorBody}>
                 <button
                   type="button"
@@ -674,6 +674,7 @@ export function HomeRoom({
 
             {/* Door 2: Your hands. Record, review, drill. */}
             <Panel
+              tourAnchor="home-hands"
               label={t('home.door.hands.label')}
               title={primaryStepContent ? primaryStepContent.title : t('home.firstVisit.title')}
             >
