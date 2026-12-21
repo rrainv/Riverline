@@ -92,7 +92,7 @@ describe('solveFlopBaseline and judgeFlopDecision', () => {
   const rootStrategy = (na: number, n: number) => {
     const s = new Array<number>(na * n).fill(0);
     for (let i = 0; i < n; i += 1) {
-      s[0 * n + i] = 0.6;
+      s[i] = 0.6;
       s[1 * n + i] = 0.4;
     }
     return s;
