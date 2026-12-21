@@ -1902,8 +1902,13 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       actor: posByPlayer.get(a.playerId) ?? a.playerId,
                       isHero: a.playerId === record.payload.heroPlayerId,
                       action: a.submittedAction.type as HandStoryFacts['actions'][number]['action'],
-                      amountBb:
-                        a.committedMilliBb > 0 ? a.committedMilliBb / 1000 : undefined,
+                      // A raise reads as "raise to" (the street total), like the decision list; a call is
+                      // the chips it added.
+                      amountBb: (() => {
+                        const raiseLike = ['bet', 'raise', 'all_in'].includes(a.submittedAction.type);
+                        const chips = raiseLike ? a.streetContributionAfterMilliBb : a.committedMilliBb;
+                        return chips > 0 ? chips / 1000 : undefined;
+                      })(),
                     }));
                   const story = realizeHandStory(
                     {
