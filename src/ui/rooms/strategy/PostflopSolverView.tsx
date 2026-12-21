@@ -1639,7 +1639,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 {inspection && inspection.actions.length > 0 && (() => {
                   const sortedActs = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
                   const topAct = sortedActs[0]!;
-                  const secondAct = sortedActs[1];
                   const potBbVal = solver.potBbSignal.value;
                   const stackBbVal = solver.effectiveStackBbSignal.value;
                   return (
@@ -1650,9 +1649,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                           heroHand: selectedHandClass ?? (inspection.player === 0 ? 'OOP range' : 'IP range'),
                           potBb: potBbVal,
                           spr: potBbVal > 0 ? stackBbVal / potBbVal : undefined,
-                          chosenAction: secondAct ? localizeSolverLabel(secondAct.label) : localizeSolverLabel(topAct.label),
+                          chosenAction: localizeSolverLabel(topAct.label),
                           bestAction: localizeSolverLabel(topAct.label),
-                          evGapBb: 0,
                           measuredErrorBb: (evSummary?.exploitabilityPctPot ?? 0.5) * potBbVal * 0.01,
                           tier: street === 'river' || street === 'turn' ? 'verified' : 'estimated',
                           bestActionFreqPct: topAct.frequency * 100,

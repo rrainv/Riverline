@@ -24,9 +24,13 @@ export interface DecisionFacts {
   readonly potBb: number;
   readonly spr?: number;
   readonly chosenAction: string;
-  readonly bestAction: string;
-  /** Positive = Hero lost this much EV (in BB) vs bestAction. 0 = matched bestAction. */
-  readonly evGapBb: number;
+  /** The baseline's preferred action. Absent when nothing was solved for this decision. */
+  readonly bestAction?: string;
+  /**
+   * Positive = Hero lost this much EV (in BB) vs bestAction. 0 = matched bestAction. Absent when the
+   * two actions were never compared: then no verdict may be given, only facts.
+   */
+  readonly evGapBb?: number;
   /** Measured error floor (in BB) for this spot class (0 for exact river/pushfold, ~0.01*pot for verified turn/flop). */
   readonly measuredErrorBb: number;
   readonly tier: EvidenceTier;
@@ -49,6 +53,7 @@ export interface GatedClaim {
   readonly tier: EvidenceTier;
   readonly reasonCode:
     | 'unavailable_tier'
+    | 'no_comparison'
     | 'insufficient_samples'
     | 'within_error_band'
     | 'close_mix'

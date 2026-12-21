@@ -5,13 +5,15 @@ import type { DecisionFacts, GatedClaim } from './facts';
  * NL-F2: Deterministic Claim Gate.
  *
  * Enforces SOLVER_AMBITIONS §2.10:
+ * - Never claims a mistake, a preference or closeness when the actions were not compared.
  * - Never claims a mistake or directional preference when the tier is `unavailable`,
  *   when sample size is below `minSamples`, or when `|evGapBb|` is within `measuredErrorBb`.
  * - Maps EV gap (as % of pot) to an honest wording scale (`costly` / `clear` / `small` / `close`)
  *   and never fabricates "blunder" labels from uncalibrated estimates.
  */
 export function evaluateClaimGate(facts: DecisionFacts): GatedClaim {
-  const evGap = Math.max(0, Number.isFinite(facts.evGapBb) ? facts.evGapBb : 0);
+  const compared = facts.evGapBb !== undefined && Number.isFinite(facts.evGapBb) && facts.bestAction !== undefined;
+  const evGap = compared ? Math.max(0, facts.evGapBb!) : 0;
   const err = Math.max(0, Number.isFinite(facts.measuredErrorBb) ? facts.measuredErrorBb : 0);
   const pot = Math.max(0.5, Number.isFinite(facts.potBb) ? facts.potBb : 1);
 
@@ -23,6 +25,17 @@ export function evaluateClaimGate(facts: DecisionFacts): GatedClaim {
       measuredErrorBb: err,
       tier: facts.tier,
       reasonCode: 'unavailable_tier',
+    });
+  }
+
+  if (!compared) {
+    return deepFreeze({
+      strength: 'insufficient',
+      allowedToStatePreference: false,
+      evGapBb: 0,
+      measuredErrorBb: err,
+      tier: facts.tier,
+      reasonCode: 'no_comparison',
     });
   }
 
