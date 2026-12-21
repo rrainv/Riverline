@@ -114,8 +114,10 @@ function getEasterEggNickname(c0: string, c1: string): string | null {
 
 interface HomeWarmupSpot {
   readonly id: string;
+  /** Matchup and pot, shown beside the cards. */
   readonly spotLabel: string;
-  readonly heroText: string;
+  readonly hero: readonly [string, string];
+  readonly board: readonly [string, string, string];
   readonly options: readonly { readonly label: string; readonly pct: number }[];
   readonly bestIdx: number;
   readonly verdict: string;
@@ -124,8 +126,9 @@ interface HomeWarmupSpot {
 const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
   {
     id: 'k72r',
-    spotLabel: 'BTN vs BB · K♠ 7♦ 2♣ · 6.5 bb',
-    heroText: 'A♥ Q♦',
+    spotLabel: 'BTN vs BB · 6.5 bb',
+    hero: ['Ah', 'Qd'],
+    board: ['Ks', '7d', '2c'],
     options: [
       { label: 'Check', pct: 22 },
       { label: 'Bet 33%', pct: 74 },
@@ -136,8 +139,9 @@ const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
   },
   {
     id: '986tt',
-    spotLabel: 'BTN vs BB · 9♥ 8♥ 6♣ · 6.5 bb',
-    heroText: 'A♠ K♦',
+    spotLabel: 'BTN vs BB · 6.5 bb',
+    hero: ['As', 'Kd'],
+    board: ['9h', '8h', '6c'],
     options: [
       { label: 'Check', pct: 79 },
       { label: 'Bet 33%', pct: 16 },
@@ -148,8 +152,9 @@ const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
   },
   {
     id: 'a72r',
-    spotLabel: 'CO vs BB · A♦ 7♠ 2♥ · 7 bb',
-    heroText: 'Q♣ J♣',
+    spotLabel: 'CO vs BB · 7 bb',
+    hero: ['Qc', 'Jc'],
+    board: ['Ad', '7s', '2h'],
     options: [
       { label: 'Check', pct: 28 },
       { label: 'Bet 33%', pct: 68 },
@@ -160,8 +165,9 @@ const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
   },
   {
     id: 'q94r',
-    spotLabel: '3BP IP · Q♥ 9♦ 4♠ · 22 bb (SPR 2)',
-    heroText: 'A♠ Q♠',
+    spotLabel: '3BP IP · 22 bb (SPR 2)',
+    hero: ['As', 'Qs'],
+    board: ['Qh', '9d', '4s'],
     options: [
       { label: 'Check', pct: 18 },
       { label: 'Bet 33%', pct: 64 },
@@ -394,6 +400,7 @@ export function HomeRoom({
     : [];
   // One primary button per view (AK-1): Play now owns it until anything is recorded,
   // then the next step in Your hands does. Both doors keep the same size.
+  const spotMap = store.spotMapSignal.value;
   const handsHavePrimary = visitState !== 'first_visit';
   // The last three saved hands, so Your hands shows what you recorded, not only what to do next.
   const primaryHandId =
@@ -435,19 +442,45 @@ export function HomeRoom({
             </div>
           </section>
 
+          <div className={styles.wingGrow}>
           <Panel
             tourAnchor="home-warmup"
             fullHeight
             label={t('home.warmup.heading')}
             title={
               <span className={styles.warmupSpotPill} dir="ltr">
-                <PokerNotation>{activeWarmup.heroText}</PokerNotation>
-                <span className={styles.warmupDivider}>·</span>
-                <span>{activeWarmup.spotLabel}</span>
+                <PokerNotation>{activeWarmup.spotLabel}</PokerNotation>
               </span>
             }
           >
             <div className={styles.warmupBody}>
+              <div
+                className={styles.spotFelt}
+                role="img"
+                aria-label={t('home.warmup.feltAria', {
+                  hero: activeWarmup.hero.join(' '),
+                  board: activeWarmup.board.join(' '),
+                })}
+              >
+                <div className={styles.spotCards} dir="ltr">
+                  <span className={styles.spotGroup}>
+                    <span className={styles.spotCardRow}>
+                      {activeWarmup.hero.map((card) => (
+                        <PlayingCard key={card} card={card} size="standard" />
+                      ))}
+                    </span>
+                    <span className={styles.spotCaption}>{t('home.warmup.you')}</span>
+                  </span>
+                  <span className={styles.spotGroup}>
+                    <span className={styles.spotCardRow}>
+                      {activeWarmup.board.map((card) => (
+                        <PlayingCard key={card} card={card} size="standard" />
+                      ))}
+                    </span>
+                    <span className={styles.spotCaption}>{t('home.warmup.board')}</span>
+                  </span>
+                </div>
+              </div>
                   <div className={styles.warmupBtns}>
                     {activeWarmup.options.map((opt, idx) => {
                       const picked = warmupChoice === idx;
@@ -499,8 +532,10 @@ export function HomeRoom({
                   )}
             </div>
           </Panel>
+          </div>
 
-          <Panel loading={loading} fullHeight>
+          {(loading || weekly.hasAnyActivity) && (
+          <Panel loading={loading}>
             <div className={styles.weekHeaderRow}>
               <div className={styles.weekHeadLeft}>
                 <span className={styles.eyebrow}>{t('home.week.heading')}</span>
@@ -576,6 +611,7 @@ export function HomeRoom({
               <p className={styles.weekEmptyNote}>{t('home.week.empty')}</p>
             )}
           </Panel>
+          )}
         </div>
 
         <div className={styles.centerCol}>
@@ -774,6 +810,68 @@ export function HomeRoom({
                       )}
                     </div>
                   </PanelSection>
+                )}
+
+                {visitState !== 'first_visit' && spotMap.totalValidSpotsCount > 0 && (
+                  <div className={styles.handsExtra}>
+                    <PanelSection label={t('home.door.hands.plan')}>
+                      <div className={styles.planRow}>
+                        <span>
+                          {t('home.door.hands.planCount', {
+                            set: formatNumber(spotMap.setSpotsCount),
+                            total: formatNumber(spotMap.totalValidSpotsCount),
+                          })}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.doorLink}
+                          onClick={() => onOpenStrategy('spotMap')}
+                        >
+                          <span>{`${t('home.door.hands.planOpen')} ${arrow}`}</span>
+                        </button>
+                      </div>
+                      <div className={styles.planTrack} aria-hidden="true">
+                        <span
+                          className={styles.planFill}
+                          style={{
+                            transform: `scaleX(${Math.min(1, spotMap.setSpotsCount / spotMap.totalValidSpotsCount)})`,
+                          }}
+                        />
+                      </div>
+                    </PanelSection>
+                  </div>
+                )}
+
+                {visitState !== 'first_visit' && topLeak && (
+                  <div className={styles.handsExtra}>
+                    <PanelSection label={t('home.leak.heading')}>
+                      <p className={styles.doorReason}>
+                        {topLeak.isWatching
+                          ? tNodes('home.leak.captionWatching', {
+                              sample: <PokerNotation>{topLeak.sampleHands}</PokerNotation>,
+                            })
+                          : tNodes('home.leak.captionTop', {
+                              family: t(`strategy.family.${topLeak.familyId}`),
+                              position: <PokerNotation>{topLeak.position}</PokerNotation>,
+                              delta: <PokerNotation>{formatSignedDelta(topLeak.deltaPoints)}</PokerNotation>,
+                              sample: <PokerNotation>{topLeak.sampleHands}</PokerNotation>,
+                            })}
+                      </p>
+                      <button
+                        type="button"
+                        className={styles.doorLink}
+                        onClick={() =>
+                          onOpenStrategy('leakMap', {
+                            rowId: 'first_in',
+                            position: topLeak.position,
+                            leakCellKey: topLeak.key,
+                          })
+                        }
+                      >
+                        <span>{`${t('home.leak.openLink')} ${arrow}`}</span>
+                      </button>
+                    </PanelSection>
+                  </div>
                 )}
 
                 <button type="button" className={styles.doorLink} onClick={() => onOpenReview()}>

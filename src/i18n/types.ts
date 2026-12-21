@@ -1196,6 +1196,16 @@ export interface MessageCatalogue {
   'home.modes.heading': string;
   'home.door.hands.howHeading': string;
   'home.door.hands.recent': string;
+  'home.warmup.feltAria': string;
+  'home.warmup.you': string;
+  'home.warmup.board': string;
+  'home.door.hands.plan': string;
+  'home.door.hands.planCount': string;
+  'home.door.hands.planOpen': string;
+  'home.leak.heading': string;
+  'home.leak.openLink': string;
+  'home.leak.captionTop': string;
+  'home.leak.captionWatching': string;
   'home.door.play.reason': string;
   'home.door.hands.how1.title': string;
   'home.door.hands.how1.body': string;
