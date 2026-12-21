@@ -38,7 +38,7 @@ describe('HomeRoom (/)', () => {
     host.remove();
   });
 
-  it('renders returning coach layout with single primary button, leak snapshot, week card, and night card', async () => {
+  it('renders returning coach layout with single primary button, daily spot, week card, recent hands and night card', async () => {
     const store = createHomeStore({
       nowFn: () => new Date('2026-11-16T20:00:00').getTime(),
     });
@@ -68,9 +68,8 @@ describe('HomeRoom (/)', () => {
     const heading = host.querySelector('h1');
     expect(heading?.textContent).toBe('Good evening.');
     expect(host.textContent).toContain("Friday at Dan's");
-    expect(
-      host.querySelector('[role="img"][aria-label="Compact leak map snapshot"]'),
-    ).not.toBeNull();
+    expect(host.querySelector('[data-tour="home-warmup"]')).not.toBeNull();
+    expect(host.textContent).toContain('Recent hands');
 
     findButtonByText(host, 'Training').click();
     expect(onOpenTraining).toHaveBeenCalledWith('hub');
@@ -231,5 +230,44 @@ describe('HomeRoom (/)', () => {
 
     findButtonByText(host, 'Review hand').click();
     expect(onOpenReview).toHaveBeenCalled();
+  });
+
+  it('keeps the five studio mode tiles on Home so the big features are one click away', async () => {
+    const store = createHomeStore({ nowFn: () => new Date('2026-11-16T09:00:00').getTime() });
+    store.applyPreset('returning');
+    const onOpenStrategy = vi.fn();
+    const onOpenTraining = vi.fn();
+    const onOpenEquity = vi.fn();
+    const onOpenHandRecorder = vi.fn();
+    render(
+      <HomeRoom
+        store={store}
+        onOpenTraining={onOpenTraining}
+        onOpenStrategy={onOpenStrategy}
+        onOpenReview={vi.fn()}
+        onOpenHandRecorder={onOpenHandRecorder}
+        onOpenEquity={onOpenEquity}
+        onOpenNights={vi.fn()}
+      />,
+      host,
+    );
+    await flush();
+
+    const row = host.querySelector('section[aria-label="Studio modes"]');
+    expect(row).not.toBeNull();
+    const tiles = Array.from(row!.querySelectorAll<HTMLButtonElement>('button'));
+    expect(tiles).toHaveLength(5);
+    const tile = (label: string) => tiles.find((b) => b.textContent?.startsWith(label))!;
+
+    tile('Postflop solver').click();
+    expect(onOpenStrategy).toHaveBeenCalledWith('postflopLab');
+    tile('Heads-up duel').click();
+    expect(onOpenTraining).toHaveBeenCalledWith('duel');
+    tile('Equity and runouts').click();
+    expect(onOpenEquity).toHaveBeenCalledTimes(1);
+    tile('Friend gauntlet').click();
+    expect(onOpenTraining).toHaveBeenCalledWith('gauntlet');
+    tile('Record a hand').click();
+    expect(onOpenHandRecorder).toHaveBeenCalledTimes(1);
   });
 });

@@ -20,13 +20,8 @@
   .cardRoomStage {
     grid-template-columns: minmax(260px, 310px) minmax(0, 1fr);
     gap: clamp(12px, 1.4vh, 20px);
-    block-size: calc(100dvh - 154px);
-    max-block-size: 920px;
-    overflow: hidden;
-  }
-
-  .cardRoomStageNoWing {
-    grid-template-columns: minmax(0, 1fr);
+    /* Fill the screen: the doors take the slack and the felt grows into it. */
+    min-block-size: min(calc(100dvh - 176px), 860px);
   }
 }
 
@@ -38,24 +33,93 @@
   min-block-size: 0;
 }
 
+/* Lamp and week keep their size; the Daily spot takes the column's spare height, so its table
+   grows instead of any tile sitting half empty. */
 .wingCol > * {
-  flex: 1 1 0;
+  flex: 0 0 auto;
   min-block-size: 0;
-  overflow: hidden;
 }
 
-.wingCol > :nth-child(1) {
-  flex: 0.95 1 0;
-}
-
-.wingCol > :nth-child(2) {
-  flex: 1.4 1 0;
-}
-
-.warmupTileHead {
+.wingCol > .wingGrow {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
+}
+
+/* A small felt with your hand and the board: the spot at a glance, not a full table. */
+.spotFelt {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 92px;
+  padding: var(--sp-3) var(--sp-2);
+  border-radius: var(--radius-pill);
+  border: 3px solid var(--felt-rim);
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 35%, color-mix(in srgb, var(--text) 8%, transparent), transparent 72%),
+    var(--felt);
+  box-shadow:
+    inset 0 0 0 3px var(--felt-rim2),
+    inset 0 8px 18px color-mix(in srgb, var(--bg) 40%, transparent);
+  min-inline-size: 0;
+}
+
+.spotCards {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--sp-4);
+}
+
+.spotGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.spotCardRow {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+
+.spotCaption {
+  font-size: var(--fs-micro);
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+  color: var(--on-felt);
+}
+
+/* The Lamp as a portrait tile, not a strip: the lamp's glow, then the greeting stacked under it. */
+.lampTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: var(--sp-2);
+  padding: var(--sp-5) var(--sp-4) var(--sp-4);
+  min-inline-size: 0;
+  text-align: center;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(
+      90% 60% at 50% 0%,
+      color-mix(in srgb, var(--accent) 16%, transparent),
+      transparent 72%
+    ),
+    var(--panel-solid);
+  border: var(--panel-border);
+  box-shadow: var(--shadow);
+}
+
+.warmupBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-inline-size: 0;
+  flex: 1 1 auto;
 }
 
 .heroTeacherLine {
@@ -66,28 +130,11 @@
   color: var(--text2);
 }
 
-.cardRoomHero {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-4) var(--sp-5);
-  min-inline-size: 0;
-  border-radius: var(--radius);
-  background: radial-gradient(
-    115% 85% at 50% 25%,
-    color-mix(in srgb, var(--accent) 8%, var(--panel-solid)),
-    var(--panel-solid)
-  );
-  border: var(--panel-border);
-  box-shadow: var(--shadow);
-}
-
 .heroGreeting {
   margin: 0;
   font-family: var(--font-head);
   font-weight: var(--head-w);
-  font-size: var(--fs-hero);
+  font-size: var(--fs-title);
   line-height: var(--lh-tight);
   letter-spacing: var(--ls-display);
   color: var(--text);
@@ -99,8 +146,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: min(390px, 100%);
-  block-size: clamp(112px, 20vh, 210px);
+  inline-size: min(580px, 100%);
+  aspect-ratio: 2.1 / 1;
+  flex: none;
   align-self: center;
   border-radius: var(--radius-pill);
   border: 3px solid var(--felt-rim);
@@ -157,13 +205,6 @@
   transform: none;
 }
 
-.coachCard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  min-inline-size: 0;
-}
-
 .lampStage {
   display: flex;
   justify-content: center;
@@ -183,28 +224,6 @@
   font-size: var(--fs-small);
   line-height: 1.45;
   color: var(--text3);
-}
-
-.leakHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
-
-.leakTitleGroup {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.leakCaption {
-  margin: 0;
-  font-size: var(--fs-small);
-  line-height: 1.45;
-  color: var(--text2);
 }
 
 .weekHeaderRow {
@@ -281,7 +300,7 @@
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--sp-2);
-  align-items: end;
+  align-items: stretch;
   padding-top: var(--sp-1);
 }
 
@@ -291,6 +310,7 @@
   align-items: center;
   gap: 4px;
   min-inline-size: 0;
+  min-block-size: 0;
 }
 
 .weekBarTrack {
@@ -298,7 +318,7 @@
   display: flex;
   align-items: flex-end;
   inline-size: 100%;
-  block-size: 40px;
+  block-size: 52px;
   border-radius: 5px;
   background: var(--track);
   overflow: hidden;
@@ -342,40 +362,6 @@
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.leakWatermark {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: 48px;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--sp-2);
-  opacity: 0.14;
-  pointer-events: none;
-}
-
-.leakVisSpacer {
-  block-size: var(--sp-8);
-}
-
-.leakGhostCell {
-  block-size: 10px;
-  border-radius: var(--radius-card);
-  background: var(--tint);
-  border: 1px solid var(--line2);
-}
-
-.leakGhostCellAccent {
-  background: var(--accent);
-  border-color: var(--accent);
-  opacity: 0.7;
-}
-
-.leakGhostCellOk {
-  background: var(--ok);
-  border-color: var(--ok);
-  opacity: 0.55;
 }
 
 @keyframes homeCardFlip {
@@ -570,11 +556,6 @@
   font-weight: var(--fw-semibold);
 }
 
-.coachCard {
-  position: relative;
-  overflow: hidden;
-}
-
 /* Two equal front doors (AK-1): Play now and Your hands. */
 .centerCol {
   display: flex;
@@ -584,13 +565,11 @@
   min-block-size: 0;
 }
 
-.cardRoomStageNoWing .centerCol {
-  justify-content: center;
-}
 
 .heroText {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--sp-1);
   min-inline-size: 0;
 }
@@ -600,19 +579,17 @@
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(10px, 1.3vh, 18px);
   align-items: stretch;
-  flex: 0 1 auto;
-  min-block-size: 0;
+  flex: 1 1 auto;
 }
 
 @media (min-width: 900px) {
   .doors {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
   }
 }
 
 .doors > * {
   min-block-size: 0;
-  overflow-y: auto;
 }
 
 .doorBody {
@@ -621,6 +598,70 @@
   gap: var(--sp-3);
   min-inline-size: 0;
   flex: 1 1 auto;
+  justify-content: space-between;
+}
+
+.howList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.howItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  min-inline-size: 0;
+}
+
+.howNum {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line2);
+  background: var(--tint);
+  color: var(--accent-text);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-caption);
+  font-weight: 700;
+}
+
+.howBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.howTitle {
+  font-size: var(--fs-small);
+  font-weight: var(--head-w);
+  color: var(--text);
+}
+
+.howText {
+  font-size: var(--fs-small);
+  line-height: var(--lh-snug);
+  color: var(--text2);
+}
+
+.doorBodySpread {
+  justify-content: space-between;
+}
+
+.doorHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-inline-size: 0;
 }
 
 .doorReason {
@@ -642,7 +683,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
-  margin-block-start: auto;
   min-block-size: 32px;
   padding: var(--sp-1) 0;
   border: 0;
@@ -662,16 +702,6 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: var(--radius-s);
-}
-
-.warmupWell {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--radius);
-  background: var(--well);
-  min-inline-size: 0;
 }
 
 .nightHead {
@@ -748,4 +778,230 @@
   font-size: var(--fs-small);
   font-weight: var(--fw-medium);
   color: var(--accent-text);
+}
+
+/* Studio modes: five illustrated tiles under the doors, every big feature one click away. */
+.modeRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: clamp(8px, 1vh, 14px);
+  flex: 0 0 auto;
+}
+
+@media (min-width: 1120px) {
+  .modeRow {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.modeTile {
+  position: relative;
+  overflow: hidden;
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+  min-block-size: clamp(96px, 12vh, 132px);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  border: 1px solid var(--line2);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 6%, var(--panel-solid)), var(--panel-solid));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent),
+    var(--shadow);
+  color: var(--text);
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.modeTile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    180px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--accent) 9%, transparent),
+    transparent 70%
+  );
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.modeTile:hover::before {
+  opacity: 1;
+}
+
+.modeTile:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.modeTile:active {
+  transform: translateY(0);
+}
+
+.modeTile:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.modeTileArt {
+  position: absolute;
+  inset-inline-end: var(--sp-2);
+  inset-block-start: var(--sp-2);
+  inline-size: 84px;
+  block-size: 63px;
+  color: var(--accent-text);
+  opacity: 0.16;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-out);
+}
+
+.modeTile:hover .modeTileArt {
+  opacity: 0.3;
+  transform: scale(1.06);
+}
+
+.modeTileIconBox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 32px;
+  block-size: 32px;
+  flex: none;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line2);
+  background: var(--tint);
+  color: var(--accent-text);
+}
+
+.modeTileIcon {
+  inline-size: 17px;
+  block-size: 17px;
+}
+
+.modeTileBody {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  padding-inline-end: var(--sp-5);
+}
+
+.modeTileLabel {
+  font-size: var(--fs-body);
+  font-weight: var(--head-w);
+  line-height: var(--lh-snug);
+  color: var(--text);
+}
+
+.modeTileSub {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-snug);
+  color: var(--text2);
+}
+
+.modeTileArrow {
+  position: absolute;
+  inset-inline-end: var(--sp-3);
+  inset-block-end: var(--sp-2);
+  color: var(--text);
+  font-size: var(--fs-lead);
+  line-height: 1;
+  transition:
+    transform var(--dur-2) var(--ease-spring),
+    color var(--dur-1) var(--ease-out);
+}
+
+.modeTile:hover .modeTileArrow {
+  color: var(--accent-text);
+  transform: translateX(3px);
+}
+
+[dir='rtl'] .modeTile:hover .modeTileArrow {
+  transform: translateX(-3px);
+}
+
+/* Short screens (1366x768): a tighter hero, a smaller felt and tiles with the icon beside the text,
+   so the whole desk fits above the dock. */
+@media (min-width: 1120px) and (max-height: 820px) {
+  .heroGreeting {
+    font-size: var(--fs-title);
+  }
+
+  .heroFeltOval {
+    inline-size: min(420px, 100%);
+  }
+
+  .modeTile {
+    flex-direction: row;
+    align-items: flex-start;
+    min-block-size: 0;
+  }
+
+  .lampTile {
+    padding-block: var(--sp-3);
+  }
+
+  /* The state line is secondary here; the greeting and the lamp say enough. */
+  .heroTeacherLine {
+    display: none;
+  }
+
+  .weekBarTrack {
+    block-size: 26px;
+  }
+
+  .spotFelt {
+    min-block-size: 76px;
+  }
+}
+
+.planRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-small);
+  color: var(--text);
+}
+
+.planTrack {
+  block-size: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--track);
+  overflow: hidden;
+}
+
+.planFill {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transform-origin: 0 50%;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+[dir='rtl'] .planFill {
+  transform-origin: 100% 50%;
+}
+
+/* Lower-priority sections of Your hands make way on short screens. */
+@media (min-width: 1120px) and (max-height: 820px) {
+  .handsExtra {
+    display: none;
+  }
 }
