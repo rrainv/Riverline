@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Checks `tools/data/preflop-ladder-v1.json` and reports (1) coverage, (2) the worst solved-tree
+ * Checks `engine/personal-strategy/data/preflop-ladder-v1.json` and reports (1) coverage, (2) the worst solved-tree
  * exploitability, (3) how each hand class sums, and (4) how much accuracy interpolating between
  * neighbouring stack depths would lose, per spot kind. (4) answers "where do we need more anchors".
  *
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const file = process.argv.find((a) => a.endsWith('.json')) ?? path.join(ROOT, 'tools/data/preflop-ladder-v1.json');
+const file = process.argv.find((a) => a.endsWith('.json')) ?? path.join(ROOT, 'engine/personal-strategy/data/preflop-ladder-v1.json');
 const strict = process.argv.includes('--check');
 const MAX_EXPLOITABILITY_BB = 0.01;
 
@@ -59,7 +59,6 @@ console.log(`${data.configs.length} trees, ${spotCount} named spots, worst explo
 
 // Percentage of all combos that take the first non-fold action (a quick shape check).
 function playPct(entry) {
-  const na = entry.actions.length;
   let total = 0;
   for (let h = 0; h < 169; h += 1) total += combos[h] * (255 - entry.bytes[h]) / 255; // action 0 is fold when present
   return (100 * total) / totalCombos;
