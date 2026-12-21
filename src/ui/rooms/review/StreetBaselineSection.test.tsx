@@ -1,12 +1,12 @@
 import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initAppearance } from '../../../domain/appearance';
-import type { FlopBaselineState } from '../../../domain/review/flopBaseline';
+import type { StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { createReviewStore } from '../../../domain/review';
 import { navigateTo } from '../../../domain/shellState';
 import { createMemoryStudyBackend, createStudyRepository } from '../../../domain/storage';
 import { createEngineClient } from '../../../engine-api';
-import { FlopBaselineSection } from './FlopBaselineSection';
+import { StreetBaselineSection } from './StreetBaselineSection';
 import { ReviewRoom } from './ReviewRoom';
 
 async function waitUntil(predicate: () => boolean, timeoutMs = 1500): Promise<void> {
@@ -17,8 +17,9 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 1500): Promise<vo
   }
 }
 
-const ready: FlopBaselineState = {
+const ready: StreetBaselineState = {
   status: 'ready',
+  street: 'flop',
   options: [
     { label: 'Check', kind: 'check', amountBb: null, freqPct: 60 },
     { label: 'Bet 33%', kind: 'bet', amountBb: 4, freqPct: 35 },
@@ -31,7 +32,8 @@ const ready: FlopBaselineState = {
   potBb: 12,
   effectiveStackBb: 42,
   heroOutsideBaselineRange: true,
-  stats: {
+  heroLeftRangeOn: null,
+  neuralStats: {
     elapsedMs: 40000,
     modelName: 'm.onnx',
     trust: 'estimated',
@@ -42,7 +44,7 @@ const ready: FlopBaselineState = {
   },
 };
 
-describe('FlopBaselineSection', () => {
+describe('StreetBaselineSection', () => {
   let host: HTMLDivElement;
 
   beforeEach(() => {
@@ -60,7 +62,7 @@ describe('FlopBaselineSection', () => {
 
   it('offers a user-started check and says how long it takes', () => {
     const onRun = vi.fn();
-    render(<FlopBaselineSection state={{ status: 'idle' }} handClass="AKs" onRun={onRun} />, host);
+    render(<StreetBaselineSection street="flop" state={{ status: 'idle' }} handClass="AKs" onRun={onRun} />, host);
     expect(host.textContent).toContain('Heads-up pots only');
     const btn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Check against the baseline'));
     btn!.click();
@@ -68,7 +70,7 @@ describe('FlopBaselineSection', () => {
   });
 
   it('shows the mix, the verdict, the size mapping, the range note and the coverage share', () => {
-    render(<FlopBaselineSection state={ready} handClass="AKs" onRun={() => {}} />, host);
+    render(<StreetBaselineSection street="flop" state={ready} handClass="AKs" onRun={() => {}} />, host);
     const text = host.textContent ?? '';
     expect(text).toContain('Estimated');
     expect(text).toContain('Neural flop solve');
@@ -82,11 +84,11 @@ describe('FlopBaselineSection', () => {
   });
 
   it('explains an unavailable baseline and offers to retry', () => {
-    render(<FlopBaselineSection state={{ status: 'unavailable', reason: 'multiway' }} handClass="AKs" onRun={() => {}} />, host);
+    render(<StreetBaselineSection street="flop" state={{ status: 'unavailable', reason: 'multiway' }} handClass="AKs" onRun={() => {}} />, host);
     expect(host.textContent).toContain('heads-up pots only');
     render(null, host);
     render(
-      <FlopBaselineSection state={{ status: 'unavailable', reason: 'solve_failed', detail: 'boom' }} handClass="AKs" onRun={() => {}} />,
+      <StreetBaselineSection street="flop" state={{ status: 'unavailable', reason: 'solve_failed', detail: 'boom' }} handClass="AKs" onRun={() => {}} />,
       host,
     );
     expect(host.textContent).toContain('The solve failed: boom');

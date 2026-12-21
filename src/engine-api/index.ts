@@ -77,6 +77,8 @@ export {
   buildPreflopVerdict,
   buildPreflopRangesAtFlop,
   holdemComboIdForCards,
+  includeCombo,
+  HERO_OUTSIDE_RANGE_WEIGHT,
   handClassOfCards,
   querySpotBaselineRegistry,
   interpolateFamilyCutoff,
@@ -323,3 +325,14 @@ export {
   type FlopDecisionJudgement,
   type FlopNeuralBridge,
 } from './flop-baseline';
+export {
+  judgeStreetDecision,
+  narrowRangesAlongStreet,
+  solveExactStreet,
+  streetSolveFromFlop,
+  type BaselineStreet,
+  type NarrowedRanges,
+  type StreetNodeStrategy,
+  type StreetSolve,
+} from './street-baseline';
+export type { ComboRange } from '../../engine';
