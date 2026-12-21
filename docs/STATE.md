@@ -35,13 +35,12 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 
 ## What is next
 
-Owner order `AL-5` (2026-12-22); no beta (`AL-4`). Release is "ready" by the four lines in `AL-5`.
+Owner order `AL-6` (2026-12-22); no beta (`AL-4`). Release is "ready" by the four lines in `AL-5`.
 
-1. **Installable build for the owner's review:** slice 2.3 is committed; full gates, then the installer, then the owner reviews real hands.
-2. **Flop verdicts per hand** against the exact solves (the ten-flop gate, median 1.016% and worst 1.782% of pot, measures whole strategies only).
-3. **Retire the preflop formula anchors** (limps, 7 and 9 handed, 4 and 5 handed still use them; `tools/benchmark-fallbacks.mjs`).
-4. Held until the owner has used the build: multiway screens (engine done in `engine/multiway/`), explanations, realization check (`realization_check`), speed tiers.
-5. **Code health, in small slices:** split the four large rooms; unused exports from `knip`.
+1. **Finish the review build:** flop verdicts per hand (`tools/flop_verdicts.py`), a smoke pass, the installer.
+2. **Multiway in Review** (`docs/plans/2026-12-22-multiway-review-slice.md`).
+3. **Wider flop trees**, then **speed**, then **explanations**.
+4. Also open: retire the preflop formula anchors; load the ladder on demand (BUG_INBOX 59); the realization check.
 
 ## Open with the owner
 
