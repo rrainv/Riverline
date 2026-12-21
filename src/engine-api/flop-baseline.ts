@@ -52,6 +52,11 @@ export interface NativeFlopNeuralResponse {
   readonly maxOod: number;
   readonly oodRowsOverThreshold: number;
   readonly trust: 'estimated' | 'out_of_distribution' | 'uncharacterized';
+  /** Root expected values in bb (they sum to the pot), averaged over the last iterations. */
+  readonly oopEvBb?: number | null;
+  readonly ipEvBb?: number | null;
+  /** All-in equity of the out-of-position range against the in-position range on this flop, 0 to 1. */
+  readonly oopRangeEquity?: number;
 }
 
 /** The two native calls the flop baseline needs. Tests supply a fake. */

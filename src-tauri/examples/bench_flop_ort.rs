@@ -314,6 +314,8 @@ fn main() {
         .expect("FlopNeuralSolverCore::step_iterations failed");
     let solve_ms = t_solve.elapsed().as_secs_f64() * 1000.0;
 
+    let (ev_oop, ev_ip) = core.root_ev_bb().unwrap_or((f64::NAN, f64::NAN));
+    let eq_oop = core.range_equity_oop();
     let st = &core.stats;
     let ood_rate = if st.oracle_rows > 0 {
         (st.ood_rows_over_threshold as f64) / (st.oracle_rows as f64)
@@ -321,7 +323,7 @@ fn main() {
         0.0
     };
     println!(
-        "bench_flop_ort | flop={flop_idx} R={range_combos} nodes={node_count} ({}) abstraction={abstraction} pot={} eff={} | load={load_ms:.1}ms solve={solve_ms:.1}ms ({:.2}ms/iter) | unique_turns={} calls={} rows={} cache_hits={} oob={} max_ood={:.2} ood_rate={:.3} sym_fallbacks={}",
+        "bench_flop_ort | flop={flop_idx} R={range_combos} nodes={node_count} ({}) abstraction={abstraction} pot={} eff={} | load={load_ms:.1}ms solve={solve_ms:.1}ms ({:.2}ms/iter) | unique_turns={} calls={} rows={} cache_hits={} oob={} max_ood={:.2} ood_rate={:.3} sym_fallbacks={} ev_oop={ev_oop:.4} ev_ip={ev_ip:.4} eq_oop={eq_oop:.4}",
         spec.name,
         spec.pot_bb,
         spec.eff_stack_bb,
