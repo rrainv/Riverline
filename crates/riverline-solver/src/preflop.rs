@@ -664,6 +664,13 @@ impl Solver<'_> {
     }
 }
 
+/// Number of nodes in the tree for `cfg`, without solving it.
+pub fn count_nodes(cfg: &PreflopConfig) -> usize {
+    let mut b = Builder { cfg, nodes: Vec::new() };
+    b.rec(initial_state(cfg), "");
+    b.nodes.len()
+}
+
 /// Solves the preflop tree described by `cfg`.
 pub fn solve_preflop(cfg: &PreflopConfig) -> Result<PreflopSolution, String> {
     if !(2..=MAX_SEATS).contains(&cfg.n_players) {
@@ -764,6 +771,104 @@ impl PreflopSolution {
     }
 }
 
+/// One solved decision node in a form the app can store: the spots a player can name (first in,
+/// facing an open, facing a 3-bet, a 4-bet or a 5-bet jam, with only folds in between).
+pub struct SpotExport {
+    /// `rfi`, `facing_open`, `facing_3bet`, `facing_4bet` or `facing_5bet`.
+    pub kind: &'static str,
+    pub history: String,
+    pub seat: usize,
+    pub position: String,
+    /// Positions of the raisers so far, in order.
+    pub raisers: Vec<String>,
+    /// Action tokens: `f` fold, `x` check, `c` call, `r<size>` raise to, `j` jam.
+    pub actions: Vec<String>,
+    /// `actions.len() x 169` bytes, `255 * frequency`; each hand class sums to exactly 255.
+    pub freq_u8: Vec<u8>,
+}
+
+const SPOT_KINDS: [&str; 5] = ["rfi", "facing_open", "facing_3bet", "facing_4bet", "facing_5bet"];
+
+fn quantize(mix: &[[f64; NC]]) -> Vec<u8> {
+    let na = mix.len();
+    let mut out = vec![0u8; na * NC];
+    for h in 0..NC {
+        let mut q = vec![0i32; na];
+        let mut best = 0usize;
+        for a in 0..na {
+            q[a] = (mix[a][h] * 255.0).round() as i32;
+            if mix[a][h] > mix[best][h] {
+                best = a;
+            }
+        }
+        let diff = 255 - q.iter().sum::<i32>();
+        q[best] = (q[best] + diff).clamp(0, 255);
+        for a in 0..na {
+            out[a * NC + h] = q[a] as u8;
+        }
+    }
+    out
+}
+
+impl PreflopSolution {
+    fn node_mix(&self, id: usize) -> Vec<[f64; NC]> {
+        let nd = &self.nodes[id];
+        let na = nd.acts.len();
+        let s = &self.avg[id];
+        let mut freq = vec![[0.0; NC]; na];
+        for h in 0..NC {
+            let mut sum = 0.0;
+            for a in 0..na {
+                sum += s[a * NC + h] as f64;
+            }
+            for (a, row) in freq.iter_mut().enumerate() {
+                row[h] = if sum > 1e-12 { s[a * NC + h] as f64 / sum } else { 1.0 / na as f64 };
+            }
+        }
+        freq
+    }
+
+    /// Every named spot in the tree. `labels` are the seat labels in action order.
+    pub fn export_spots(&self, labels: &[String]) -> Vec<SpotExport> {
+        let mut out = Vec::new();
+        let mut path: Vec<(usize, Act)> = Vec::new();
+        self.export_dfs(0, labels, &mut path, &mut out);
+        out
+    }
+
+    fn export_dfs(&self, id: usize, labels: &[String], path: &mut Vec<(usize, Act)>, out: &mut Vec<SpotExport>) {
+        let nd = &self.nodes[id];
+        if nd.kind != Kind::Decision {
+            return;
+        }
+        let only_folds_and_raises = path.iter().all(|(_, a)| matches!(a, Act::Fold | Act::Raise(_) | Act::AllIn));
+        if only_folds_and_raises && nd.acts.len() >= 2 {
+            let raisers: Vec<usize> =
+                path.iter().filter(|(_, a)| matches!(a, Act::Raise(_) | Act::AllIn)).map(|(p, _)| *p).collect();
+            if raisers.len() < SPOT_KINDS.len() {
+                let mix = self.node_mix(id);
+                out.push(SpotExport {
+                    kind: SPOT_KINDS[raisers.len()],
+                    history: nd.history.clone(),
+                    seat: nd.player as usize,
+                    position: labels.get(nd.player as usize).cloned().unwrap_or_default(),
+                    raisers: raisers.iter().map(|r| labels.get(*r).cloned().unwrap_or_default()).collect(),
+                    actions: nd.acts.iter().map(Act::token).collect(),
+                    freq_u8: quantize(&mix),
+                });
+            }
+        }
+        for (a, act) in nd.acts.iter().enumerate() {
+            if !matches!(act, Act::Fold | Act::Raise(_) | Act::AllIn) {
+                continue;
+            }
+            path.push((nd.player as usize, *act));
+            self.export_dfs(nd.children[a], labels, path, out);
+            path.pop();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -802,6 +907,23 @@ mod tests {
         assert!((push - exact_push).abs() < 1.5, "push {push} vs exact {exact_push}");
         assert!((call - exact_call).abs() < 1.5, "call {call} vs exact {exact_call}");
         assert!(sol.exploitability_bb < 0.01, "exploitability {}", sol.exploitability_bb);
+    }
+
+    #[test]
+    fn exported_spots_are_named_and_each_hand_sums_to_one() {
+        let cfg = PreflopConfig { n_players: 3, stack_bb: 30.0, iterations: 60, ..PreflopConfig::default() };
+        let sol = solve_preflop(&cfg).unwrap();
+        let labels: Vec<String> = vec!["BTN".into(), "SB".into(), "BB".into()];
+        let spots = sol.export_spots(&labels);
+        assert!(spots.iter().any(|s| s.kind == "rfi" && s.position == "BTN" && s.history.is_empty()));
+        assert!(spots.iter().any(|s| s.kind == "facing_open" && s.raisers == vec!["BTN".to_string()]));
+        for s in &spots {
+            assert_eq!(s.freq_u8.len(), s.actions.len() * NC);
+            for h in 0..NC {
+                let sum: u32 = (0..s.actions.len()).map(|a| s.freq_u8[a * NC + h] as u32).sum();
+                assert_eq!(sum, 255, "{} {} class {h}", s.kind, s.history);
+            }
+        }
     }
 
     #[test]

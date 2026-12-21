@@ -28,3 +28,14 @@
 
 ## Out of scope for now
 Multiway flops, limps and overlimps (step 1), straddles, ICM-aware tournament preflop, unequal stacks, PKO.
+
+## Finding while planning 2.3 (2026-12-21)
+`buildEqrAnchoredPreflopRow`, the only function that turns the 17 old solved spots into answers, is called by no app code (only tests and the TS benchmark). Every preflop answer in the app (`queryMultidimensionalPreflop`: Review verdicts, Playbook, Spot Map, drills) comes from the formula anchors in `buildPreflopAnchorRow`, plus the six-row push/fold table at 15 bb and below. The old solved tables therefore never reached a screen, and slice 2.3 is the first time solver output feeds preflop answers.
+
+## Slice 2.3 plan
+- Generator writes straight to `engine/personal-strategy/data/preflop-ladder-v1.json` (one copy); the report script reads it from there.
+- `engine/personal-strategy/preflop-ladder.ts`: decodes a config lazily, interpolates between the two nearest solved depths (log-stack), clamps outside the ladder, and returns the named spot by kind, position and raisers.
+- `queryMultidimensionalPreflop` asks the ladder first for table sizes 2, 3, 6 and 8 and the spot kinds the ladder holds; everything else (limps, squeezes, 4, 5, 7 and 9-max, pool styles) keeps the formula path and says so (`derivation`). The query and `classifyPreflopSpot` gain the 3-bettor's position and a format.
+- Mapping to the app's three-way mix: fold; call or check; raise = every raise size and the jam together.
+- The old 17-spot tables, `buildEqrAnchoredPreflopRow`, `tools/preflop_eqr_solve.py` and their exports go once nothing reads them; `PostflopSolverView` gets its realization constants from the ladder.
+- Tests: values equal the decoded bytes; interpolation midpoint; clamping; fallbacks; ordering sanity (UTG opens fewer hands than the button; a 3-bet range is narrower than the defend range); the Review verdict on the starter hand now reports a solved derivation.
