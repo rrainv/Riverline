@@ -737,6 +737,8 @@ export interface MessageCatalogue {
   'review.baseline.closeCall': string;
   'review.baseline.callers': string;
   'review.baseline.derivation.authored': string;
+  'review.baseline.derivation.solved': string;
+  'review.baseline.derivation.price_adjusted': string;
   'review.baseline.derivation.interpolated': string;
   'review.baseline.derivation.mapped': string;
   'review.baseline.derivation.clamped': string;

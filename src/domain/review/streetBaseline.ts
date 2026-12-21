@@ -30,6 +30,7 @@ import {
   tauriInvoke,
 } from '../desktop/desktopBridge';
 import type { SavedHandPayload } from '../storage/types';
+import { ladderFormatForPayload } from './preflopBaseline';
 import type { ReplayFrameMeta } from './types';
 
 export type StreetBaselineUnavailableReason =
@@ -279,6 +280,7 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
     heroPositionLabel: payload.heroPositionLabel,
     heroCards: payload.heroCards,
     board: flopBoard,
+    format: ladderFormatForPayload(payload),
   });
   if (ranges.status === 'unsupported') return unavailable(rangesReason(ranges));
 

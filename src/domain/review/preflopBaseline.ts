@@ -1,5 +1,15 @@
-import { buildPreflopVerdict, type PreflopVerdict } from '../../engine-api';
-import type { SavedHandPayload } from '../storage/types';
+import { buildPreflopVerdict, type PreflopLadderFormat, type PreflopVerdict } from '../../engine-api';
+import type { SavedHandPayload, TableRulesPresetId } from '../storage/types';
+
+/** The recorded-hand presets are rake-free cash games; a new preset must say which tree it uses. */
+const LADDER_FORMAT_BY_PRESET: Readonly<Record<TableRulesPresetId, PreflopLadderFormat>> = {
+  six_max_100bb: 'cash_norake',
+  home_game_50bb: 'cash_norake',
+};
+
+export function ladderFormatForPayload(payload: SavedHandPayload): PreflopLadderFormat {
+  return LADDER_FORMAT_BY_PRESET[payload.tablePreset];
+}
 
 /**
  * Preflop baseline verdict for one recorded hero decision, or null when the action is
@@ -23,5 +33,6 @@ export function preflopVerdictForDecision(
     seatCount: payload.seatCount,
     stackBb: payload.startingStackBb,
     heroCards: payload.heroCards,
+    format: ladderFormatForPayload(payload),
   });
 }

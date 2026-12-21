@@ -41,7 +41,7 @@ import {
   computeMultiwayFixedResponseBetEv,
   expandHandClassesToComboMap,
   explainHandClassDecision,
-  lookupPreflopEqrSpot,
+  preflopLadderBtnVsBbSummary,
   PUSHFOLD_REFERENCE_TABLE,
   SOLVED_PILOT_SPOTS,
   solveRiverSubgameExactIcm,
@@ -449,9 +449,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
         : 0;
       const handLine = selectedCellSummary
         ? loc(
-            ` For ${selectedCellSummary.handClass}, prefer ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
-            ` Для ${selectedCellSummary.handClass} лучше ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
-            ` עבור ${selectedCellSummary.handClass}, העדיף ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
+            ` With ${selectedCellSummary.handClass} the baseline most often takes ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
+            ` С ${selectedCellSummary.handClass} базовая стратегия чаще всего выбирает ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
+            ` עם ${selectedCellSummary.handClass} קו הבסיס בוחר לרוב ב-${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
           )
         : '';
 
@@ -2141,16 +2141,19 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     <FactTile label={t('strategy.solver.ipEvLabel')} value={activePilotSpot.ipEvBb} decimals={2} unit="bb" instant />
                   </FactTileRow>
                   {(() => {
-                    const eqr = lookupPreflopEqrSpot(solver.rakePctSignal.value);
+                    const eqr = preflopLadderBtnVsBbSummary(solver.rakePctSignal.value);
+                    if (!eqr) return null;
                     return (
                       <PanelSection label={<PokerTerm term="eqr">{t('strategy.solver.eqrHeading')}</PokerTerm>}>
-                        <p className={styles.panelDesc}>{eqr.label}</p>
+                        <p className={styles.panelDesc}>
+                          {eqr.format === 'cash' ? 'Six-max, 100 bb, 5% rake capped at 2.5 bb' : 'Six-max, 100 bb, no rake'}
+                        </p>
                         <div className={styles.chipGroup}>
                           <Chip>
                             {t('strategy.solver.eqrSummary', {
-                              openPct: formatNumber(eqr.ipOpenPct),
-                              callPct: formatNumber(eqr.oopCallPct),
-                              threeBetPct: formatNumber(eqr.oopThreeBetPct),
+                              openPct: formatNumber(eqr.openPct),
+                              callPct: formatNumber(eqr.callPct),
+                              threeBetPct: formatNumber(eqr.threeBetPct),
                             })}
                           </Chip>
                         </div>

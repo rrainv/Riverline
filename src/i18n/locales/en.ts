@@ -745,6 +745,8 @@ export const en: MessageCatalogue = {
   'review.baseline.closeCall': 'A close hand for this spot: either choice is reasonable.',
   'review.baseline.callers': 'The baseline ignores callers already in the pot: {count}.',
   'review.baseline.derivation.authored': 'Direct anchor',
+  'review.baseline.derivation.solved': 'Solved tree',
+  'review.baseline.derivation.price_adjusted': 'Solved tree, adjusted for the open size',
   'review.baseline.derivation.interpolated': 'Between anchors',
   'review.baseline.derivation.mapped': 'Mapped from a nearby seat or table size',
   'review.baseline.derivation.clamped': 'Nearest edge anchor',

@@ -1,5 +1,7 @@
 import { deepFreeze } from '../freeze';
 import { PREFLOP_HAND_CLASSES } from '../hand-class';
+import { classCombos } from '../multiway/opponents';
+import { PREFLOP_EQUITY_VS_RANDOM } from '../multiway/preflop-order';
 import { positionsForTableSize } from './context';
 import {
   buildPreflopAnchorRow,
@@ -9,6 +11,7 @@ import {
   type PreflopPoolStyle,
   type PreflopSpotClass,
 } from './preflop-pack';
+import { lookupPreflopLadder, type PreflopLadderFormat, type PreflopLadderKind } from './preflop-ladder';
 import { lookupPushFoldRow } from './pushfold-table';
 
 export interface MultidimensionalPreflopQuery {
@@ -21,13 +24,24 @@ export interface MultidimensionalPreflopQuery {
   readonly threeBetSizeBb?: number | null;
   readonly limpersCount?: number;
   readonly poolStyle?: PreflopPoolStyle;
+  /** `cash_norake` unless stated, matching the app's rake-free table presets. */
+  readonly format?: PreflopLadderFormat;
+  /**
+   * Positions of every raiser so far, in order (none for first in). Needed to find a solved
+   * 3-bet or 4-bet spot; for a plain open it defaults to the opener.
+   */
+  readonly raisers?: readonly string[];
+  /** Skip the solved trees and answer from the formula anchors. For measuring the formulas only. */
+  readonly disableLadder?: boolean;
 }
 
 export interface MultidimensionalPreflopResult {
   readonly available: boolean;
   readonly tier: 'estimated';
   readonly qualifier: string;
-  readonly derivation: 'authored' | 'interpolated' | 'mapped' | 'clamped' | 'push_fold';
+  readonly derivation: 'authored' | 'interpolated' | 'mapped' | 'clamped' | 'push_fold' | 'solved' | 'price_adjusted';
+  /** Where the numbers come from: a solved tree, the exact short-stack table or the formula anchors. */
+  readonly source: 'ladder' | 'push_fold' | 'formula';
   readonly playersBehind: number;
   readonly poolStyle: PreflopPoolStyle;
   readonly frequencies: Readonly<Record<string, PreflopHandActionMix>>;
@@ -76,6 +90,116 @@ function normalizeMix(raise: number, call: number, fold: number): PreflopHandAct
   return { raise: nr, call: nc, fold: nf };
 }
 
+const LADDER_KIND: Partial<Record<PreflopSpotClass, PreflopLadderKind>> = {
+  preflop_rfi: 'rfi',
+  preflop_facing_open: 'facing_open',
+  preflop_facing_3bet: 'facing_3bet',
+  preflop_facing_4bet: 'facing_4bet',
+};
+
+/** The ladder names the heads-up button as the small blind. */
+function ladderPosition(tableSize: number, position: string): string {
+  return tableSize === 2 && position === 'BTN' ? 'SB' : position;
+}
+
+/** Open sizes within this of the tree's own size use the tree as it is. */
+const OPEN_SIZE_TOLERANCE_BB = 0.25;
+
+/**
+ * The solved trees have one open size each. For a different one the continuing share is scaled by
+ * price (minimum defence, as the formula anchors do): a bigger open drops the weakest calls first and a
+ * smaller one adds the strongest folds as calls. Re-raises are left as solved. A heuristic, and said so.
+ */
+function adjustForOpenSize(
+  frequencies: Record<string, PreflopHandActionMix>,
+  openBb: number,
+  solvedOpenBb: number,
+): void {
+  const hands = [...PREFLOP_HAND_CLASSES].sort(
+    (a, b) => PREFLOP_EQUITY_VS_RANDOM[b]! - PREFLOP_EQUITY_VS_RANDOM[a]!,
+  );
+  const total = hands.reduce((sum, hc) => sum + classCombos(hc), 0);
+  const continuing = hands.reduce(
+    (sum, hc) => sum + classCombos(hc) * (frequencies[hc]!.raise + frequencies[hc]!.call),
+    0,
+  );
+  const target = Math.min(total, (continuing * (1.5 + solvedOpenBb)) / (1.5 + openBb));
+  let missing = target - continuing;
+  for (const hc of missing < 0 ? [...hands].reverse() : hands) {
+    if (Math.abs(missing) < 1e-9) break;
+    const m = frequencies[hc]!;
+    const combos = classCombos(hc);
+    const moved =
+      missing < 0 ? -Math.min(m.call, -missing / combos) : Math.min(m.fold, missing / combos);
+    frequencies[hc] = normalizeMix(m.raise, m.call + moved, m.fold - moved);
+    missing -= moved * combos;
+  }
+}
+
+function ladderResult(
+  query: MultidimensionalPreflopQuery,
+  playersBehind: number,
+  poolStyle: PreflopPoolStyle,
+): MultidimensionalPreflopResult | null {
+  const kind = LADDER_KIND[query.spotClass];
+  if (!kind || (query.limpersCount ?? 0) > 0) return null;
+  const tableSize = Math.round(query.tableSize);
+  const raisers = query.raisers ?? (kind === 'facing_open' && query.openerPosition ? [query.openerPosition] : kind === 'rfi' ? [] : null);
+  if (!raisers) return null;
+  const hit = lookupPreflopLadder({
+    tableSize,
+    format: query.format ?? 'cash_norake',
+    stackBb: query.stackDepthBb,
+    kind,
+    position: ladderPosition(tableSize, query.position),
+    raisers: raisers.map((r) => ladderPosition(tableSize, r)),
+  });
+  if (!hit) return null;
+  const poolFoldShift = poolStyle === 'loose_calling' ? -0.05 : poolStyle === 'tight_passive' ? 0.05 : 0;
+  const frequencies: Record<string, PreflopHandActionMix> = {};
+  const closeCallHandClasses: string[] = [];
+  for (const hc of PREFLOP_HAND_CLASSES) {
+    const m = hit.frequencies[hc]!;
+    let { raise, call, fold } = m;
+    if (poolFoldShift !== 0 && fold > 0 && fold < 1) {
+      call = Math.max(0, call - poolFoldShift);
+      fold = Math.max(0, fold + poolFoldShift);
+    }
+    const mix = normalizeMix(raise, call, fold);
+    frequencies[hc] = mix;
+    if (Math.max(mix.raise, mix.call, mix.fold) < 0.7) closeCallHandClasses.push(hc);
+  }
+  const solvedOpenBb = hit.openBb;
+  const openBb = query.openSizeBb ?? solvedOpenBb;
+  const priceAdjusted = kind === 'facing_open' && Math.abs(openBb - solvedOpenBb) > OPEN_SIZE_TOLERANCE_BB;
+  if (priceAdjusted) {
+    adjustForOpenSize(frequencies, openBb, solvedOpenBb);
+    closeCallHandClasses.length = 0;
+    for (const hc of PREFLOP_HAND_CLASSES) {
+      const m = frequencies[hc]!;
+      if (Math.max(m.raise, m.call, m.fold) < 0.7) closeCallHandClasses.push(hc);
+    }
+  }
+  const who = `${tableSize}-handed`;
+  const qualifier =
+    hit.derivation === 'solved'
+      ? `Estimated · solved tree, ${who}, ${hit.lowStackBb} bb`
+      : hit.derivation === 'interpolated'
+        ? `Estimated · between solved trees, ${who}, ${hit.lowStackBb} and ${hit.highStackBb} bb`
+        : `Estimated · nearest solved tree, ${who}, ${hit.lowStackBb} bb`;
+  return deepFreeze({
+    available: true,
+    tier: 'estimated',
+    qualifier: priceAdjusted ? `${qualifier}, adjusted for a ${openBb} bb open (tree ${solvedOpenBb} bb)` : qualifier,
+    derivation: priceAdjusted ? 'price_adjusted' : hit.derivation,
+    source: 'ladder',
+    playersBehind,
+    poolStyle,
+    frequencies,
+    closeCallHandClasses,
+  });
+}
+
 export function queryMultidimensionalPreflop(
   query: MultidimensionalPreflopQuery,
 ): MultidimensionalPreflopResult {
@@ -87,6 +211,12 @@ export function queryMultidimensionalPreflop(
   const openerBehind = query.openerPosition
     ? resolvePlayersBehindForTable(query.tableSize, query.openerPosition).playersBehind
     : Math.min(9, playersBehind + 2);
+
+  // Solved trees first (heads-up at 15 bb and below stays with the exact push/fold table).
+  if (!query.disableLadder && !(Math.round(query.tableSize) === 2 && query.stackDepthBb <= 15)) {
+    const solved = ladderResult(query, playersBehind, poolStyle);
+    if (solved) return solved;
+  }
 
   // Short-stack Push/Fold regime (<= 15 bb)
   if (query.stackDepthBb <= 15) {
@@ -113,6 +243,7 @@ export function queryMultidimensionalPreflop(
       tier: 'estimated',
       qualifier,
       derivation: 'push_fold',
+      source: 'push_fold',
       playersBehind,
       poolStyle,
       frequencies: freqs,
@@ -220,6 +351,7 @@ export function queryMultidimensionalPreflop(
     tier: 'estimated',
     qualifier,
     derivation,
+    source: 'formula',
     playersBehind,
     poolStyle,
     frequencies,

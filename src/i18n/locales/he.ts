@@ -754,6 +754,8 @@ export const he: MessageCatalogue = {
   'review.baseline.closeCall': 'יד גבולית למצב הזה: שתי האפשרויות סבירות.',
   'review.baseline.callers': 'אסטרטגיית הבסיס מתעלמת ממי שכבר קרא בקופה: {count}.',
   'review.baseline.derivation.authored': 'עוגן ישיר',
+  'review.baseline.derivation.solved': 'עץ פתור',
+  'review.baseline.derivation.price_adjusted': 'עץ פתור, מותאם לגודל הפתיחה',
   'review.baseline.derivation.interpolated': 'בין עוגנים',
   'review.baseline.derivation.mapped': 'ממושב או גודל שולחן קרוב',
   'review.baseline.derivation.clamped': 'עוגן הקצה הקרוב',

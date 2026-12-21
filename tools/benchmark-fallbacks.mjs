@@ -19,7 +19,7 @@ try {
         export { hasPreflopLadder } from './engine/personal-strategy/preflop-ladder.ts';
         export { summarizeBlunders, summarizeByGroup } from './engine/quality/blunder.ts';
         export { buildPreflopObviousSuite, evaluateObviousSuite } from './engine/quality/obvious-decisions.ts';
-        export { HOLDEM_COMBOS } from './engine/holdem-combos.ts';
+        export { classCombos } from './engine/multiway/opponents.ts';
       `,
       resolveDir: ROOT,
       loader: 'ts',
@@ -56,7 +56,8 @@ try {
         const ref = m.queryMultidimensionalPreflop(query(tableSize, stackBb, cls, position, raisers, false));
         const alt = m.queryMultidimensionalPreflop(query(tableSize, stackBb, cls, position, raisers, true));
         if (!ref.available || !alt.available) continue;
-        for (const [hand, combos] of Object.entries(m.HOLDEM_COMBOS)) {
+        for (const hand of Object.keys(ref.frequencies)) {
+          const combos = m.classCombos(hand);
           const r = ref.frequencies[hand];
           const a = alt.frequencies[hand];
           if (!r || !a) continue;

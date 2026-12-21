@@ -7,6 +7,7 @@ import {
   queryPreflopSpot,
   type PreflopVerdictAction,
 } from './preflop-verdict';
+import type { PreflopLadderFormat } from './preflop-ladder';
 import type { PreflopPoolStyle } from './preflop-pack';
 
 export interface PreflopRangesInput {
@@ -18,6 +19,7 @@ export interface PreflopRangesInput {
   /** Flop cards. They are dead for both ranges. */
   readonly board: readonly string[];
   readonly poolStyle?: PreflopPoolStyle;
+  readonly format?: PreflopLadderFormat;
 }
 
 export type PreflopRangesUnsupportedReason = 'multiway' | 'unsupported_preflop_spot' | 'bad_input';
@@ -77,7 +79,7 @@ export function buildPreflopRangesAtFlop(input: PreflopRangesInput): PreflopRang
     if (action.type === 'fold' || !live.includes(action.positionLabel)) continue;
     const spot = classifyPreflopSpot(input.actions, i);
     if ('unsupported' in spot) return { status: 'unsupported', reason: 'unsupported_preflop_spot' };
-    const result = queryPreflopSpot(spot, input.seatCount, input.stackBb, input.poolStyle);
+    const result = queryPreflopSpot(spot, input.seatCount, input.stackBb, input.poolStyle, input.format);
     if (!result.available) return { status: 'unsupported', reason: 'unsupported_preflop_spot' };
     const kind = baselineKindOf(action.type);
     const current = classRanges.get(action.positionLabel)!;

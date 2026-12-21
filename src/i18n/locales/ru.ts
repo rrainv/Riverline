@@ -757,6 +757,8 @@ export const ru: MessageCatalogue = {
   'review.baseline.closeCall': 'Рука на грани для этого спота: оба варианта разумны.',
   'review.baseline.callers': 'Базовая стратегия не учитывает коллеров, уже вошедших в банк: {count}.',
   'review.baseline.derivation.authored': 'Прямой якорь',
+  'review.baseline.derivation.solved': 'Решённое дерево',
+  'review.baseline.derivation.price_adjusted': 'Решённое дерево с поправкой на размер открытия',
   'review.baseline.derivation.interpolated': 'Между якорями',
   'review.baseline.derivation.mapped': 'С соседней позиции или размера стола',
   'review.baseline.derivation.clamped': 'Ближайший крайний якорь',

@@ -4,6 +4,7 @@ import {
   queryMultidimensionalPreflop,
   type MultidimensionalPreflopResult,
 } from './preflop-interpolator';
+import type { PreflopLadderFormat } from './preflop-ladder';
 import type { PreflopHandActionMix, PreflopPoolStyle, PreflopSpotClass } from './preflop-pack';
 
 /** One recorded preflop action, in order. Blinds are not actions. */
@@ -24,6 +25,8 @@ export interface PreflopVerdictInput {
   /** Hero's two hole cards, for example `['As', 'Kd']`. */
   readonly heroCards: readonly [string, string];
   readonly poolStyle?: PreflopPoolStyle;
+  /** Rake and ante structure of the game; `cash_norake` unless stated. */
+  readonly format?: PreflopLadderFormat;
 }
 
 export type PreflopVerdictAction3 = 'raise' | 'call' | 'fold';
@@ -99,6 +102,8 @@ export interface PreflopSpotClassification {
   readonly callersIgnored: number;
   readonly openSizeBb: number | null;
   readonly threeBetSizeBb: number | null;
+  /** Positions of every raise before the decision, in order. */
+  readonly raisers: readonly string[];
 }
 
 /**
@@ -150,6 +155,7 @@ export function classifyPreflopSpot(
     callersIgnored,
     openSizeBb: openMilli != null ? openMilli / 1000 : null,
     threeBetSizeBb: threeBetMilli != null ? threeBetMilli / 1000 : null,
+    raisers: raisesBefore.map((a) => a.positionLabel),
   };
 }
 
@@ -159,6 +165,7 @@ export function queryPreflopSpot(
   seatCount: number,
   stackBb: number,
   poolStyle: PreflopPoolStyle = 'standard',
+  format: PreflopLadderFormat = 'cash_norake',
 ): MultidimensionalPreflopResult {
   return queryMultidimensionalPreflop({
     tableSize: seatCount,
@@ -170,6 +177,8 @@ export function queryPreflopSpot(
     threeBetSizeBb: spot.threeBetSizeBb,
     limpersCount: spot.limpersCount,
     poolStyle,
+    format,
+    raisers: spot.raisers,
   });
 }
 
@@ -193,7 +202,7 @@ export function buildPreflopVerdict(input: PreflopVerdictInput): PreflopVerdict 
   const spot = classifyPreflopSpot(input.actions, input.decisionIndex);
   if ('unsupported' in spot) return { status: 'unsupported', reason: spot.unsupported };
 
-  const result = queryPreflopSpot(spot, input.seatCount, input.stackBb, input.poolStyle);
+  const result = queryPreflopSpot(spot, input.seatCount, input.stackBb, input.poolStyle, input.format);
   const mix = result.frequencies[handClass];
   if (!result.available || !mix) return { status: 'unsupported', reason: 'bad_input' };
 

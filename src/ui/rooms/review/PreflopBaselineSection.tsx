@@ -28,8 +28,10 @@ const VERDICT_KEY: Readonly<Record<'close' | 'differs' | 'far', MessageKey>> = {
 };
 
 const DERIVATION_KEY: Readonly<
-  Record<'authored' | 'interpolated' | 'mapped' | 'clamped' | 'push_fold', MessageKey>
+  Record<'authored' | 'interpolated' | 'mapped' | 'clamped' | 'push_fold' | 'solved' | 'price_adjusted', MessageKey>
 > = {
+  solved: 'review.baseline.derivation.solved',
+  price_adjusted: 'review.baseline.derivation.price_adjusted',
   authored: 'review.baseline.derivation.authored',
   interpolated: 'review.baseline.derivation.interpolated',
   mapped: 'review.baseline.derivation.mapped',
