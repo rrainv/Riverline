@@ -150,7 +150,9 @@ export function evaluateIsoDecision(input: IsoDecisionInput): IsoDecisionResult 
     for (const option of raises) {
       const live = new Set<number>();
       const put = input.opponents.map((o, i) => {
-        if (holes[i]!.rank >= isoContinueShareFor(o.profile, option.size)) return o.postedBb;
+        // A blind holds any two cards, so it continues with the same hands a limper of its type would.
+        const share = isoContinueShareFor(o.profile, option.size) * (o.kind === 'blind' ? o.profile.rangeShare : 1);
+        if (holes[i]!.rank >= share) return o.postedBb;
         live.add(i);
         return Math.min(option.size, stacks[i]!);
       });

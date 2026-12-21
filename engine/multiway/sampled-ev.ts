@@ -9,6 +9,8 @@ export interface MultiwayOpponent {
   readonly cards?: readonly [string, string];
   /** Chips behind at the start of this street, in bb. Unlimited when absent; 0 for a player already all-in. */
   readonly stackBb?: number;
+  /** Has already matched the bet hero faces, so cannot fold to it. */
+  readonly hasCalled?: boolean;
 }
 
 export type MultiwayFacing = { readonly kind: 'none' } | { readonly kind: 'bet'; readonly betBb: number; readonly bettorId: string };
@@ -260,7 +262,7 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
       const put = holes.map((_, i) => {
         if (i === bettorIndex) return bet;
         const price = Math.min(bet, stacks[i]!);
-        if (!continues(i, price)) return 0;
+        if (!input.opponents[i]!.hasCalled && !continues(i, price)) return 0;
         callers.add(i);
         return price;
       });

@@ -1,0 +1,123 @@
+import type { PokerPlayerState, PokerState } from '../schema';
+import { OPPONENT_PRESETS, type OpponentProfile } from './opponents';
+import type { IsoDecisionInput, LimpOpponent } from './preflop-iso';
+import type { MultiwayDecisionInput, MultiwayOpponent } from './sampled-ev';
+
+/**
+ * Turns the state in front of a hero decision into sampler input. Only what was known at that moment is
+ * used: opponents' revealed cards are never read. A situation the samplers cannot price honestly is
+ * reported with its reason instead of being approximated.
+ */
+export type MultiwayUnsupportedReason =
+  | 'heads_up'
+  | 'raised'
+  | 'no_limpers'
+  | 'earlier_all_in'
+  | 'not_a_decision';
+
+export type MultiwayFromState =
+  | { readonly kind: 'postflop'; readonly input: MultiwayDecisionInput }
+  | { readonly kind: 'preflop'; readonly input: IsoDecisionInput; readonly playersStillToAct: number }
+  | { readonly kind: 'unsupported'; readonly reason: MultiwayUnsupportedReason };
+
+export interface FromStateArgs {
+  /** State just before the decision, with hero to act. */
+  readonly state: PokerState;
+  readonly heroId: string;
+  readonly heroCards: readonly [string, string];
+  /** Profiles chosen for particular opponents; others get the limper or regular preset. */
+  readonly profiles?: Readonly<Record<string, OpponentProfile>>;
+  /** The size hero actually bet or raised to, so it is priced next to the standard ones. */
+  readonly playedToBb?: number;
+}
+
+const BIG_BLIND_MILLI = 1000;
+const bb = (milli: number): number => milli / 1000;
+const unsupported = (reason: MultiwayUnsupportedReason): MultiwayFromState => ({ kind: 'unsupported', reason });
+
+export function multiwayFromState(args: FromStateArgs): MultiwayFromState {
+  const { state, heroId } = args;
+  const hero = state.players.find((p) => p.playerId === heroId);
+  if (!hero || hero.folded || state.actingPlayerId !== heroId) return unsupported('not_a_decision');
+  const others = state.players.filter((p) => p.playerId !== heroId && !p.folded && p.dealtIn);
+  return state.street === 'preflop' ? preflop(args, hero, others) : postflop(args, hero, others);
+}
+
+function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly PokerPlayerState[]): MultiwayFromState {
+  const { state } = args;
+  if (others.length < 2) return unsupported('heads_up');
+  const startStack = (p: PokerPlayerState) => p.currentStackMilliBb + p.streetContributionMilliBb;
+  // A player all-in before this street can only win part of the earlier pot, which is not tracked here.
+  if ([hero, ...others].some((p) => startStack(p) <= 0)) return unsupported('earlier_all_in');
+  const current = state.currentBetMilliBb;
+  const streetMoney = state.players.reduce((sum, p) => sum + p.streetContributionMilliBb, 0);
+  const potBb = bb(state.potMilliBb - streetMoney);
+  if (current > 0) {
+    // Exactly one bet: everyone who put money in this street matched it (or is all-in for less).
+    const raised =
+      hero.streetContributionMilliBb > 0 ||
+      state.players.some(
+        (p) => p.streetContributionMilliBb > 0 && p.streetContributionMilliBb < current && p.currentStackMilliBb > 0,
+      );
+    if (raised || !others.some((p) => p.playerId === state.lastAggressorPlayerId)) return unsupported('raised');
+  }
+  const opponents: MultiwayOpponent[] = others.map((p) => ({
+    id: p.playerId,
+    profile: args.profiles?.[p.playerId] ?? OPPONENT_PRESETS.regular,
+    stackBb: bb(startStack(p)),
+    ...(current > 0 && p.playerId !== state.lastAggressorPlayerId && p.streetContributionMilliBb > 0
+      ? { hasCalled: true }
+      : {}),
+  }));
+  const base = {
+    heroCards: args.heroCards,
+    board: state.board,
+    potBb,
+    heroStackBb: bb(startStack(hero)),
+    opponents,
+  };
+  if (current > 0) {
+    return {
+      kind: 'postflop',
+      input: { ...base, facing: { kind: 'bet', betBb: bb(current), bettorId: state.lastAggressorPlayerId! } },
+    };
+  }
+  const sizes = [potBb / 3, (2 * potBb) / 3, potBb, ...(args.playedToBb ? [args.playedToBb] : [])];
+  return { kind: 'postflop', input: { ...base, facing: { kind: 'none' }, betSizesBb: sizes } };
+}
+
+function preflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly PokerPlayerState[]): MultiwayFromState {
+  const { state } = args;
+  if (state.currentBetMilliBb !== BIG_BLIND_MILLI) return unsupported('raised');
+  // A limper chose to put in a full big blind; the big blind itself only posted.
+  const limped = (p: PokerPlayerState) =>
+    p.position !== 'BB' && p.actedThisStreet && p.streetContributionMilliBb === BIG_BLIND_MILLI;
+  if (!others.some(limped)) return unsupported('no_limpers');
+  const inHand = others.filter((p) => p.streetContributionMilliBb > 0);
+  const opponents: LimpOpponent[] = inHand.map((p) => ({
+    id: p.playerId,
+    profile: args.profiles?.[p.playerId] ?? (limped(p) ? OPPONENT_PRESETS.limper : OPPONENT_PRESETS.regular),
+    postedBb: bb(p.streetContributionMilliBb),
+    kind: limped(p) ? 'limper' : 'blind',
+    stackBb: bb(p.currentStackMilliBb + p.streetContributionMilliBb),
+  }));
+  const counted = inHand.reduce((sum, p) => sum + p.streetContributionMilliBb, hero.streetContributionMilliBb);
+  // Postflop order starts left of the button, so the button acts last.
+  const order = (p: PokerPlayerState) => (p.seat - state.buttonSeat - 1 + 100) % 100;
+  const input: IsoDecisionInput = {
+    heroCards: args.heroCards,
+    heroPostedBb: bb(hero.streetContributionMilliBb),
+    heroStackBb: bb(hero.currentStackMilliBb + hero.streetContributionMilliBb),
+    heroInPosition: inHand.every((p) => order(hero) > order(p)),
+    opponents,
+    deadBb: bb(state.potMilliBb - counted),
+  };
+  const extra = Math.max(0, opponents.filter((o) => o.kind === 'limper').length - 1);
+  return {
+    kind: 'preflop',
+    input: args.playedToBb
+      ? { ...input, raiseSizesBb: [3 + extra, 4 + extra, 5 + extra, args.playedToBb] }
+      : input,
+    playersStillToAct: others.length - inHand.length,
+  };
+}
