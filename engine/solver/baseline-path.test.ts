@@ -63,7 +63,7 @@ describe('buildStreetBaselineVerdict', () => {
     const comboCount = 3;
     const strategy = new Array<number>(na * comboCount).fill(0);
     // combo 1: check 70%, bet 33% 25%, all-in 5%
-    strategy[0 * comboCount + 1] = 0.7;
+    strategy[1] = 0.7;
     strategy[1 * comboCount + 1] = 0.25;
     strategy[4 * comboCount + 1] = 0.05;
     const check = buildStreetBaselineVerdict({ node: root, strategy, comboCount, comboIndex: 1, playedActionIndex: 0, sizeMatch: null });
