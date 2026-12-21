@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
 import type {
   HomeNextStepAction,
@@ -209,6 +209,22 @@ function formatNightMoneyDisplay(raw: string): string {
   });
 }
 
+/** True while the viewport matches the query; follows window resizes. */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(
+    () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const list = window.matchMedia(query);
+    const onChange = () => setMatches(list.matches);
+    onChange();
+    list.addEventListener('change', onChange);
+    return () => list.removeEventListener('change', onChange);
+  }, [query]);
+  return matches;
+}
+
 export function HomeRoom({
   store,
   onOpenTraining,
@@ -220,6 +236,7 @@ export function HomeRoom({
   onOpenLearn,
 }: HomeRoomProps) {
   const [lampWoken, setLampWoken] = useState(false);
+  const tallScreen = useMediaQuery('(min-height: 900px)');
   const [fidgetCards, setFidgetCards] = useState<readonly [string, string]>(['Ah', 'Kh']);
   const [fidgetDealTick, setFidgetDealTick] = useState(0);
   const lastFidgetAtRef = useRef(0);
@@ -247,7 +264,6 @@ export function HomeRoom({
   const weekly = store.weeklySummarySignal.value;
   const momentum = store.studyMomentumSignal.value;
   const topLeak = store.topLeakSignal.value;
-  const showProgressWing = loading || topLeak !== null || weekly.hasAnyActivity;
   const nextSteps = store.nextStepsSignal.value;
   const nightCard = store.nightCardSignal.value;
   const errors = store.sectionErrorsSignal.value;
@@ -379,172 +395,27 @@ export function HomeRoom({
   // One primary button per view (AK-1): Play now owns it until anything is recorded,
   // then the next step in Your hands does. Both doors keep the same size.
   const handsHavePrimary = visitState !== 'first_visit';
+  // The last three saved hands, so Your hands shows what you recorded, not only what to do next.
+  const primaryHandId =
+    primaryStep && 'handObjectId' in primaryStep.action ? primaryStep.action.handObjectId : undefined;
+  const recentHands =
+    visitState === 'first_visit'
+      ? []
+      : [...store.savedHandsSignal.value]
+          .filter((h) => !h.archived && h.objectId !== primaryHandId && h.payload.excludedFromObservedPlay !== true)
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          .slice(0, 3);
   const arrow = t('home.door.arrow');
 
   return (
     <div className={styles.room}>
-      <div className={cx(styles.cardRoomStage, !showProgressWing && styles.cardRoomStageNoWing)}>
-        {/* Left wing: leak map and this week. With nothing recorded yet the hero
-            already says so, so the wing steps aside and the doors get the room. */}
-        {showProgressWing && (
+      <div className={styles.cardRoomStage}>
         <div className={styles.wingCol}>
-          <Panel
-            as="section"
-            fullHeight
-            tier={
-              topLeak
-                ? { tier: topLeak.tier, source: t('tier.source.baseline') }
-                : undefined
-            }
-            loading={loading}
-          >
-            <div className={styles.coachCard}>
-              <div className={styles.leakWatermark} aria-hidden="true">
-                {Array.from({ length: 18 }).map((_, i) => (
-                  <span
-                    key={i}
-                    className={
-                      i === 4 || i === 11
-                        ? `${styles.leakGhostCell} ${styles.leakGhostCellAccent}`
-                        : i === 7 || i === 14
-                          ? `${styles.leakGhostCell} ${styles.leakGhostCellOk}`
-                          : styles.leakGhostCell
-                    }
-                  />
-                ))}
-              </div>
-              <div className={styles.leakHeader}>
-                <div className={styles.leakTitleGroup}>
-                  <span className={styles.eyebrow}>{t('home.leak.heading')}</span>
-                  {topLeak?.isWatching && (
-                    <Chip>{t('home.leak.watchingBadge', { count: topLeak.sampleHands })}</Chip>
-                  )}
-                </div>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    onOpenStrategy(
-                      'leakMap',
-                      topLeak
-                        ? {
-                            rowId: 'first_in',
-                            position: topLeak.position,
-                            leakCellKey: topLeak.key,
-                          }
-                        : undefined,
-                    )
-                  }
-                >
-                  {t('home.leak.openLink')}
-                </Button>
-              </div>
-
-              <div
-                className={styles.leakVisSpacer}
-                role="img"
-                aria-label={t('home.leak.aria')}
-              />
-
-              <p className={styles.leakCaption}>
-                {topLeak
-                  ? topLeak.isWatching
-                    ? tNodes('home.leak.captionWatching', {
-                        sample: <PokerNotation>{topLeak.sampleHands}</PokerNotation>,
-                      })
-                    : tNodes('home.leak.captionTop', {
-                        family: t(`strategy.family.${topLeak.familyId}`),
-                        position: <PokerNotation>{topLeak.position}</PokerNotation>,
-                        delta: <PokerNotation>{formatSignedDelta(topLeak.deltaPoints)}</PokerNotation>,
-                        sample: <PokerNotation>{topLeak.sampleHands}</PokerNotation>,
-                      })
-                  : t('home.leak.captionEmpty')}
-              </p>
-            </div>
-          </Panel>
-
-          <Panel loading={loading} fullHeight>
-            <div className={styles.weekHeaderRow}>
-              <div className={styles.weekHeadLeft}>
-                <span className={styles.eyebrow}>{t('home.week.heading')}</span>
-                {momentum.totalXp > 0 && (
-                  <span className={styles.levelPill} dir="ltr">
-                    {`Lv.${formatNumber(momentum.level)}`}
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                className={styles.weekHeaderLink}
-                onClick={() => onOpenTraining('hub')}
-              >
-                <span>{t('home.week.openTraining')}</span>
-                <span aria-hidden="true">{arrow}</span>
-              </button>
-            </div>
-            <div className={styles.weekMetrics}>
-              <div className={styles.weekMetricItem}>
-                <b className={styles.weekMetricValue}>
-                  {formatNumber(weekly.sessionsCount, { maximumFractionDigits: 0 })}
-                </b>
-                <span className={styles.weekMetricLabel}>{t('home.week.sessions')}</span>
-              </div>
-              <div className={styles.weekMetricItem}>
-                <b className={styles.weekMetricValue}>
-                  {formatNumber(weekly.spotsCount, { maximumFractionDigits: 0 })}
-                </b>
-                <span className={styles.weekMetricLabel}>{t('home.week.spots')}</span>
-              </div>
-              <div className={styles.weekMetricItem}>
-                <b className={styles.weekMetricValue}>
-                  {formatNumber(weekly.handsRecordedCount, { maximumFractionDigits: 0 })}
-                </b>
-                <span className={styles.weekMetricLabel}>{t('home.week.hands')}</span>
-              </div>
-            </div>
-            <div className={styles.weekBars} role="list" aria-label={t('home.week.chartAria')}>
-              {weekly.days.map((day) => {
-                const dateObj = new Date(day.dateMs);
-                const shortDay = dayFormatter.format(dateObj);
-                const ariaDay = dayLongFormatter.format(dateObj);
-                return (
-                  <div
-                    key={day.dateKey}
-                    role="listitem"
-                    className={styles.weekDayCol}
-                    aria-label={t('home.week.dayAria', {
-                      day: ariaDay,
-                      spots: day.spotsCount,
-                      hands: day.handsCount,
-                    })}
-                  >
-                    <div className={styles.weekBarTrack} aria-hidden="true">
-                      {day.heightPct > 0 ? (
-                        <span
-                          className={styles.weekBarFill}
-                          style={{ transform: `scaleY(${day.heightPct / 100})` }}
-                        />
-                      ) : (
-                        <span className={styles.weekBarEmpty} />
-                      )}
-                    </div>
-                    <span className={styles.weekDayLabel}>{shortDay}</span>
-                  </div>
-                );
-              })}
-            </div>
-            {!weekly.hasAnyActivity && (
-              <p className={styles.weekEmptyNote}>{t('home.week.empty')}</p>
-            )}
-          </Panel>
-        </div>
-        )}
-
-        <div className={styles.centerCol}>
-          <section className={styles.cardRoomHero} aria-labelledby="home-greeting-heading" data-tour="home-hero">
+          <section className={styles.lampTile} aria-labelledby="home-greeting-heading" data-tour="home-hero">
             {prefs.showLamp && (
               <div className={styles.lampStage}>
                 <Lamp
-                  size={44}
+                  size={tallScreen ? 128 : 72}
                   mood={lampMood}
                   onWake={() => setLampWoken(true)}
                 />
@@ -564,59 +435,19 @@ export function HomeRoom({
             </div>
           </section>
 
-          <div className={styles.doors}>
-            {/* Door 1: Play now. Needs no recorded hands. */}
-            <Panel label={t('home.door.play.label')} title={t('home.door.play.title')} tourAnchor="home-play" fullHeight>
-              <div className={styles.doorBody}>
-                <button
-                  type="button"
-                  className={styles.heroFeltOval}
-                  data-tour="home-felt"
-                  onClick={() => onOpenTraining('solver_table')}
-                  onFocus={triggerCardFidget}
-                  onMouseEnter={triggerCardFidget}
-                  aria-label={t('home.door.play.feltAria')}
-                >
-                  <span key={fidgetDealTick} className={styles.heroFeltCards} dir="ltr">
-                    <span className={styles.flipCardA}>
-                      <PlayingCard card={fidgetCards[0]} />
-                    </span>
-                    <span className={styles.flipCardB}>
-                      <PlayingCard card={fidgetCards[1]} />
-                    </span>
-                  </span>
-                  {easterEgg && (
-                    <span key={`egg-${fidgetDealTick}`} className={styles.feltEasterEgg}>
-                      {easterEgg}
-                    </span>
-                  )}
-                  <span className={styles.feltClickHint}>{t('home.door.play.feltHint')}</span>
-                </button>
-
-                <div className={styles.doorActions}>
-                  <Button
-                    variant={handsHavePrimary ? 'secondary' : 'primary'}
-                    onClick={() => onOpenTraining('solver_table')}
-                  >
-                    {t('home.door.play.dealCta')}
-                  </Button>
-                  <Button variant="secondary" onClick={() => onOpenTraining('duel')}>
-                    {t('training.hub.seat.duelTitle')}
-                  </Button>
-                  <Button variant="secondary" onClick={() => onOpenTraining('sandbox')}>
-                    {t('training.rail.sandbox')}
-                  </Button>
-                </div>
-
-                <div className={styles.warmupWell} data-tour="home-warmup">
-                  <div className={styles.warmupTileHead}>
-                    <span className={styles.eyebrow}>{t('home.warmup.heading')}</span>
-                    <span className={styles.warmupSpotPill} dir="ltr">
-                      <PokerNotation>{activeWarmup.heroText}</PokerNotation>
-                      <span className={styles.warmupDivider}>·</span>
-                      <span>{activeWarmup.spotLabel}</span>
-                    </span>
-                  </div>
+          <Panel
+            tourAnchor="home-warmup"
+            fullHeight
+            label={t('home.warmup.heading')}
+            title={
+              <span className={styles.warmupSpotPill} dir="ltr">
+                <PokerNotation>{activeWarmup.heroText}</PokerNotation>
+                <span className={styles.warmupDivider}>·</span>
+                <span>{activeWarmup.spotLabel}</span>
+              </span>
+            }
+          >
+            <div className={styles.warmupBody}>
                   <div className={styles.warmupBtns}>
                     {activeWarmup.options.map((opt, idx) => {
                       const picked = warmupChoice === idx;
@@ -666,6 +497,131 @@ export function HomeRoom({
                       </div>
                     </div>
                   )}
+            </div>
+          </Panel>
+
+          <Panel loading={loading} fullHeight>
+            <div className={styles.weekHeaderRow}>
+              <div className={styles.weekHeadLeft}>
+                <span className={styles.eyebrow}>{t('home.week.heading')}</span>
+                {momentum.totalXp > 0 && (
+                  <span className={styles.levelPill} dir="ltr">
+                    {`Lv.${formatNumber(momentum.level)}`}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className={styles.weekHeaderLink}
+                onClick={() => onOpenTraining('hub')}
+              >
+                <span>{t('home.week.openTraining')}</span>
+                <span aria-hidden="true">{arrow}</span>
+              </button>
+            </div>
+            <div className={styles.weekMetrics}>
+              <div className={styles.weekMetricItem}>
+                <b className={styles.weekMetricValue}>
+                  {formatNumber(weekly.sessionsCount, { maximumFractionDigits: 0 })}
+                </b>
+                <span className={styles.weekMetricLabel}>{t('home.week.sessions')}</span>
+              </div>
+              <div className={styles.weekMetricItem}>
+                <b className={styles.weekMetricValue}>
+                  {formatNumber(weekly.spotsCount, { maximumFractionDigits: 0 })}
+                </b>
+                <span className={styles.weekMetricLabel}>{t('home.week.spots')}</span>
+              </div>
+              <div className={styles.weekMetricItem}>
+                <b className={styles.weekMetricValue}>
+                  {formatNumber(weekly.handsRecordedCount, { maximumFractionDigits: 0 })}
+                </b>
+                <span className={styles.weekMetricLabel}>{t('home.week.hands')}</span>
+              </div>
+            </div>
+            {weekly.hasAnyActivity && (
+            <div className={styles.weekBars} role="list" aria-label={t('home.week.chartAria')}>
+              {weekly.days.map((day) => {
+                const dateObj = new Date(day.dateMs);
+                const shortDay = dayFormatter.format(dateObj);
+                const ariaDay = dayLongFormatter.format(dateObj);
+                return (
+                  <div
+                    key={day.dateKey}
+                    role="listitem"
+                    className={styles.weekDayCol}
+                    aria-label={t('home.week.dayAria', {
+                      day: ariaDay,
+                      spots: day.spotsCount,
+                      hands: day.handsCount,
+                    })}
+                  >
+                    <div className={styles.weekBarTrack} aria-hidden="true">
+                      {day.heightPct > 0 ? (
+                        <span
+                          className={styles.weekBarFill}
+                          style={{ transform: `scaleY(${day.heightPct / 100})` }}
+                        />
+                      ) : (
+                        <span className={styles.weekBarEmpty} />
+                      )}
+                    </div>
+                    <span className={styles.weekDayLabel}>{shortDay}</span>
+                  </div>
+                );
+              })}
+            </div>
+            )}
+            {!weekly.hasAnyActivity && (
+              <p className={styles.weekEmptyNote}>{t('home.week.empty')}</p>
+            )}
+          </Panel>
+        </div>
+
+        <div className={styles.centerCol}>
+          <div className={styles.doors}>
+            {/* Door 1: Play now. Needs no recorded hands. */}
+            <Panel label={t('home.door.play.label')} title={t('home.door.play.title')} tourAnchor="home-play" fullHeight>
+              <div className={styles.doorBody}>
+                <p className={styles.doorReason}>{t('home.door.play.reason')}</p>
+                <button
+                  type="button"
+                  className={styles.heroFeltOval}
+                  data-tour="home-felt"
+                  onClick={() => onOpenTraining('solver_table')}
+                  onFocus={triggerCardFidget}
+                  onMouseEnter={triggerCardFidget}
+                  aria-label={t('home.door.play.feltAria')}
+                >
+                  <span key={fidgetDealTick} className={styles.heroFeltCards} dir="ltr">
+                    <span className={styles.flipCardA}>
+                      <PlayingCard card={fidgetCards[0]} size="large" />
+                    </span>
+                    <span className={styles.flipCardB}>
+                      <PlayingCard card={fidgetCards[1]} size="large" />
+                    </span>
+                  </span>
+                  {easterEgg && (
+                    <span key={`egg-${fidgetDealTick}`} className={styles.feltEasterEgg}>
+                      {easterEgg}
+                    </span>
+                  )}
+                  <span className={styles.feltClickHint}>{t('home.door.play.feltHint')}</span>
+                </button>
+
+                <div className={styles.doorActions}>
+                  <Button
+                    variant={handsHavePrimary ? 'secondary' : 'primary'}
+                    onClick={() => onOpenTraining('solver_table')}
+                  >
+                    {t('home.door.play.dealCta')}
+                  </Button>
+                  <Button variant="secondary" onClick={() => onOpenTraining('duel')}>
+                    {t('training.hub.seat.duelTitle')}
+                  </Button>
+                  <Button variant="secondary" onClick={() => onOpenTraining('sandbox')}>
+                    {t('training.rail.sandbox')}
+                  </Button>
                 </div>
 
                 <button type="button" className={styles.doorLink} onClick={() => onOpenTraining('hub')}>
@@ -755,6 +711,30 @@ export function HomeRoom({
                           </li>
                         );
                       })}
+                    </ul>
+                  </PanelSection>
+                )}
+
+                {recentHands.length > 0 && (
+                  <PanelSection label={t('home.door.hands.recent')}>
+                    <ul className={styles.moreSteps}>
+                      {recentHands.map((hand) => (
+                        <li key={hand.objectId}>
+                          <button
+                            type="button"
+                            className={styles.moreStep}
+                            onClick={() => onOpenReview(hand.objectId)}
+                          >
+                            <span className={styles.moreStepTitle}>
+                              <PokerNotation>{hand.factTitle}</PokerNotation>
+                            </span>
+                            <span className={styles.moreStepCta}>
+                              {t('home.night.reviewHand')}
+                              <span aria-hidden="true"> {arrow}</span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
                     </ul>
                   </PanelSection>
                 )}

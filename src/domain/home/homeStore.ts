@@ -378,7 +378,10 @@ export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
       (n) => !n.session.archived && n.session.status === 'active',
     );
     const hands = savedHandsSignal.value.filter((h) => !h.archived);
-    const midHandSpot = hands.find((h) => h.payload.savedKind === 'mid_hand_spot');
+    // Example hands (guided tours, sandbox) are never the user's own unfinished work.
+    const midHandSpot = hands.find(
+      (h) => h.payload.savedKind === 'mid_hand_spot' && h.payload.excludedFromObservedPlay !== true,
+    );
     const spotMap = spotMapSignal.value;
     const firstInProgress =
       spotMap.rows.flatMap((r) => r.cells).find((c) => c.state === 'in_progress') ?? null;

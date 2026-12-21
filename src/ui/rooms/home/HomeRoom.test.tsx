@@ -38,7 +38,7 @@ describe('HomeRoom (/)', () => {
     host.remove();
   });
 
-  it('renders returning coach layout with single primary button, leak snapshot, week card, and night card', async () => {
+  it('renders returning coach layout with single primary button, daily spot, week card, recent hands and night card', async () => {
     const store = createHomeStore({
       nowFn: () => new Date('2026-11-16T20:00:00').getTime(),
     });
@@ -68,9 +68,8 @@ describe('HomeRoom (/)', () => {
     const heading = host.querySelector('h1');
     expect(heading?.textContent).toBe('Good evening.');
     expect(host.textContent).toContain("Friday at Dan's");
-    expect(
-      host.querySelector('[role="img"][aria-label="Compact leak map snapshot"]'),
-    ).not.toBeNull();
+    expect(host.querySelector('[data-tour="home-warmup"]')).not.toBeNull();
+    expect(host.textContent).toContain('Recent hands');
 
     findButtonByText(host, 'Training').click();
     expect(onOpenTraining).toHaveBeenCalledWith('hub');

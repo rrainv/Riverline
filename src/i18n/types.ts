@@ -1171,13 +1171,6 @@ export interface MessageCatalogue {
   'home.coach.returningSummary': PluralForms;
   'home.coach.firstVisitSummary': string;
   'home.coach.partialError': string;
-  'home.leak.heading': string;
-  'home.leak.openLink': string;
-  'home.leak.aria': string;
-  'home.leak.captionTop': string;
-  'home.leak.captionWatching': string;
-  'home.leak.captionEmpty': string;
-  'home.leak.watchingBadge': string;
   'home.steps.continueNight.title': string;
   'home.steps.continueNight.reason': PluralForms;
   'home.steps.continueNight.cta': string;
@@ -1202,6 +1195,8 @@ export interface MessageCatalogue {
   'home.door.arrow': string;
   'home.modes.heading': string;
   'home.door.hands.howHeading': string;
+  'home.door.hands.recent': string;
+  'home.door.play.reason': string;
   'home.door.hands.how1.title': string;
   'home.door.hands.how1.body': string;
   'home.door.hands.how2.title': string;
