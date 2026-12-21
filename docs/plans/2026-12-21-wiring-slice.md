@@ -1,0 +1,47 @@
+# Slice: Solver verdicts in Review (heads-up hands first)
+
+**After this slice the owner can:** open a recorded heads-up hand in Review and, for each of their decisions, see what the solver baseline would do given the ranges the earlier actions imply, how their action compares, the tier badge, and, where no solver answer is possible, a fallback answer with a hint on how to get a better one.
+
+**Budget:** about 4 working sessions (estimate, not measured). Stop and show what exists when spent.
+
+## Why this first
+Review, the walkthrough and drills do not call the solver today. Review verdicts come from equity and price facts only, and `batchAudit.ts` counts "unavailable flops". Two things found while planning:
+1. `solve_flop_neural_native` and `inspect_native_flop_node` exist in Rust (`src-tauri/src/solver_commands.rs`) but **no TypeScript calls them**. The neural flop is not reachable from any screen.
+2. Outside the 17 EQR-solved spots, preflop anchors are **built by formula** from a hand-strength score with hand-set thresholds (`buildPreflopAnchorRow`, `preflop-pack.ts`). Every verdict that starts from them is Estimated at best, and says so.
+
+## What is in
+- **Screen:** Review, Decision panel. A "Solver baseline" section per hero decision: action mix for the actual hand, the chosen action, the gap, tier badge, derivation line (authored, interpolated, mapped, solved), and one hint line when the answer is weak. Follows the existing decision panel; no new layout.
+- **Kit components:** `Panel`, `Chip` (tier), the existing mix bar. **Added or changed:** none. If the mix bar does not fit, I ask before adding anything.
+- **Order of work, each step shows something:**
+  1. **Preflop verdict.** `queryMultidimensionalPreflop` (exists) drives the hero's preflop decisions. No engine change. Shows the anchor mix, derivation, and the nearest-solved note when a spot has limpers or no anchor.
+  2. **Range tracker (new, pure TypeScript in `engine/`).** Bayes narrowing: reach times the frequency of the action taken, per combo, from preflop anchors then from each solved node. Golden tests from engine routines; a metamorphic test that permuting suits permutes the ranges.
+  3. **River and turn verdicts.** Native exact solves (`solve_river_native`, `solve_turn_native`) with the narrowed ranges. Progress, cancel, request ids so stale results are dropped. The user's real bet size is mapped to the nearest solved size, and both are shown.
+  4. **Flop verdict.** Bridge `solve_flop_neural_native`, load the C2 model, and show Estimated with the measured error for the spot class. First task here: time a wide-range single-raised-pot flop on this laptop. The gate flops used about 150-combo ranges; real flops use many more, and I have not measured that.
+  5. **Fallback ladder.** Any case the slice does not cover (more than two live players, custom size outside the menu, model not loaded, ICM) falls to exact facts, the nearest solved spot and a "what to change" line. No empty screens.
+- **Engine calls:** existing `queryMultidimensionalPreflop`, native river and turn solves, `inspectNode`. **New:** the range tracker, an `analyzeDecision` wrapper in `engine-api`, and the flop bridge in `desktopBridge`.
+- **Stored data:** none new. Solves are cached in memory only.
+- **Messages:** en, ru, he for the section, derivation lines and hints. Terms from `docs/TERMINOLOGY.md`.
+
+## What is out
+Multiway strategy, opponent anchors, ICM verdicts, custom-size translation measured error, batch import with ETA, the shipped library, drills fallback (next slice), browser build (Windows desktop only for now).
+
+## Wording
+"Mistake" only where an exact price or equity fact earns it. Otherwise: close to the baseline, differs, or far from the baseline. No EV loss number from a heuristic.
+
+## Risks and edge cases
+- Ranges are Estimated, so a verdict from an exact river solve is "Exact solve, estimated ranges", never plain Exact. The badge says that once.
+- Wide-range flop solves may be too slow or too big. If so the flop step ships the quick tier or an assumed continue range, labelled.
+- Recorded hands with unknown villain cards use ranges, never their hole cards (privacy fences and `AGENTS.md` unknown rule).
+- Suit relabelling between a stored board and the user's board needs its own test.
+- Test fixture: the Record tour's example hand (`f f f r2.5 f c / Kh9s4d / x b4 c`) is heads-up BTN vs BB, so it exercises every step.
+
+## Questions for the owner
+1. New engine surface (range tracker, `analyzeDecision`, flop bridge). Recommendation: yes, additive only.
+2. The C2 model is 62 MB and is not in the installer. First version: loaded from the models folder like today. Later: a model pack downloaded on demand. Recommendation: folder first, pack in the library slice.
+3. Verdict words: three bands (close, differs, far) plus "blunder" only when the exact facts back it. Recommendation: yes.
+4. Heads-up only first, everything else to the fallback. Recommendation: yes.
+
+## Done means
+- The owner can open the example hand and see a verdict on every hero decision, in the app, at 1920x1080 and 1366x768.
+- Gates pass with output pasted (typecheck, test, golden, check:raw, lint, knip, check:copy, audit:layout and audit:theme scoped to review).
+- `docs/STATE.md` updated; unmeasured items listed as not run.
