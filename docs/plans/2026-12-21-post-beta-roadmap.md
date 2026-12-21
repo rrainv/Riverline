@@ -1,4 +1,6 @@
-# Solver roadmap after the beta (owner's order, `AL-3`, 2026-12-21)
+# Solver roadmap (owner's order, `AL-3`; no beta, `AL-4`, 2026-12-21)
+
+Update: the beta is dropped (`AL-4`). This is the order of work toward one ready release; nothing is released in between.
 
 Order: **2 preflop solver, 3 blunder benchmark and measured fallbacks, 5 speed and weak-PC tiers, 1 multiway and limped pots, 4 explanations.** Sizes are estimates in working days of my effort, not measured. Each step ends in something visible and a number.
 
