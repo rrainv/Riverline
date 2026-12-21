@@ -5,6 +5,7 @@ export * from './inference';
 export * from './baseline';
 export * from './preflop-interpolator';
 export * from './preflop-pack';
+export * from './preflop-verdict';
 export * from './pushfold-table';
 export * from './spot-map';
 export * from './spot-registry';

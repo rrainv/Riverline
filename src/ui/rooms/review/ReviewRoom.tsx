@@ -26,6 +26,8 @@ import type {
   ReplayFrameMeta,
   ReviewStore,
 } from '../../../domain/review';
+import { preflopVerdictForDecision } from '../../../domain/review/preflopBaseline';
+import { PreflopBaselineSection } from './PreflopBaselineSection';
 import { navigateTo } from '../../../domain/shellState';
 import type { ExternalSolverSpotInput } from '../../../domain/solver';
 import type { EquityStreet, SavedObjectTagId, ThinkingReasonId } from '../../../domain/storage';
@@ -770,6 +772,10 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const decisionKey = currentDecision
     ? `${record.objectId}:${currentDecision.decisionIndex}`
     : null;
+  const preflopVerdict =
+    currentDecision && currentDecision.street === 'preflop'
+      ? preflopVerdictForDecision(record.payload, currentDecision.actionMeta.seq)
+      : null;
   const retryChoice = decisionKey ? retryChoiceByKey[decisionKey] : undefined;
   const retryMasked = Boolean(retryEnabled && currentDecision && !retryChoice);
 
@@ -1788,6 +1794,10 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     />
                   ))}
                 </EquityList>
+
+                {preflopVerdict && (
+                  <PreflopBaselineSection verdict={preflopVerdict} wipeKey={frameIndex} />
+                )}
 
                 {pokerState.board.length >= 4 && record.payload.heroCards && decisionKey && (
                   <div className={styles.counterfactualBar}>
