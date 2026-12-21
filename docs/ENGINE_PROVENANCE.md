@@ -76,7 +76,7 @@ Bundled in the installer under `models/` (source: `src-tauri/resources/models/`,
 | Data | 249,999 `golden_v2` turn spots solved by this repository's own Rust solver on AWS spot instances (2026-12-19/20, sampler v2, 150 iterations). No third-party data, models or weights. |
 | Teacher | DeepSets width 256, 3 rounds, rake Huber loss, 60 epochs, validation weighted MAE 1.480% of pot (`turn_val_v2_400it`) |
 | Student | Flat 1536 x 6 MLP, 36.6M parameters, distilled from the teacher for 30 epochs with 3x synthetic rows; validation weighted MAE 2.473%. On 200 held-out spots: FP32 2.508%, INT8 2.670% |
-| Gate (previous flop tree) | ten golden flops, leaf tolerance 0: median 1.017% of pot, worst 1.750% (`docs/SOLVER_PLAN.md`, `docs/plans/2026-12-21-wiring-slice.md`); re-run on the snapped flop tree in `data/gate_c2b/` |
+| Gate (previous flop tree) | ten golden flops, leaf tolerance 0: median 1.017% of pot, worst 1.750% (`docs/SOLVER_PLAN.md`, `docs/plans/2026-12-21-wiring-slice.md`); re-run on the snapped flop tree (2026-12-22, `data/gate_c2b/`, all ten flops): median 1.016%, mean 1.005%, worst 1.782%; per flop 0.670, 1.659, 1.156, 0.569, 1.782, 0.876, 1.349, 1.241, 0.550, 0.199. Against the owner's lines (median 1.0, worst 3.0) the worst passes and the median misses by 0.016. Root top-action agreement ranges 23 to 86% and does not track the error (the flop at 23% has the lowest) |
 | Licence | Own work (own code, own data, own training). Training ran on Google Colab. |
 
 Replacing the model means replacing both files, updating the SHA-256 here, and re-running the gate. Each new model adds its size to the repository history; if that becomes a problem, move the file to a release asset fetched at build time (as `onnxruntime.dll` is).
