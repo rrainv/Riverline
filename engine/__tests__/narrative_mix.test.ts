@@ -81,11 +81,4 @@ describe('frequency-only verdicts', () => {
       }
     }
   });
-
-  it('leaves the band out when the screen already has its own verdict', () => {
-    const f = facts({}, { band: undefined });
-    expect(plain(card(f).layer1Rule)).toBe(
-      'Your action: call. The baseline does this 4% of the time with your hand. Most often it chooses fold (92%).',
-    );
-  });
 });

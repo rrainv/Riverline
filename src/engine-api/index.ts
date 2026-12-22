@@ -78,6 +78,7 @@ export {
   buildPreflopVerdict,
   judgePreflop,
   judgementLine,
+  teacherText,
   preflopActionsFromState,
   buildPreflopRangesAtFlop,
   holdemComboIdForCards,

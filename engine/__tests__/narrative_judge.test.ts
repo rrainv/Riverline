@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgePreflop, judgementLine } from '../narrative/judge';
+import { judgePreflop, judgementLine, teacherText } from '../narrative/judge';
 import type { PreflopVerdictAction, PreflopVerdictInput } from '../personal-strategy/preflop-verdict';
 
 const BTN_FIRST_IN_HU: PreflopVerdictAction[] = [{ positionLabel: 'BTN', type: 'fold' }];
@@ -56,5 +56,35 @@ describe('the teacher judge, before the flop', () => {
       { positionLabel: 'BTN', type: 'fold' },
     ];
     expect(judge(cold, ['7s', '2h'], 6)).toBeNull();
+  });
+});
+
+describe('what the judge can add about the hand', () => {
+  const plain = (s: string) => s.replace(/[\u2066\u2069]/g, '');
+
+  it('says how far down that kind of hand is played from this seat', () => {
+    const j = judge(sixMaxButton('fold'), ['Ks', '5h'], 6)!;
+    expect(j.line!.kind).toBe('offsuit');
+    expect(j.line!.high).toBe('K');
+    expect(plain(teacherText(j, 'en'))).toContain(`plays K offsuit down to ${j.line!.lowest}.`);
+  });
+
+  it('says from which seat the hand starts opening', () => {
+    const j = judge(sixMaxButton('fold'), ['Ks', '5h'], 6)!;
+    expect(j.opensFrom).not.toBeUndefined();
+    expect(plain(teacherText(j, 'en'))).toMatch(/K5o (starts opening from|opens from any seat|does not open from any seat)/);
+  });
+
+  it('leaves an easy decision at one line', () => {
+    const j = judge(BTN_FIRST_IN_HU, ['7s', '2h'])!;
+    expect(teacherText(j, 'en')).toBe('Easy fold.');
+  });
+
+  it('names your hand and what the baseline does, without history or disclaimers', () => {
+    const j = judge(sixMaxButton('raise'), ['Ks', '5h'], 6)!;
+    const said = plain(teacherText(j, 'en'));
+    expect(said).toContain('K5o');
+    expect(said).not.toMatch(/Estimated|history|Hero/);
+    for (const lang of ['ru', 'he'] as const) expect(teacherText(j, lang)).not.toMatch(/baseline/);
   });
 });

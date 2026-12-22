@@ -28,8 +28,7 @@ export interface BaselineActionFact {
 export interface BaselineMixFact {
   readonly played: BaselineActionFact;
   readonly playedPct: number;
-  /** Left out where the screen already grades the answer on its own scale. */
-  readonly band?: BaselineBand;
+  readonly band: BaselineBand;
   /** The baseline's most frequent action. */
   readonly top: BaselineActionFact;
   readonly topPct: number;
@@ -40,6 +39,16 @@ export interface BaselineMixFact {
   readonly sizeRead?: { readonly observedBb: number; readonly treeBb: number };
   /** Preflop callers the tables do not model. */
   readonly callersIgnored?: number;
+  /** The judge's facts about this hand, for decisions that are not easy. */
+  readonly insight?: {
+    readonly handClass: string;
+    readonly line?: {
+      readonly kind: 'pair' | 'suited' | 'offsuit';
+      readonly high: string;
+      readonly lowest: string | null;
+    };
+    readonly opensFrom?: string | null;
+  };
 }
 
 export interface DecisionFacts {

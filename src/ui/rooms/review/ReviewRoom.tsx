@@ -827,7 +827,18 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
     currentDecision && currentDecision.street === 'preflop'
       ? preflopJudgementForDecision(record.payload, currentDecision.actionMeta.seq)
       : null;
-  const explained = preflopMix ? { mix: preflopMix } : mixFromStreet(flopBaselineState);
+  // An easy decision has no line or seat to add.
+  const insight =
+    judgement && !judgement.kind.startsWith('obvious')
+      ? {
+          handClass: judgement.handClass,
+          line: judgement.line,
+          opensFrom: judgement.opensFrom,
+        }
+      : undefined;
+  const explained = preflopMix
+    ? { mix: { ...preflopMix, insight } }
+    : mixFromStreet(flopBaselineState);
 
   const hasThinkingNote = Boolean(
     activeNote?.reasonChip || (activeNote?.customText ?? '').trim(),

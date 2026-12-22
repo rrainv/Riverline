@@ -20,11 +20,9 @@ import { Button } from '../../kit/button/Button';
 import { Chip, Kbd } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FeltTable, type SeatEmblem, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
-import { AskTeacherMenu } from '../../kit/explanation-card/AskTeacherMenu';
 import { langSignal } from '../../../domain/appearance';
-import { mixFromDrill } from '../../../domain/review/explanationFacts';
 import { drillJudgement } from '../../../domain/training/teacherJudge';
-import { judgementLine } from '../../../engine-api';
+import { teacherText as judgeText } from '../../../engine-api';
 import { TeacherCallout } from '../../kit/lamp/Lamp';
 import { MixBar, type MixSegment } from '../../kit/mix-bar/MixBar';
 import {
@@ -198,7 +196,6 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
   }, [grade, loading, store]);
 
   const curExerciseId = ex?.exerciseId ?? null;
-  const drillMix = grade ? mixFromDrill(grade) : null;
   const curGradeAction = grade ? grade.chosenActionType : null;
   const curMotionSig = `${curExerciseId ?? 'none'}|${curGradeAction ?? 'unanswered'}`;
 
@@ -325,16 +322,15 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
         ? 'training.drill.teacherReasonEdge'
         : 'training.drill.teacherReasonSpot';
 
-  // An easy or one-sided answer gets the judge's single line instead of the drill's note.
+  // Where the judge can read the spot, its words replace the drill's general note.
   const judgement =
     ex && grade && grade.baselineTier !== 'unavailable'
       ? drillJudgement(ex, grade.chosenActionType)
       : null;
-  const judgeLine = judgement ? judgementLine(judgement, langSignal.value) : null;
-  const easy = judgement?.kind.startsWith('obvious') ?? false;
+  const judged = judgement ? judgeText(judgement, langSignal.value) : null;
 
-  const teacherText = judgeLine
-    ? judgeLine
+  const teacherText = judged
+    ? judged
     : grade
     ? grade.baselineTier === 'unavailable'
       ? equityCheck && equityCheck.heroEquityPct !== null && equityCheck.marginPct !== null
@@ -878,20 +874,6 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
                     />
                   )}
 
-                  {ex && drillMix && !easy ? (
-                    <AskTeacherMenu
-                      key={ex.exerciseId}
-                      facts={{
-                        street: 'preflop',
-                        heroHand: ex.heroCards.join(' '),
-                        potBb: ex.potAfterCallBb,
-                        chosenAction: grade.chosenActionType,
-                        measuredErrorBb: 0,
-                        tier: 'estimated',
-                        mix: drillMix,
-                      }}
-                    />
-                  ) : null}
                 </div>
               )}
             </PanelSection>

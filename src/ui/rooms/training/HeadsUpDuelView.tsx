@@ -11,7 +11,7 @@ import {
   bossRushProgressSignal,
   recordBossMatchResult,
 } from '../../../domain/training/bossRushStore';
-import { langSignal, teacherVoiceSignal } from '../../../domain/appearance';
+import { langSignal } from '../../../domain/appearance';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import { duelNote } from '../../../domain/training/teacherJudge';
 import type { DuelBotStyleId, HandCategory } from '../../../engine-api';
@@ -388,7 +388,6 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
         live.pokerState,
         [live.heroCards[0], live.heroCards[1]],
         langSignal.value,
-        teacherVoiceSignal.value,
       )
     : null;
 

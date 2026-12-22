@@ -3,18 +3,15 @@
  * number are the engine's; this only hands it the actions.
  */
 import {
-  judgementLine,
   judgePreflop,
   preflopActionsFromState,
-  realizeExplanationCard,
+  teacherText,
   type NarrativeLocale,
-  type NarrativeVoice,
   type PokerState,
   type PreflopJudgement,
   type PreflopVerdictAction,
   type TrainingDrillExercise,
 } from '../../engine-api';
-import { mixFromPreflop } from '../review/explanationFacts';
 
 export function drillJudgement(
   ex: TrainingDrillExercise,
@@ -34,19 +31,19 @@ export function drillJudgement(
 }
 
 /**
- * What the teacher says after a duel hand, or null to stay quiet: the first preflop decision of
- * yours that is worth a word. Easy decisions, and ones that follow the baseline with nothing more
- * to add, say nothing.
+ * What the teacher says after a duel hand, or null to stay quiet. Easy decisions say nothing. Among
+ * your preflop decisions it speaks about the first one that left the baseline, else the first one
+ * with something to add.
  */
 export function duelNote(
   state: PokerState,
   heroCards: readonly [string, string],
   locale: NarrativeLocale,
-  voice: NarrativeVoice,
 ): string | null {
   const hero = state.players.find((p) => p.playerId === 'hero');
   if (!hero) return null;
   const actions = preflopActionsFromState(state);
+  const worthSaying: PreflopJudgement[] = [];
   for (let index = 0; index < actions.length; index += 1) {
     if (actions[index]!.positionLabel !== hero.position) continue;
     const j = judgePreflop({
@@ -57,25 +54,8 @@ export function duelNote(
       heroCards,
       format: 'cash_norake',
     });
-    if (!j || j.kind === 'obvious_followed') continue;
-    const line = judgementLine(j, locale);
-    if (line) return line;
-    if (j.verdict.played === j.top) continue;
-    const mix = mixFromPreflop(j.verdict);
-    if (!mix) continue;
-    const card = realizeExplanationCard(
-      {
-        street: 'preflop',
-        heroHand: j.handClass,
-        potBb: state.potMilliBb / 1000,
-        chosenAction: actions[index]!.type,
-        measuredErrorBb: 0,
-        tier: 'estimated',
-        mix,
-      },
-      { locale, voice, depth: 'standard' },
-    );
-    return `\u2066${j.handClass}\u2069: ${[card.layer1Rule, card.layer2Why].filter(Boolean).join(' ')}`;
+    if (j && j.kind !== 'obvious_followed') worthSaying.push(j);
   }
-  return null;
+  const pick = worthSaying.find((j) => j.verdict.played !== j.top) ?? worthSaying[0];
+  return pick ? teacherText(pick, locale) : null;
 }

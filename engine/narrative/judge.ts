@@ -10,6 +10,7 @@ import {
   type PreflopVerdictInput,
   type PreflopVerdictReady,
 } from '../personal-strategy/preflop-verdict';
+import { POSITIONS_BY_TABLE_SIZE } from '../positions';
 import type { PokerState } from '../schema';
 import type { NarrativeLocale } from './facts';
 
@@ -32,7 +33,24 @@ export interface PreflopJudgement {
   /** The action the tables take most often with this hand. */
   readonly top: PreflopVerdictAction3;
   readonly verdict: PreflopVerdictReady;
+  /** How far down hands of this kind are played from here. Not set for easy decisions. */
+  readonly line?: PreflopLine;
+  /**
+   * The earliest seat that opens this hand, `any` when every seat does, null when none does. Only
+   * for a hand first to act at a table of more than two.
+   */
+  readonly opensFrom?: string | null;
 }
+
+/** Hands sharing a high card and suitedness, or the pairs: the weakest one still played. */
+export interface PreflopLine {
+  readonly kind: 'pair' | 'suited' | 'offsuit';
+  readonly high: string;
+  readonly lowest: string | null;
+}
+
+/** Played (raised or called) at least half the time. */
+const PLAYED = 0.5;
 
 /** The preflop actions of a played hand, in the shape the tables are asked about. */
 export function preflopActionsFromState(state: PokerState): PreflopVerdictAction[] {
@@ -70,6 +88,38 @@ function neighbours(handClass: string): [string, string][] {
     .map(([h, l]) => cardsOf(h!, l!, suited));
 }
 
+function continues(input: PreflopVerdictInput, heroCards: [string, string]): boolean {
+  const v = buildPreflopVerdict({ ...input, heroCards });
+  return v.status === 'ready' && v.mix.raise + v.mix.call >= PLAYED;
+}
+
+/** Walks down from the strongest hand of the kind until one is mostly folded. */
+function lineFor(input: PreflopVerdictInput, handClass: string): PreflopLine {
+  const pair = handClass[0] === handClass[1];
+  const suited = handClass[2] === 's';
+  const high = pair ? 0 : RANKS.indexOf(handClass[0]!);
+  let lowest: string | null = null;
+  for (let low = pair ? 0 : high + 1; low < 13; low += 1) {
+    if (!continues(input, cardsOf(pair ? low : high, low, suited))) break;
+    lowest = pair ? `${RANKS[low]}${RANKS[low]}` : `${RANKS[high]}${RANKS[low]}${suited ? 's' : 'o'}`;
+  }
+  return { kind: pair ? 'pair' : suited ? 'suited' : 'offsuit', high: pair ? '' : RANKS[high]!, lowest };
+}
+
+function opensFrom(input: PreflopVerdictInput): string | null | undefined {
+  const seats = POSITIONS_BY_TABLE_SIZE[input.seatCount]?.filter((p) => p !== 'BB');
+  if (!seats || input.seatCount <= 2) return undefined;
+  for (const [index, position] of seats.entries()) {
+    const actions: PreflopVerdictAction[] = seats
+      .slice(0, index + 1)
+      .map((positionLabel) => ({ positionLabel, type: 'fold' }));
+    if (continues({ ...input, actions, decisionIndex: index }, [...input.heroCards] as [string, string])) {
+      return index === 0 ? 'any' : position;
+    }
+  }
+  return null;
+}
+
 function topOf(mix: PreflopVerdictReady['mix']): PreflopVerdictAction3 {
   return (['raise', 'call', 'fold'] as const).reduce((a, b) => (mix[b] > mix[a] ? b : a));
 }
@@ -93,7 +143,18 @@ export function judgePreflop(input: PreflopVerdictInput): PreflopJudgement | nul
     : verdict.mix[top] < CLEAR
       ? 'close'
       : 'worth_a_look';
-  return { kind, handClass, top, verdict };
+  if (kind === 'obvious_followed' || kind === 'obvious_not_followed') {
+    return { kind, handClass, top, verdict };
+  }
+  const seat = verdict.spotClass === 'preflop_rfi' ? opensFrom(input) : undefined;
+  return {
+    kind,
+    handClass,
+    top,
+    verdict,
+    line: lineFor(input, handClass),
+    ...(seat !== undefined ? { opensFrom: seat } : {}),
+  };
 }
 
 const EASY: Readonly<Record<PreflopVerdictAction3, Record<NarrativeLocale, string>>> = {
@@ -141,4 +202,71 @@ export function judgementLine(j: PreflopJudgement, locale: NarrativeLocale): str
     return `With ${hand} this is a close one: ${parts}.`;
   }
   return null;
+}
+
+const HIGH_KIND: Readonly<Record<'suited' | 'offsuit', Record<NarrativeLocale, string>>> = {
+  suited: { en: 'suited', ru: 'одномастные', he: 'באותה סדרה' },
+  offsuit: { en: 'offsuit', ru: 'разномастные', he: 'בסדרות שונות' },
+};
+
+function lineSentence(line: PreflopLine, locale: NarrativeLocale): string {
+  const lowest = line.lowest ? ltr(line.lowest) : null;
+  if (line.kind === 'pair') {
+    if (locale === 'ru') return lowest ? `Отсюда играются пары до ${lowest}.` : 'Отсюда пары не играются.';
+    if (locale === 'he') return lowest ? `מכאן משחקים זוגות עד ${lowest}.` : 'מכאן לא משחקים זוגות.';
+    return lowest ? `From here it plays pairs down to ${lowest}.` : 'From here it plays no pairs.';
+  }
+  const kind = HIGH_KIND[line.kind][locale];
+  const high = ltr(line.high);
+  if (locale === 'ru') {
+    return lowest ? `Отсюда ${kind} руки с ${high} играются до ${lowest}.` : `Отсюда ${kind} руки с ${high} не играются.`;
+  }
+  if (locale === 'he') {
+    return lowest ? `מכאן משחקים ידי ${high} ${kind} עד ${lowest}.` : `מכאן לא משחקים ידי ${high} ${kind}.`;
+  }
+  return lowest ? `From here it plays ${high} ${kind} down to ${lowest}.` : `From here it plays no ${high} ${kind} hand.`;
+}
+
+function seatSentence(handClass: string, seat: string | null, locale: NarrativeLocale): string {
+  const hand = ltr(handClass);
+  if (seat === 'any') {
+    if (locale === 'ru') return `${hand} открывается с любой позиции.`;
+    if (locale === 'he') return `את ${hand} פותחים מכל עמדה.`;
+    return `${hand} opens from any seat.`;
+  }
+  if (seat === null) {
+    if (locale === 'ru') return `${hand} не открывается ни с одной позиции.`;
+    if (locale === 'he') return `את ${hand} לא פותחים מאף עמדה.`;
+    return `${hand} does not open from any seat.`;
+  }
+  if (locale === 'ru') return `${hand} начинает открываться с позиции ${ltr(seat)}.`;
+  if (locale === 'he') return `את ${hand} מתחילים לפתוח מעמדת ${ltr(seat)}.`;
+  return `${hand} starts opening from ${ltr(seat)}.`;
+}
+
+/** What the tables can add about this hand: the line, then the seat. */
+export function insightLines(
+  j: Pick<PreflopJudgement, 'handClass' | 'line' | 'opensFrom'>,
+  locale: NarrativeLocale,
+): string[] {
+  return [
+    ...(j.line ? [lineSentence(j.line, locale)] : []),
+    ...(j.opensFrom !== undefined ? [seatSentence(j.handClass, j.opensFrom, locale)] : []),
+  ];
+}
+
+/** Everything the teacher says about a decision where no other explanation is on screen. */
+export function teacherText(j: PreflopJudgement, locale: NarrativeLocale): string {
+  const line = judgementLine(j, locale);
+  if (line !== null && j.kind !== 'close') return line;
+  const hand = ltr(j.handClass);
+  const does = ALMOST_ALWAYS[j.top][locale];
+  const headline =
+    line ??
+    (locale === 'ru'
+      ? `С ${hand} базовая стратегия здесь обычно ${does}.`
+      : locale === 'he'
+        ? `עם ${hand} קו הבסיס בדרך כלל ${does} כאן.`
+        : `With ${hand} the baseline mostly ${does} here.`);
+  return [headline, ...insightLines(j, locale)].join(' ');
 }
