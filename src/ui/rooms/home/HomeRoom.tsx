@@ -341,7 +341,7 @@ export function HomeRoom({
             {prefs.showLamp && (
               <div className={styles.lampStage}>
                 <Lamp
-                  size={tallScreen ? 128 : 72}
+                  size={tallScreen ? 72 : 44}
                   mood={lampMood}
                   onWake={() => setLampWoken(true)}
                 />
@@ -565,19 +565,6 @@ export function HomeRoom({
                       )}
                     </div>
                   </PanelSection>
-                )}
-
-                {![primaryStep, ...moreSteps].some((step) => step?.kind === 'quick_drill') && (
-                  <div className={styles.handsExtra}>
-                    <PanelSection label={t('home.steps.quickDrill.title')}>
-                      <p className={styles.doorReason}>{t('home.steps.quickDrill.reason')}</p>
-                      <div className={styles.doorActions}>
-                        <Button variant="secondary" onClick={() => onOpenTraining('quick_drill')}>
-                          {t('home.steps.quickDrill.cta')}
-                        </Button>
-                      </div>
-                    </PanelSection>
-                  </div>
                 )}
 
                 {spotMap.totalValidSpotsCount > 0 && (

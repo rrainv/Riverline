@@ -141,8 +141,6 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sp-2);
-  flex: 1 1 auto;
-  max-block-size: 210px;
 }
 
 /* Each action keeps its own colour before and after answering. */
@@ -167,9 +165,9 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--sp-1);
+  gap: 0;
   min-inline-size: 0;
-  padding: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius-s);
   border: 1px solid color-mix(in srgb, var(--action) 65%, var(--line));
   border-block-start: 5px solid var(--action);
@@ -218,11 +216,10 @@
 }
 
 .answerPct {
-  margin-block-start: auto;
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
   font-weight: var(--head-w);
-  font-size: var(--fs-display);
+  font-size: var(--fs-title);
   line-height: var(--lh-tight);
 }
 
