@@ -107,6 +107,19 @@ Each one is measured before anything ships. "Worth it" means the gain clears the
 | E6 | First-iteration minus later-iteration time (all-in matrix build): 3.6 ms (115 combos), 10.2 ms (313-combo single-raised-pot union), 111.6 ms (all 1,176 combos), against about 10 s for a 100-iteration flop solve: 0.04–1.1%. | **Dropped.** Setup is far below the 10% bar. |
 | E7 | Not run: no v2 teacher exists yet (Colab step 3). | Open. |
 
+## 3d. Preflop realization, first measurement (2026-12-22)
+
+The preflop tables weigh each player's equity by a realization assumption. It was checked against an exact three-street solve (`golden_flop`'s solver, one 66% bet or all-in, raise cap 1), 25 random flops (seed 7) per pot type, with ranges from the current tables.
+
+| Pot | Caller realizes | Raiser realizes | Model assumed |
+|---|---|---|---|
+| Single raise (BTN opens, BB calls) | 0.774 (flops 0.63 to 0.92) | 1.165 | 0.88 / 1.06 |
+| 3-bet (SB 3-bets, BTN calls) | 0.954 (flops 0.75 to 1.08) | 1.029 | 1.11 / 0.89 |
+
+Both fit one rule: acting last x1.181 and having raised last x1.274. The model has no second term. A temporary solver copy with both (6-max 100 bb, no rake): BTN continues against an SB 3-bet 62% (was 83%), BB folds to BTN 53% (was 36%) and to SB 45% (was 29%), SB against BTN only 3-bets or folds, HJ and BTN still never flat call (the squeeze rule, not realization).
+
+Tables not rebuilt: the BB change may overshoot and there is no measured reference for it. Next, in order: (1) measure again with ranges from the patched solver until the two agree; (2) add a second bet size (33%); (3) add the raiser term and rebuild if BB defence holds; (4) treat the squeeze rule separately (bug 67).
+
 ## 4. Rules
 
 - Never mix pre-`F5` and post-`F5` labels in one training run.

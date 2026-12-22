@@ -41,7 +41,7 @@ Owner order `AL-6` (2026-12-22); no beta (`AL-4`). Release is "ready" by the fou
 1. **Owner tries the review build** (installer built from the merged code). Flop verdicts checked per hand (`docs/plans/2026-12-22-flop-verdicts.md`): top action loses 0.14% pot on average; one "far" in five is in fact fine, so the word stays "far", not "mistake". Smoke pass found and fixed bug 61 (answers to deep all-ins).
 2. **Multiway in Review** (`docs/plans/2026-12-22-multiway-review-slice.md`): built and checked on one three-way hand in the browser; the owner's review is next. Not covered: facing a raise, earlier all-ins, editing or saving player types. Options and equity use the chosen types; hands with shown cards keep the assumed-range panel.
 3. **Wider flop trees**, then **speed**, then **explanations** (teacher slices 1 to 3 done; home greeting, leak map and Learn lines not covered).
-4. Also open: retire the preflop formula anchors; load the ladder on demand (BUG_INBOX 59, deferred); the preflop realization check (bug 67, trial run).
+4. Also open: retire the preflop formula anchors; load the ladder on demand (BUG_INBOX 59, deferred); preflop realization (bug 67; first measurement in `SOLVER_PLAN.md` §3d).
 
 ## Open with the owner
 
