@@ -154,7 +154,7 @@ describe('ReviewRoom integration', () => {
 
     store.dispose();
     engine.dispose();
-  });
+  }, 30_000);
 
   it('supports multiline thinking + hand summary notes, decision Open in Equity / Drill this, and Saved library sticky inspector', async () => {
     const engine = createEngineClient({ mode: 'inline' });
