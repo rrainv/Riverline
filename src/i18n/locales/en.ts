@@ -693,6 +693,7 @@ export const en: MessageCatalogue = {
   'review.decisions.heading': "Hero's decisions",
   'review.teacher.heading': 'Teacher',
   'review.actions.openLibrary': 'Saved library',
+  'review.actions.recordNew': 'Record a new hand',
   'review.actions.editInRecorder': 'Edit in Hand',
   'review.actions.loadExample': 'Open Friday example',
   'review.actions.openReview': 'Open in Review',

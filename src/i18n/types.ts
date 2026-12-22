@@ -685,6 +685,7 @@ export interface MessageCatalogue {
   'review.decisions.heading': string;
   'review.teacher.heading': string;
   'review.actions.openLibrary': string;
+  'review.actions.recordNew': string;
   'review.actions.editInRecorder': string;
   'review.actions.loadExample': string;
   'review.actions.openReview': string;

@@ -702,6 +702,7 @@ export const he: MessageCatalogue = {
   'review.decisions.heading': 'החלטות הירו',
   'review.teacher.heading': 'מורה',
   'review.actions.openLibrary': 'ספרייה שמורה',
+  'review.actions.recordNew': 'תיעוד יד חדשה',
   'review.actions.editInRecorder': 'ערוך בתיעוד יד',
   'review.actions.loadExample': 'פתח דוגמת יום שישי',
   'review.actions.openReview': 'פתח בסקירה',

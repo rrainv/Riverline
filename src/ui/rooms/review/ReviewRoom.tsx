@@ -1139,6 +1139,15 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                 {t('review.actions.loadExample')}
               </Button>
             )}
+            <Button
+              variant="secondary"
+              onClick={() => {
+                getSharedHandRecorderStore().resetHand();
+                navigateTo('hand');
+              }}
+            >
+              {t('review.actions.recordNew')}
+            </Button>
             <Button variant="secondary" onClick={() => store.setActiveSideTab('saved')}>
               {t('review.actions.openLibrary')}
             </Button>

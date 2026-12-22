@@ -463,22 +463,18 @@ export function HomeRoom({
                 })}
               >
                 <div className={styles.spotCards} dir="ltr">
-                  <span className={styles.spotGroup}>
-                    <span className={styles.spotCardRow}>
-                      {activeWarmup.hero.map((card) => (
-                        <PlayingCard key={card} card={card} size="standard" />
-                      ))}
+                  {(['board', 'hero'] as const).map((row) => (
+                    <span key={row} className={styles.spotGroup}>
+                      <span className={styles.spotCardRow}>
+                        {activeWarmup[row].map((card) => (
+                          <PlayingCard key={card} card={card} size="large" />
+                        ))}
+                      </span>
+                      <span className={styles.spotCaption}>
+                        {t(row === 'hero' ? 'home.warmup.you' : 'home.warmup.board')}
+                      </span>
                     </span>
-                    <span className={styles.spotCaption}>{t('home.warmup.you')}</span>
-                  </span>
-                  <span className={styles.spotGroup}>
-                    <span className={styles.spotCardRow}>
-                      {activeWarmup.board.map((card) => (
-                        <PlayingCard key={card} card={card} size="standard" />
-                      ))}
-                    </span>
-                    <span className={styles.spotCaption}>{t('home.warmup.board')}</span>
-                  </span>
+                  ))}
                 </div>
               </div>
                   <div className={styles.warmupBtns}>

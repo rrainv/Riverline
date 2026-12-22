@@ -705,6 +705,7 @@ export const ru: MessageCatalogue = {
   'review.decisions.heading': 'Решения Хиро',
   'review.teacher.heading': 'Наставник',
   'review.actions.openLibrary': 'Сохранённые',
+  'review.actions.recordNew': 'Записать новую раздачу',
   'review.actions.editInRecorder': 'Открыть в Записи',
   'review.actions.loadExample': 'Пример пятницы',
   'review.actions.openReview': 'Открыть в Разборе',
