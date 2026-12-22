@@ -543,6 +543,50 @@ impl ExactFlopSolver {
         out
     }
 
+    /// What each action at each flop decision is worth to each hand when both sides otherwise play
+    /// the solved strategy. One block per node: `node player actions`, then one line per hand with
+    /// `hand weight ev_0 ev_1 ...` (bb from the start of the flop).
+    fn dump_action_values(&mut self, node_id: usize, reach: &[Vec<f64>; 2], out: &mut impl Write) {
+        let node = self.flop_nodes[node_id].clone();
+        if node.is_terminal {
+            return;
+        }
+        let p = node.player as usize;
+        let r = self.r_flop;
+        let na = node.action_next.len();
+        let avg = self.avg_flop_strategy(node_id);
+        let chance_scale = (45.0 / 49.0) * (44.0 / 48.0);
+        let values: Vec<Vec<f64>> =
+            node.action_next.iter().map(|&child| self.eval_avg_flop(child, node.player, &reach[1 - p])).collect();
+        writeln!(out, "node {node_id} {p} {na}").unwrap();
+        for i in 0..r {
+            let mass: f64 = (0..r)
+                .filter(|&j| {
+                    let (a, b) = (self.flop_card0[i], self.flop_card1[i]);
+                    let (c, d) = (self.flop_card0[j], self.flop_card1[j]);
+                    a != c && a != d && b != c && b != d
+                })
+                .map(|j| reach[1 - p][j])
+                .sum();
+            let weight = reach[p][i] * mass;
+            if weight <= 1e-12 {
+                continue;
+            }
+            write!(out, "{i} {weight:.9}").unwrap();
+            for v in &values {
+                write!(out, " {:.5}", v[i] / (mass * chance_scale)).unwrap();
+            }
+            writeln!(out).unwrap();
+        }
+        for (a, &child) in node.action_next.iter().enumerate() {
+            let mut next = reach.clone();
+            for i in 0..r {
+                next[p][i] *= avg[a * r + i];
+            }
+            self.dump_action_values(child, &next, out);
+        }
+    }
+
     fn run(&mut self, iters: u32) -> (f64, f64) {
         let unit = vec![1.0; self.r_flop];
         let oop_p = self.oop_prior.clone();
@@ -858,6 +902,7 @@ fn main() {
     let mut lock_strategy_path: Option<String> = None;
     let mut abstraction = String::from("golden_v1");
     let mut skip_baselines = false;
+    let mut verdict_dump: Option<String> = None;
 
     let mut i = 1;
     while i < args.len() {
@@ -870,6 +915,7 @@ fn main() {
             "--abstraction" => { i += 1; abstraction = args[i].clone(); }
             // Ship-gate runs only need the neural score; the two baselines cost about 16 of 27 minutes per flop.
             "--skip-baselines" => { skip_baselines = true; }
+            "--verdict-dump" => { i += 1; verdict_dump = Some(args[i].clone()); }
             other => { eprintln!("Unknown flag: {other}"); std::process::exit(1); }
         }
         i += 1;
@@ -896,6 +942,15 @@ fn main() {
         t0.elapsed().as_secs_f64(),
         eq_oop + eq_ip
     );
+
+    if let Some(path) = &verdict_dump {
+        let mut w = BufWriter::new(File::create(path).expect("create verdict dump"));
+        writeln!(w, "pot {}", spec.pot_bb).unwrap();
+        let reach = [oop_p.clone(), ip_p.clone()];
+        exact.dump_action_values(0, &reach, &mut w);
+        println!("wrote exact action values -> {path}");
+        return;
+    }
 
     let nan3 = (f64::NAN, f64::NAN, f64::NAN);
     // 2. Honest Baseline A: pure_equity (exact all-1,176-runout check-down equity)
