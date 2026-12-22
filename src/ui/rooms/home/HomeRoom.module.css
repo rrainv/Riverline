@@ -20,9 +20,8 @@
 @media (min-width: 1120px) {
   .cardRoomStage {
     grid-template-columns: minmax(250px, 1fr) minmax(0, 1.5fr) minmax(250px, 1fr);
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto;
     gap: clamp(12px, 1.4vh, 20px);
-    min-block-size: min(calc(100dvh - 176px), 900px);
   }
 
   .cardRoomStage > section {
@@ -868,25 +867,6 @@
 
 .handsExtra .doorReason {
   color: var(--text);
-}
-
-/* A tall window gives the mode tiles the spare height, and their drawings grow with them. */
-@media (min-width: 1120px) and (min-height: 900px) {
-  .modeTile {
-    justify-content: flex-end;
-  }
-
-  .modeTileArt {
-    inset-inline-end: var(--sp-4);
-    inset-block-start: var(--sp-3);
-    inline-size: 68%;
-    block-size: 52%;
-    opacity: 0.5;
-  }
-
-  .modeTile:hover .modeTileArt {
-    opacity: 0.75;
-  }
 }
 
 /* In a short window the hint would sit on the practice cards; the button under the table says it. */

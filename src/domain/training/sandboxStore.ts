@@ -41,6 +41,9 @@ export interface ExternalSandboxSpotInput {
 
 export const pendingSandboxSeedSignal = signal<ExternalSandboxSpotInput | null>(null);
 
+/** A preset picked outside the sandbox, loaded when the sandbox opens. */
+export const pendingSandboxPresetSignal = signal<string | null>(null);
+
 export function queueSandboxSpot(input: ExternalSandboxSpotInput): void {
   pendingSandboxSeedSignal.value = input;
 }

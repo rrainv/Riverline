@@ -3,6 +3,7 @@ import { handLine, type PreflopPoolStyle } from '../../../engine-api';
 import { langSignal } from '../../../domain/appearance';
 import {
   createSandboxStore,
+  pendingSandboxPresetSignal,
   pendingSandboxSeedSignal,
   SANDBOX_PRESETS,
   type SandboxStreetId,
@@ -38,6 +39,13 @@ export function SpotSandboxView() {
   const [notice, setNotice] = useState<string | null>(null);
   const [equityDrawerOpen, setEquityDrawerOpen] = useState(false);
   const [cardPickerTarget, setCardPickerTarget] = useState<CardEditTarget | null>(null);
+
+  const pendingPreset = pendingSandboxPresetSignal.value;
+  useEffect(() => {
+    if (!pendingPreset) return;
+    sandbox.loadPreset(pendingPreset);
+    pendingSandboxPresetSignal.value = null;
+  }, [pendingPreset, sandbox]);
 
   const pendingSeed = pendingSandboxSeedSignal.value;
   useEffect(() => {

@@ -74,7 +74,14 @@ function loadPushFoldBaseline(position: 'BTN' | 'SB', stackBb: number): Readonly
   return out;
 }
 
-const PAINT_SPOTS: readonly PaintSpotSpec[] = [
+/** Set by the Play hub so the trainer opens on the chosen chart. */
+let requestedSpot: PaintSpotId | null = null;
+
+export function openPaintSpot(id: PaintSpotId) {
+  requestedSpot = id;
+}
+
+export const PAINT_SPOTS: readonly PaintSpotSpec[] = [
   {
     id: 'btn_100',
     label: () => 'BTN RFI · 100bb',
@@ -156,7 +163,11 @@ const PAINT_SPOTS: readonly PaintSpotSpec[] = [
 ];
 
 export function RangePaintTrainerView({ onBack }: { readonly onBack?: () => void } = {}) {
-  const [spotId, setSpotId] = useState<PaintSpotId>('btn_100');
+  const [spotId, setSpotId] = useState<PaintSpotId>(() => {
+    const first = requestedSpot ?? 'btn_100';
+    requestedSpot = null;
+    return first;
+  });
   const [painted, setPainted] = useState<ReadonlySet<string>>(() => new Set());
   const [graded, setGraded] = useState(false);
   const dragModeRef = useRef<'paint' | 'erase' | null>(null);

@@ -599,12 +599,10 @@
 .bento {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-template-rows: repeat(3, minmax(0, 1fr));
   gap: var(--sp-3);
   inline-size: 100%;
   max-inline-size: var(--room-max);
   margin-inline: auto;
-  block-size: clamp(500px, calc(100dvh - 232px), 760px);
 }
 
 .tile {
@@ -613,16 +611,13 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: var(--sp-2);
   min-inline-size: 0;
   min-block-size: 0;
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--tone) 34%, var(--line));
-  background:
-    radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, var(--tone) 24%, transparent), transparent 70%),
-    var(--panel-solid);
+  border: 1px solid var(--line2);
+  background: var(--panel-solid);
   box-shadow: var(--shadow);
   color: var(--text);
   transition:
@@ -639,27 +634,6 @@
   --tone: var(--brass);
 }
 
-.tile_duel,
-.tile_boss {
-  --tone: var(--act-bet-md);
-}
-
-.tile_drill,
-.tile_orbit,
-.tile_daily {
-  --tone: var(--act-check);
-}
-
-.tile_gauntlet,
-.tile_paint {
-  --tone: var(--act-bet-sm);
-}
-
-.tile_reading,
-.tile_sandbox {
-  --tone: var(--diff-pas);
-}
-
 .tileWide {
   grid-column: span 2;
 }
@@ -671,32 +645,94 @@
 
 .tileArt {
   position: absolute;
-  inset-inline-end: var(--sp-2);
-  inset-block-end: var(--sp-2);
-  inline-size: auto;
-  block-size: 58%;
-  aspect-ratio: 1;
+  inset-inline-end: var(--sp-3);
+  inset-block-start: var(--sp-3);
+  inline-size: 28px;
+  block-size: 28px;
   color: var(--tone);
-  opacity: 0.3;
+  opacity: 0.6;
   pointer-events: none;
+}
+
+.tileRows {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+}
+
+.tileColumns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}
+
+.row {
+  align-content: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--sp-2);
+  inline-size: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  background: var(--well);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-caption);
+  text-align: start;
+}
+
+.rowButton {
+  min-block-size: var(--sp-9);
+  appearance: none;
+  border-color: var(--line2);
+  cursor: pointer;
   transition:
-    opacity var(--dur-2) var(--ease-out),
-    transform var(--dur-2) var(--ease-out);
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
 }
 
-.tileHero .tileArt {
-  inset-block: var(--sp-2) auto;
-  block-size: 34%;
-  opacity: 0.22;
+.rowButton:hover {
+  border-color: var(--accent);
+  background: var(--hover);
 }
 
-.tile:hover .tileArt {
-  opacity: 0.55;
-  transform: scale(1.06);
+.rowButton:active {
+  background: var(--sel-bg);
+}
+
+.rowButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.rowName {
+  font-weight: var(--fw-semibold);
+}
+
+.rowDetail {
+  color: var(--text2);
+}
+
+.tileNote {
+  position: relative;
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--text2);
 }
 
 /* The title button stretches over the whole tile. */
 .tileHit {
+  min-block-size: var(--sp-9);
+  justify-content: center;
   appearance: none;
   display: flex;
   flex-direction: column;
@@ -726,6 +762,10 @@
   outline-offset: -3px;
 }
 
+.tileTitle {
+  padding-inline-end: var(--sp-8);
+}
+
 .tileTitle,
 .heroTitle {
   margin: 0;
@@ -749,14 +789,6 @@
   font-size: var(--fs-small);
   line-height: var(--lh-snug);
   color: var(--text2);
-}
-
-.tileChips {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
 }
 
 .heroHead {
@@ -829,16 +861,12 @@
 @media (max-width: 1119px) {
   .bento {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: none;
-    grid-auto-rows: minmax(150px, auto);
-    block-size: auto;
   }
 }
 
 @media (min-width: 1120px) and (max-height: 820px) {
   .bento {
     gap: var(--sp-2);
-    block-size: clamp(460px, calc(100dvh - 204px), 760px);
   }
 
   .tile {
@@ -846,40 +874,21 @@
     padding: var(--sp-2) var(--sp-3);
   }
 
-  .tileHero .tileSub,
+  .tileSub,
   .tileHero .tileArt {
     display: none;
+  }
+
+  .row {
+    padding-block: 0;
+  }
+
+  .tileRows {
+    gap: var(--sp-1);
   }
 
   .heroTitle {
     font-size: var(--fs-title);
   }
-}
-
-.lobbyPackChips {
-  display: flex;
-  flex-wrap: wrap;
-  row-gap: var(--sp-4);
-  column-gap: var(--sp-2);
-}
-
-.lobbyPackChip {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--h-chip);
-  padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line2);
-  background: var(--tint);
-  color: var(--text2);
-  font-family: var(--font);
-  font-size: var(--fs-micro);
-  cursor: pointer;
-  transition: border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
-}
-
-.lobbyPackChip:hover {
-  border-color: var(--accent);
-  color: var(--accent-text);
 }
 
