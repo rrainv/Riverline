@@ -455,7 +455,7 @@ async function run() {
     `audit:layout checked ${checkedStates} states across ${THEMES.length} themes x ${LOCALES.length} languages x ${VIEWPORTS.length} viewports | failures: ${failures.length} | page errors: ${pageErrors.length}`,
   );
   if (failures.length > 25) console.error(`  (first 25 shown; all in ${REPORT_PATH})`);
-  for (const f of failures.slice(0, 25)) {
+  for (const f of failures.slice(0, process.env.CI ? failures.length : 25)) {
     console.error(`  FAIL [${f.scope}] (${f.defects.length}):`);
     for (const d of f.defects.slice(0, 8)) {
       console.error('   ', JSON.stringify(d));
