@@ -790,6 +790,7 @@ export const en: MessageCatalogue = {
   'review.baseline.street.loading.flop': 'Solving the flop…',
   'review.baseline.street.loading.turn': 'Solving the turn…',
   'review.baseline.street.loading.river': 'Solving the river…',
+  'review.baseline.street.timeLeft': 'about {seconds} s left',
   'review.baseline.street.elapsed': '{seconds} s',
   'review.baseline.street.cancel': 'Cancel',
   'review.baseline.street.heading.flop': 'Flop baseline',

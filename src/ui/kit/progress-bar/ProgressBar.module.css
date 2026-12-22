@@ -1,0 +1,19 @@
+.track {
+  block-size: var(--sp-1);
+  inline-size: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--well);
+  overflow: hidden;
+}
+
+.fill {
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform var(--dur-4) var(--ease-out);
+}
+
+.fill:dir(rtl) {
+  transform-origin: right center;
+}

@@ -782,6 +782,7 @@ export interface MessageCatalogue {
   'review.baseline.street.loading.flop': string;
   'review.baseline.street.loading.turn': string;
   'review.baseline.street.loading.river': string;
+  'review.baseline.street.timeLeft': string;
   'review.baseline.street.elapsed': string;
   'review.baseline.street.cancel': string;
   'review.baseline.street.heading.flop': string;

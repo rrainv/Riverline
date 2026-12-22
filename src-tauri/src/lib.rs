@@ -1,6 +1,7 @@
 pub mod lan_companion;
 pub mod onnx_slot;
 pub mod request_guard;
+pub mod solve_progress;
 pub mod solver_commands;
 pub mod storage_commands;
 pub mod updater_commands;
@@ -47,6 +48,7 @@ pub fn run() {
             solver_commands::solve_pushfold_native,
             solver_commands::compute_runouts_native,
             solver_commands::cancel_native_solve,
+            solver_commands::native_solve_progress,
             storage_commands::get_default_models_dir,
             storage_commands::get_bundled_models_dir,
             storage_commands::pick_sync_folder,

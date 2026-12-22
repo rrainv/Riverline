@@ -802,6 +802,7 @@ export const ru: MessageCatalogue = {
   'review.baseline.street.loading.flop': 'Считаем флоп…',
   'review.baseline.street.loading.turn': 'Считаем тёрн…',
   'review.baseline.street.loading.river': 'Считаем ривер…',
+  'review.baseline.street.timeLeft': 'осталось около {seconds} с',
   'review.baseline.street.elapsed': '{seconds} с',
   'review.baseline.street.cancel': 'Отмена',
   'review.baseline.street.heading.flop': 'Флоп: базовая стратегия',

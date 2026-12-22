@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { StreetBaselineState, StreetBaselineUnavailableReason } from '../../../domain/review/streetBaseline';
+import { readNativeSolveProgress, type NativeSolveProgress } from '../../../domain/desktop/desktopBridge';
 import { formatNumber, t } from '../../../i18n';
 import type { MessageKey } from '../../../i18n/types';
 import { Button } from '../../kit/button/Button';
 import { TierBadge } from '../../kit/chip/Chip';
 import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
+import { ProgressBar } from '../../kit/progress-bar/ProgressBar';
 import styles from './PreflopBaselineSection.module.css';
 
 interface StreetBaselineSectionProps {
@@ -72,6 +74,23 @@ function actionLabel(kind: string, amountBb: number | null): string {
 export function StreetBaselineSection({ street, state, handClass, onRun, onCancel, wipeKey = 0 }: StreetBaselineSectionProps) {
   const [elapsed, setElapsed] = useState(0);
   const loading = state.status === 'loading';
+  const phase = state.status === 'loading' ? (state.phase ?? street) : null;
+  const [progress, setProgress] = useState<{ readonly of: string; readonly now: NativeSolveProgress } | null>(null);
+  useEffect(() => {
+    if (!phase) return undefined;
+    let live = true;
+    const read = () =>
+      void readNativeSolveProgress().then((now) => {
+        if (live && now) setProgress({ of: phase, now });
+      });
+    read();
+    const id = setInterval(read, 500);
+    return () => {
+      live = false;
+      clearInterval(id);
+      setProgress(null);
+    };
+  }, [phase]);
   useEffect(() => {
     if (!loading) {
       setElapsed(0);
@@ -98,8 +117,9 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
     );
   }
 
-  if (state.status === 'loading') {
-    const phase = state.phase ?? street;
+  if (state.status === 'loading' && phase) {
+    const shown = progress?.of === phase ? progress.now : null;
+    const left = shown?.secondsLeft ?? null;
     return (
       <section className={styles.section} aria-label={headingText} aria-busy="true">
         <div className={styles.head}>
@@ -109,8 +129,12 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
           </Button>
         </div>
         <p className={styles.note} role="status">
-          {t(LOADING_KEY[phase])} {t('review.baseline.street.elapsed', { seconds: formatNumber(elapsed) })}
+          {t(LOADING_KEY[phase])}{' '}
+          {left === null
+            ? t('review.baseline.street.elapsed', { seconds: formatNumber(elapsed) })
+            : t('review.baseline.street.timeLeft', { seconds: formatNumber(Math.max(1, Math.round(left))) })}
         </p>
+        {shown && <ProgressBar fraction={shown.fraction} label={t(LOADING_KEY[phase])} />}
       </section>
     );
   }
