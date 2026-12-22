@@ -56,7 +56,7 @@ describe('multiway decisions in a recorded hand', () => {
     const spot = buildMultiwaySpot(payload, 4, state, { a: 'station' });
     if (spot.status !== 'ready') throw new Error(spot.reason);
     expect(spot.seats.map((s) => [s.positionLabel, s.type])).toEqual([['SB', 'station'], ['BB', 'regular']]);
-    const verdict = await judgeMultiway(spot, actions[3]!);
+    const verdict = await judgeMultiway(spot);
     expect(verdict.options[verdict.playedIndex]).toMatchObject({ action: 'bet', amountBb: 6 });
     expect(verdict.options[verdict.bestIndex]!.action).toBe('bet');
     expect(verdict.tooClose).toContain(verdict.bestIndex);
@@ -96,7 +96,7 @@ describe('a flop raise in a hand recorded in the app', () => {
     if (!projected.ok) throw new Error('replay');
     const spot = buildMultiwaySpot(saved.payload, decision.seq, projected.data);
     if (spot.status !== 'ready') throw new Error(spot.reason);
-    const verdict = await judgeMultiway(spot, decision);
+    const verdict = await judgeMultiway(spot);
     expect(verdict.options.map((o) => o.action)).toEqual(['fold', 'call']);
     expect(verdict.playedIndex).toBe(1);
     // The equity shown is against the hands the call is priced with: pot 33, call 12.
@@ -105,5 +105,36 @@ describe('a flop raise in a hand recorded in the app', () => {
     expect(await multiwayEquity(spot, 'hero', engine)).toBeNull();
     recorder.dispose();
     engine.dispose();
+  });
+});
+
+describe('going all in', () => {
+  // An all-in is recorded without an amount; it is hero's whole stack.
+  const shove = act(4, 'flop', 'hero', 'all_in');
+  const short = (hero: number, current = 0) =>
+    ({
+      ...state,
+      currentBetMilliBb: current,
+      lastAggressorPlayerId: current ? 'a' : null,
+      potMilliBb: 9000 + current,
+      players: [
+        { ...state.players[0]!, streetContributionMilliBb: current },
+        state.players[1]!,
+        { ...state.players[2]!, currentStackMilliBb: hero },
+      ],
+    }) as PokerState;
+  const judge = async (s: PokerState) => {
+    const spot = buildMultiwaySpot({ ...payload, recordedActions: [...actions.slice(0, 3), shove] }, 4, s);
+    if (spot.status !== 'ready') throw new Error(spot.reason);
+    const verdict = await judgeMultiway(spot);
+    return verdict.options[verdict.playedIndex];
+  };
+
+  it('is priced as a bet of the whole stack', async () => {
+    expect(await judge(short(25_000))).toMatchObject({ action: 'bet', amountBb: 25 });
+  });
+
+  it('is the call when the stack does not cover the bet', async () => {
+    expect(await judge(short(4_000, 6_000))).toMatchObject({ action: 'call' });
   });
 });

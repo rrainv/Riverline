@@ -69,7 +69,7 @@ export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
       },
       () => undefined,
     );
-    judgeMultiway(spot, decision).then(
+    judgeMultiway(spot).then(
       (verdict) => {
         if (!stale) setState({ key, verdict });
       },

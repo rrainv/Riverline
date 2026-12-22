@@ -23,7 +23,13 @@ export interface MultiwaySeat {
 }
 
 export type MultiwaySpot =
-  | { readonly status: 'ready'; readonly request: MultiwayRequest; readonly seats: readonly MultiwaySeat[] }
+  | {
+      readonly status: 'ready';
+      readonly request: MultiwayRequest;
+      readonly seats: readonly MultiwaySeat[];
+      /** What hero did, with an all-in turned into the call or the total it amounts to. */
+      readonly played: RecordedActionMeta;
+    }
   | { readonly status: 'unsupported'; readonly reason: MultiwayUnsupportedReason };
 
 export interface MultiwayOption {
@@ -81,9 +87,10 @@ export function buildMultiwaySpot(
   const typeOf = (playerId: string): OpponentType =>
     types[playerId] ?? (state.street === 'preflop' && limpedIn.has(playerId) ? 'limper' : 'regular');
   const profiles = Object.fromEntries(state.players.map((p) => [p.playerId, OPPONENT_PRESETS[typeOf(p.playerId)]]));
+  const played = asPlayed(decision, state, payload.heroPlayerId);
   const playedToBb =
-    (decision.type === 'bet' || decision.type === 'raise' || decision.type === 'all_in') && decision.amountMilliBb !== undefined
-      ? decision.amountMilliBb / 1000
+    (played.type === 'bet' || played.type === 'raise' || played.type === 'all_in') && played.amountMilliBb !== undefined
+      ? played.amountMilliBb / 1000
       : undefined;
 
   const mapped = multiwayFromState({
@@ -101,7 +108,17 @@ export function buildMultiwaySpot(
     positionLabel: state.players.find((p) => p.playerId === o.id)?.position ?? o.id,
     type: typeOf(o.id),
   }));
-  return { status: 'ready', request: { kind: mapped.kind, input: mapped.input } as MultiwayRequest, seats };
+  return { status: 'ready', request: { kind: mapped.kind, input: mapped.input } as MultiwayRequest, seats, played };
+}
+
+/** An all-in is recorded without an amount: it is the rest of the stack, or just a call when that is not more. */
+function asPlayed(decision: RecordedActionMeta, state: PokerState, heroPlayerId: string): RecordedActionMeta {
+  const hero = state.players.find((p) => p.playerId === heroPlayerId);
+  if (decision.type !== 'all_in' || !hero) return decision;
+  const total = hero.streetContributionMilliBb + hero.currentStackMilliBb;
+  return state.currentBetMilliBb > 0 && total <= state.currentBetMilliBb
+    ? { ...decision, type: 'call' }
+    : { ...decision, amountMilliBb: total };
 }
 
 function playedIndexOf(options: readonly MultiwayOption[], decision: RecordedActionMeta, preflop: boolean): number {
@@ -116,10 +133,7 @@ function playedIndexOf(options: readonly MultiwayOption[], decision: RecordedAct
   return options.findIndex((o) => o.action === wanted);
 }
 
-export async function judgeMultiway(
-  spot: Extract<MultiwaySpot, { status: 'ready' }>,
-  decision: RecordedActionMeta,
-): Promise<MultiwayVerdict> {
+export async function judgeMultiway(spot: Extract<MultiwaySpot, { status: 'ready' }>): Promise<MultiwayVerdict> {
   const response = await runMultiway(spot.request);
   const { result } = response;
   const options: readonly MultiwayOption[] = result.options;
@@ -136,7 +150,7 @@ export async function judgeMultiway(
     options,
     bestIndex: result.bestIndex,
     tooClose,
-    playedIndex: playedIndexOf(options, decision, response.kind === 'preflop'),
+    playedIndex: playedIndexOf(options, spot.played, response.kind === 'preflop'),
     samples: result.samples,
   };
 }
