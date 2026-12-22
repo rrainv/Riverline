@@ -120,6 +120,19 @@ Both fit one rule: acting last x1.181 and having raised last x1.274. The model h
 
 Tables not rebuilt: the BB change may overshoot and there is no measured reference for it. Next, in order: (1) measure again with ranges from the patched solver until the two agree; (2) add a second bet size (33%); (3) add the raiser term and rebuild if BB defence holds; (4) treat the squeeze rule separately (bug 67).
 
+## 3e. Speed measured cleanly (2026-12-22)
+
+Ultra 9 185H (22 threads), release build, otherwise idle, outside the app window: the app's own JavaScript built the turn and river requests, the Rust cores solved them; flop by `bench_flop_ort` with the C2 int8 model, `golden_v2`.
+
+| Street | Time | Notes |
+|---|---|---|
+| Flop | 23 s (2 boards) | 100 iterations, 226 ms each, 1,799 model calls; R about 150 |
+| Turn | 19.5 s, 7.1 s, 3.2 s | single-raised 97.5 bb, 3-bet 90 bb, 30 bb behind; to 0.3% pot; 17 to 38 ms per iteration; exploitability checks are about 23% of the time |
+| River | under 0.3 s | to 0.2% pot |
+| JavaScript side | about 0.1 s at most | tree, payload of 0.2 MB, unpacking |
+
+The earlier "1 to 3 minutes" was taken with another solve running. Flop iterations cannot be cut as they are: 50 against 100 changes the top root action for 5 to 13% of hands, and 100 against 200 still for 1 to 7% (44 s at 200). Not measured: the split between model and CFR time in the flop, the desktop window end to end, a weaker PC.
+
 ## 4. Rules
 
 - Never mix pre-`F5` and post-`F5` labels in one training run.
