@@ -3,17 +3,43 @@
  * Contains zero user-facing prose strings — only structured math & evidence facts.
  */
 
+import type { BaselineBand } from '../baseline-band';
+
 export type NarrativeLocale = 'en' | 'ru' | 'he';
 export type NarrativeVoice = 'blunt' | 'gentle';
 export type NarrativeDepth = 'concise' | 'standard' | 'deep';
 export type EvidenceTier = 'exact' | 'verified' | 'estimated' | 'unavailable';
 
 export type ClaimStrength =
+  | 'mix'
   | 'costly'
   | 'clear'
   | 'small'
   | 'close'
   | 'insufficient';
+
+export interface BaselineActionFact {
+  readonly kind: 'fold' | 'check' | 'call' | 'call_or_check' | 'bet' | 'raise' | 'all_in';
+  /** The size, for a bet or a raise. */
+  readonly amountBb?: number;
+}
+
+/** How often a solved baseline plays the action taken, with this hand. */
+export interface BaselineMixFact {
+  readonly played: BaselineActionFact;
+  readonly playedPct: number;
+  readonly band: BaselineBand;
+  /** The baseline's most frequent action. */
+  readonly top: BaselineActionFact;
+  readonly topPct: number;
+  readonly source: 'preflop_tables' | 'flop_model' | 'street_solve';
+  /** The baseline would not hold this hand here; `since` is the street it parted ways, when known. */
+  readonly outsideRange?: { readonly since?: 'preflop' | 'flop' | 'turn' | 'river' };
+  /** The size played was not in the tree and was read as the nearest one. */
+  readonly sizeRead?: { readonly observedBb: number; readonly treeBb: number };
+  /** Preflop callers the tables do not model. */
+  readonly callersIgnored?: number;
+}
 
 export interface DecisionFacts {
   readonly street: 'preflop' | 'flop' | 'turn' | 'river';
@@ -37,6 +63,8 @@ export interface DecisionFacts {
   /** Sample size (for personal leak / coach memory claims). Optional for single-spot solver facts. */
   readonly sampleSize?: number;
   readonly minSamples?: number;
+  /** A frequency comparison. When present it is the verdict, and no preference is claimed. */
+  readonly mix?: BaselineMixFact;
   readonly heroEquityPct?: number;
   readonly requiredEquityPct?: number;
   readonly bestActionFreqPct?: number;
@@ -54,6 +82,7 @@ export interface GatedClaim {
   readonly reasonCode:
     | 'unavailable_tier'
     | 'no_comparison'
+    | 'mix_band'
     | 'insufficient_samples'
     | 'within_error_band'
     | 'close_mix'

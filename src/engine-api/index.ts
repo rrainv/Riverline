@@ -42,6 +42,8 @@ export {
   realizeExplanationCard,
   realizeHandStory,
   bidiLtr,
+  type BaselineActionFact,
+  type BaselineMixFact,
   type DecisionFacts,
   type ExplanationCardModel,
   type GatedClaim,

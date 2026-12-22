@@ -27,6 +27,7 @@ import type {
   ReviewStore,
 } from '../../../domain/review';
 import { preflopVerdictForDecision } from '../../../domain/review/preflopBaseline';
+import { mixFromPreflop, mixFromStreet } from '../../../domain/review/explanationFacts';
 import { cancelStreetBaseline, computeStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { unwrap } from '../../../domain/review/reviewHelpers';
 import { StreetBaselineSection } from './StreetBaselineSection';
@@ -816,6 +817,9 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
     flopBaseline && flopBaseline.key === decisionKey ? flopBaseline.state : { status: 'idle' };
   const retryChoice = decisionKey ? retryChoiceByKey[decisionKey] : undefined;
   const retryMasked = Boolean(retryEnabled && currentDecision && !retryChoice);
+  // "Why this action?" reads the baseline already on screen; it computes nothing of its own.
+  const preflopMix = preflopVerdict ? mixFromPreflop(preflopVerdict) : null;
+  const explained = preflopMix ? { mix: preflopMix } : mixFromStreet(flopBaselineState);
 
   const hasThinkingNote = Boolean(
     activeNote?.reasonChip || (activeNote?.customText ?? '').trim(),
@@ -1908,7 +1912,8 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                   typingSpeed="instant"
                 />
 
-                {currentDecision && evalData.heroEquityPct !== null && (
+                {currentDecision && !showMultiway && !retryMasked && !verdictGated &&
+                  (explained || evalData.heroEquityPct !== null) && (
                   <AskTeacherMenu
                     facts={{
                       street: currentDecision.street,
@@ -1922,9 +1927,15 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       ),
                       chosenAction: currentDecision.actionMeta.type,
                       measuredErrorBb: 0,
-                      tier: evalData.tier === 'exact' ? 'exact' : 'estimated',
-                      heroEquityPct: evalData.heroEquityPct,
-                      requiredEquityPct: evalData.requiredEquityPct ?? undefined,
+                      tier: explained || evalData.tier !== 'exact' ? 'estimated' : 'exact',
+                      ...explained,
+                      // Only equity against an assumed range is a reason: shown cards are hindsight.
+                      ...(explained && evalData.detailKey !== 'opponent_assumption'
+                        ? {}
+                        : {
+                            heroEquityPct: evalData.heroEquityPct ?? undefined,
+                            requiredEquityPct: evalData.requiredEquityPct ?? undefined,
+                          }),
                     }}
                   />
                 )}
