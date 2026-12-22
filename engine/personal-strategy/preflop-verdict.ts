@@ -37,6 +37,7 @@ export type PreflopVerdictUnsupportedReason =
   | 'cold_three_bet'
   | 'cold_four_bet'
   | 'five_bet_or_more'
+  | 'facing_all_in'
   | 'bad_input';
 
 export interface PreflopVerdictReady {
@@ -202,9 +203,20 @@ export function buildPreflopVerdict(input: PreflopVerdictInput): PreflopVerdict 
   const spot = classifyPreflopSpot(input.actions, input.decisionIndex);
   if ('unsupported' in spot) return { status: 'unsupported', reason: spot.unsupported };
 
-  const result = queryPreflopSpot(spot, input.seatCount, input.stackBb, input.poolStyle, input.format);
+  // An all-in may be recorded without its size; it is then the whole stack.
+  const actions = input.actions.map((a) =>
+    a.type === 'all_in' && a.amountToMilliBb === undefined ? { ...a, amountToMilliBb: input.stackBb * 1000 } : a,
+  );
+  const sized = classifyPreflopSpot(actions, input.decisionIndex) as PreflopSpotClassification;
+  const result = queryPreflopSpot(sized, input.seatCount, input.stackBb, input.poolStyle, input.format);
   const mix = result.frequencies[handClass];
   if (!result.available || !mix) return { status: 'unsupported', reason: 'bad_input' };
+  // A spot solved with a sized raise must not answer an all-in: it would advise raising a jam.
+  const lastRaise = actions.slice(0, input.decisionIndex).filter((a) => isRaise(a.type)).at(-1);
+  const facingAllIn =
+    lastRaise !== undefined &&
+    (lastRaise.type === 'all_in' || (lastRaise.amountToMilliBb ?? 0) >= 0.8 * input.stackBb * 1000);
+  if (facingAllIn && !result.answersAllIn) return { status: 'unsupported', reason: 'facing_all_in' };
 
   const played = playedKind(decision.type);
   const playedBaselinePct = Math.round(mix[played] * 1000) / 10;

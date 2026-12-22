@@ -791,6 +791,7 @@ export const he: MessageCatalogue = {
   'review.baseline.derivation.push_fold': 'טבלת פוש/פולד לסטאקים קצרים',
   'review.baseline.unsupported.cold_three_bet': 'אין בסיס לתגובה ל-3-בט בלי שפתחת. עובדות המחיר והאקוויטי עדיין תקפות.',
   'review.baseline.unsupported.cold_four_bet': 'אין בסיס לתגובה ל-4-בט בלי שעשית 3-בט. עובדות המחיר והאקוויטי עדיין תקפות.',
+  'review.baseline.unsupported.facing_all_in': 'אין בסיס פתור לאול-אין הזה. השוו את המחיר לאקוויטי שלך.',
   'review.baseline.unsupported.five_bet_or_more': 'אין בסיס ל-5-בט ומעלה. עובדות המחיר והאקוויטי עדיין תקפות.',
   'review.baseline.unsupported.bad_input': 'אין בסיס ליד הזו.',
   'review.baseline.street.run': 'בדוק מול אסטרטגיית הבסיס',

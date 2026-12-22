@@ -52,6 +52,7 @@ const UNSUPPORTED_KEY: Readonly<Record<string, MessageKey>> = {
   cold_three_bet: 'review.baseline.unsupported.cold_three_bet',
   cold_four_bet: 'review.baseline.unsupported.cold_four_bet',
   five_bet_or_more: 'review.baseline.unsupported.five_bet_or_more',
+  facing_all_in: 'review.baseline.unsupported.facing_all_in',
   bad_input: 'review.baseline.unsupported.bad_input',
 };
 

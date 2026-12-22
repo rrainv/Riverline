@@ -42,6 +42,8 @@ export interface MultidimensionalPreflopResult {
   readonly derivation: 'authored' | 'interpolated' | 'mapped' | 'clamped' | 'push_fold' | 'solved' | 'price_adjusted';
   /** Where the numbers come from: a solved tree, the exact short-stack table or the formula anchors. */
   readonly source: 'ladder' | 'push_fold' | 'formula';
+  /** The solved spot used is one where the last raise was all in, at this depth or close to it. */
+  readonly answersAllIn?: boolean;
   readonly playersBehind: number;
   readonly poolStyle: PreflopPoolStyle;
   readonly frequencies: Readonly<Record<string, PreflopHandActionMix>>;
@@ -202,6 +204,7 @@ function ladderResult(
     qualifier: priceAdjusted ? `${qualifier}, adjusted for a ${openBb} bb open (tree ${solvedOpenBb} bb)` : qualifier,
     derivation: priceAdjusted ? 'price_adjusted' : hit.derivation,
     source: 'ladder',
+    answersAllIn: hit.allIn && query.stackDepthBb <= hit.highStackBb * 1.1,
     playersBehind,
     poolStyle,
     frequencies,

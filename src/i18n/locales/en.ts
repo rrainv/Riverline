@@ -782,6 +782,7 @@ export const en: MessageCatalogue = {
   'review.baseline.derivation.push_fold': 'Short-stack push/fold table',
   'review.baseline.unsupported.cold_three_bet': 'No baseline for facing a 3-bet without having opened. The price and equity facts still apply.',
   'review.baseline.unsupported.cold_four_bet': 'No baseline for facing a 4-bet without having 3-bet. The price and equity facts still apply.',
+  'review.baseline.unsupported.facing_all_in': 'No solved baseline for this all-in. Compare the price with your equity.',
   'review.baseline.unsupported.five_bet_or_more': 'No baseline for 5-bets and beyond. The price and equity facts still apply.',
   'review.baseline.unsupported.bad_input': 'No baseline for this hand.',
   'review.baseline.street.run': 'Check against the baseline',

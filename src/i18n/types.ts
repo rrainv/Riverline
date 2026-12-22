@@ -774,6 +774,7 @@ export interface MessageCatalogue {
   'review.baseline.derivation.push_fold': string;
   'review.baseline.unsupported.cold_three_bet': string;
   'review.baseline.unsupported.cold_four_bet': string;
+  'review.baseline.unsupported.facing_all_in': string;
   'review.baseline.unsupported.five_bet_or_more': string;
   'review.baseline.unsupported.bad_input': string;
   'review.baseline.street.run': string;
