@@ -100,6 +100,12 @@ function normalizeInputs(
  * Pure Malmuth-Harville ICM equity calculator.
  * Uses exact recursive Malmuth-Harville when alive players <= 10 and paid places P(N, K) <= 65,000,
  * and deterministic seeded Monte Carlo sampling otherwise.
+ *
+ * A stack of exactly 0 means the player is already out of the tournament and receives nothing.
+ * (The Rust push/fold solver differs on purpose: a seat at 0 there busted in the hand being
+ * evaluated and takes the prize for its finishing place. `icm_fixtures.test.ts` and the Rust test
+ * `a_player_who_busts_into_a_paid_place_gets_that_prize` share the hand-worked numbers for
+ * players who all still have chips.)
  */
 export function calculateIcmEquities(
   stacks: readonly number[],

@@ -93,3 +93,5 @@ export {
   type SolverHandBucketId,
   type SolverNodeLock,
 } from './types';
+export * from './baseline-path';
+export * from './abstractions';

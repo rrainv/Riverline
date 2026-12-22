@@ -2231,7 +2231,7 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                   <span className={styles.studioCtaEyebrow}>
                     {state.terminal.isTerminal
                       ? loc('Ready for review', 'Готово к разбору', 'מוכן לסקירה')
-                      : loc('Notebook Actions', 'Действия блокнота', 'פעולות מחברת')}
+                      : loc('When you are done', 'Когда закончите', 'כשסיימת')}
                   </span>
                   <p className={styles.studioCtaSub}>
                     {canDirectSolve
@@ -2241,9 +2241,9 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                           'הרץ בדיקת סולבר מיידית על המצב או שמור ישירות לניתוח.',
                         )
                       : loc(
-                          'Save this hand to your notebook and jump straight into Review.',
-                          'Сохраните раздачу в блокнот и сразу перейдите к разбору.',
-                          'שמור את היד במחברת וקפוץ ישירות לסקירה.',
+                          'Set your seat and cards, enter the actions, then analyze. You can stop at any point.',
+                          'Укажите место и карты, введите действия и разберите раздачу. Можно остановиться в любой момент.',
+                          'בחר מושב וקלפים, הזן את הפעולות ואז נתח. אפשר לעצור בכל שלב.',
                         )}
                   </p>
                 </div>
@@ -2256,10 +2256,14 @@ export function HandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }
                     <span>{loc('Solver check', 'Проверка солвером', 'בדיקת סולבר')}</span>
                   </button>
                   <Button
-                    variant={state.terminal.isTerminal ? 'primary' : 'secondary'}
+                    variant={
+                      state.terminal.isTerminal || snap.recordedActions.some((a) => a.playerId === 'hero')
+                        ? 'primary'
+                        : 'secondary'
+                    }
                     onClick={() => void handleSaveAndReview()}
                   >
-                    {loc('Save & Review', 'Сохранить и разобрать', 'שמור ונתח')}
+                    {loc('Analyze this hand', 'Разобрать раздачу', 'נתח את היד')}
                   </Button>
                 </div>
               </section>

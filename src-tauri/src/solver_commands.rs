@@ -720,6 +720,11 @@ pub struct NativeFlopNeuralSolveResponse {
     ///   the caller should fall back to an exact solve.
     /// `uncharacterized`: the model carries no metadata, so nothing about its coverage is known.
     pub trust: String,
+    /// Root expected values in bb (the pot is split between them), averaged over the last iterations.
+    pub oop_ev_bb: Option<f64>,
+    pub ip_ev_bb: Option<f64>,
+    /// All-in equity (0 to 1) of the out-of-position range against the in-position range on this flop.
+    pub oop_range_equity: f64,
 }
 
 #[tauri::command]
@@ -820,6 +825,8 @@ pub async fn solve_flop_neural_native(
         let wanted = request.iterations.max(1);
         let done = solver.step_iterations_cancellable(wanted, oracle.as_ref(), &cancel)?;
         let root_avg_strategy = solver.avg_strategy_for_node(0);
+        let root_ev = solver.root_ev_bb();
+        let oop_range_equity = solver.range_equity_oop();
         let st = solver.stats.clone();
         // Trigger `out_of_distribution` on OOD rate > 5% (threshold is val p99, so ~1% of normal
         // rows exceed it by design) rather than a single row firing on every multi-thousand-row solve.
@@ -848,6 +855,9 @@ pub async fn solve_flop_neural_native(
             max_ood: st.max_ood,
             ood_rows_over_threshold: st.ood_rows_over_threshold,
             trust: trust.to_string(),
+            oop_ev_bb: root_ev.map(|v| v.0),
+            ip_ev_bb: root_ev.map(|v| v.1),
+            oop_range_equity,
         };
         Ok((solver, resp))
     })

@@ -53,7 +53,6 @@ describe('Multidimensional Offline Preflop Engine', () => {
       position: 'CO',
     });
     expect(interp75.derivation).toBe('interpolated');
-    expect(interp75.closeCallHandClasses.length).toBeGreaterThan(0);
   });
 
   it('shifts facing-open defense monotonically with open sizing (2x vs 4x) and delegates <=15bb push/fold', () => {

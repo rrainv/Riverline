@@ -194,6 +194,39 @@ pub fn decrypt_rlm(encrypted: &[u8], key: &[u8; 32]) -> Result<(Vec<u8>, Option<
     Err("Invalid model header (expected RLM1 or RLM2).".to_string())
 }
 
+/// Reads the metadata the exporter writes next to a plain `.onnx` file: `<name>.manifest.json`,
+/// or `<name without _int8>.manifest.json` for the INT8 variant. Unlike `RLM2` this is not
+/// authenticated: it describes our own model and is used to gate coverage (trained pot and SPR
+/// box, rake limits, out-of-distribution score), not to enforce licensing (`AF-3`, `AF-5`).
+/// A manifest that is present but invalid is an error, so a bad file never silently turns the
+/// checks off. No manifest at all gives `None` (an uncharacterized model).
+pub fn read_sidecar_metadata(model_path: &Path) -> Result<Option<ModelMetadata>, String> {
+    let Some(stem) = model_path.file_stem().and_then(|s| s.to_str()) else {
+        return Ok(None);
+    };
+    let dir = model_path.parent().unwrap_or_else(|| Path::new("."));
+    let mut names = vec![format!("{stem}.manifest.json")];
+    if let Some(base) = stem.strip_suffix("_int8") {
+        names.push(format!("{base}.manifest.json"));
+    }
+    for name in names {
+        let manifest = dir.join(&name);
+        if !manifest.is_file() {
+            continue;
+        }
+        let bytes = std::fs::read(&manifest)
+            .map_err(|e| format!("Failed to read model manifest {}: {e}", manifest.display()))?;
+        if bytes.len() > MAX_METADATA_BYTES {
+            return Err(format!("Model manifest {} is too large.", manifest.display()));
+        }
+        let meta: ModelMetadata = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("Model manifest {} is not valid: {e}", manifest.display()))?;
+        meta.validate()?;
+        return Ok(Some(meta));
+    }
+    Ok(None)
+}
+
 /// Backwards-compatible helper: decrypts and drops metadata.
 pub fn decrypt_rlm_to_memory(encrypted: &[u8], key: &[u8; 32]) -> Result<Vec<u8>, String> {
     decrypt_rlm(encrypted, key).map(|(bytes, _)| bytes)
@@ -344,7 +377,7 @@ impl TractTurnOracle {
         } else {
             let b = std::fs::read(path)
                 .map_err(|e| format!("Failed to read ONNX model {}: {e}", path.display()))?;
-            (b, None)
+            (b, read_sidecar_metadata(path)?)
         };
         Self::from_onnx_bytes(&bytes, name, metadata)
     }
@@ -488,7 +521,7 @@ impl TractTurnOracle {
         } else {
             let b = std::fs::read(path)
                 .map_err(|e| format!("Failed to read ONNX model {}: {e}", path.display()))?;
-            (b, None)
+            (b, read_sidecar_metadata(path)?)
         };
         Self::from_onnx_bytes(&bytes, name, metadata)
     }
@@ -593,6 +626,44 @@ impl TurnCfvLeafOracle for TractTurnOracle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sidecar_manifest_beside_a_plain_onnx_supplies_metadata() {
+        let onnx = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/slice_scale_ood.onnx");
+        let meta = read_sidecar_metadata(&onnx).unwrap().expect("fixture has a manifest");
+        assert!(meta.ood_output);
+        meta.validate().unwrap();
+    }
+
+    /// The model that ships in the installer. If its manifest stops describing a model the flop
+    /// solver can use, this fails before a release is built.
+    #[test]
+    fn shipped_model_has_a_valid_manifest_for_the_golden_v2_flop() {
+        let onnx = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/models/C2_student_1536x6_int8.onnx");
+        assert!(onnx.is_file(), "shipped model missing: {}", onnx.display());
+        let meta = read_sidecar_metadata(&onnx).unwrap().expect("shipped model has a manifest");
+        assert_eq!(meta.abstraction, "golden_v2");
+        assert_eq!(meta.feature_layout, "turn-v1-2711");
+        assert!(meta.ood_output, "the shipped model must carry the out-of-distribution output");
+        assert!(meta.ood_threshold.is_some());
+        assert!(!meta.rake_free, "the shipped model was trained with rake");
+        assert!(meta.trained_spr_min > 0.0 && meta.trained_spr_max > meta.trained_spr_min);
+        assert!(meta.trained_pot_min > 0.0 && meta.trained_pot_max > meta.trained_pot_min);
+    }
+
+    #[test]
+    fn int8_name_falls_back_to_the_fp32_manifest_and_no_manifest_is_none() {
+        let dir = std::env::temp_dir().join(format!("riverline_sidecar_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/slice_scale_ood.manifest.json");
+        std::fs::copy(&manifest, dir.join("student.manifest.json")).unwrap();
+        let found = read_sidecar_metadata(&dir.join("student_int8.onnx")).unwrap();
+        assert!(found.is_some());
+        assert!(read_sidecar_metadata(&dir.join("other.onnx")).unwrap().is_none());
+        std::fs::write(dir.join("broken.manifest.json"), b"{ not json").unwrap();
+        assert!(read_sidecar_metadata(&dir.join("broken.onnx")).is_err());
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     fn sample_meta() -> ModelMetadata {
         ModelMetadata {

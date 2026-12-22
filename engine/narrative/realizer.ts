@@ -67,12 +67,29 @@ export function realizeExplanationCard(
   const { locale, voice, depth } = opts;
   const hand = bidiLtr(facts.heroHand);
   const gapStr = bidiLtr(`${fmt2(claim.evGapBb)} bb`);
-  const best = facts.bestAction;
+  const best = facts.bestAction ?? '';
   const chosen = facts.chosenAction;
 
   // --- Layer 1: Direct Rule / Verdict ---
   let layer1Rule = '';
-  if (claim.strength === 'insufficient') {
+  if (claim.reasonCode === 'no_comparison') {
+    if (best && facts.bestActionFreqPct !== undefined) {
+      const freq = bidiLtr(`${Math.round(facts.bestActionFreqPct)}%`);
+      layer1Rule =
+        locale === 'ru'
+          ? `С ${hand} базовая стратегия солвера чаще всего выбирает ${best} (${freq}).`
+          : locale === 'he'
+            ? `עם ${hand} קו הבסיס של הסולבר בוחר לרוב ב-${best} (${freq}).`
+            : `With ${hand} the solver baseline most often takes ${best} (${freq}).`;
+    } else {
+      layer1Rule =
+        locale === 'ru'
+          ? `Другие действия для ${hand} не сравнивались, поэтому вердикта нет.`
+          : locale === 'he'
+            ? `לא הושוו פעולות אחרות עבור ${hand}, ולכן אין הכרעה.`
+            : `No other action was compared for ${hand}, so there is no verdict.`;
+    }
+  } else if (claim.strength === 'insufficient') {
     if (claim.reasonCode === 'insufficient_samples') {
       const nStr = bidiLtr(`n=${facts.sampleSize ?? 0}`);
       layer1Rule =

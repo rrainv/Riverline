@@ -29,6 +29,7 @@ import {
   type TableRulesPresetId,
   type ThinkingReasonId,
 } from '../storage';
+import { createSaveOnce } from '../storage/saveOnce';
 import type {
   AvailableSeatPosition,
   HandRecorderStore,
@@ -1026,24 +1027,32 @@ export function createHandRecorderStore(
     return list;
   }
 
+  const saveOnce = createSaveOnce<SavedHandRecord>();
+
   async function saveCurrentHand(): Promise<SavedHandRecord> {
     // A hand recorded inside the Record tour is an example: it stays out of Observed Play (C2).
     const asExample = activeTourSignal.value === 'record-review';
     const payload = buildSavedPayload();
-    const saved = await repository.saveHand(
-      asExample
-        ? { ...payload, excludedFromObservedPlay: true, handNote: t('tour.record.exampleNote') }
-        : payload,
+    const toSave = asExample
+      ? { ...payload, excludedFromObservedPlay: true, handNote: t('tour.record.exampleNote') }
+      : payload;
+    const linkedNightId = linkedNightSessionIdSignal.value;
+    const saved = await saveOnce(
+      JSON.stringify([toSave, linkedNightId]),
+      async () => {
+        const written = await repository.saveHand(toSave);
+        if (linkedNightId) {
+          await repository.linkHandToNight({
+            nightSessionId: linkedNightId,
+            handObjectId: written.objectId,
+            shorthandSummary: written.payload.shorthandLine,
+          });
+        }
+        return written;
+      },
+      async (written) => (await repository.listSavedHands()).some((r) => r.objectId === written.objectId),
     );
     emitTourEvent('recorder.saved');
-    const linkedNightId = linkedNightSessionIdSignal.value;
-    if (linkedNightId) {
-      await repository.linkHandToNight({
-        nightSessionId: linkedNightId,
-        handObjectId: saved.objectId,
-        shorthandSummary: saved.payload.shorthandLine,
-      });
-    }
     await refreshSavedHands();
     return saved;
   }

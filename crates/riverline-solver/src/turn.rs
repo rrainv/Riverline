@@ -655,6 +655,27 @@ impl TurnSolverCore {
         }
     }
 
+    /// Runs a single external DCFR traversal of this Turn->River subtree from root node 0.
+    /// Used by the 3-street Golden Exact Flop solver to compose Flop -> Turn -> River exactly.
+    #[allow(clippy::too_many_arguments)]
+    pub fn traverse_turn_step(
+        &mut self,
+        traverser: u8,
+        own_reach: &[f64],
+        opp_reach: &[f64],
+        pos_disc: f64,
+        neg_disc: f64,
+        strat_weight: f64,
+        out_cfv: &mut [f64],
+    ) {
+        self.traverse_turn(0, traverser, own_reach, opp_reach, pos_disc, neg_disc, strat_weight, out_cfv);
+    }
+
+    /// Evaluates the average strategy of this Turn->River subtree from root node 0.
+    pub fn eval_avg_turn_root(&mut self, traverser: u8, opp_reach: &[f64]) -> Vec<f64> {
+        self.eval_avg_turn(0, traverser, opp_reach)
+    }
+
 
     #[allow(clippy::too_many_arguments)]
     fn eval_river_terminal_f32(
@@ -1533,6 +1554,26 @@ pub fn build_street_tree(
     raise_cap: usize,
     include_all_in: bool,
 ) -> Vec<RiverNodeFlat> {
+    build_street_tree_min_spr(pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in, 0.0)
+}
+
+/// Smallest stack-to-pot ratio the neural turn model was trained on (`trainedSprMin` in its
+/// manifest, 1/14). Flop trees for `golden_v2` use it as `min_leaf_spr`. Mirrors
+/// `GOLDEN_V2_MIN_LEAF_SPR` in `engine/solver/abstractions.ts`.
+pub const GOLDEN_V2_MIN_LEAF_SPR: f64 = 1.0 / 14.0;
+
+/// Same tree as `build_street_tree`, except that a bet or raise which, once called, would leave
+/// less than `min_leaf_spr` of stack behind the pot becomes an all-in (`0.0` turns this off).
+/// Used for flop trees, whose leaves go to a neural model that was never trained below that ratio.
+pub fn build_street_tree_min_spr(
+    pot_bb: f64,
+    eff_stack_bb: f64,
+    bet_pcts: &[f64],
+    raise_pcts: &[f64],
+    raise_cap: usize,
+    include_all_in: bool,
+    min_leaf_spr: f64,
+) -> Vec<RiverNodeFlat> {
     fn snap_half(x: f64) -> f64 {
         (x * 2.0).round() * 0.5
     }
@@ -1544,6 +1585,7 @@ pub fn build_street_tree(
         raise_pcts: &[f64],
         raise_cap: usize,
         include_all_in: bool,
+        min_leaf_spr: f64,
         player: u8,
         invest0: f64,
         invest1: f64,
@@ -1568,6 +1610,14 @@ pub fn build_street_tree(
         let cur_pot = pot_bb + invest0 + invest1;
         let opp: u8 = 1 - player;
         let mut nexts = Vec::new();
+        // True when, once `total_invest` is matched by both players, too little stack is left behind.
+        let leaf_spr_too_low = |total_invest: f64| -> bool {
+            if !(min_leaf_spr > 0.0) {
+                return false;
+            }
+            let left = eff_stack_bb - total_invest;
+            left > 0.05 && left / (pot_bb + 2.0 * total_invest) < min_leaf_spr
+        };
 
         if !facing_bet {
             // Check
@@ -1584,7 +1634,7 @@ pub fn build_street_tree(
                 nexts.push(term_id);
             } else {
                 let ch = build_rec(
-                    nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in,
+                    nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in, min_leaf_spr,
                     opp, invest0, invest1, raises_used, false, true,
                 );
                 nexts.push(ch);
@@ -1593,7 +1643,7 @@ pub fn build_street_tree(
             let mut seen: Vec<f64> = Vec::new();
             for &pct in bet_pcts {
                 let mut amt = snap_half(cur_pot * pct).max(1.0);
-                if amt >= rem_stack - 0.25 {
+                if amt >= rem_stack - 0.25 || leaf_spr_too_low(my_inv + amt) {
                     if include_all_in { amt = rem_stack; } else { continue; }
                 }
                 if amt > 0.0 && !seen.iter().any(|&s| (s - amt).abs() < 0.05) {
@@ -1607,7 +1657,7 @@ pub fn build_street_tree(
             for amt in seen {
                 let (n0, n1) = if player == 0 { (invest0 + amt, invest1) } else { (invest0, invest1 + amt) };
                 let ch = build_rec(
-                    nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in,
+                    nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in, min_leaf_spr,
                     opp, n0, n1, raises_used, true, false,
                 );
                 nexts.push(ch);
@@ -1646,7 +1696,7 @@ pub fn build_street_tree(
                 let mut seen: Vec<f64> = Vec::new();
                 for &pct in raise_pcts {
                     let mut raise_to = snap_half(opp_inv + pot_after_call * pct).max(min_raise_to);
-                    if raise_to >= eff_stack_bb - 0.25 {
+                    if raise_to >= eff_stack_bb - 0.25 || leaf_spr_too_low(raise_to) {
                         if include_all_in { raise_to = eff_stack_bb; } else { continue; }
                     }
                     if raise_to > opp_inv + 0.25 && !seen.iter().any(|&s| (s - raise_to).abs() < 0.05) {
@@ -1660,7 +1710,7 @@ pub fn build_street_tree(
                 for rto in seen {
                     let (n0, n1) = if player == 0 { (rto, invest1) } else { (invest0, rto) };
                     let ch = build_rec(
-                        nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in,
+                        nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in, min_leaf_spr,
                         opp, n0, n1, raises_used + 1, true, false,
                     );
                     nexts.push(ch);
@@ -1674,7 +1724,7 @@ pub fn build_street_tree(
 
     let mut nodes = Vec::new();
     build_rec(
-        &mut nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in,
+        &mut nodes, pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, include_all_in, min_leaf_spr,
         0, 0.0, 0.0, 0, false, false,
     );
     nodes

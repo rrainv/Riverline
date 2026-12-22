@@ -2,7 +2,7 @@
 
 A snapshot, not a log: what is true now and what is next. Keep it under about 8 KB; when something is finished, replace its line instead of appending. History up to 2026-12-20 is in `docs/archive/STATE_HISTORY_2026-11-14_to_2026-12-20.md`.
 
-**Last updated:** 2026-12-21. `main` at v0.3.0 (friends beta release candidate, tagged 2026-12-21 as a pre-release). No public release yet: GitHub releases (latest tag v0.2.35; v0.2.36 was never tagged) are the owner's audit builds.
+**Last updated:** 2026-12-22. `main` at v0.3.0 (friends beta release candidate, tagged 2026-12-21 as a pre-release). No public release yet: GitHub releases (latest tag v0.2.35; v0.2.36 was never tagged) are the owner's audit builds.
 
 ## What is true now
 
@@ -14,6 +14,8 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 - Stable update channel (`AK-17`, `docs/RELEASING.md`): tags publish pre-release audit builds; `npm run release:promote` makes one the stable build installed copies update to. v0.2.35 is the current stable.
 - Feature tours (`AK-19`): the guided tour is a runner for short tours you do yourself (a step waits for the real action). Five tours: Deal a hand, Solve a spot, Record and Review, Equity with ranges, Run a game night. Started from Show me, the top-bar Help button, the palette or Learn's Guides; the welcome tour is 7 steps and ends in a tour chooser. Never-opened rooms and sub-tabs carry a dot on fresh installs (Settings, Teacher, to turn off).
 - Home with two equal front doors (`AK-1`, `AK-15`): Play now (felt, Deal a hand, duel, sandbox, Daily spot, all ways to play) and Your hands (next step with its reason, two more steps, live game night, all your hands); Studio modes column removed; Home's inline strings moved into the catalogue.
+- Review solver baselines (branch `feat/review-solver-verdicts`, `AL-1`, `AL-2`, plan `docs/plans/2026-12-21-wiring-slice.md`, not merged): each recorded hero decision shows where the played action sits in a baseline mix for the exact hand. Preflop from the anchors; flop from the neural flop solve; turn and river from the exact solvers, with ranges narrowed street by street from the preflop anchors. Heads-up pots, desktop only for the flop. Always Estimated. Needs the C2 model and its manifest in the models folder. The old Review "Solver check" (fixed ranges) is removed. Not yet: cancel for the flop solve, rake, solve caching across decisions, fallback hints, multiway.
+- **Preflop solver (2026-12-22, branch `feat/preflop-solver`):** `preflop.rs` solves 2, 3, 6 and 8 handed trees, three formats, 10 to 200 bb (150 trees, about a minute to regenerate); the app reads them (`engine/personal-strategy/data/`), adjusting by price for other open sizes. They pass all 1,743 obvious decisions (the formula anchors fail 91); the formulas differ from them on 23.7% of decisions. Realization by hand class is this project's assumption, not a measurement (the closed-loop check, design step 2.4, is not run). Blunder benchmark tooling and a multiway engine (`engine/multiway/`, nothing on screen) are committed. Branch chain, unmerged and unpushed: `feat/solver-gate-c2`, `feat/review-solver-verdicts`, `feat/preflop-solver`.
 - Health pass (2026-12-20): dead Home code and two unimported modules removed, about 100 unused catalogue keys removed, `.gitignore` fixed, docs archived (see below).
 - Tooling and fixes (2026-12-20, `chore/health-tooling`): Vite 8, Vitest 5, Preact 11, TypeScript 7, jsdom 31, Playwright 1.66; oxlint and knip added as gates and to CI. Fixed: Nights dealer hooks after an early return (#38), flaky test teardown that made `npm test` exit 1, DCFR average weight in the TS solvers / preflop script / shipped WASM, non-zero-sum turn range EVs, training full-hand turn solved by the flop solver. Decisions review for the owner: `docs/DECISIONS_REVIEW_2026-12-20.md`.
 
@@ -33,10 +35,12 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 
 ## What is next
 
-1. **Release v0.3.0 "friends beta"** (stabilise, do not add features): both audits green (merged 2026-12-20, `AK-14`); pre-beta slice done 2026-12-21 (hooks #40 with bugs #46, #47; Learn list #45); no Mac for now (`AK-18`). Feature tours built 2026-12-21 (`AK-19`). Tagged v0.3.0 as a pre-release 2026-12-21. Left: install and check it, promote to stable; run one real home-game night and fix what breaks.
-2. **Solver:** `docs/SOLVER_PLAN.md` step 3 (v2 teacher runs, data curve, loss tests, distillation), then the AWS bakeoff (~$1) and round 2 (~$40–50) sized from the data curve.
-3. **Code health, in small slices:** split the four 2,100–2,800-line rooms (`PostflopSolverView`, `ReviewRoom`, `HandRoom`, `EquityRoom`) and move their inline `loc()` strings into the catalogue at the same time, one room per session; unused exports from `knip`.
-4. **CI:** runs again from 2026-12-20 (#41); both audit jobs should now pass.
+Owner order `AL-6` (2026-12-22); no beta (`AL-4`). Release is "ready" by the four lines in `AL-5`.
+
+1. **Owner tries the review build** (installer from `feat/preflop-solver`). Flop verdicts checked per hand (`docs/plans/2026-12-22-flop-verdicts.md`): top action loses 0.14% pot on average; one "far" in five is in fact fine, so the word stays "far", not "mistake". Smoke pass found and fixed bug 61 (answers to deep all-ins).
+2. **Multiway in Review** (`docs/plans/2026-12-22-multiway-review-slice.md`): built and checked on one three-way hand in the browser; the owner's review is next. Not covered: facing a raise, earlier all-ins, editing or saving player types. Options and equity use the chosen types; hands with shown cards keep the assumed-range panel.
+3. **Wider flop trees**, then **speed**, then **explanations**.
+4. Also open: retire the preflop formula anchors; load the ladder on demand (BUG_INBOX 59); the realization check.
 
 ## Open with the owner
 

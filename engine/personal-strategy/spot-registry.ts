@@ -53,17 +53,11 @@ export const SPOT_PROVENANCE_LEDGER: Readonly<Record<string, SpotProvenanceRow>>
     derivation: 'solved_pilot',
     licenceNote: 'Clean-room 169x169 DCFR (Brown & Sandholm 2019) over exact preflop equity matrix; < 0.001 bb exploitability.',
   }),
-  'preflop-eqr-dcfr-v1': deepFreeze<SpotProvenanceRow>({
-    provenanceId: 'preflop-eqr-dcfr-v1',
-    label: 'Estimated · 100bb BTN vs BB EQR DCFR',
+  'preflop-ladder-v1': deepFreeze<SpotProvenanceRow>({
+    provenanceId: 'preflop-ladder-v1',
+    label: 'Estimated · solved preflop trees',
     derivation: 'solved_pilot',
-    licenceNote: 'Clean-room 169x169 4-node EQR DCFR with postflop EQR and rake.',
-  }),
-  'preflop-eqr-multiseat-dcfr-v1': deepFreeze<SpotProvenanceRow>({
-    provenanceId: 'preflop-eqr-multiseat-dcfr-v1',
-    label: 'Estimated · Multi-seat (BTN/CO/HJ/UTG) EQR DCFR',
-    derivation: 'solved_pilot',
-    licenceNote: 'Clean-room 169x169 multi-seat EQR DCFR across 40/100 bb cash and BB-ante tournament formats (< 0.001 bb exploitability).',
+    licenceNote: 'Own solver (`preflop.rs`): vector DCFR over the 169 hand classes on the full tree, heads-up flops only, realization constants not yet calibrated.',
   }),
   'tourney-bba-reshove-dcfr-v1': deepFreeze<SpotProvenanceRow>({
     provenanceId: 'tourney-bba-reshove-dcfr-v1',
@@ -318,7 +312,7 @@ export function querySpotBaselineRegistry(
     row: deepFreeze({
       contextKey: key,
       stackDepthBb: context.stackDepthBb,
-      provenanceId: 'model-estimated-homegame-v1',
+      provenanceId: md.source === 'ladder' ? 'preflop-ladder-v1' : 'model-estimated-homegame-v1',
       frequencies: md.frequencies,
     }),
   };

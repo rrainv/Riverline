@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   REPLAY_FRAME_OPERATIONS,
+  handClassOfCards,
   realizeHandStory,
   type HandCategory,
   type HandStoryFacts,
 } from '../../../engine-api';
-import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
   appearanceSignal,
   askBeforeVerdictSignal,
@@ -26,6 +26,13 @@ import type {
   ReplayFrameMeta,
   ReviewStore,
 } from '../../../domain/review';
+import { preflopVerdictForDecision } from '../../../domain/review/preflopBaseline';
+import { cancelStreetBaseline, computeStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
+import { unwrap } from '../../../domain/review/reviewHelpers';
+import { StreetBaselineSection } from './StreetBaselineSection';
+import { MultiwayBaselineSection } from './MultiwayBaselineSection';
+import { buildMultiwaySpot, isMultiwayDecision, type OpponentType } from '../../../domain/review/multiwayBaseline';
+import { PreflopBaselineSection } from './PreflopBaselineSection';
 import { navigateTo } from '../../../domain/shellState';
 import type { ExternalSolverSpotInput } from '../../../domain/solver';
 import type { EquityStreet, SavedObjectTagId, ThinkingReasonId } from '../../../domain/storage';
@@ -51,7 +58,6 @@ import {
 } from '../../kit/history-rail/HistoryRail';
 import { TextField } from '../../kit/input/TextField';
 import { TeacherCallout, type LampMood } from '../../kit/lamp/Lamp';
-import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PlayingCard, parseCardCode } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
@@ -290,16 +296,10 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const [batchAuditReport, setBatchAuditReport] = useState<BatchAuditReport | null>(null);
   const [selectedPresetProfileId, setSelectedPresetProfileId] = useState<string | null>(null);
   const [revealHindsightCards, setRevealHindsightCards] = useState(false);
-  const [inlineGto, setInlineGto] = useState<{
-    readonly decisionKey: string;
-    readonly status: 'solving' | 'done' | 'error';
-    readonly elapsedMs?: number;
-    readonly exploitabilityPct?: number;
-    readonly heroClassLabel?: string;
-    readonly segments?: MixSegment[];
-    readonly oopEvBb?: number;
-    readonly error?: string;
-  } | null>(null);
+  const [flopBaseline, setFlopBaseline] = useState<{ key: string; state: StreetBaselineState } | null>(null);
+  // Player types chosen for the multiway estimate, per hand. Not saved.
+  const [typesByHand, setTypesByHand] = useState<Record<string, Record<string, OpponentType>>>({});
+  const flopBaselineRun = useRef(0);
   const activeNote = store.activeHeroNoteSignal.value;
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [equityOverlayOpen, setEquityOverlayOpen] = useState(false);
@@ -770,6 +770,50 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const decisionKey = currentDecision
     ? `${record.objectId}:${currentDecision.decisionIndex}`
     : null;
+  const preflopVerdict =
+    currentDecision && currentDecision.street === 'preflop'
+      ? preflopVerdictForDecision(record.payload, currentDecision.actionMeta.seq)
+      : null;
+  const runStreetBaseline = () => {
+    if (!currentDecision || !decisionKey) return;
+    const key = decisionKey;
+    const run = (flopBaselineRun.current += 1);
+    setFlopBaseline({ key, state: { status: 'loading' } });
+    void computeStreetBaseline({
+      payload: record.payload,
+      decisionSeq: currentDecision.actionMeta.seq,
+      frames: snap.frames,
+      stateAtFrame: (i) => unwrap(store.engine.sync.projectReplayState(snap.replaySource, i), 'projectReplayState'),
+      onPhase: (phase) => {
+        if (flopBaselineRun.current === run) setFlopBaseline({ key, state: { status: 'loading', phase } });
+      },
+    }).then((state) => {
+      if (flopBaselineRun.current === run) setFlopBaseline({ key, state });
+    });
+  };
+  // Several players: the two-player solvers do not apply, so the options are priced against player types.
+  const decisionState = currentDecision
+    ? unwrap(store.engine.sync.projectReplayState(snap.replaySource, currentDecision.preActionFrameIndex), 'projectReplayState')
+    : null;
+  const multiwaySpot =
+    currentDecision &&
+    decisionState &&
+    isMultiwayDecision(decisionState, record.payload.recordedActions, record.payload.heroPlayerId)
+      ? buildMultiwaySpot(record.payload, currentDecision.actionMeta.seq, decisionState, typesByHand[record.objectId])
+      : null;
+  // A limped pot the sampler does not price keeps only the preflop baseline.
+  const showMultiway = Boolean(multiwaySpot && (currentDecision?.street !== 'preflop' || multiwaySpot.status === 'ready'));
+  // One set of assumptions on screen: the player types replace the assumed-range panel. Shown cards keep
+  // that panel, because it also carries the hindsight view.
+  const typesReplaceRange =
+    showMultiway && multiwaySpot?.status === 'ready' && currentDecision?.street !== 'preflop' && !evalData.villainRevealedCards;
+  const cancelStreetBaselineRun = () => {
+    flopBaselineRun.current += 1;
+    cancelStreetBaseline();
+    setFlopBaseline(null);
+  };
+  const flopBaselineState: StreetBaselineState =
+    flopBaseline && flopBaseline.key === decisionKey ? flopBaseline.state : { status: 'idle' };
   const retryChoice = decisionKey ? retryChoiceByKey[decisionKey] : undefined;
   const retryMasked = Boolean(retryEnabled && currentDecision && !retryChoice);
 
@@ -843,17 +887,20 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
       });
       coachMood =
         evalData.heroEquityPct >= evalData.requiredEquityPct + 15 ? 'celebrating' : 'approving';
-    } else {
+    } else if (evalData.heroEquityPct >= evalData.requiredEquityPct) {
       coachText = t('review.decision.goodCallBody', {
         needed: neededPctText,
         had: heroHadPctText,
       });
       coachMood =
-        evalData.heroEquityPct >= evalData.requiredEquityPct + 15
-          ? 'celebrating'
-          : evalData.heroEquityPct >= evalData.requiredEquityPct
-            ? 'approving'
-            : 'speaking';
+        evalData.heroEquityPct >= evalData.requiredEquityPct + 15 ? 'celebrating' : 'approving';
+    } else {
+      // Below the price but no chips called (a fold, or a raise): state the price, praise nothing.
+      coachText = t('review.decision.belowPriceBody', {
+        needed: neededPctText,
+        had: heroHadPctText,
+      });
+      coachMood = 'speaking';
     }
   }
 
@@ -1092,6 +1139,15 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                 {t('review.actions.loadExample')}
               </Button>
             )}
+            <Button
+              variant="secondary"
+              onClick={() => {
+                getSharedHandRecorderStore().resetHand();
+                navigateTo('hand');
+              }}
+            >
+              {t('review.actions.recordNew')}
+            </Button>
             <Button variant="secondary" onClick={() => store.setActiveSideTab('saved')}>
               {t('review.actions.openLibrary')}
             </Button>
@@ -1617,6 +1673,8 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                   </p>
                 )}
 
+                {!typesReplaceRange && (
+                  <>
                 <div className={styles.counterfactualBar}>
                   <span className={styles.microLabel}>
                     <PokerTerm term="counterfactual_range">{t('review.decision.rangeAria')}</PokerTerm>
@@ -1788,165 +1846,39 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     />
                   ))}
                 </EquityList>
-
-                {pokerState.board.length >= 4 && record.payload.heroCards && decisionKey && (
-                  <div className={styles.counterfactualBar}>
-                    <span className={styles.microLabel}>
-                      {loc('Inline solver check', 'Быстрая проверка солвером', 'בדיקת סולבר מהירה')}
-                    </span>
-                    <Button
-                      variant="secondary"
-                      disabled={inlineGto?.decisionKey === decisionKey && inlineGto.status === 'solving'}
-                      onClick={() => {
-                        const keyNow = decisionKey;
-                        const boardCards = [...pokerState.board];
-                        const heroPair = record.payload.heroCards!;
-                        const potBb = currentDecision
-                          ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
-                          : 12;
-                        const heroAtState = pokerState.players.find(
-                          (p) => p.playerId === record.payload.heroPlayerId,
-                        );
-                        const stackBb = heroAtState
-                          ? Math.max(2, heroAtState.currentStackMilliBb / 1000)
-                          : 40;
-                        setInlineGto({ decisionKey: keyNow, status: 'solving' });
-                        void import('../../../engine-api').then(async (api) => {
-                          try {
-                            const client = api.getSharedSolverClient();
-                            const baseClasses = [
-                              'AA', 'KK', 'QQ', 'JJ', 'TT', '99',
-                              'AKs', 'AQs', 'AJs', 'KQs', 'KJs', 'QJs', 'JTs', 'T9s', '98s', 'AQo', 'KQo',
-                            ];
-                            const r0 = heroPair[0]![0]!;
-                            const r1 = heroPair[1]![0]!;
-                            const suited = heroPair[0]![1] === heroPair[1]![1];
-                            const ranks = 'AKQJT98765432';
-                            const heroClass =
-                              r0 === r1
-                                ? `${r0}${r1}`
-                                : ranks.indexOf(r0) < ranks.indexOf(r1)
-                                  ? `${r0}${r1}${suited ? 's' : 'o'}`
-                                  : `${r1}${r0}${suited ? 's' : 'o'}`;
-                            const oopClasses = baseClasses.includes(heroClass)
-                              ? baseClasses
-                              : [heroClass, ...baseClasses];
-                            const oopRange = api.expandHandClassesToComboMap(oopClasses);
-                            const ipRange = api.expandHandClassesToComboMap(baseClasses);
-                            const betMenu = {
-                              betPcts: [0.5, 1.0],
-                              raisePcts: [0.75],
-                              raiseCap: 1,
-                              includeAllIn: true,
-                            };
-                            const result =
-                              boardCards.length >= 5
-                                ? await client.startRiverSolve(
-                                    {
-                                      spotId: `review-inline-${keyNow}`,
-                                      board: boardCards.slice(0, 5) as [string, string, string, string, string],
-                                      potBb,
-                                      effectiveStackBb: stackBb,
-                                      oopRangeByCombo: oopRange,
-                                      ipRangeByCombo: ipRange,
-                                      betMenu,
-                                    },
-                                    { params: { iterations: 120 }, targetExploitabilityPct: 0.35 },
-                                  )
-                                : await client.startTurnSolve(
-                                    {
-                                      spotId: `review-inline-${keyNow}`,
-                                      turnBoard: boardCards.slice(0, 4) as [string, string, string, string],
-                                      potBb,
-                                      effectiveStackBb: stackBb,
-                                      oopRangeByCombo: oopRange,
-                                      ipRangeByCombo: ipRange,
-                                      turnBetMenu: betMenu,
-                                      riverBetMenu: { betPcts: [0.66], raisePcts: [], raiseCap: 0, includeAllIn: true },
-                                      riverSamplingMode: 'all_rivers',
-                                    },
-                                    { params: { iterations: 60 }, targetExploitabilityPct: 0.8 },
-                                  );
-
-                            const rootInsp = result.rootInspection;
-                            const cell = rootInsp?.matrix169.find((c) => c.handClass === heroClass);
-                            const segments: MixSegment[] = cell
-                              ? Object.entries(cell.actionFrequencies)
-                                  .filter(([, f]) => f > 0.01)
-                                  .map(([label, freq], idx): MixSegment => {
-                                    const tone: MixSegmentTone =
-                                      label === 'Fold'
-                                        ? 'fold'
-                                        : label === 'Check' || label === 'Call'
-                                          ? 'call'
-                                          : label.startsWith('All-in')
-                                            ? 'raise3'
-                                            : idx <= 1
-                                              ? 'raise1'
-                                              : 'raise2';
-                                    return {
-                                      id: `inline-gto-${label}`,
-                                      pct: freq * 100,
-                                      label: `${label} ${Math.round(freq * 100)}%`,
-                                      tone,
-                                    };
-                                  })
-                              : (rootInsp?.actions ?? [])
-                                  .filter((a) => a.frequency > 0.01)
-                                  .map((a, idx): MixSegment => ({
-                                    id: `inline-gto-root-${a.actionIndex}`,
-                                    pct: a.frequency * 100,
-                                    label: `${a.label} ${Math.round(a.frequency * 100)}%`,
-                                    tone:
-                                      a.kind === 'fold'
-                                        ? 'fold'
-                                        : a.kind === 'check' || a.kind === 'call'
-                                          ? 'call'
-                                          : a.kind === 'all_in'
-                                            ? 'raise3'
-                                            : idx <= 1
-                                              ? 'raise1'
-                                              : 'raise2',
-                                  }));
-
-                            playTableSound('win');
-                            setInlineGto({
-                              decisionKey: keyNow,
-                              status: 'done',
-                              elapsedMs: Math.round(result.elapsedMs),
-                              exploitabilityPct: result.exploitabilityPctPot ?? undefined,
-                              heroClassLabel: cell ? heroClass : 'Range',
-                              segments,
-                              oopEvBb: result.oopEvBb,
-                            });
-                          } catch (err) {
-                            setInlineGto({
-                              decisionKey: keyNow,
-                              status: 'error',
-                              error: err instanceof Error ? err.message : 'Inline solve failed',
-                            });
-                          }
-                        });
-                      }}
-                    >
-                      {inlineGto?.decisionKey === decisionKey && inlineGto.status === 'solving'
-                        ? loc('Solving…', 'Расчёт…', 'מחשב…')
-                        : loc('Solver check', 'Проверка солвером', 'בדיקת סולבר')}
-                    </Button>
-                  </div>
+                  </>
                 )}
 
-                {inlineGto && inlineGto.decisionKey === decisionKey && inlineGto.status === 'done' && inlineGto.segments && (
-                  <div className={styles.thinkingStack}>
-                    <span className={styles.microLabel}>
-                      {`GTO (${inlineGto.heroClassLabel}) · ${formatNumber(inlineGto.elapsedMs ?? 0)} ms${inlineGto.exploitabilityPct !== undefined ? ` · ${formatNumber(inlineGto.exploitabilityPct, { maximumFractionDigits: 2 })}% pot` : ''}`}
-                    </span>
-                    <MixBar wipeKey={frameIndex} segments={inlineGto.segments} />
-                  </div>
+                {preflopVerdict && (
+                  <PreflopBaselineSection verdict={preflopVerdict} wipeKey={frameIndex} />
                 )}
 
-                {inlineGto && inlineGto.decisionKey === decisionKey && inlineGto.status === 'error' && (
-                  <p className={styles.noticeBanner}>{inlineGto.error}</p>
+                {currentDecision && multiwaySpot && showMultiway && !retryMasked && (
+                  <MultiwayBaselineSection
+                    spot={multiwaySpot}
+                    decision={currentDecision.actionMeta}
+                    engine={store.engine}
+                    heroPlayerId={record.payload.heroPlayerId}
+                    heroCards={record.payload.heroCards}
+                    requiredEquityPct={evalData.requiredEquityPct}
+                    onType={(playerId, type) =>
+                      setTypesByHand((all) => ({ ...all, [record.objectId]: { ...all[record.objectId], [playerId]: type } }))
+                    }
+                  />
+                )}
+
+                {currentDecision && !showMultiway &&
+                  (currentDecision.street === 'flop' ||
+                    currentDecision.street === 'turn' ||
+                    currentDecision.street === 'river') && (
+                  <StreetBaselineSection
+                    street={currentDecision.street}
+                    state={flopBaselineState}
+                    handClass={handClassOfCards(record.payload.heroCards) ?? ''}
+                    onRun={runStreetBaseline}
+                    onCancel={cancelStreetBaselineRun}
+                    wipeKey={frameIndex}
+                  />
                 )}
 
                 {verdictGated && (
@@ -1989,9 +1921,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                         currentDecision.callEconomics.actorContestablePotAfterCallMilliBb / 1000,
                       ),
                       chosenAction: currentDecision.actionMeta.type,
-                      bestAction: currentDecision.actionMeta.type,
-                      evGapBb: 0,
-                      measuredErrorBb: 0.05,
+                      measuredErrorBb: 0,
                       tier: evalData.tier === 'exact' ? 'exact' : 'estimated',
                       heroEquityPct: evalData.heroEquityPct,
                       requiredEquityPct: evalData.requiredEquityPct ?? undefined,
@@ -2020,8 +1950,13 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                       actor: posByPlayer.get(a.playerId) ?? a.playerId,
                       isHero: a.playerId === record.payload.heroPlayerId,
                       action: a.submittedAction.type as HandStoryFacts['actions'][number]['action'],
-                      amountBb:
-                        a.committedMilliBb > 0 ? a.committedMilliBb / 1000 : undefined,
+                      // A raise reads as "raise to" (the street total), like the decision list; a call is
+                      // the chips it added.
+                      amountBb: (() => {
+                        const raiseLike = ['bet', 'raise', 'all_in'].includes(a.submittedAction.type);
+                        const chips = raiseLike ? a.streetContributionAfterMilliBb : a.committedMilliBb;
+                        return chips > 0 ? chips / 1000 : undefined;
+                      })(),
                     }));
                   const story = realizeHandStory(
                     {
@@ -2363,7 +2298,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                           <Button
                             variant="secondary"
                             onClick={() => {
-                              void navigator.clipboard?.writeText?.(shareCardText);
+                              void navigator.clipboard?.writeText?.(shareCardText)?.catch(() => {});
                               setShareCopied(true);
                             }}
                           >
@@ -2381,7 +2316,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                                   n: record.payload.handNote ?? '',
                                 };
                                 const code = `RLH1:${btoa(unescape(encodeURIComponent(JSON.stringify(compact))))}`;
-                                void navigator.clipboard?.writeText?.(code);
+                                void navigator.clipboard?.writeText?.(code)?.catch(() => {});
                                 setHandCodeMsg(
                                   loc('Hand code copied', 'Код раздачи скопирован', 'קוד היד הועתק'),
                                 );

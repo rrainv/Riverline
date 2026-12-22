@@ -41,7 +41,7 @@ import {
   computeMultiwayFixedResponseBetEv,
   expandHandClassesToComboMap,
   explainHandClassDecision,
-  lookupPreflopEqrSpot,
+  preflopLadderBtnVsBbSummary,
   PUSHFOLD_REFERENCE_TABLE,
   SOLVED_PILOT_SPOTS,
   solveRiverSubgameExactIcm,
@@ -449,9 +449,9 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
         : 0;
       const handLine = selectedCellSummary
         ? loc(
-            ` For ${selectedCellSummary.handClass}, prefer ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
-            ` Для ${selectedCellSummary.handClass} лучше ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
-            ` עבור ${selectedCellSummary.handClass}, העדיף ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
+            ` With ${selectedCellSummary.handClass} the baseline most often takes ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
+            ` С ${selectedCellSummary.handClass} базовая стратегия чаще всего выбирает ${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
+            ` עם ${selectedCellSummary.handClass} קו הבסיס בוחר לרוב ב-${localizeSolverLabel(selectedCellSummary.dominantActionLabel)} (${domFreqPct}%).`,
           )
         : '';
 
@@ -1098,7 +1098,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         oopRange: solver.oopRangeTextSignal.value,
                         ipRange: solver.ipRangeTextSignal.value,
                       });
-                      void navigator.clipboard?.writeText(code);
+                      void navigator.clipboard?.writeText(code)?.catch(() => {});
                       setSpotShareMsg(loc('Copied', 'Скопировано', 'הועתק'));
                       window.setTimeout(() => setSpotShareMsg(null), 2600);
                     } catch {
@@ -1639,7 +1639,6 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                 {inspection && inspection.actions.length > 0 && (() => {
                   const sortedActs = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
                   const topAct = sortedActs[0]!;
-                  const secondAct = sortedActs[1];
                   const potBbVal = solver.potBbSignal.value;
                   const stackBbVal = solver.effectiveStackBbSignal.value;
                   return (
@@ -1650,9 +1649,8 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                           heroHand: selectedHandClass ?? (inspection.player === 0 ? 'OOP range' : 'IP range'),
                           potBb: potBbVal,
                           spr: potBbVal > 0 ? stackBbVal / potBbVal : undefined,
-                          chosenAction: secondAct ? localizeSolverLabel(secondAct.label) : localizeSolverLabel(topAct.label),
+                          chosenAction: localizeSolverLabel(topAct.label),
                           bestAction: localizeSolverLabel(topAct.label),
-                          evGapBb: 0,
                           measuredErrorBb: (evSummary?.exploitabilityPctPot ?? 0.5) * potBbVal * 0.01,
                           tier: street === 'river' || street === 'turn' ? 'verified' : 'estimated',
                           bestActionFreqPct: topAct.frequency * 100,
@@ -2143,16 +2141,19 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                     <FactTile label={t('strategy.solver.ipEvLabel')} value={activePilotSpot.ipEvBb} decimals={2} unit="bb" instant />
                   </FactTileRow>
                   {(() => {
-                    const eqr = lookupPreflopEqrSpot(solver.rakePctSignal.value);
+                    const eqr = preflopLadderBtnVsBbSummary(solver.rakePctSignal.value);
+                    if (!eqr) return null;
                     return (
                       <PanelSection label={<PokerTerm term="eqr">{t('strategy.solver.eqrHeading')}</PokerTerm>}>
-                        <p className={styles.panelDesc}>{eqr.label}</p>
+                        <p className={styles.panelDesc}>
+                          {eqr.format === 'cash' ? 'Six-max, 100 bb, 5% rake capped at 2.5 bb' : 'Six-max, 100 bb, no rake'}
+                        </p>
                         <div className={styles.chipGroup}>
                           <Chip>
                             {t('strategy.solver.eqrSummary', {
-                              openPct: formatNumber(eqr.ipOpenPct),
-                              callPct: formatNumber(eqr.oopCallPct),
-                              threeBetPct: formatNumber(eqr.oopThreeBetPct),
+                              openPct: formatNumber(eqr.openPct),
+                              callPct: formatNumber(eqr.callPct),
+                              threeBetPct: formatNumber(eqr.threeBetPct),
                             })}
                           </Chip>
                         </div>

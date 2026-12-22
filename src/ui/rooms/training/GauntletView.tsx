@@ -66,7 +66,7 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
       includeScore ? alignedCount : undefined,
     );
     try {
-      void navigator.clipboard?.writeText(code);
+      void navigator.clipboard?.writeText(code)?.catch(() => {});
       setChallengeNotice(`Copied ${code}`);
       window.setTimeout(() => setChallengeNotice(null), 2600);
     } catch {

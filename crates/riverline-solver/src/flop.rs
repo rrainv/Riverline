@@ -106,6 +106,9 @@ pub struct OracleOutput {
 }
 
 /// Axis-aligned box of leaf conditions the oracle was trained on. Leaves outside it are counted.
+/// Iterations whose root values are averaged for `root_ev_bb`.
+const EV_WINDOW: usize = 30;
+
 #[derive(Clone, Copy, Debug)]
 pub struct TrainedBox {
     pub pot_min: f64,
@@ -196,6 +199,10 @@ pub struct FlopNeuralSolverCore {
     /// Exact pairwise all-in equity matrix `[r_flop * r_flop]` over all C(45, 2) = 990 disjoint turn+river runouts.
     /// `0.0` for colliding pairs; `(wins + 0.5 * ties) / 990.0` for disjoint pairs. Built lazily on first all-in leaf.
     allin_eq_matrix: Option<Vec<f32>>,
+    /// For each player's combo, the total prior of the other player's combos that do not share a card.
+    valid_mass: Option<[Vec<f64>; 2]>,
+    /// Root expected values `(oop, ip)` in bb of the last iterations, newest last (at most `EV_WINDOW`).
+    ev_window: Vec<(f64, f64)>,
     regrets: Vec<Vec<f64>>,
     cum_strat: Vec<Vec<f64>>,
     sigma: Vec<Vec<f64>>,
@@ -449,6 +456,8 @@ impl FlopNeuralSolverCore {
             unique_turn_indices,
             sym_combo_maps,
             allin_eq_matrix: None,
+            valid_mass: None,
+            ev_window: Vec::new(),
             regrets,
             cum_strat,
             sigma,
@@ -1125,10 +1134,84 @@ impl FlopNeuralSolverCore {
             // Telescoped DCFR average-strategy weight (`t^gamma`) matching `turn.rs`/`river.rs` (F5).
             let strat_w = t.powf(self.gamma);
             self.traverse(0, 0, &oop_p, &ip_p, pos_disc, neg_disc, strat_w, oracle, &mut cfv)?;
+            let ev_oop = self.root_value(0, &cfv);
             self.traverse(0, 1, &oop_p, &ip_p, pos_disc, neg_disc, strat_w, oracle, &mut cfv)?;
+            let ev_ip = self.root_value(1, &cfv);
+            self.ev_window.push((ev_oop, ev_ip));
+            if self.ev_window.len() > EV_WINDOW {
+                self.ev_window.remove(0);
+            }
             done += 1;
         }
         Ok(done)
+    }
+
+    fn ensure_valid_mass(&mut self) {
+        if self.valid_mass.is_some() {
+            return;
+        }
+        let r = self.r_flop;
+        let mut oop = vec![0.0; r];
+        let mut ip = vec![0.0; r];
+        for i in 0..r {
+            let (a0, a1) = (self.flop_card0[i], self.flop_card1[i]);
+            for j in 0..r {
+                let (b0, b1) = (self.flop_card0[j], self.flop_card1[j]);
+                if a0 == b0 || a0 == b1 || a1 == b0 || a1 == b1 {
+                    continue;
+                }
+                oop[i] += self.ip_prior[j];
+                ip[i] += self.oop_prior[j];
+            }
+        }
+        self.valid_mass = Some([oop, ip]);
+    }
+
+    /// Root value in bb for `player` from counterfactual values `cfv`: prior-weighted, divided by the
+    /// weight of opponent hands that can coexist with each of the player's hands.
+    fn root_value(&mut self, player: usize, cfv: &[f64]) -> f64 {
+        self.ensure_valid_mass();
+        let vm = &self.valid_mass.as_ref().expect("valid mass built")[player];
+        let prior = if player == 0 { &self.oop_prior } else { &self.ip_prior };
+        let (mut num, mut den) = (0.0, 0.0);
+        for i in 0..self.r_flop {
+            num += prior[i] * cfv[i];
+            den += prior[i] * vm[i];
+        }
+        if den > 1e-12 { num / den } else { 0.0 }
+    }
+
+    /// Expected value in bb of each player at the flop root, averaged over the last iterations of the
+    /// solve (the strategy is still moving, so this is an estimate that tightens with iterations).
+    pub fn root_ev_bb(&self) -> Option<(f64, f64)> {
+        if self.ev_window.is_empty() {
+            return None;
+        }
+        let n = self.ev_window.len() as f64;
+        let (a, b) = self.ev_window.iter().fold((0.0, 0.0), |acc, v| (acc.0 + v.0, acc.1 + v.1));
+        Some((a / n, b / n))
+    }
+
+    /// Equity (0 to 1) of the out-of-position range against the in-position range if every hand were
+    /// all-in on this flop, exact over all turn and river cards (the pair equity matrix).
+    pub fn range_equity_oop(&mut self) -> f64 {
+        self.ensure_allin_eq_matrix();
+        let eq = self.allin_eq_matrix.as_ref().expect("equity matrix built");
+        let r = self.r_flop;
+        let (mut num, mut den) = (0.0, 0.0);
+        for i in 0..r {
+            for j in 0..r {
+                let (a0, a1) = (self.flop_card0[i], self.flop_card1[i]);
+                let (b0, b1) = (self.flop_card0[j], self.flop_card1[j]);
+                if a0 == b0 || a0 == b1 || a1 == b0 || a1 == b1 {
+                    continue;
+                }
+                let w = self.oop_prior[i] * self.ip_prior[j];
+                num += w * eq[i * r + j] as f64;
+                den += w;
+            }
+        }
+        if den > 1e-12 { num / den } else { 0.5 }
     }
 
     pub fn avg_strategy_for_node(&self, node_id: usize) -> Vec<f64> {

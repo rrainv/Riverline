@@ -3,7 +3,6 @@ import {
   BBA_PUSHFOLD_TABLE,
   BBA_RESHOVE_MATCHUPS,
   BBA_RESHOVE_TABLE,
-  buildEqrAnchoredPreflopRow,
   calculateBubbleFactor,
   calculateIcmEquities,
   computeEffectiveBb,
@@ -17,12 +16,7 @@ import {
   lookupAllBbaReshoveMatchups,
   lookupBbaPushFoldRow,
   lookupBbaReshoveRow,
-  lookupMultiSeatPreflopEqrSpot,
-  lookupPreflopEqrSpot,
   lookupTourneyPoolEqrRow,
-  PREFLOP_EQR_PROVENANCE_LEDGER,
-  PREFLOP_EQR_SPOTS,
-  PREFLOP_PACK_PROVENANCE_LEDGER,
   TOURNAMENT_BB_ANTE_GAME_RULES_PRESET,
   TOURNEY_POOL_EQR_TABLE,
 } from '../index';
@@ -182,48 +176,5 @@ describe('Slice 1 Tournament engine, Malmuth-Harville ICM, and offline DCFR BB-a
     expect(listBbaReshoveRows('sb_vs_btn').length).toBe(3);
     expect(listBbaReshoveRows('bb_vs_co').length).toBe(3);
     expect(listBbaReshoveRows().length).toBe(9);
-  });
-
-  it('provides multi-seat offline EQR DCFR spots (BTN/CO/HJ/UTG at 40/100 bb across cash & tourney BBA) wired into preflop-pack', () => {
-    expect(PREFLOP_EQR_SPOTS.length).toBe(17);
-    expect(PREFLOP_EQR_SPOTS.every((s) => s.exploitabilityBb < 0.001)).toBe(true);
-    expect(PREFLOP_EQR_PROVENANCE_LEDGER['preflop-eqr-multiseat-dcfr-v1']).toBeDefined();
-    expect(PREFLOP_PACK_PROVENANCE_LEDGER['preflop-eqr-multiseat-dcfr-v1']).toBeDefined();
-
-    // Backwards-compatible rake lookup preserved
-    expect(lookupPreflopEqrSpot(0.05).spotId).toBe('btn_vs_bb_100bb_raked');
-    expect(lookupPreflopEqrSpot(0).spotId).toBe('btn_vs_bb_100bb_unraked');
-
-    for (const format of ['cash', 'tourney_bba'] as const) {
-      for (const stackBb of [40, 100] as const) {
-        const btn = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'BTN', stackBb, format });
-        const co = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'CO', stackBb, format });
-        const hj = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'HJ', stackBb, format });
-        const utg = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'UTG', stackBb, format });
-        expect(btn.ipOpenPct).toBeGreaterThan(co.ipOpenPct);
-        expect(co.ipOpenPct).toBeGreaterThan(hj.ipOpenPct);
-        expect(hj.ipOpenPct).toBeGreaterThan(utg.ipOpenPct);
-      }
-    }
-
-    const anchoredCoOpener = buildEqrAnchoredPreflopRow({
-      openerPosition: 'CO',
-      stackBb: 40,
-      format: 'tourney_bba',
-      role: 'opener',
-    });
-    expect(anchoredCoOpener.spotId).toBe('co_vs_bb_40bb_tourney_bba');
-    expect(anchoredCoOpener.provenanceId).toBe('preflop-eqr-multiseat-dcfr-v1');
-    expect(anchoredCoOpener.frequencies.AA!.raise).toBe(1);
-    expect(anchoredCoOpener.frequencies['72o']!.fold).toBe(1);
-
-    const anchoredBbDef = buildEqrAnchoredPreflopRow({
-      openerPosition: 'UTG',
-      stackBb: 100,
-      format: 'cash',
-      role: 'bb_defender',
-    });
-    expect(anchoredBbDef.spotId).toBe('utg_vs_bb_100bb_cash');
-    expect(anchoredBbDef.frequencies.AA!.raise).toBe(1);
   });
 });

@@ -404,7 +404,7 @@ export function SpotMapView({ store }: SpotMapViewProps) {
                 onClick={() => {
                   const json = store.exportStrategyPack();
                   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                    void navigator.clipboard.writeText(json);
+                    void navigator.clipboard.writeText(json).catch(() => {});
                   }
                   setPackNotice(t('strategy.pack.exportedNotice'));
                 }}

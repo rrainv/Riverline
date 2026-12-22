@@ -20,6 +20,7 @@ import {
   type SavedHandPayload,
   type StudyRepository,
 } from '../storage';
+import { createSaveOnce } from '../storage/saveOnce';
 import { formatShorthandForDuel, nextId, toRecordedActions } from './trainingHelpers';
 
 export type SandboxStreetId = 'preflop' | 'flop' | 'turn' | 'river';
@@ -161,6 +162,46 @@ function round1(v: number): number {
   return Math.round(v * 10) / 10;
 }
 
+/** What can still happen on the street shown. */
+export interface SandboxBetting {
+  readonly canCheckOrBet: boolean;
+  readonly canCall: boolean;
+  readonly canStepVillain: boolean;
+  readonly toCallBb: number;
+  readonly over: boolean;
+}
+
+/** Differences below this are rounding, not chips owed. */
+const OWED_EPSILON_BB = 0.05;
+
+/**
+ * Turn order for the sandbox: the hero may act first, a bet must be answered before anything else, a
+ * street closes on a call or on a check from both, and nothing follows a fold or a called all-in.
+ */
+function bettingOf(
+  actions: readonly SandboxActionRecord[],
+  street: SandboxStreetId,
+  heroStackBb: number,
+  villainStackBb: number,
+): SandboxBetting {
+  const closed = { canCheckOrBet: false, canCall: false, canStepVillain: false, toCallBb: 0 };
+  if (actions.some((a) => a.label === 'Fold')) return { ...closed, over: true };
+  const here = actions.filter((a) => a.street === street);
+  const putIn = (actor: 'hero' | 'villain') =>
+    here.filter((a) => a.actor === actor).reduce((sum, a) => sum + a.amountBb, 0);
+  const owed = round1(putIn('villain') - putIn('hero'));
+  if (owed > OWED_EPSILON_BB && heroStackBb > 0) return { ...closed, canCall: true, toCallBb: owed, over: false };
+  if (owed < -OWED_EPSILON_BB && villainStackBb > 0) return { ...closed, canStepVillain: true, over: false };
+  if (heroStackBb <= 0 || villainStackBb <= 0) return { ...closed, over: true };
+  const last = here.at(-1);
+  if (!last) return { ...closed, canCheckOrBet: true, canStepVillain: true, over: false };
+  const bothActed = here.some((a) => a.actor === 'hero') && here.some((a) => a.actor === 'villain');
+  if (bothActed) return { ...closed, over: false };
+  return last.actor === 'hero'
+    ? { ...closed, canStepVillain: true, over: false }
+    : { ...closed, canCheckOrBet: true, over: false };
+}
+
 const STREET_BOARD_LEN: Readonly<Record<SandboxStreetId, number>> = {
   preflop: 0,
   flop: 3,
@@ -225,6 +266,15 @@ export function createSandboxStore() {
     Math.max(0, round1(stackBbSignal.value - villainInvestedBbSignal.value)),
   );
 
+  const bettingSignal = computed<SandboxBetting>(() =>
+    bettingOf(
+      actionsSignal.value,
+      streetSignal.value,
+      heroRemainingStackBbSignal.value,
+      villainRemainingStackBbSignal.value,
+    ),
+  );
+
   const heroHandClassSignal = computed<string>(() =>
     preflopHandClassForCards(heroCardsSignal.value),
   );
@@ -278,6 +328,9 @@ export function createSandboxStore() {
   function submitHeroAction(kind: 'check' | 'bet_33' | 'bet_75' | 'call' | 'fold') {
     const pot = currentPotBbSignal.value;
     const rem = heroRemainingStackBbSignal.value;
+    const betting = bettingSignal.value;
+    const facing = kind === 'call' || kind === 'fold';
+    if (facing ? !betting.canCall : !betting.canCheckOrBet) return;
     let amountBb = 0;
     let label = 'Check';
     if (kind === 'bet_33') {
@@ -287,8 +340,7 @@ export function createSandboxStore() {
       amountBb = Math.min(rem, round1(Math.max(1, pot * 0.75)));
       label = `Bet ${amountBb} bb`;
     } else if (kind === 'call') {
-      const lastVillain = [...actionsSignal.value].reverse().find((a) => a.actor === 'villain');
-      amountBb = Math.min(rem, lastVillain?.amountBb ?? round1(pot * 0.33));
+      amountBb = Math.min(rem, betting.toCallBb);
       label = `Call ${amountBb} bb`;
     } else if (kind === 'fold') {
       label = 'Fold';
@@ -558,6 +610,16 @@ export function createSandboxStore() {
       const lastHero = [...actionsSignal.value].reverse().find(
         (a) => a.actor === 'hero' && a.street === targetStreet,
       );
+      // The hero may sit on the button, where the villain is first to act: that was a check.
+      if (lastHero && state.actingPlayerId === 'villain') {
+        const checked = engine.sync.applyAction(state, {
+          schemaVersion: POKER_ACTION_SCHEMA_VERSION,
+          playerId: 'villain',
+          type: 'check',
+          amountToMilliBb: null,
+        });
+        if (checked.ok) state = checked.data;
+      }
       if (state.actingPlayerId === 'hero' && lastHero) {
         const legal = engine.sync.legalActions(state);
         if (legal.ok) {
@@ -596,6 +658,11 @@ export function createSandboxStore() {
   }
 
   function stepVillainBot(engine: EngineClient = getSharedEngineClient()) {
+    if (!bettingSignal.value.canStepVillain) return;
+    const onStreet = actionsSignal.value.filter((a) => a.street === streetSignal.value);
+    const sumOf = (actor: 'hero' | 'villain') =>
+      onStreet.filter((a) => a.actor === actor).reduce((total, a) => total + a.amountBb, 0);
+    const villainOwes = Math.max(0, round1(sumOf('hero') - sumOf('villain')));
     const pot = currentPotBbSignal.value;
     const rem = villainRemainingStackBbSignal.value;
     const pool = poolStyleSignal.value;
@@ -620,22 +687,26 @@ export function createSandboxStore() {
           style: botStyle,
           poolStyle: pool,
         });
-        if (botRes.ok) {
+        // A check cannot answer a bet; if the state disagrees, the rule below decides.
+        if (botRes.ok && !(villainOwes > 0 && botRes.data.action.type === 'check')) {
           const act = botRes.data.action;
           let label = 'Check';
           let amountBb = 0;
-          if (act.type === 'fold') {
+          if (act.type === 'fold' && villainOwes > 0) {
             label = 'Fold';
-          } else if (act.type === 'call') {
-            const lastHero = [...actionsSignal.value].reverse().find(
-              (a) => a.actor === 'hero' && a.street === streetSignal.value,
-            );
-            amountBb = Math.min(rem, lastHero?.amountBb ?? round1(pot * 0.33));
+          } else if (act.type === 'call' && villainOwes > 0) {
+            amountBb = Math.min(rem, villainOwes);
             label = `Call ${amountBb} bb`;
           } else if (act.type === 'bet' || act.type === 'raise' || act.type === 'all_in') {
             const rawBb = act.amountToMilliBb !== null ? round1(act.amountToMilliBb / 1000) : round1(pot * 0.5);
-            amountBb = Math.min(rem, Math.max(1, rawBb));
-            label = act.type === 'all_in' ? `All-in ${amountBb} bb` : `Bet ${amountBb} bb`;
+            // A raise has to put in at least what is owed.
+            amountBb = Math.min(rem, Math.max(1, villainOwes, rawBb));
+            label =
+              villainOwes > 0 && amountBb <= villainOwes
+                ? `Call ${amountBb} bb`
+                : act.type === 'all_in'
+                  ? `All-in ${amountBb} bb`
+                  : `Bet ${amountBb} bb`;
           }
           const nextPot = round1(pot + amountBb);
           actionsSignal.value = [
@@ -653,17 +724,14 @@ export function createSandboxStore() {
       }
     }
 
-    // Fallback when villain already acted or street is closed
-    const lastHero = [...actionsSignal.value].reverse().find(
-      (a) => a.actor === 'hero' && a.street === streetSignal.value,
-    );
+    // Fallback when the engine state has no villain decision to give
     let label = 'Check';
     let amountBb = 0;
-    if (lastHero && lastHero.amountBb > 0) {
-      if (pool === 'tight_passive' && lastHero.amountBb >= pot * 0.35) {
+    if (villainOwes > 0) {
+      if (pool === 'tight_passive' && villainOwes >= pot * 0.35) {
         label = 'Fold';
       } else {
-        amountBb = Math.min(rem, lastHero.amountBb);
+        amountBb = Math.min(rem, villainOwes);
         label = `Call ${amountBb} bb`;
       }
     } else if (pool === 'standard') {
@@ -682,6 +750,8 @@ export function createSandboxStore() {
       },
     ];
   }
+
+  const saveOnce = createSaveOnce<string>();
 
   async function saveToReview(
     repository: StudyRepository = getDefaultStudyRepository(),
@@ -710,8 +780,13 @@ export function createSandboxStore() {
       tags: ['study'],
       excludedFromObservedPlay: true,
     };
-    await repository.saveHand(payload);
-    return handId;
+    // The id is new on every press, so it is not part of what makes two saves the same.
+    const content = JSON.stringify({ ...payload, handId: '', pokerState: { ...state, handId: '' } });
+    return saveOnce(
+      content,
+      async () => (await repository.saveHand(payload)).objectId,
+      async (objectId) => (await repository.listSavedHands()).some((r) => r.objectId === objectId),
+    );
   }
 
   function randomizeSpot() {
@@ -775,6 +850,7 @@ export function createSandboxStore() {
     revealVillainSignal,
     actionsSignal,
     simResultSignal,
+    bettingSignal,
     heroHandClassSignal,
     stackGearSignal,
     causalReportSignal,

@@ -204,7 +204,7 @@ export function NightsSettleView({
   };
 
   const handleCopyReceipt = () => {
-    void navigator.clipboard?.writeText?.(receiptText);
+    void navigator.clipboard?.writeText?.(receiptText)?.catch(() => {});
     setReceiptCopied(true);
   };
 

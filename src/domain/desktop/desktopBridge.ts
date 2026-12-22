@@ -113,6 +113,16 @@ export async function getDesktopDefaultModelsDir(): Promise<string | null> {
   }
 }
 
+/** The models folder shipped inside the installer, or null when the installer has none. */
+export async function getBundledModelsDir(): Promise<string | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    return await tauriInvoke<string | null>('get_bundled_models_dir');
+  } catch {
+    return null;
+  }
+}
+
 export async function scanDesktopModelsFolder(folder: string): Promise<readonly DetectedOnnxModel[]> {
   if (!isTauriDesktop()) return [];
   return tauriInvoke<readonly DetectedOnnxModel[]>('scan_models_folder', { folder });

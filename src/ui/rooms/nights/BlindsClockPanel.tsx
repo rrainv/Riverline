@@ -279,7 +279,7 @@ export function BlindsClockPanel({ store }: { readonly store?: NightsStore } = {
                     <Button
                       variant="secondary"
                       onClick={() => {
-                        void navigator.clipboard?.writeText?.(lanInfo.url);
+                        void navigator.clipboard?.writeText?.(lanInfo.url)?.catch(() => {});
                         setLanMsg(loc('LAN URL copied', 'Ссылка скопирована', 'הקישור הועתק'));
                         window.setTimeout(() => setLanMsg(null), 2400);
                       }}

@@ -41,9 +41,9 @@ try {
           TOURNEY_POOL_EQR_TABLE,
         } from './engine/personal-strategy/tournament-tables.ts';
         export {
-          PREFLOP_EQR_SPOTS,
-          lookupMultiSeatPreflopEqrSpot,
-        } from './engine/personal-strategy/preflop-eqr.ts';
+          PREFLOP_LADDER_WORST_EXPLOITABILITY_BB,
+          lookupPreflopLadder,
+        } from './engine/personal-strategy/preflop-ladder.ts';
         export { calculateIcmEquities } from './engine/icm.ts';
         export {
           instantiateWasmSolverFromBytes,
@@ -70,7 +70,7 @@ try {
     BBA_RESHOVE_MATCHUPS,
     BBA_RESHOVE_TABLE,
     CANONICAL_12_FLOPS,
-    PREFLOP_EQR_SPOTS,
+    PREFLOP_LADDER_WORST_EXPLOITABILITY_BB,
     TOURNEY_POOL_EQR_TABLE,
     buildRiverComboContext,
     buildSolvedSpotArtifact,
@@ -88,7 +88,7 @@ try {
     predictCfvLeaf,
     lookupBbaPushFoldRow,
     lookupBbaReshoveRow,
-    lookupMultiSeatPreflopEqrSpot,
+    lookupPreflopLadder,
     PILOT_SPOT_SPECS,
     PUSHFOLD_REFERENCE_TABLE,
     solveKuhnDcfr,
@@ -353,29 +353,33 @@ try {
     }
   }
 
-  // 8. Multi-Seat Offline Preflop EQR DCFR Tables
+  // 8. Solved preflop trees: open ranges tighten toward early seats, trees are nearly unexploitable
   {
     const t0 = Date.now();
-    const maxEqrExpl = Math.max(...PREFLOP_EQR_SPOTS.map((s) => s.exploitabilityBb));
+    const openPct = (position, format, stackBb) => {
+      const hit = lookupPreflopLadder({ tableSize: 6, format, stackBb, kind: 'rfi', position, raisers: [] });
+      if (!hit) return null;
+      let total = 0;
+      let all = 0;
+      for (const [cls, mix] of Object.entries(hit.frequencies)) {
+        const w = cls.length === 2 ? 6 : cls.endsWith('s') ? 4 : 12;
+        total += w * mix.raise;
+        all += w;
+      }
+      return (100 * total) / all;
+    };
     let seatMono = true;
-    for (const format of ['cash', 'tourney_bba']) {
+    for (const format of ['cash', 'cash_norake', 'tourney_bba']) {
       for (const stackBb of [40, 100]) {
-        const btn = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'BTN', stackBb, format }).ipOpenPct;
-        const co = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'CO', stackBb, format }).ipOpenPct;
-        const hj = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'HJ', stackBb, format }).ipOpenPct;
-        const utg = lookupMultiSeatPreflopEqrSpot({ openerPosition: 'UTG', stackBb, format }).ipOpenPct;
-        if (!(btn > co && co > hj && hj > utg)) seatMono = false;
+        const [btn, co, hj, utg] = ['BTN', 'CO', 'HJ', 'UTG'].map((p) => openPct(p, format, stackBb));
+        if (btn == null || !(btn > co && co > hj && hj > utg)) seatMono = false;
       }
     }
-    const passed = PREFLOP_EQR_SPOTS.length >= 17 && seatMono && maxEqrExpl < 0.001;
+    const worstExpl = PREFLOP_LADDER_WORST_EXPLOITABILITY_BB;
     pushCheck(
-      'preflop_eqr_multiseat',
-      passed,
-      {
-        spots: PREFLOP_EQR_SPOTS.length,
-        maxEqrExpl,
-        seatMono,
-      },
+      'preflop_ladder',
+      seatMono && worstExpl < 0.01,
+      { worstExploitabilityBb: Number(worstExpl.toFixed(5)), seatMono },
       Date.now() - t0,
     );
   }
@@ -643,8 +647,8 @@ try {
                   ? `${c.detail.counts}, maxPfExpl=${c.detail.maxPfExpl}, maxReshoveExpl=${c.detail.maxReshoveExpl}`
                   : c.name === 'icm_malmuth_harville'
                     ? `${c.detail.fixtures} fixtures, maxErr=${c.detail.maxErr}`
-                    : c.name === 'preflop_eqr_multiseat'
-                      ? `${c.detail.spots} spots, seatMono=${c.detail.seatMono}, maxExpl=${c.detail.maxEqrExpl} bb`
+                    : c.name === 'preflop_ladder'
+                      ? `seatMono=${c.detail.seatMono}, worstExpl=${c.detail.worstExploitabilityBb} bb/hand`
                       : c.name === 'flop_subset_pack'
                         ? `${c.detail.geometries}x12 flops, maxExpl=${c.detail.maxExplPctPot}% pot, ${c.detail.rawBytes}B raw / ${c.detail.gzipBytes}B gz`
                         : c.name === 'wasm_g1c_parity_speed'

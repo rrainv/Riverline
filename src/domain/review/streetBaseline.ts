@@ -1,0 +1,358 @@
+import {
+  buildPreflopRangesAtFlop,
+  getSharedSolverClient,
+  holdemComboIdForCards,
+  includeCombo,
+  judgeStreetDecision,
+  narrowRangesAlongStreet,
+  solveExactStreet,
+  solveFlopBaseline,
+  streetSolveFromFlop,
+  HERO_OUTSIDE_RANGE_WEIGHT,
+  type BaselineStreet,
+  type ComboRange,
+  type FlopBaselineStats,
+  type FlopNeuralBridge,
+  type NarrowedRanges,
+  type ObservedStreetAction,
+  type PreflopRanges,
+  type StreetSolve,
+  type SolverClient,
+} from '../../engine-api';
+import type { PokerState } from '../../../engine';
+import {
+  getBundledModelsDir,
+  getDesktopDefaultModelsDir,
+  getNativeCapabilities,
+  isTauriDesktop,
+  loadDesktopTurnModel,
+  scanDesktopModelsFolder,
+  tauriInvoke,
+} from '../desktop/desktopBridge';
+import type { SavedHandPayload } from '../storage/types';
+import { ladderFormatForPayload } from './preflopBaseline';
+import type { ReplayFrameMeta } from './types';
+
+export type StreetBaselineUnavailableReason =
+  | 'desktop_only'
+  | 'no_model'
+  | 'not_postflop_decision'
+  | 'no_street_frame'
+  | 'multiway'
+  | 'unsupported_preflop'
+  | 'bad_input'
+  | 'wrong_actor'
+  | 'action_not_in_tree'
+  | 'tree_ended'
+  | 'hand_not_in_range'
+  | 'no_strategy'
+  | 'solve_failed';
+
+export type StreetBaselineState =
+  | { readonly status: 'idle' }
+  | { readonly status: 'loading'; readonly phase?: BaselineStreet }
+  | {
+      readonly status: 'ready';
+      readonly street: BaselineStreet;
+      readonly options: readonly {
+        readonly label: string;
+        readonly kind: string;
+        readonly amountBb: number | null;
+        readonly freqPct: number;
+        readonly evBb?: number;
+      }[];
+      readonly playedIndex: number;
+      readonly playedPct: number;
+      readonly evGapBb?: number;
+      readonly band: 'close' | 'differs' | 'far';
+      readonly sizeMatch: { readonly observedBb: number; readonly treeBb: number } | null;
+      readonly potBb: number;
+      readonly effectiveStackBb: number;
+      readonly heroOutsideBaselineRange: boolean;
+      /** The first earlier street on which the baseline never plays hero's hand the way hero did. */
+      readonly heroLeftRangeOn: BaselineStreet | null;
+      /** Present when the flop was solved by the neural model (always for the flop). */
+      readonly neuralStats?: FlopBaselineStats;
+    }
+  | {
+      readonly status: 'unavailable';
+      readonly reason: StreetBaselineUnavailableReason;
+      readonly detail?: string;
+    };
+
+/** What one street of the recorded hand looked like when it started, plus its recorded actions. */
+export interface StreetFacts {
+  readonly street: BaselineStreet;
+  /** Board when the street starts: 3, 4 or 5 cards. */
+  readonly board: readonly string[];
+  readonly potBb: number;
+  readonly effectiveStackBb: number;
+  readonly actions: readonly ObservedStreetAction[];
+  /** Sequence numbers of the actions, aligned with `actions`. */
+  readonly actionSeqs: readonly number[];
+}
+
+export type StreetFactsResult =
+  | { readonly ok: true; readonly facts: readonly StreetFacts[] }
+  | { readonly ok: false; readonly reason: 'no_street_frame' | 'multiway' | 'bad_input' };
+
+const STREETS: readonly BaselineStreet[] = ['flop', 'turn', 'river'];
+
+/**
+ * Reads, for each postflop street the hand reached, the board, pot and effective stack at the
+ * start of the street and the recorded actions, with each actor marked as out of position or not.
+ */
+export function extractStreetFacts(
+  payload: SavedHandPayload,
+  frames: readonly ReplayFrameMeta[],
+  stateAtFrame: (frameIndex: number) => PokerState,
+  oopPosition: string,
+): StreetFactsResult {
+  const facts: StreetFacts[] = [];
+  let board: string[] = [];
+  for (const street of STREETS) {
+    const frame = frames.find((f) => f.street === street && (f.boardAdded?.length ?? 0) > 0);
+    if (!frame) break;
+    board = [...board, ...(frame.boardAdded ?? [])];
+    const live = stateAtFrame(frame.index).players.filter((p) => !p.folded && p.dealtIn);
+    if (live.length !== 2) return { ok: false, reason: 'multiway' };
+    const potBb = frame.potMilliBb / 1000;
+    const effectiveStackBb = Math.min(...live.map((p) => p.currentStackMilliBb)) / 1000;
+    const recorded = payload.recordedActions.filter((a) => a.street === street);
+    // Both players all-in on an earlier street: later streets only run out cards, no decisions.
+    if (effectiveStackBb <= 0 && recorded.length === 0) continue;
+    if (!(potBb > 0) || !(effectiveStackBb > 0)) return { ok: false, reason: 'bad_input' };
+    facts.push({
+      street,
+      board: [...board],
+      potBb,
+      effectiveStackBb,
+      actions: recorded.map((a) => ({
+        type: a.type,
+        ...(a.amountMilliBb !== undefined ? { amountToBb: a.amountMilliBb / 1000 } : {}),
+        actorIsOop: a.positionLabel === oopPosition,
+      })),
+      actionSeqs: recorded.map((a) => a.seq),
+    });
+  }
+  if (facts.length === 0) return { ok: false, reason: 'no_street_frame' };
+  return { ok: true, facts };
+}
+
+export interface AnalyzeStreetsArgs {
+  readonly facts: readonly StreetFacts[];
+  readonly target: BaselineStreet;
+  readonly decisionIndex: number;
+  readonly heroCards: readonly [string, string];
+  readonly heroIsOop: boolean;
+  readonly startRanges: NarrowedRanges;
+  /** Solves one street with the ranges narrowed so far. */
+  solveStreet(facts: StreetFacts, ranges: NarrowedRanges): Promise<StreetSolve>;
+}
+
+export type AnalyzeStreetsResult =
+  | {
+      readonly status: 'ready';
+      readonly judgement: Extract<Awaited<ReturnType<typeof judgeStreetDecision>>, { status: 'ready' }>;
+      readonly facts: StreetFacts;
+      readonly heroLeftRangeOn: BaselineStreet | null;
+      readonly neuralStats?: FlopBaselineStats;
+    }
+  | { readonly status: 'unavailable'; readonly reason: StreetBaselineUnavailableReason };
+
+/**
+ * Solves each street up to the one being judged. Earlier streets only narrow the ranges (every
+ * recorded action multiplies its actor's reach by the solver's frequency of that action);
+ * the target street is judged. Hero's own hand is kept in hero's range at a small weight if an
+ * earlier narrowing step would drop it, and the street where that happened is reported.
+ */
+export async function analyzeStreets(args: AnalyzeStreetsArgs): Promise<AnalyzeStreetsResult> {
+  let ranges = args.startRanges;
+  let heroLeftRangeOn: BaselineStreet | null = null;
+  const heroId = holdemComboIdForCards(args.heroCards);
+  let neuralStats: FlopBaselineStats | undefined;
+  for (const facts of args.facts) {
+    if (facts.actions.length === 0 && facts.street !== args.target) continue;
+    const solve = await args.solveStreet(facts, ranges);
+    if (solve.neuralStats) neuralStats = solve.neuralStats;
+    if (facts.street === args.target) {
+      const judged = await judgeStreetDecision(solve, facts.actions, args.decisionIndex, heroId);
+      if (judged.status === 'unavailable') return { status: 'unavailable', reason: judged.reason };
+      return {
+        status: 'ready',
+        judgement: judged,
+        facts,
+        heroLeftRangeOn,
+        ...(neuralStats ? { neuralStats } : {}),
+      };
+    }
+    const narrowed = await narrowRangesAlongStreet(solve, facts.actions, ranges);
+    if ('failure' in narrowed) return { status: 'unavailable', reason: narrowed.failure };
+    ranges = narrowed.ranges;
+    const heroSide: ComboRange = args.heroIsOop ? ranges.oopRange : ranges.ipRange;
+    if ((heroSide[heroId] ?? 0) <= 0) {
+      const restored = includeCombo(heroSide, args.heroCards, HERO_OUTSIDE_RANGE_WEIGHT).range;
+      ranges = args.heroIsOop ? { ...ranges, oopRange: restored } : { ...ranges, ipRange: restored };
+      heroLeftRangeOn ??= facts.street;
+    }
+  }
+  return { status: 'unavailable', reason: 'no_street_frame' };
+}
+
+export interface StreetBaselineInputs {
+  readonly payload: SavedHandPayload;
+  /** Sequence number of the recorded hero action being judged. */
+  readonly decisionSeq: number;
+  readonly frames: readonly ReplayFrameMeta[];
+  /** Engine state at a frame, for the stacks when a street starts. */
+  readonly stateAtFrame: (frameIndex: number) => PokerState;
+  readonly flopBridge?: FlopNeuralBridge;
+  readonly solverClient?: SolverClient;
+  /** Called when a street starts solving, so the screen can say which one. */
+  readonly onPhase?: (street: BaselineStreet) => void;
+  /** Skips the desktop check and model loading (tests). */
+  readonly skipModelSetup?: boolean;
+}
+
+/**
+ * Loads a flop model when none is loaded: the one shipped inside the installer first, then the
+ * user's models folder. Plain `.onnx` with its manifest beside it; no key.
+ */
+export async function ensureFlopModelLoaded(): Promise<'ready' | 'no_model'> {
+  const caps = await getNativeCapabilities();
+  if (!caps?.nativeSolver) return 'no_model';
+  if (caps.loadedOnnxModel) return 'ready';
+  const dirs = [await getBundledModelsDir(), await getDesktopDefaultModelsDir()].filter(
+    (d): d is string => Boolean(d),
+  );
+  for (const dir of dirs) {
+    const found = (await scanDesktopModelsFolder(dir)).filter((m) => m.fileName.toLowerCase().endsWith('.onnx'));
+    const pick = found.find((m) => m.fileName.toLowerCase().includes('int8')) ?? found[0];
+    if (!pick) continue;
+    const status = await loadDesktopTurnModel(pick.fullPath);
+    if (status?.loadedModelPath) return 'ready';
+  }
+  return 'no_model';
+}
+
+const unavailable = (
+  reason: StreetBaselineUnavailableReason,
+  detail?: string,
+): StreetBaselineState => ({ status: 'unavailable', reason, ...(detail ? { detail } : {}) });
+
+function rangesReason(r: Extract<PreflopRanges, { status: 'unsupported' }>): StreetBaselineUnavailableReason {
+  if (r.reason === 'multiway') return 'multiway';
+  if (r.reason === 'unsupported_preflop_spot') return 'unsupported_preflop';
+  return 'bad_input';
+}
+
+/**
+ * Judges one recorded flop, turn or river decision against the baseline. Heads-up pots only:
+ * preflop ranges come from the anchors, the flop is solved by the neural model, the turn and
+ * river by the exact solver, each with the `golden_v2` bet menu. Estimated end to end.
+ */
+export async function computeStreetBaseline(input: StreetBaselineInputs): Promise<StreetBaselineState> {
+  const { payload, decisionSeq } = input;
+  const decision = payload.recordedActions.find((a) => a.seq === decisionSeq);
+  if (!decision || !(decision.street === 'flop' || decision.street === 'turn' || decision.street === 'river')) {
+    return unavailable('not_postflop_decision');
+  }
+  const target = decision.street;
+  if (!input.skipModelSetup) {
+    if (!isTauriDesktop()) return unavailable('desktop_only');
+    if ((await ensureFlopModelLoaded()) !== 'ready') return unavailable('no_model');
+  }
+
+  const flopFrame = input.frames.find((f) => f.street === 'flop' && (f.boardAdded?.length ?? 0) >= 3);
+  if (!flopFrame) return unavailable('no_street_frame');
+  const flopBoard = flopFrame.boardAdded!.slice(0, 3);
+
+  const ranges = buildPreflopRangesAtFlop({
+    actions: payload.recordedActions
+      .filter((a) => a.street === 'preflop')
+      .map((a) => ({
+        positionLabel: a.positionLabel,
+        type: a.type,
+        ...(a.amountMilliBb !== undefined ? { amountToMilliBb: a.amountMilliBb } : {}),
+      })),
+    seatCount: payload.seatCount,
+    stackBb: payload.startingStackBb,
+    heroPositionLabel: payload.heroPositionLabel,
+    heroCards: payload.heroCards,
+    board: flopBoard,
+    format: ladderFormatForPayload(payload),
+  });
+  if (ranges.status === 'unsupported') return unavailable(rangesReason(ranges));
+
+  const extracted = extractStreetFacts(payload, input.frames, input.stateAtFrame, ranges.oopPosition);
+  if (!extracted.ok) return unavailable(extracted.reason);
+  const targetFacts = extracted.facts.find((f) => f.street === target);
+  if (!targetFacts) return unavailable('no_street_frame');
+  const decisionIndex = targetFacts.actionSeqs.indexOf(decisionSeq);
+  if (decisionIndex < 0) return unavailable('not_postflop_decision');
+
+  const client = input.solverClient ?? getSharedSolverClient();
+  try {
+    const result = await analyzeStreets({
+      facts: extracted.facts,
+      target,
+      decisionIndex,
+      heroCards: payload.heroCards,
+      heroIsOop: ranges.heroIsOop,
+      startRanges: { oopRange: ranges.oopRange, ipRange: ranges.ipRange },
+      solveStreet: async (facts, narrowed) => {
+        input.onPhase?.(facts.street);
+        if (facts.street === 'flop') {
+          const solve = await solveFlopBaseline(
+            {
+              board: facts.board as [string, string, string],
+              potBb: facts.potBb,
+              effectiveStackBb: facts.effectiveStackBb,
+              oopRange: narrowed.oopRange,
+              ipRange: narrowed.ipRange,
+            },
+            input.flopBridge,
+          );
+          return streetSolveFromFlop(solve);
+        }
+        return solveExactStreet(client, {
+          street: facts.street,
+          board: facts.board,
+          potBb: facts.potBb,
+          effectiveStackBb: facts.effectiveStackBb,
+          oopRange: narrowed.oopRange,
+          ipRange: narrowed.ipRange,
+          spotId: `review-${payload.handId}-${facts.street}`,
+        });
+      },
+    });
+    if (result.status === 'unavailable') return unavailable(result.reason);
+    const verdict = result.judgement.verdict;
+    return {
+      status: 'ready',
+      street: target,
+      options: verdict.options,
+      playedIndex: verdict.playedIndex,
+      playedPct: verdict.playedPct,
+      ...(verdict.evGapBb !== undefined ? { evGapBb: verdict.evGapBb } : {}),
+      band: verdict.band,
+      sizeMatch: verdict.sizeMatch,
+      potBb: result.facts.potBb,
+      effectiveStackBb: result.facts.effectiveStackBb,
+      heroOutsideBaselineRange: ranges.heroOutsideBaselineRange,
+      heroLeftRangeOn: result.heroLeftRangeOn,
+      ...(result.neuralStats ? { neuralStats: result.neuralStats } : {}),
+    };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    if (/cancel/i.test(detail)) return { status: 'idle' };
+    if (/No Turn CFV neural model/i.test(detail)) return unavailable('no_model');
+    return unavailable('solve_failed', detail);
+  }
+}
+
+/** Stops a running baseline solve (native flop, turn or river). Safe to call when none is running. */
+export function cancelStreetBaseline(client: SolverClient = getSharedSolverClient()): void {
+  client.cancel();
+  if (isTauriDesktop()) void tauriInvoke('cancel_native_solve').catch(() => {});
+}

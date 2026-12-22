@@ -166,3 +166,28 @@ describe('Wave B Natural Language Engine (NL-F1..F6)', () => {
     expect(solverRu?.kind).toBe('solver_spot');
   });
 });
+
+describe('explanation cards without a comparison', () => {
+  const base = { street: 'river', heroHand: '7h 2s', potBb: 40, chosenAction: 'call', measuredErrorBb: 0, tier: 'exact' } as const;
+
+  it('never calls an uncompared decision close, costly or correct', () => {
+    for (const locale of ['en', 'ru', 'he'] as const) {
+      const card = realizeExplanationCard(
+        { ...base, heroEquityPct: 4, requiredEquityPct: 33 },
+        { locale, voice: 'blunt', depth: 'deep' },
+      );
+      expect(card.strength).toBe('insufficient');
+      expect(card.layer1Rule).not.toMatch(/0\.00|call and call/);
+      expect(card.layer2Why).toContain('33.0%');
+    }
+  });
+
+  it('states the baseline frequency when there is one, without a verdict', () => {
+    const card = realizeExplanationCard(
+      { ...base, bestAction: 'Bet 75%', bestActionFreqPct: 100, tier: 'verified' },
+      { locale: 'en', voice: 'blunt', depth: 'concise' },
+    );
+    expect(card.layer1Rule).toMatch(/most often takes Bet 75% \(.*100%.*\)/);
+    expect(evaluateClaimGate({ ...base, bestAction: 'Bet 75%' }).reasonCode).toBe('no_comparison');
+  });
+});

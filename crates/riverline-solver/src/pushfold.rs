@@ -127,7 +127,30 @@ pub fn preflop_eq_table() -> &'static PreflopEqTable {
     })
 }
 
+/// ICM equities after a hand. A seat at exactly zero busted in this hand: it finishes below every
+/// seat that still has chips and shares the prizes for those places (nothing when they are
+/// unpaid). Without this a player who busts into a paid place was valued at zero.
 fn malmuth_harville_icm_into(stacks: &[f64], payouts: &[f64], out: &mut [f64; MAX_PLAYERS]) {
+    icm_alive_seats_into(stacks, payouts, out);
+    if payouts.is_empty() {
+        return;
+    }
+    let n = stacks.len();
+    let alive = stacks.iter().filter(|&&s| s > 1e-12).count();
+    let busted = n - alive;
+    if busted == 0 || alive == 0 {
+        return;
+    }
+    let share = payouts.iter().skip(alive).take(busted).sum::<f64>() / busted as f64;
+    for (i, &s) in stacks.iter().enumerate() {
+        if s <= 1e-12 {
+            out[i] = share;
+        }
+    }
+}
+
+/// Malmuth-Harville over the seats that still have chips; busted seats are left at zero.
+fn icm_alive_seats_into(stacks: &[f64], payouts: &[f64], out: &mut [f64; MAX_PLAYERS]) {
     let n = stacks.len();
     assert!((2..=MAX_PLAYERS).contains(&n), "ICM supports 2..=9 players");
     *out = [0.0_f64; MAX_PLAYERS];
@@ -221,7 +244,8 @@ fn malmuth_harville_icm_into(stacks: &[f64], payouts: &[f64], out: &mut [f64; MA
 ///
 /// - When `payouts` is empty, returns ChipEV in chips (`stacks[i]`).
 /// - When `payouts` is non-empty, returns each seat's exact Malmuth-Harville expected prize.
-/// - Alive seats with `stack == 0` receive `0.0` (already busted before the hand).
+/// - A seat at exactly `0.0` busted in this hand: it finishes below every other seat and shares the
+///   prizes for those places (nothing when those places are unpaid).
 pub fn malmuth_harville_icm(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
     let mut out = [0.0_f64; MAX_PLAYERS];
     malmuth_harville_icm_into(stacks, payouts, &mut out);
@@ -580,14 +604,14 @@ fn build_payoff_cache(posts: &TablePosts, payouts: &[f64], max_callers: u8) -> P
     // Pairwise Malmuth-Harville bubble factor matrix: BF(i vs j) = (U_fold - U_lose) / (U_win - U_fold)
     let mut bubble_factors = vec![vec![1.0_f64; n]; n];
     if !payouts.is_empty() {
-        let mut u_base = [0.0_f64; MAX_PLAYERS];
-        malmuth_harville_icm_into(&posts.stack_after_fold, payouts, &mut u_base);
         for i in 0..n {
             for j in 0..n {
                 if i == j {
                     continue;
                 }
-                let u_f = u_base[i];
+                // Folding: everyone folds to the big blind (who takes the dead money), or, for the big
+                // blind, the pusher takes it.
+                let u_f = if i == bb_seat { u_steal[j][i] } else { u_walk[i] };
                 let u_w = u_hu_win[i * n + j][i];
                 let u_l = u_hu_lose[i * n + j][i];
                 let reward = u_w - u_f;
@@ -1676,6 +1700,60 @@ mod tests {
 
         rec(0, paid, total, 1.0, stacks, payouts, &mut used, &mut eq);
         eq
+    }
+
+    #[test]
+    fn a_player_who_busts_into_a_paid_place_gets_that_prize() {
+        // Hand-worked: 20/0/10 with 50/30/20: winner 43.333, busted third 20, other 36.667.
+        let r = malmuth_harville_icm(&[20.0, 0.0, 10.0], &[50.0, 30.0, 20.0]);
+        assert!((r[0] - 43.333333333333336).abs() < 1e-9, "{r:?}");
+        assert!((r[1] - 20.0).abs() < 1e-9, "{r:?}");
+        assert!((r[2] - 36.666666666666664).abs() < 1e-9, "{r:?}");
+        // Two bust together and split places two and three.
+        let r = malmuth_harville_icm(&[30.0, 0.0, 0.0], &[50.0, 30.0, 20.0]);
+        assert_eq!(r, vec![50.0, 25.0, 25.0]);
+        // Heads-up for the title: the loser still gets second prize.
+        let r = malmuth_harville_icm(&[40.0, 0.0], &[65.0, 35.0]);
+        assert_eq!(r, vec![65.0, 35.0]);
+        // Busting into an unpaid place is worth nothing.
+        let r = malmuth_harville_icm(&[10.0, 10.0, 0.0], &[60.0, 40.0]);
+        assert_eq!(r, vec![50.0, 50.0, 0.0]);
+        // Prize money is conserved either way.
+        let r = malmuth_harville_icm(&[17.0, 0.0, 9.0, 0.0], &[40.0, 30.0, 20.0, 10.0]);
+        assert!((r.iter().sum::<f64>() - 100.0).abs() < 1e-9, "{r:?}");
+    }
+
+    #[test]
+    fn three_handed_icm_with_a_gentle_ladder_has_a_bubble_factor_near_one_and_does_not_shove_everything() {
+        // Equal 10 bb stacks, 50/30/20. Checked independently (tools/icm_exact.py): the big blind's
+        // risk to reward against a button shove is about 1.07, and about 41% of hands clear the
+        // break-even equity of about 52%. The old code paid a busted player nothing: bubble factors
+        // near 3.3, the big blind calling only TT+, and button and small blind shoving every hand.
+        let req = PushFoldRequest {
+            stacks_bb: vec![10.0, 10.0, 10.0],
+            payouts: vec![50.0, 30.0, 20.0],
+            sb_bb: 0.5,
+            bb_bb: 1.0,
+            ante_bb: 0.0,
+            bb_ante_bb: 0.0,
+            max_callers: 2,
+            iters: 400,
+        };
+        let r = solve_pushfold(&req).unwrap();
+        for i in 0..3 {
+            for j in 0..3 {
+                if i != j {
+                    assert!(
+                        r.bubble_factors[i][j] > 0.9 && r.bubble_factors[i][j] < 1.8,
+                        "bubble factor [{i}][{j}] = {}",
+                        r.bubble_factors[i][j]
+                    );
+                }
+            }
+        }
+        assert!(r.push_pct[0] < 90.0, "button pushes {}%", r.push_pct[0]);
+        let bb_vs_btn = r.call_spots.iter().find(|c| c.pusher == 0 && c.caller == 2).unwrap();
+        assert!(bb_vs_btn.call_pct > 8.0, "big blind calls only {}%", bb_vs_btn.call_pct);
     }
 
     #[test]

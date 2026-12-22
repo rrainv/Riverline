@@ -1,0 +1,230 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { StreetBaselineState, StreetBaselineUnavailableReason } from '../../../domain/review/streetBaseline';
+import { formatNumber, t } from '../../../i18n';
+import type { MessageKey } from '../../../i18n/types';
+import { Button } from '../../kit/button/Button';
+import { TierBadge } from '../../kit/chip/Chip';
+import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
+import styles from './PreflopBaselineSection.module.css';
+
+interface StreetBaselineSectionProps {
+  readonly street: 'flop' | 'turn' | 'river';
+  readonly state: StreetBaselineState;
+  readonly handClass: string;
+  readonly onRun: () => void;
+  readonly onCancel: () => void;
+  readonly wipeKey?: number;
+}
+
+const KIND_KEY: Readonly<Record<string, MessageKey>> = {
+  check: 'review.baseline.street.kind.check',
+  call: 'review.baseline.street.kind.call',
+  fold: 'review.baseline.street.kind.fold',
+  bet: 'review.baseline.street.kind.bet',
+  raise: 'review.baseline.street.kind.raise',
+  all_in: 'review.baseline.street.kind.all_in',
+};
+
+const VERDICT_KEY: Readonly<Record<'close' | 'differs' | 'far', MessageKey>> = {
+  close: 'review.baseline.verdict.close',
+  differs: 'review.baseline.verdict.differs',
+  far: 'review.baseline.verdict.far',
+};
+
+const HEADING_KEY: Readonly<Record<'flop' | 'turn' | 'river', MessageKey>> = {
+  flop: 'review.baseline.street.heading.flop',
+  turn: 'review.baseline.street.heading.turn',
+  river: 'review.baseline.street.heading.river',
+};
+
+const LOADING_KEY: Readonly<Record<'flop' | 'turn' | 'river', MessageKey>> = {
+  flop: 'review.baseline.street.loading.flop',
+  turn: 'review.baseline.street.loading.turn',
+  river: 'review.baseline.street.loading.river',
+};
+
+const UNAVAILABLE_KEY: Readonly<Record<StreetBaselineUnavailableReason, MessageKey>> = {
+  desktop_only: 'review.baseline.street.unavailable.desktop_only',
+  no_model: 'review.baseline.street.unavailable.no_model',
+  not_postflop_decision: 'review.baseline.street.unavailable.bad_input',
+  no_street_frame: 'review.baseline.street.unavailable.no_street_frame',
+  multiway: 'review.baseline.street.unavailable.multiway',
+  unsupported_preflop: 'review.baseline.street.unavailable.unsupported_preflop',
+  bad_input: 'review.baseline.street.unavailable.bad_input',
+  wrong_actor: 'review.baseline.street.unavailable.tree',
+  action_not_in_tree: 'review.baseline.street.unavailable.tree',
+  tree_ended: 'review.baseline.street.unavailable.tree',
+  hand_not_in_range: 'review.baseline.street.unavailable.hand_not_in_range',
+  no_strategy: 'review.baseline.street.unavailable.no_strategy',
+  solve_failed: 'review.baseline.street.unavailable.solve_failed',
+};
+
+function actionLabel(kind: string, amountBb: number | null): string {
+  const key = KIND_KEY[kind] ?? 'review.baseline.street.kind.check';
+  return t(key, { amount: amountBb === null ? '' : formatNumber(Math.round(amountBb * 10) / 10) });
+}
+
+/**
+ * Flop, turn or river baseline for one recorded decision: the solve's mix for your exact hand and
+ * where the action you played sits in it. User-started, because a solve can take a minute.
+ * Numbers come from the engine; nothing is computed here beyond layout.
+ */
+export function StreetBaselineSection({ street, state, handClass, onRun, onCancel, wipeKey = 0 }: StreetBaselineSectionProps) {
+  const [elapsed, setElapsed] = useState(0);
+  const loading = state.status === 'loading';
+  useEffect(() => {
+    if (!loading) {
+      setElapsed(0);
+      return undefined;
+    }
+    const started = Date.now();
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [loading]);
+  const headingText = t(HEADING_KEY[street]);
+  const heading = <span className={styles.label}>{headingText}</span>;
+
+  if (state.status === 'idle') {
+    return (
+      <section className={styles.section} aria-label={headingText}>
+        <div className={styles.head}>
+          {heading}
+          <Button variant="secondary" onClick={onRun}>
+            {t('review.baseline.street.run')}
+          </Button>
+        </div>
+        <p className={styles.note}>{t('review.baseline.street.runNote')}</p>
+      </section>
+    );
+  }
+
+  if (state.status === 'loading') {
+    const phase = state.phase ?? street;
+    return (
+      <section className={styles.section} aria-label={headingText} aria-busy="true">
+        <div className={styles.head}>
+          {heading}
+          <Button variant="secondary" onClick={onCancel}>
+            {t('review.baseline.street.cancel')}
+          </Button>
+        </div>
+        <p className={styles.note} role="status">
+          {t(LOADING_KEY[phase])} {t('review.baseline.street.elapsed', { seconds: formatNumber(elapsed) })}
+        </p>
+      </section>
+    );
+  }
+
+  if (state.status === 'unavailable') {
+    return (
+      <section className={styles.section} aria-label={headingText}>
+        <div className={styles.head}>
+          {heading}
+          <Button variant="secondary" onClick={onRun}>
+            {t('review.baseline.street.run')}
+          </Button>
+        </div>
+        <p className={styles.note}>
+          {t(UNAVAILABLE_KEY[state.reason], { detail: state.detail ?? '' })}
+        </p>
+      </section>
+    );
+  }
+
+  const segments: MixSegment[] = [];
+  let cursor = 0;
+  let playedMid = 50;
+  let betRank = 0;
+  state.options.forEach((option, i) => {
+    if (option.freqPct < 0.5) {
+      cursor += option.freqPct;
+      return;
+    }
+    let tone: MixSegmentTone = 'call';
+    if (option.kind === 'fold') tone = 'fold';
+    else if (option.kind === 'all_in') tone = 'brass';
+    else if (option.kind === 'bet') {
+      tone = (['raise1', 'raise2', 'raise3'] as const)[Math.min(betRank, 2)]!;
+      betRank += 1;
+    } else if (option.kind === 'raise') tone = 'raise2';
+    segments.push({
+      id: `flop-baseline-${i}`,
+      pct: option.freqPct,
+      label: `${actionLabel(option.kind, option.amountBb)}: ${formatNumber(Math.round(option.freqPct))}%`,
+      tone,
+    });
+    if (i === state.playedIndex) playedMid = cursor + option.freqPct / 2;
+    cursor += option.freqPct;
+  });
+  const played = state.options[state.playedIndex]!;
+  const stats = state.neuralStats;
+  const coveragePct =
+    stats && stats.oracleCalls > 0 ? Math.round((100 * stats.outOfBoxRefreshes) / stats.oracleCalls) : 0;
+
+  return (
+    <section className={styles.section} aria-label={headingText}>
+      <div className={styles.head}>
+        {heading}
+        <TierBadge
+          tier="estimated"
+          detail={t(state.neuralStats ? 'review.baseline.street.derivation.neural' : 'review.baseline.street.derivation.exact')}
+        />
+      </div>
+      <p className={styles.spot}>
+        {t('review.baseline.street.spot', {
+          hand: handClass,
+          pot: formatNumber(Math.round(state.potBb * 10) / 10),
+          stack: formatNumber(Math.round(state.effectiveStackBb * 10) / 10),
+        })}
+      </p>
+      <MixBar
+        segments={segments}
+        youPositionPct={playedMid}
+        youLabel={t('review.baseline.you')}
+        wipeKey={wipeKey}
+      />
+      <p className={styles.verdict}>
+        {t(VERDICT_KEY[state.band], {
+          action: actionLabel(played.kind, played.amountBb),
+          pct: formatNumber(Math.round(state.playedPct)),
+        })}
+      </p>
+      {state.sizeMatch && (
+        <p className={styles.note}>
+          {t('review.baseline.street.sizeNote', {
+            observed: formatNumber(Math.round(state.sizeMatch.observedBb * 10) / 10),
+            tree: formatNumber(Math.round(state.sizeMatch.treeBb * 10) / 10),
+          })}
+        </p>
+      )}
+      {state.evGapBb !== undefined && state.evGapBb < -0.05 && (
+        <p className={styles.note}>
+          {t('review.baseline.street.evGap', {
+            action: actionLabel(played.kind, played.amountBb),
+            gap: formatNumber(Math.round(-state.evGapBb * 10) / 10),
+          })}
+        </p>
+      )}
+      {state.heroLeftRangeOn && state.heroLeftRangeOn !== 'river' && (
+        <p className={styles.note}>
+          {t(
+            state.heroLeftRangeOn === 'flop'
+              ? 'review.baseline.street.leftRange.flop'
+              : 'review.baseline.street.leftRange.turn',
+          )}
+        </p>
+      )}
+      {state.heroOutsideBaselineRange && (
+        <p className={styles.note}>{t('review.baseline.street.outsideRange')}</p>
+      )}
+      {stats?.trust === 'uncharacterized' && (
+        <p className={styles.note}>{t('review.baseline.street.uncharacterized')}</p>
+      )}
+      {coveragePct > 0 && (
+        <p className={styles.note}>
+          {t('review.baseline.street.coverage', { pct: formatNumber(coveragePct) })}
+        </p>
+      )}
+    </section>
+  );
+}
