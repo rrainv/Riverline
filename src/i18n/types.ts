@@ -2400,10 +2400,6 @@ export interface MessageCatalogue {
   'training.sandbox.causal.stack-push-fold.detail': string;
   'training.sandbox.causal.stack-bridge.headline': string;
   'training.sandbox.causal.stack-bridge.detail': string;
-  'training.sandbox.causal.stack-middle.headline': string;
-  'training.sandbox.causal.stack-middle.detail': string;
-  'training.sandbox.causal.stack-deep.headline': string;
-  'training.sandbox.causal.stack-deep.detail': string;
   'training.sandbox.causal.multiway-tax.headline': string;
   'training.sandbox.causal.multiway-tax.detail': string;
   'training.sandbox.causal.icm-bubble.headline': string;

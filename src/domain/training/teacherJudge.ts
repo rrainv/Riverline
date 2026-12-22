@@ -5,6 +5,8 @@
 import {
   judgePreflop,
   preflopActionsFromState,
+  emptyCall,
+  emptyCallLine,
   teacherText,
   type NarrativeLocale,
   type PokerState,
@@ -56,6 +58,35 @@ export function duelNote(
     });
     if (j && j.kind !== 'obvious_followed') worthSaying.push(j);
   }
-  const pick = worthSaying.find((j) => j.verdict.played !== j.top) ?? worthSaying[0];
-  return pick ? teacherText(pick, locale) : null;
+  const offLine = worthSaying.find((j) => j.verdict.played !== j.top);
+  if (offLine) return teacherText(offLine, locale);
+  if (calledWithNothing(state, heroCards)) return emptyCallLine(locale);
+  const first = worthSaying[0];
+  return first ? teacherText(first, locale) : null;
+}
+
+const BOARD_CARDS: Readonly<Record<string, number>> = { flop: 3, turn: 4, river: 5 };
+
+/** After the flop the only thing said is about a call that had nothing behind it. */
+function calledWithNothing(state: PokerState, heroCards: readonly [string, string]): boolean {
+  // The blinds and antes, then every action so far: the pot each decision faced.
+  let pot = state.ledger
+    .filter((entry) => entry.movement === 'stack_to_pot' && entry.kind !== 'action')
+    .reduce((sum, entry) => sum + entry.amountMilliBb, 0);
+  for (const action of state.actionHistory) {
+    const cards = BOARD_CARDS[action.street];
+    if (
+      cards &&
+      action.playerId === 'hero' &&
+      action.submittedAction.type === 'call' &&
+      emptyCall(heroCards, state.board.slice(0, cards), {
+        toCallMilliBb: action.toCallBeforeMilliBb,
+        potMilliBb: pot,
+      })
+    ) {
+      return true;
+    }
+    pot += action.committedMilliBb;
+  }
+  return false;
 }

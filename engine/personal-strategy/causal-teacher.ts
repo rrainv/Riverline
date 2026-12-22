@@ -125,26 +125,6 @@ export function computeCausalWhyShift(input: CausalWhyShiftInput): CausalWhyShif
         bbReshovePct: rs.bbReshovePct,
       },
     });
-  } else if (stackBb > 25.5 && stackBb < 40) {
-    bullets.push({
-      id: 'stack-middle',
-      factor: 'stack',
-      headline: `Middle gear (${roundedStackBb} BB): SPR compresses on turn`,
-      detail: 'Top pair good kicker is comfortable playing for stacks on low-SPR textures, while reverse-implied-odds offsuit broadways shrink.',
-      params: {
-        stackBb: roundedStackBb,
-      },
-    });
-  } else if (stackBb >= 40) {
-    bullets.push({
-      id: 'stack-deep',
-      factor: 'stack',
-      headline: `Deep gear (${roundedStackBb} BB): Nut potential and position dominate`,
-      detail: 'At 40+ BB, suited aces, suited connectors, and position gain playability because you can realize full 3-street value with nutted hands.',
-      params: {
-        stackBb: roundedStackBb,
-      },
-    });
   }
 
   // 3. Multiway factor

@@ -11,6 +11,7 @@ import {
   type PreflopVerdictReady,
 } from '../personal-strategy/preflop-verdict';
 import { POSITIONS_BY_TABLE_SIZE } from '../positions';
+import { deriveExactHandFacts } from '../range-analysis';
 import type { PokerState } from '../schema';
 import type { NarrativeLocale } from './facts';
 
@@ -269,4 +270,86 @@ export function teacherText(j: PreflopJudgement, locale: NarrativeLocale): strin
         ? `עם ${hand} קו הבסיס בדרך כלל ${does} כאן.`
         : `With ${hand} the baseline mostly ${does} here.`);
   return [headline, ...insightLines(j, locale)].join(' ');
+}
+
+const MADE_HAND: Readonly<Record<string, Record<NarrativeLocale, string>>> = {
+  overpair: { en: 'an overpair', ru: 'оверпара', he: 'אוברפייר' },
+  top_pair: { en: 'top pair', ru: 'топ-пара', he: 'זוג עליון' },
+  middle_pair: { en: 'middle pair', ru: 'средняя пара', he: 'זוג אמצעי' },
+  lower_pair: { en: 'a low pair', ru: 'младшая пара', he: 'זוג נמוך' },
+  pocket_pair: { en: 'a pocket pair below the top card', ru: 'карманная пара младше старшей карты борда', he: 'זוג כיס נמוך מהקלף הגבוה' },
+  board_pair: { en: 'only the board pair', ru: 'только пара борда', he: 'רק את הזוג שעל הלוח' },
+  two_pair: { en: 'two pair', ru: 'две пары', he: 'שני זוגות' },
+  set: { en: 'a set', ru: 'сет', he: 'סט' },
+  trips: { en: 'trips', ru: 'трипс', he: 'טריפס' },
+  high_card: { en: 'no pair', ru: 'нет пары', he: 'אין זוג' },
+  straight: { en: 'a straight', ru: 'стрит', he: 'רצף' },
+  flush: { en: 'a flush', ru: 'флеш', he: 'צבע' },
+  full_house: { en: 'a full house', ru: 'фулл-хаус', he: 'פול האוס' },
+  four_of_a_kind: { en: 'four of a kind', ru: 'каре', he: 'רביעייה' },
+  straight_flush: { en: 'a straight flush', ru: 'стрит-флеш', he: 'רצף צבע' },
+};
+
+const DRAWS: Readonly<Record<'flush' | 'open' | 'gutshot', Record<NarrativeLocale, string>>> = {
+  flush: { en: 'a flush draw', ru: 'флеш-дро', he: 'דרו לצבע' },
+  open: { en: 'an open-ended straight draw', ru: 'двустороннее стрит-дро', he: 'דרו פתוח לרצף' },
+  gutshot: { en: 'a gutshot', ru: 'гатшот (стрит-дро в одну карту)', he: 'גאטשוט' },
+};
+
+function boardFactsFor(heroCards: readonly string[], board: readonly string[]) {
+  const facts = deriveExactHandFacts({ heroCards, board });
+  if (!facts.available || board.length < 3 || !facts.primaryCategory) return null;
+  const relationship = facts.relationship ?? '';
+  // Sets and pairs are named by how they relate to the board, bigger hands by category.
+  const made =
+    facts.primaryCategory === 'one_pair' || facts.primaryCategory === 'three_of_a_kind'
+      ? relationship
+      : facts.primaryCategory === 'two_pair'
+        ? 'two_pair'
+        : facts.primaryCategory;
+  const live = board.length < 5;
+  const draws: ('flush' | 'open' | 'gutshot')[] = [];
+  if (live && facts.draws.flushDraw) draws.push('flush');
+  if (live && (facts.draws.openEndedStraightDraw || facts.draws.doubleGutshot)) draws.push('open');
+  else if (live && facts.draws.gutshot) draws.push('gutshot');
+  return { made: MADE_HAND[made] ? made : facts.primaryCategory, draws, overcards: facts.draws.overcardCount };
+}
+
+/** What you hold on this board, or null before the flop. */
+export function handLine(
+  heroCards: readonly string[],
+  board: readonly string[],
+  locale: NarrativeLocale,
+): string | null {
+  const f = boardFactsFor(heroCards, board);
+  const made = f && MADE_HAND[f.made];
+  if (!f || !made) return null;
+  const draws = f.draws.map((d) => DRAWS[d][locale]);
+  const and = { en: ' and ', ru: ' и ', he: ' ו-' }[locale];
+  const extra = draws.length ? { en: ', with ', ru: ', есть ', he: ', עם ' }[locale] + draws.join(and) : '';
+  const lead = { en: 'You have ', ru: 'У вас ', he: 'יש לך ' }[locale];
+  // "No pair" reads as its own clause in Russian and Hebrew.
+  return `${f.made === 'high_card' && locale === 'he' ? '' : lead}${made[locale]}${extra}.`;
+}
+
+/**
+ * Calling a bet of half the pot or more with no pair, no draw and no card above the board.
+ * `potMilliBb` is the pot including that bet.
+ */
+export function emptyCall(
+  heroCards: readonly string[],
+  board: readonly string[],
+  price: { readonly toCallMilliBb: number; readonly potMilliBb: number },
+): boolean {
+  const f = boardFactsFor(heroCards, board);
+  if (!f || price.toCallMilliBb * 3 < price.potMilliBb) return false;
+  return f.made === 'high_card' && f.draws.length === 0 && f.overcards === 0 && !heroCards.some((c) => c[0] === 'A');
+}
+
+export function emptyCallLine(locale: NarrativeLocale): string {
+  return {
+    en: 'You called a big bet with no pair and no draw.',
+    ru: 'Вы заколлировали крупную ставку без пары и без дро.',
+    he: 'השווית הימור גדול בלי זוג ובלי דרו.',
+  }[locale];
 }

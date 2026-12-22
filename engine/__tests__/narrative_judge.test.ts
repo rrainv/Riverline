@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgePreflop, judgementLine, teacherText } from '../narrative/judge';
+import { emptyCall, handLine, judgePreflop, judgementLine, teacherText } from '../narrative/judge';
 import type { PreflopVerdictAction, PreflopVerdictInput } from '../personal-strategy/preflop-verdict';
 
 const BTN_FIRST_IN_HU: PreflopVerdictAction[] = [{ positionLabel: 'BTN', type: 'fold' }];
@@ -86,5 +86,23 @@ describe('what the judge can add about the hand', () => {
     expect(said).toContain('K5o');
     expect(said).not.toMatch(/Estimated|history|Hero/);
     for (const lang of ['ru', 'he'] as const) expect(teacherText(j, lang)).not.toMatch(/baseline/);
+  });
+});
+
+describe('your hand on the board', () => {
+  it('names the hand and its draws', () => {
+    expect(handLine(['Ah', 'Kd'], ['As', '7h', '2c'], 'en')).toBe('You have top pair.');
+    expect(handLine(['Ah', '5h'], ['Kh', '7h', '2c'], 'en')).toBe('You have no pair, with a flush draw.');
+    expect(handLine(['9c', '8d'], ['7h', '6s', '2c'], 'ru')).toContain('стрит-дро');
+    expect(handLine(['Ah', 'Kd'], [], 'en')).toBeNull();
+  });
+
+  it('flags a call of a big bet only when there was nothing to call with', () => {
+    const big = { toCallMilliBb: 4000, potMilliBb: 10000 };
+    expect(emptyCall(['4c', '3d'], ['As', 'Kh', '9s'], big)).toBe(true);
+    expect(emptyCall(['4c', '3d'], ['As', 'Kh', '9s'], { toCallMilliBb: 1000, potMilliBb: 10000 })).toBe(false);
+    expect(emptyCall(['Qc', 'Jd'], ['7s', '4h', '2s'], big)).toBe(false); // two overcards
+    expect(emptyCall(['4s', '3s'], ['As', 'Ks', '9d'], big)).toBe(false); // flush draw
+    expect(emptyCall(['4c', '3d'], ['Ah', '3h', '9s'], big)).toBe(false); // a pair
   });
 });

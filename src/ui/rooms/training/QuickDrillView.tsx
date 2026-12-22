@@ -22,7 +22,7 @@ import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FeltTable, type SeatEmblem, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
 import { langSignal } from '../../../domain/appearance';
 import { drillJudgement } from '../../../domain/training/teacherJudge';
-import { teacherText as judgeText } from '../../../engine-api';
+import { handLine, teacherText as judgeText } from '../../../engine-api';
 import { TeacherCallout } from '../../kit/lamp/Lamp';
 import { MixBar, type MixSegment } from '../../kit/mix-bar/MixBar';
 import {
@@ -328,6 +328,11 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
       ? drillJudgement(ex, grade.chosenActionType)
       : null;
   const judged = judgement ? judgeText(judgement, langSignal.value) : null;
+  // After the flop, say what you hold before the drill's note.
+  const boardHand =
+    ex && grade && ex.pokerState.street !== 'preflop'
+      ? handLine(ex.heroCards, ex.pokerState.board, langSignal.value)
+      : null;
 
   const teacherText = judged
     ? judged
@@ -882,7 +887,7 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
           {grade ? (
             <TeacherCallout
               mood={grade.lampMood}
-              text={teacherText}
+              text={boardHand ? `${boardHand} ${teacherText}` : teacherText}
               tier={{ tier: grade.baselineTier }}
             />
           ) : null}
