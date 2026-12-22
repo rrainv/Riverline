@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { PokerPlayerState, PokerState } from '../../../engine';
 import type { RecordedActionMeta, SavedHandPayload } from '../storage/types';
 import { createEngineClient } from '../../engine-api';
+import { createHandRecorderStore } from '../hand';
+import { createMemoryStudyBackend, createStudyRepository } from '../storage';
+import { buildReviewReplaySession } from './reviewHelpers';
 import { buildMultiwaySpot, isMultiwayDecision, judgeMultiway, multiwayEquity } from './multiwayBaseline';
 
 const player = (id: string, position: string, seat: number) =>
@@ -57,5 +60,50 @@ describe('multiway decisions in a recorded hand', () => {
     expect(verdict.options[verdict.playedIndex]).toMatchObject({ action: 'bet', amountBb: 6 });
     expect(verdict.options[verdict.bestIndex]!.action).toBe('bet');
     expect(verdict.tooClose).toContain(verdict.bestIndex);
+  });
+});
+
+describe('a flop raise in a hand recorded in the app', () => {
+  it('prices fold and call for hero after betting and being raised', async () => {
+    const engine = createEngineClient({ mode: 'inline' });
+    const recorder = createHandRecorderStore({
+      engine,
+      repository: createStudyRepository(createMemoryStudyBackend()),
+      autoLoadSaved: false,
+      initialPreset: 'raise',
+    });
+    const act = (type: 'call' | 'fold' | 'bet' | 'raise' | 'check') => {
+      recorder.selectTicket(type);
+      expect(recorder.confirmTicketAction()).toBe(true);
+    };
+    // Hero raises the button, both blinds call; checked to hero, who bets, and the small blind raises.
+    act('raise');
+    act('call');
+    act('call');
+    for (const card of ['9s', '5d', '2c']) recorder.togglePendingBoardCard(card);
+    expect(recorder.commitPendingBoardCards()).toBe(true);
+    act('check');
+    act('check');
+    act('bet');
+    act('raise');
+    act('fold');
+    act('call');
+    const saved = await recorder.saveCurrentHand();
+    const decision = saved.payload.recordedActions.filter((a) => a.isHero).at(-1)!;
+    const snap = buildReviewReplaySession(engine, saved);
+    const review = snap.decisions.find((d) => d.actionMeta.seq === decision.seq)!;
+    const projected = engine.sync.projectReplayState(snap.replaySource, review.preActionFrameIndex);
+    if (!projected.ok) throw new Error('replay');
+    const spot = buildMultiwaySpot(saved.payload, decision.seq, projected.data);
+    if (spot.status !== 'ready') throw new Error(spot.reason);
+    const verdict = await judgeMultiway(spot, decision);
+    expect(verdict.options.map((o) => o.action)).toEqual(['fold', 'call']);
+    expect(verdict.playedIndex).toBe(1);
+    // The equity shown is against the hands the call is priced with: pot 33, call 12.
+    const call = verdict.options[1]!;
+    expect((verdict.equity!.heroPct / 100) * 45 - 12).toBeCloseTo(call.evBb, 1);
+    expect(await multiwayEquity(spot, 'hero', engine)).toBeNull();
+    recorder.dispose();
+    engine.dispose();
   });
 });

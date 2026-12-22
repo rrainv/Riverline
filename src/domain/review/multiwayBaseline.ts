@@ -44,6 +44,8 @@ export interface MultiwayVerdict {
   /** The recorded action among the options, or -1 when it is not one that is priced. */
   readonly playedIndex: number;
   readonly samples: number;
+  /** Facing a bet or raise: equity against the hands the options are priced with. */
+  readonly equity?: MultiwayEquity;
 }
 
 const BIG_BLIND_MILLI = 1000;
@@ -125,12 +127,29 @@ export async function judgeMultiway(
   const tooClose = options.flatMap((o, i) =>
     best.evBb - o.evBb <= 2 * Math.hypot(best.standardErrorBb, o.standardErrorBb) ? [i] : [],
   );
+  const equity =
+    response.kind === 'postflop' && response.result.equity && spot.request.kind === 'postflop'
+      ? equityFrom(response.result.equity, spot.request.input.opponents.map((o) => o.id))
+      : null;
   return {
+    ...(equity ? { equity } : {}),
     options,
     bestIndex: result.bestIndex,
     tooClose,
     playedIndex: playedIndexOf(options, decision, response.kind === 'preflop'),
     samples: result.samples,
+  };
+}
+
+const tenth = (value: number): number => Math.round(value * 10) / 10;
+
+function equityFrom(
+  equity: { readonly heroPct: number; readonly opponentPct: readonly number[] },
+  ids: readonly string[],
+): MultiwayEquity {
+  return {
+    heroPct: tenth(equity.heroPct),
+    villainPct: Object.fromEntries(ids.map((id, i) => [id, tenth(equity.opponentPct[i] ?? 0)])),
   };
 }
 
@@ -142,14 +161,15 @@ export interface MultiwayEquity {
 
 /**
  * Equity against the same player types the options are priced with: each opponent holds the hands their
- * type would have after what they did before the flop. Postflop only.
+ * type would have after what they did before the flop. Postflop with nothing to call only: a bet or raise
+ * narrows their hands, so that equity comes with the verdict instead.
  */
 export async function multiwayEquity(
   spot: Extract<MultiwaySpot, { status: 'ready' }>,
   heroPlayerId: string,
   engine: EngineClient,
 ): Promise<MultiwayEquity | null> {
-  if (spot.request.kind !== 'postflop') return null;
+  if (spot.request.kind !== 'postflop' || spot.request.input.facing.kind !== 'none') return null;
   const { input } = spot.request;
   const dead = [...input.heroCards, ...input.board];
   const villains = input.opponents.map((o) => {

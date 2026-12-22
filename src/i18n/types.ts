@@ -767,7 +767,6 @@ export interface MessageCatalogue {
   'review.multiway.assumePostflop': string;
   'review.multiway.assumePreflop': string;
   'review.multiway.unsupported.raised': string;
-  'review.multiway.unsupported.earlierAllIn': string;
   'review.multiway.unsupported.other': string;
   'review.baseline.derivation.interpolated': string;
   'review.baseline.derivation.mapped': string;
