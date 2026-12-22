@@ -1329,6 +1329,9 @@ export interface MessageCatalogue {
   'home.door.hands.startNight': string;
   'home.door.hands.more': string;
   'home.door.hands.all': string;
+  'home.warmup.checksToYou': string;
+  'home.warmup.pot': string;
+  'home.warmup.handWritten': string;
   'home.warmup.heading': string;
   'home.warmup.prompt': string;
   'home.warmup.next': string;
