@@ -747,6 +747,8 @@
   justify-content: space-between;
   gap: var(--sp-3);
   inline-size: 100%;
+  /* Never under the small-target limit, whatever the font's line box. */
+  min-block-size: var(--h-chip);
   padding: var(--sp-2) var(--sp-3);
   border: 0;
   border-radius: var(--radius-s);
