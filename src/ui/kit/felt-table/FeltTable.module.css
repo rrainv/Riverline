@@ -23,6 +23,9 @@
 
   .tableStage.compactStage {
     height: 248px;
+    /* The top seat's name tag hangs above the stage box; keep that room so
+       it never covers the line before the table. */
+    margin-block-start: var(--sp-8);
   }
 
   .feltOval {
