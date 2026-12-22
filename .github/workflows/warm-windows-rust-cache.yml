@@ -8,6 +8,7 @@ on:
       - 'src-tauri/Cargo.toml'
       - 'src-tauri/Cargo.lock'
       - 'crates/**/Cargo.toml'
+      - '.github/actions/fetch-onnxruntime/**'
       - '.github/workflows/warm-windows-rust-cache.yml'
   workflow_dispatch:
 
@@ -34,6 +35,9 @@ jobs:
           workspaces: |
             src-tauri -> target
             crates/riverline-solver -> target
+
+      - name: Fetch ONNX Runtime
+        uses: ./.github/actions/fetch-onnxruntime
 
       - name: Precompile Rust release dependencies into main cache
         shell: pwsh

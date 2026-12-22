@@ -1,13 +1,14 @@
 // Theme audit against production build served by vite preview.
 // Captures screenshots + geometry JSON and runs tools/analyze-theme.py per theme/locale/viewport.
 // Usage: node tools/audit-theme.mjs [--no-build] [--room=<room[,room2]>] [--only-new]
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { startPreviewServer } from './preview-server.mjs';
-import { LIGHT_THEMES, LOCALES, selectAuditStates, THEMES, VIEWPORTS, waitForSettled } from './f1-states.mjs';
+import { parseSweepArgs, pool, sweep, sweepCombos } from './audit-sweep.mjs';
+import { LIGHT_THEMES, selectAuditStates } from './f1-states.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_ROOT = path.join(ROOT_DIR, '.tmp', 'audit-theme');
@@ -223,26 +224,6 @@ const collectFn = () => {
   return { leaves, boxes, borders };
 };
 
-function buildSweepTargets(selectedStates) {
-  const fullSet = new Set(['en|midnight', 'en|felt', 'en|slate', 'en|dusk', 'en|contrast', 'en|daylight', 'en|paper', 'ru|midnight', 'ru|daylight', 'he|midnight', 'he|daylight']);
-  const targets = [];
-  for (const theme of THEMES) {
-    for (const lang of LOCALES) {
-      const isFull = fullSet.has(`${lang}|${theme}`);
-      const states = isFull
-        ? selectedStates
-        : selectedStates.filter((st) => st.label.startsWith('kit_'));
-      if (states.length === 0) continue;
-      targets.push({
-        theme,
-        lang,
-        states,
-      });
-    }
-  }
-  return targets;
-}
-
 function resolvePython() {
   for (const cmd of process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python']) {
     const probe = spawnSync(cmd, ['--version'], { stdio: 'ignore' });
@@ -258,62 +239,51 @@ async function run() {
   fs.rmSync(OUT_ROOT, { recursive: true, force: true });
   fs.mkdirSync(OUT_ROOT, { recursive: true });
 
-  const preview = await startPreviewServer({ build: !noBuild });
-  const browser = await chromium.launch();
   const pageErrors = [];
   const capturedRuns = [];
+  const sweepArgs = parseSweepArgs();
+  const combos = sweepCombos(selectedStates, sweepArgs);
+  const dirOf = ({ vp, theme, lang }) => path.join(OUT_ROOT, `${vp.width}x${vp.height}_${theme}_${lang}`);
+  for (const combo of combos) {
+    fs.mkdirSync(dirOf(combo), { recursive: true });
+    capturedRuns.push({
+      label: `${combo.vp.width}x${combo.vp.height} ${combo.theme} ${combo.lang}`,
+      dir: dirOf(combo),
+      light: LIGHT_THEMES.has(combo.theme),
+    });
+  }
 
+  const preview = await startPreviewServer({ build: !noBuild });
+  const browser = await chromium.launch();
   try {
-    const sweepTargets = buildSweepTargets(selectedStates);
-    for (const vp of VIEWPORTS) {
-      const page = await browser.newPage({ viewport: vp });
-      page.on('pageerror', (err) => pageErrors.push(`${vp.width}x${vp.height}: ${err.message}`));
-      await page.goto(preview.url, { waitUntil: 'networkidle' });
-      await waitForSettled(page);
-
-      for (const { theme, lang, states } of sweepTargets) {
-        const dir = path.join(OUT_ROOT, `${vp.width}x${vp.height}_${theme}_${lang}`);
-        fs.mkdirSync(dir, { recursive: true });
-
-        for (const st of states) {
-          await page.evaluate(
-            ({ theme, lang, patch }) => {
-              window.__riverlineTest.setState({
-                ...patch,
-                theme,
-                lang,
-                motion: 'reduced',
-              });
-            },
-            { theme, lang, patch: st.patch },
-          );
-          await waitForSettled(page);
-          await page.screenshot({ path: path.join(dir, `${st.label}.png`) });
-          const data = await page.evaluate(collectFn);
-          fs.writeFileSync(path.join(dir, `${st.label}.json`), JSON.stringify(data), 'utf8');
-        }
-
-        capturedRuns.push({
-          label: `${vp.width}x${vp.height} ${theme} ${lang}`,
-          dir,
-          light: LIGHT_THEMES.has(theme),
-        });
-      }
-
-      await page.close();
-    }
+    await sweep({
+      browser,
+      url: preview.url,
+      combos,
+      jobs: sweepArgs.jobs,
+      pageErrors,
+      visit: async (page, combo, st) => {
+        await page.screenshot({ path: path.join(dirOf(combo), `${st.label}.png`) });
+        const data = await page.evaluate(collectFn);
+        fs.writeFileSync(path.join(dirOf(combo), `${st.label}.json`), JSON.stringify(data), 'utf8');
+      },
+    });
   } finally {
     await browser.close();
     await preview.close();
   }
 
   let analyzeFailures = 0;
-  for (const runInfo of capturedRuns) {
+  await pool(capturedRuns, sweepArgs.jobs, async (runInfo) => {
     const args = [ANALYZE_PY, runInfo.dir];
     if (runInfo.light) args.push('light');
-    const res = spawnSync(pythonCmd, args, {
-      encoding: 'utf8',
-      env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+    const res = await new Promise((resolve) => {
+      execFile(
+        pythonCmd,
+        args,
+        { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } },
+        (error, stdout, stderr) => resolve({ status: error ? 1 : 0, stdout, stderr }),
+      );
     });
     const summaryLine = (res.stdout || '').trim().split(/\r?\n/)[0] || '';
     console.log(`[${runInfo.label}] ${summaryLine}`);
@@ -322,7 +292,7 @@ async function run() {
       if (res.stdout) console.error(res.stdout.trim());
       if (res.stderr) console.error(res.stderr.trim());
     }
-  }
+  });
 
   if (pageErrors.length > 0) {
     console.error('audit:theme page errors:', JSON.stringify(pageErrors));

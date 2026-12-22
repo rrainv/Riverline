@@ -147,16 +147,20 @@ export default defineConfig({
     },
   },
   test: {
-    environment: 'jsdom',
     environmentOptions: {
       jsdom: {
         url: 'http://localhost/',
       },
     },
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}', 'engine/**/*.test.ts'],
     css: true,
     // Node's built-in localStorage would shadow jsdom's in the test workers.
     execArgv: ['--no-experimental-webstorage'],
+    // Building a fake browser is most of a test run, so only component tests get one. A plain `.ts`
+    // test that needs it says so with `// @vitest-environment jsdom` at the top.
+    projects: [
+      { extends: true, test: { name: 'logic', environment: 'node', include: ['src/**/*.test.ts', 'engine/**/*.test.ts'] } },
+      { extends: true, test: { name: 'screens', environment: 'jsdom', include: ['src/**/*.test.tsx'] } },
+    ],
   },
 });

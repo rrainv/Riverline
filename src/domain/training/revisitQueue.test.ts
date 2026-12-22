@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createEngineClient } from '../../engine-api';
 import { createMemoryStudyBackend, createStudyRepository } from '../storage';

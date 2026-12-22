@@ -2,6 +2,10 @@
   "name": "riverline",
   "version": "0.3.2",
   "private": true,
+  "sideEffects": [
+    "**/*.css",
+    "./src/**"
+  ],
   "type": "module",
   "scripts": {
     "dev": "vite",

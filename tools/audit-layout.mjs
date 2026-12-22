@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { startPreviewServer } from './preview-server.mjs';
+import { parseSweepArgs, sweep, sweepCombos } from './audit-sweep.mjs';
 import { LOCALES, selectAuditStates, THEMES, VIEWPORTS, waitForSettled } from './f1-states.mjs';
 
 const REPORT_PATH = path.join(
@@ -378,71 +379,36 @@ async function run() {
             defects: [{ kind: 'keyboard', text: 'Escape did not close palette' }],
           });
         }
-      } else {
-        await page.goto(preview.url, { waitUntil: 'networkidle' });
-        await waitForSettled(page);
-      }
-
-      // Daily slice sweep matrix: all selected states for all 7 EN themes + RU/HE in midnight & daylight;
-      // kit_* states across remaining theme/locale pairs.
-      const fullSet = new Set([
-        'en|midnight',
-        'en|felt',
-        'en|slate',
-        'en|dusk',
-        'en|contrast',
-        'en|daylight',
-        'en|paper',
-        'ru|midnight',
-        'ru|daylight',
-        'he|midnight',
-        'he|daylight',
-      ]);
-      for (const theme of THEMES) {
-        for (const lang of LOCALES) {
-          const isFull = fullSet.has(`${lang}|${theme}`);
-          const statesForPair = isFull
-            ? selectedStates
-            : selectedStates.filter((st) => st.label.startsWith('kit_'));
-          if (statesForPair.length === 0) continue;
-          for (const st of statesForPair) {
-            await page.evaluate(
-              ({ theme, lang, patch }) => {
-                window.__riverlineTest.setState({
-                  ...patch,
-                  theme,
-                  lang,
-                  motion: 'reduced',
-                });
-              },
-              { theme, lang, patch: st.patch },
-            );
-            await waitForSettled(page);
-
-            const expectedDir = lang === 'he' ? 'rtl' : 'ltr';
-            const domCheck = await page.evaluate(() => ({
-              dir: document.documentElement.dir,
-              theme: document.documentElement.dataset.theme,
-              lang: document.documentElement.lang,
-            }));
-            const defects = await page.evaluate(auditFn);
-            if (domCheck.dir !== expectedDir || domCheck.theme !== theme || domCheck.lang !== lang) {
-              defects.push({ kind: 'dom-attr-mismatch', expected: { expectedDir, theme, lang }, domCheck });
-            }
-
-            checkedStates++;
-            if (defects.length > 0) {
-              failures.push({
-                scope: `${vp.width}x${vp.height} ${theme} ${lang} ${st.label}`,
-                defects,
-              });
-            }
-          }
-        }
       }
 
       await page.close();
     }
+
+    const sweepArgs = parseSweepArgs();
+    await sweep({
+      browser,
+      url: preview.url,
+      combos: sweepCombos(selectedStates, sweepArgs),
+      jobs: sweepArgs.jobs,
+      pageErrors,
+      visit: async (page, { vp, theme, lang }, st) => {
+        const expectedDir = lang === 'he' ? 'rtl' : 'ltr';
+        const domCheck = await page.evaluate(() => ({
+          dir: document.documentElement.dir,
+          theme: document.documentElement.dataset.theme,
+          lang: document.documentElement.lang,
+        }));
+        const defects = await page.evaluate(auditFn);
+        if (domCheck.dir !== expectedDir || domCheck.theme !== theme || domCheck.lang !== lang) {
+          defects.push({ kind: 'dom-attr-mismatch', expected: { expectedDir, theme, lang }, domCheck });
+        }
+
+        checkedStates++;
+        if (defects.length > 0) {
+          failures.push({ scope: `${vp.width}x${vp.height} ${theme} ${lang} ${st.label}`, defects });
+        }
+      },
+    });
   } finally {
     await browser.close();
     await preview.close();
