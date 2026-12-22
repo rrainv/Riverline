@@ -17,6 +17,8 @@ export interface MultiwayOpponent {
   readonly streetPutBb?: number;
   /** Facing a raise: made the bet that was raised. */
   readonly hasBet?: boolean;
+  /** Facing a re-raise: made an earlier raise on this street. */
+  readonly hasRaised?: boolean;
   /** Chips put in on earlier streets; needed to split side pots when someone is already all-in. */
   readonly priorBb?: number;
 }
@@ -25,13 +27,17 @@ export type MultiwayFacing =
   | { readonly kind: 'none' }
   | { readonly kind: 'bet'; readonly betBb: number; readonly bettorId: string }
   | {
-      /** One bet and one raise on this street. `toBb` is the raise's total, `betBb` the bet it raised. */
+      /** A raised bet on this street. `toBb` is the last raise's total, `betBb` what it raised. */
       readonly kind: 'raise';
       readonly toBb: number;
       readonly betBb: number;
       readonly raiserId: string;
       /** What hero already put in on this street; it is spent and not part of any option. */
       readonly heroPutBb: number;
+      /** The raise hero faces is itself a raise of a raise. */
+      readonly reraise?: boolean;
+      /** How much `betBb` went up by when it was made; a smaller all-in raise does not reopen the raising. */
+      readonly betRaiseByBb?: number;
     };
 
 export interface MultiwayDecisionInput {
@@ -253,7 +259,7 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
   });
   const potNow = input.potBb + putNow.reduce((sum, chips) => sum + chips, heroPut);
   // A short all-in does not reopen the raising for a player who already bet.
-  const reopened = !(facing.kind === 'raise' && heroPut > 0 && facing.toBb - facing.betBb < facing.betBb);
+  const reopened = !(facing.kind === 'raise' && heroPut > 0 && facing.toBb - facing.betBb < (facing.betRaiseByBb ?? facing.betBb));
   const canRaise = facing.kind !== 'none' && reopened && heroStack > current && stacks.some((s) => s > current);
   const raiseTos = canRaise
     ? [
@@ -291,6 +297,9 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
           return poolIdx[Math.floor(rand() * poolIdx.length)]!;
         };
         if (facing.kind === 'raise' && i === bettorIndex) {
+          // A second raise is taken to be value only: the profiles say nothing about re-raise bluffs.
+          idx = from(r.raisePool, facing.reraise ? [] : r.raiseBluffPool);
+        } else if (facing.kind === 'raise' && r.opponent.hasRaised) {
           idx = from(r.raisePool, r.raiseBluffPool);
         } else if ((facing.kind === 'bet' && i === bettorIndex) || (facing.kind === 'raise' && r.opponent.hasBet)) {
           idx = from(r.bettingPool, r.bluffPool);

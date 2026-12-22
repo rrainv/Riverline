@@ -199,6 +199,9 @@ export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
       <p className={styles.note}>
         {t(spot.request.kind === 'preflop' ? 'review.multiway.assumePreflop' : 'review.multiway.assumePostflop')}
       </p>
+      {spot.request.kind === 'postflop' && spot.request.input.facing.kind === 'raise' && spot.request.input.facing.reraise && (
+        <p className={styles.note}>{t('review.multiway.assumeReraise')}</p>
+      )}
     </section>
   );
 }
