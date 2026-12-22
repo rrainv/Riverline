@@ -135,6 +135,19 @@ The earlier "1 to 3 minutes" was taken with another solve running. Flop iteratio
 
 In the desktop app (2026-12-23, release, one BTN against BB hand, button pressed as the hand opened): flop about 56 s, river under 1 s. The turn took about 30 s on the first run (read from CPU time, not timed on its own) and 1 s when Rust still held it. Once solved, flop, turn and river each answered in 0.1 s, and leaving Review mid-solve dropped the app's CPU to zero. Why the app's flop is slower than the benchmark's is not known (another board and ranges, or the app itself).
 
+### Flop speed, first pass (2026-12-23)
+
+The model was 97% of the flop time. A pass through the tree needs about nine leaf calls whose inputs are all fixed before the first one runs, so the solver now asks for them together and the app keeps several copies of the model to answer side by side (`model_workers` in `src-tauri/src/onnx_slot.rs`: 5 copies on 3 threads each on this machine). Strategies are byte-identical to the old build on golden flops 0, 1, 3 and 7.
+
+| Flop 0, 150 iterations | Median of 5 runs | Peak memory |
+|---|---|---|
+| Old: 1 copy, 8 threads | 26.5 s | 170 MB |
+| 3 copies, 4 threads | 20.2 s | 300 MB |
+| 5 copies, 3 threads (chosen) | 18.5 s | 430 MB |
+| 9 copies, 2 threads | 17.3 s | 680 MB |
+
+Another test suite was running on one core and timings moved a lot between runs (the old build 26 to 35 s), so runs were alternated. In the desktop app the same hand's flop went from about 56 s to about 38 s (one run each); the turn took about 37 s on that run, river under 1 s. Only this machine is measured.
+
 ## 4. Rules
 
 - Never mix pre-`F5` and post-`F5` labels in one training run.

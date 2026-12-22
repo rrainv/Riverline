@@ -95,6 +95,12 @@ pub trait TurnCfvLeafOracle: Send + Sync {
     fn eval_turn_batch_scored(&self, features_flat: &[f32], batch_size: usize) -> Result<OracleOutput, String> {
         Ok(OracleOutput { cfvs: self.eval_turn_batch(features_flat, batch_size)?, ood: None })
     }
+
+    /// Several independent batches of `batch_size` rows each, answered in order. An implementation
+    /// may run them side by side; every batch must still be evaluated on its own.
+    fn eval_turn_batches_scored(&self, batches: &[Vec<f32>], batch_size: usize) -> Result<Vec<OracleOutput>, String> {
+        batches.iter().map(|b| self.eval_turn_batch_scored(b, batch_size)).collect()
+    }
 }
 
 /// Result of one batched oracle call.
@@ -137,6 +143,8 @@ pub struct FlopNeuralStats {
 }
 
 struct LeafCacheEntry {
+    /// Set until the pass that asked for these values has read them.
+    fresh: bool,
     oop_snap: Vec<f64>,
     ip_snap: Vec<f64>,
     /// `[n_turns, 2652]` raw oracle output.
@@ -207,7 +215,6 @@ pub struct FlopNeuralSolverCore {
     cum_strat: Vec<Vec<f64>>,
     sigma: Vec<Vec<f64>>,
     iteration: u32,
-    batch_buf: Vec<f32>,
     leaf_cache: Vec<Option<LeafCacheEntry>>,
     leaf_tol: f64,
     trained_box: Option<TrainedBox>,
@@ -434,7 +441,6 @@ impl FlopNeuralSolverCore {
             }
         }
 
-        let batch_buf = vec![0.0f32; turn_caches.len() * TURN_CFV_INPUT_DIM];
         let leaf_cache: Vec<Option<LeafCacheEntry>> = (0..nodes.len()).map(|_| None).collect();
 
         Self {
@@ -462,7 +468,6 @@ impl FlopNeuralSolverCore {
             cum_strat,
             sigma,
             iteration: 0,
-            batch_buf,
             leaf_cache,
             leaf_tol: 0.0,
             trained_box: None,
@@ -717,24 +722,13 @@ impl FlopNeuralSolverCore {
         }
     }
 
-    /// Evaluates a non-all-in flop showdown leaf by batching all 49 turn cards into one
-    /// Builds the `[n_turns, 2711]` features for one leaf and calls the oracle once.
-    fn refresh_leaf(
-        &mut self,
-        node_id: usize,
-        oop_reach: &[f64],
-        ip_reach: &[f64],
-        oracle: &dyn TurnCfvLeafOracle,
-    ) -> Result<(), String> {
+    /// The `[n_turns, 2711]` network input for one non-all-in flop showdown leaf: every distinct
+    /// turn card in one batch.
+    fn leaf_features(&self, node_id: usize, oop_reach: &[f64], ip_reach: &[f64]) -> Vec<f32> {
         let commit = self.nodes[node_id].invest0;
         let pot_at_turn = self.pot_bb + commit * 2.0;
         let rem_stack = (self.eff_stack_bb - commit).max(0.0);
         let spr = rem_stack / pot_at_turn.max(1e-6);
-        if let Some(bx) = self.trained_box {
-            if pot_at_turn < bx.pot_min || pot_at_turn > bx.pot_max || spr < bx.spr_min || spr > bx.spr_max {
-                self.stats.out_of_box_refreshes += 1;
-            }
-        }
         let spr_f = spr as f32;
         let s0 = (1.0f32 + spr_f).ln();
         let s1 = 1.0f32 / (1.0f32 + spr_f);
@@ -745,18 +739,12 @@ impl FlopNeuralSolverCore {
         } else {
             (0.0f32, 0.0f32)
         };
-        // Runtime symmetry guard (F4): if reaches ever diverge across a symmetry orbit,
-        // fall back cleanly to evaluating all 49 turn cards independently.
-        if !self.sym_combo_maps.is_empty() && !self.reaches_are_symmetric(oop_reach, ip_reach) {
-            self.stats.symmetry_fallbacks += 1;
-            self.disable_turn_collapse();
-        }
         let n_unique = self.unique_turn_indices.len();
-        self.batch_buf[..n_unique * TURN_CFV_INPUT_DIM].fill(0.0);
+        let mut buf = vec![0.0f32; n_unique * TURN_CFV_INPUT_DIM];
 
         for (u_idx, &tc_idx) in self.unique_turn_indices.iter().enumerate() {
             let tc = &self.turn_caches[tc_idx];
-            let row = &mut self.batch_buf[u_idx * TURN_CFV_INPUT_DIM..(u_idx + 1) * TURN_CFV_INPUT_DIM];
+            let row = &mut buf[u_idx * TURN_CFV_INPUT_DIM..(u_idx + 1) * TURN_CFV_INPUT_DIM];
             let mut oop_sum = 0.0f64;
             let mut ip_sum = 0.0f64;
             for &fi in &tc.live_flop_indices {
@@ -803,10 +791,26 @@ impl FlopNeuralSolverCore {
             row[sc_off + 6] = tc.max_suit_frac;
         }
 
-        let out = oracle.eval_turn_batch_scored(
-            &self.batch_buf[..n_unique * TURN_CFV_INPUT_DIM],
-            n_unique,
-        )?;
+        buf
+    }
+
+    /// Checks one oracle answer, counts it and keeps it as the leaf's values.
+    fn store_leaf(
+        &mut self,
+        node_id: usize,
+        oop_reach: &[f64],
+        ip_reach: &[f64],
+        out: OracleOutput,
+    ) -> Result<(), String> {
+        let commit = self.nodes[node_id].invest0;
+        let pot_at_turn = self.pot_bb + commit * 2.0;
+        let spr = (self.eff_stack_bb - commit).max(0.0) / pot_at_turn.max(1e-6);
+        if let Some(bx) = self.trained_box {
+            if pot_at_turn < bx.pot_min || pot_at_turn > bx.pot_max || spr < bx.spr_min || spr > bx.spr_max {
+                self.stats.out_of_box_refreshes += 1;
+            }
+        }
+        let n_unique = self.unique_turn_indices.len();
         if out.cfvs.len() < n_unique * TURN_CFV_OUTPUT_DIM {
             return Err(format!(
                 "Turn oracle returned {} floats, expected {}",
@@ -835,32 +839,128 @@ impl FlopNeuralSolverCore {
             oop_snap: oop_reach.to_vec(),
             ip_snap: ip_reach.to_vec(),
             preds: out.cfvs,
+            fresh: true,
         });
         Ok(())
     }
 
-    /// Values one neural turn leaf for `traverser`. The oracle is called at most once per leaf
-    /// and reach state: its output covers both players, so both traversers share it, and with a
-    /// positive tolerance a leaf is re-evaluated only when its reaches moved enough.
+    /// Regret matching: the node's current strategy.
+    fn fill_sigma(&mut self, node_id: usize) {
+        let r = self.r_flop;
+        let na = self.nodes[node_id].action_next.len();
+        let reg = &self.regrets[node_id];
+        let sig = &mut self.sigma[node_id];
+        let uniform = 1.0 / (na as f64);
+        for i in 0..r {
+            let mut pos_sum = 0.0;
+            for a in 0..na {
+                let v = reg[a * r + i];
+                if v > 0.0 {
+                    pos_sum += v;
+                }
+            }
+            if pos_sum <= 0.0 {
+                for a in 0..na {
+                    sig[a * r + i] = uniform;
+                }
+            } else {
+                let inv = 1.0 / pos_sum;
+                for a in 0..na {
+                    let v = reg[a * r + i];
+                    sig[a * r + i] = if v > 0.0 { v * inv } else { 0.0 };
+                }
+            }
+        }
+    }
+
+    fn leaf_is_current(&self, node_id: usize, oop_reach: &[f64], ip_reach: &[f64]) -> bool {
+        self.leaf_cache[node_id].as_ref().is_some_and(|e| {
+            rel_l1(oop_reach, &e.oop_snap) <= self.leaf_tol && rel_l1(ip_reach, &e.ip_snap) <= self.leaf_tol
+        })
+    }
+
+    /// The neural leaves this pass will reach, with the reach of both players at each, when the
+    /// stored values no longer match. A pass reads each node's strategy before it changes that
+    /// node's regrets, so these are exactly the inputs the pass itself would compute.
+    fn collect_stale_leaves(
+        &mut self,
+        node_id: usize,
+        traverser: u8,
+        oop_reach: &[f64],
+        ip_reach: &[f64],
+        out: &mut Vec<(usize, Vec<f64>, Vec<f64>)>,
+    ) {
+        let node = &self.nodes[node_id];
+        if node.is_terminal {
+            let neural = node.terminal_reason != 0 && (self.eff_stack_bb - node.invest0).max(0.0) > 0.05;
+            if neural && !self.leaf_is_current(node_id, oop_reach, ip_reach) {
+                out.push((node_id, oop_reach.to_vec(), ip_reach.to_vec()));
+            }
+            return;
+        }
+        let player = node.player;
+        let children = node.action_next.clone();
+        self.fill_sigma(node_id);
+        let r = self.r_flop;
+        for (a, child) in children.into_iter().enumerate() {
+            let oop_acts = (player == traverser) == (traverser == 0);
+            let acting = if oop_acts { oop_reach } else { ip_reach };
+            let next: Vec<f64> = (0..r).map(|i| acting[i] * self.sigma[node_id][a * r + i]).collect();
+            if oop_acts {
+                self.collect_stale_leaves(child, traverser, &next, ip_reach, out);
+            } else {
+                self.collect_stale_leaves(child, traverser, oop_reach, &next, out);
+            }
+        }
+    }
+
+    /// Asks the oracle for every leaf of the coming pass at once, so it can work on them together.
+    fn refresh_leaves(
+        &mut self,
+        traverser: u8,
+        oop_reach: &[f64],
+        ip_reach: &[f64],
+        oracle: &dyn TurnCfvLeafOracle,
+    ) -> Result<(), String> {
+        let mut stale = Vec::new();
+        self.collect_stale_leaves(0, traverser, oop_reach, ip_reach, &mut stale);
+        if stale.is_empty() {
+            return Ok(());
+        }
+        // Runtime symmetry guard (F4): if reaches ever diverge across a symmetry orbit,
+        // fall back cleanly to evaluating all 49 turn cards independently.
+        if !self.sym_combo_maps.is_empty()
+            && stale.iter().any(|(_, oop, ip)| !self.reaches_are_symmetric(oop, ip))
+        {
+            self.stats.symmetry_fallbacks += 1;
+            self.disable_turn_collapse();
+        }
+        let batches: Vec<Vec<f32>> = stale.iter().map(|(id, oop, ip)| self.leaf_features(*id, oop, ip)).collect();
+        let outputs = oracle.eval_turn_batches_scored(&batches, self.unique_turn_indices.len())?;
+        if outputs.len() != stale.len() {
+            return Err(format!("Turn oracle answered {} of {} batches", outputs.len(), stale.len()));
+        }
+        for ((id, oop, ip), out) in stale.into_iter().zip(outputs) {
+            self.store_leaf(id, &oop, &ip, out)?;
+        }
+        Ok(())
+    }
+
+    /// Values one neural turn leaf for `traverser` from the answer `refresh_leaves` stored for
+    /// this pass. The oracle's output covers both players, and with a positive tolerance a leaf is
+    /// only re-evaluated when its reaches moved enough.
     fn eval_neural_turn_leaf(
         &mut self,
         node_id: usize,
         traverser: u8,
         oop_reach: &[f64],
         ip_reach: &[f64],
-        oracle: &dyn TurnCfvLeafOracle,
         out_cfv: &mut [f64],
     ) -> Result<(), String> {
-        let reuse = match &self.leaf_cache[node_id] {
-            Some(e) => {
-                rel_l1(oop_reach, &e.oop_snap) <= self.leaf_tol && rel_l1(ip_reach, &e.ip_snap) <= self.leaf_tol
-            }
-            None => false,
-        };
-        if reuse {
-            self.stats.cache_hits += 1;
-        } else {
-            self.refresh_leaf(node_id, oop_reach, ip_reach, oracle)?;
+        match &mut self.leaf_cache[node_id] {
+            Some(e) if e.fresh => e.fresh = false,
+            Some(_) => self.stats.cache_hits += 1,
+            None => return Err("leaf cache missing".to_string()),
         }
 
         let commit = self.nodes[node_id].invest0;
@@ -985,7 +1085,6 @@ impl FlopNeuralSolverCore {
         pos_disc: f64,
         neg_disc: f64,
         strat_weight: f64,
-        oracle: &dyn TurnCfvLeafOracle,
         out_cfv: &mut [f64],
     ) -> Result<(), String> {
         let node = self.nodes[node_id].clone();
@@ -1001,36 +1100,12 @@ impl FlopNeuralSolverCore {
                 self.eval_all_in_leaf(&node, opp, out_cfv);
                 return Ok(());
             }
-            return self.eval_neural_turn_leaf(node_id, traverser, oop_reach, ip_reach, oracle, out_cfv);
+            return self.eval_neural_turn_leaf(node_id, traverser, oop_reach, ip_reach, out_cfv);
         }
 
         let r = self.r_flop;
         let na = node.action_next.len();
-        {
-            let reg = &self.regrets[node_id];
-            let sig = &mut self.sigma[node_id];
-            let uniform = 1.0 / (na as f64);
-            for i in 0..r {
-                let mut pos_sum = 0.0;
-                for a in 0..na {
-                    let v = reg[a * r + i];
-                    if v > 0.0 {
-                        pos_sum += v;
-                    }
-                }
-                if pos_sum <= 0.0 {
-                    for a in 0..na {
-                        sig[a * r + i] = uniform;
-                    }
-                } else {
-                    let inv = 1.0 / pos_sum;
-                    for a in 0..na {
-                        let v = reg[a * r + i];
-                        sig[a * r + i] = if v > 0.0 { v * inv } else { 0.0 };
-                    }
-                }
-            }
-        }
+        self.fill_sigma(node_id);
 
         let sig_copy = self.sigma[node_id].clone();
         out_cfv.fill(0.0);
@@ -1048,9 +1123,9 @@ impl FlopNeuralSolverCore {
                 }
                 let child_id = node.action_next[a];
                 if traverser == 0 {
-                    self.traverse(child_id, traverser, &next_own, ip_reach, pos_disc, neg_disc, strat_weight, oracle, &mut action_cfvs[a])?;
+                    self.traverse(child_id, traverser, &next_own, ip_reach, pos_disc, neg_disc, strat_weight, &mut action_cfvs[a])?;
                 } else {
-                    self.traverse(child_id, traverser, oop_reach, &next_own, pos_disc, neg_disc, strat_weight, oracle, &mut action_cfvs[a])?;
+                    self.traverse(child_id, traverser, oop_reach, &next_own, pos_disc, neg_disc, strat_weight, &mut action_cfvs[a])?;
                 }
                 for i in 0..r {
                     out_cfv[i] += sig_copy[base + i] * action_cfvs[a][i];
@@ -1076,9 +1151,9 @@ impl FlopNeuralSolverCore {
                 }
                 let child_id = node.action_next[a];
                 if traverser == 0 {
-                    self.traverse(child_id, traverser, oop_reach, &next_opp, pos_disc, neg_disc, strat_weight, oracle, &mut child_cfv)?;
+                    self.traverse(child_id, traverser, oop_reach, &next_opp, pos_disc, neg_disc, strat_weight, &mut child_cfv)?;
                 } else {
-                    self.traverse(child_id, traverser, &next_opp, ip_reach, pos_disc, neg_disc, strat_weight, oracle, &mut child_cfv)?;
+                    self.traverse(child_id, traverser, &next_opp, ip_reach, pos_disc, neg_disc, strat_weight, &mut child_cfv)?;
                 }
                 for i in 0..r {
                     out_cfv[i] += child_cfv[i];
@@ -1133,9 +1208,11 @@ impl FlopNeuralSolverCore {
             };
             // Telescoped DCFR average-strategy weight (`t^gamma`) matching `turn.rs`/`river.rs` (F5).
             let strat_w = t.powf(self.gamma);
-            self.traverse(0, 0, &oop_p, &ip_p, pos_disc, neg_disc, strat_w, oracle, &mut cfv)?;
+            self.refresh_leaves(0, &oop_p, &ip_p, oracle)?;
+            self.traverse(0, 0, &oop_p, &ip_p, pos_disc, neg_disc, strat_w, &mut cfv)?;
             let ev_oop = self.root_value(0, &cfv);
-            self.traverse(0, 1, &oop_p, &ip_p, pos_disc, neg_disc, strat_w, oracle, &mut cfv)?;
+            self.refresh_leaves(1, &oop_p, &ip_p, oracle)?;
+            self.traverse(0, 1, &oop_p, &ip_p, pos_disc, neg_disc, strat_w, &mut cfv)?;
             let ev_ip = self.root_value(1, &cfv);
             self.ev_window.push((ev_oop, ev_ip));
             if self.ev_window.len() > EV_WINDOW {
@@ -1576,7 +1653,8 @@ mod tests {
             .iter()
             .position(|nd| nd.is_terminal && nd.terminal_reason == 1 && nd.invest0 == 0.0)
             .expect("check-check leaf");
-        s.eval_neural_turn_leaf(cc_node, 0, &oop, &ip, &UniformZeroSumOracle, &mut out)
+        s.refresh_leaves(0, &oop, &ip, &UniformZeroSumOracle).unwrap();
+        s.eval_neural_turn_leaf(cc_node, 0, &oop, &ip, &mut out)
             .unwrap();
         for i in 0..n {
             let mut valid_opp = 0.0;
@@ -1682,5 +1760,50 @@ mod tests {
             max_diff = max_diff.max((a[i] - b[i]).abs());
         }
         assert!(max_diff < 1e-12, "collapsed vs uncollapsed drifted by {max_diff}");
+    }
+
+    #[test]
+    fn leaf_batches_answered_out_of_order_give_the_same_solve() {
+        // An oracle may work on a pass's leaves side by side, finishing in any order, as long as
+        // the answers come back in the order asked.
+        struct Backwards(CountingOracle);
+        impl TurnCfvLeafOracle for Backwards {
+            fn eval_turn_batch(&self, f: &[f32], batch_size: usize) -> Result<Vec<f32>, String> {
+                self.0.eval_turn_batch(f, batch_size)
+            }
+            fn eval_turn_batches_scored(&self, batches: &[Vec<f32>], rows: usize) -> Result<Vec<OracleOutput>, String> {
+                let mut out: Vec<OracleOutput> = batches
+                    .iter()
+                    .rev()
+                    .map(|b| self.eval_turn_batch_scored(b, rows))
+                    .collect::<Result<_, _>>()?;
+                out.reverse();
+                Ok(out)
+            }
+        }
+        let board = [48u8, 28u8, 8u8];
+        let mut fc0 = Vec::new();
+        let mut fc1 = Vec::new();
+        for c0 in 36..52u8 {
+            for c1 in (c0 + 1)..52u8 {
+                if board.contains(&c0) || board.contains(&c1) { continue; }
+                fc0.push(c0);
+                fc1.push(c1);
+            }
+        }
+        let n = fc0.len();
+        let prior = vec![1.0 / (n as f64); n];
+        let nodes = build_street_tree(10.0, 50.0, &[0.33, 0.75], &[1.0], 1, true);
+        let solve = |oracle: &dyn TurnCfvLeafOracle| {
+            let mut solver = FlopNeuralSolverCore::new(
+                board, 10.0, 50.0, 0.0, 0.0, fc0.clone(), fc1.clone(), prior.clone(), prior.clone(), nodes.clone(),
+            );
+            solver.step_iterations(8, oracle).unwrap();
+            (solver.avg_strategy_for_node(0), solver.stats.oracle_calls, solver.stats.cache_hits)
+        };
+        let in_order = solve(&CountingOracle::new());
+        let backwards = solve(&Backwards(CountingOracle::new()));
+        assert_eq!(in_order, backwards);
+        assert_eq!(in_order.2, 0, "a leaf asked for in this pass is not a cache hit");
     }
 }

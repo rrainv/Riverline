@@ -291,10 +291,24 @@ fn ort_environment() -> Result<&'static ort::environment::Environment, String> {
     Ok(ORT_ENV.get_or_init(|| env))
 }
 
+/// How many copies of the model to keep for side by side calls, and the threads each one uses.
+///
+/// Measured on a 22-thread laptop, one flop solve: 1 copy on 8 threads 26.5 s and 170 MB peak,
+/// 3 on 4 threads 20 s and 300 MB, 5 on 3 threads 18.5 s and 430 MB, 9 on 2 threads 17 s and
+/// 680 MB. The answers are identical in every case. Other machines are not measured.
+#[cfg(feature = "ort-runtime")]
+fn model_workers(cores: usize) -> (usize, usize) {
+    let workers = (cores / 4).clamp(1, 5);
+    let threads = if workers == 1 { cores.clamp(1, 8) } else { (cores / workers).clamp(1, 3) };
+    (workers, threads)
+}
+
 #[cfg(feature = "ort-runtime")]
 pub struct TractTurnOracle {
     model_name: String,
-    session: std::sync::Mutex<ort::session::Session>,
+    /// One session per worker (see `model_workers`). A flop pass asks for about nine leaves at
+    /// once, and several side by side finish sooner than one after another on more threads.
+    sessions: Vec<std::sync::Mutex<ort::session::Session>>,
     metadata: Option<ModelMetadata>,
     has_ood_output: bool,
 }
@@ -309,27 +323,33 @@ impl TractTurnOracle {
         metadata: Option<ModelMetadata>,
     ) -> Result<Self, String> {
         let env = ort_environment()?;
-        let threads = std::thread::available_parallelism()
-            .map(|n| n.get().min(8))
-            .unwrap_or(4);
-        let session = ort::session::Session::builder(env)
-            .map_err(|e| format!("Failed to create ORT session builder: {e}"))?
-            // All graph optimisations (fusions, constant folding, layout), one sequential
-            // inter-op lane so ORT's pools do not compete with the solver's own threads.
-            .with_optimization_level(ort::session::builder::GraphOptimizationLevel::All)
-            .map_err(|e| format!("Failed to configure ORT graph optimisation: {e}"))?
-            .with_parallel_execution(false)
-            .map_err(|e| format!("Failed to configure ORT execution mode: {e}"))?
-            .with_inter_threads(1)
-            .map_err(|e| format!("Failed to configure ORT threads: {e}"))?
-            .with_intra_threads(threads)
-            .map_err(|e| format!("Failed to configure ORT threads: {e}"))?
-            .commit_from_memory(onnx_bytes)
-            .map_err(|e| format!("Failed to load ONNX graph in ORT: {e}"))?;
+        let (workers, threads) = model_workers(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4));
+        // Weights laid out for the kernels once and shared, so a copy costs less memory.
+        let shared = ort::session::builder::PrepackedWeights::new();
+        let mut sessions = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let session = ort::session::Session::builder(env)
+                .map_err(|e| format!("Failed to create ORT session builder: {e}"))?
+                // All graph optimisations (fusions, constant folding, layout), one sequential
+                // inter-op lane so ORT's pools do not compete with the solver's own threads.
+                .with_optimization_level(ort::session::builder::GraphOptimizationLevel::All)
+                .map_err(|e| format!("Failed to configure ORT graph optimisation: {e}"))?
+                .with_parallel_execution(false)
+                .map_err(|e| format!("Failed to configure ORT execution mode: {e}"))?
+                .with_inter_threads(1)
+                .map_err(|e| format!("Failed to configure ORT threads: {e}"))?
+                .with_intra_threads(threads)
+                .map_err(|e| format!("Failed to configure ORT threads: {e}"))?
+                .with_prepacked_weights(&shared)
+                .map_err(|e| format!("Failed to share ORT weights: {e}"))?
+                .commit_from_memory(onnx_bytes)
+                .map_err(|e| format!("Failed to load ONNX graph in ORT: {e}"))?;
+            sessions.push(std::sync::Mutex::new(session));
+        }
 
         let mut oracle = Self {
             model_name,
-            session: std::sync::Mutex::new(session),
+            sessions,
             metadata,
             has_ood_output: false,
         };
@@ -395,6 +415,15 @@ impl TractTurnOracle {
     }
 
     fn run_batch(&self, features_flat: &[f32], batch_size: usize) -> Result<(Vec<f32>, Option<Vec<f32>>), String> {
+        self.run_batch_on(0, features_flat, batch_size)
+    }
+
+    fn run_batch_on(
+        &self,
+        worker: usize,
+        features_flat: &[f32],
+        batch_size: usize,
+    ) -> Result<(Vec<f32>, Option<Vec<f32>>), String> {
         if features_flat.len() != batch_size * TURN_CFV_INPUT_DIM {
             return Err(format!(
                 "Invalid feature buffer length: expected {}, got {}",
@@ -408,8 +437,7 @@ impl TractTurnOracle {
         ))
         .map_err(|e| format!("Failed to build ORT input tensor: {e}"))?;
 
-        let mut sess = self
-            .session
+        let mut sess = self.sessions[worker]
             .lock()
             .map_err(|_| "ORT session mutex poisoned".to_string())?;
         let outputs = sess
@@ -445,6 +473,28 @@ impl TurnCfvLeafOracle for TractTurnOracle {
     fn eval_turn_batch_scored(&self, features_flat: &[f32], batch_size: usize) -> Result<OracleOutput, String> {
         let (cfvs, ood) = self.run_batch(features_flat, batch_size)?;
         Ok(OracleOutput { cfvs, ood })
+    }
+
+    fn eval_turn_batches_scored(&self, batches: &[Vec<f32>], batch_size: usize) -> Result<Vec<OracleOutput>, String> {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let done: Vec<std::sync::OnceLock<Result<OracleOutput, String>>> =
+            batches.iter().map(|_| std::sync::OnceLock::new()).collect();
+        std::thread::scope(|scope| {
+            for worker in 0..self.sessions.len().min(batches.len()) {
+                let (next, done) = (&next, &done);
+                scope.spawn(move || loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(batch) = batches.get(i) else { break };
+                    let _ = done[i].set(
+                        self.run_batch_on(worker, batch, batch_size)
+                            .map(|(cfvs, ood)| OracleOutput { cfvs, ood }),
+                    );
+                });
+            }
+        });
+        done.into_iter()
+            .map(|slot| slot.into_inner().unwrap_or_else(|| Err("A model worker stopped early".to_string())))
+            .collect()
     }
 }
 
