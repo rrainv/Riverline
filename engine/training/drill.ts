@@ -58,6 +58,43 @@ function pickRandomCardsForHandClass(
   return chosen.cards;
 }
 
+/** Whether the solved tables open this hand, first in, at least half the time. */
+function opensFirstIn(
+  tableSize: StrategyTableSize,
+  stackDepthBb: StrategyStackDepthBb,
+  position: string,
+  handClass: string,
+): boolean {
+  const seats = positionsForTableSize(tableSize);
+  const index = seats.indexOf(position);
+  const [first, second] = getHoldemCombosForHandClass(handClass)[0]!.cards;
+  const verdict = buildPreflopVerdict({
+    actions: seats.slice(0, index + 1).map((positionLabel) => ({ positionLabel, type: 'fold' as const })),
+    decisionIndex: index,
+    seatCount: tableSize,
+    stackBb: stackDepthBb,
+    heroCards: [first, second],
+    format: 'cash_norake',
+  });
+  return verdict.status !== 'ready' || verdict.mix.raise >= 0.5;
+}
+
+/** Facing a 3-bet you must have opened the hand, so a hand you would not open is swapped for one you would. */
+function openedHand(
+  tableSize: StrategyTableSize,
+  stackDepthBb: StrategyStackDepthBb,
+  position: string,
+  familyId: StrategyFamilyId,
+  handClass: string,
+  rand: () => number,
+): string {
+  const opens = (h: string) => opensFirstIn(tableSize, stackDepthBb, position, h);
+  if (opens(handClass)) return handClass;
+  let pool = getStrategyFamily(familyId).hands.map((h) => h.handClass).filter(opens);
+  if (pool.length === 0) pool = STRATEGY_FAMILIES.flatMap((f) => f.hands.map((h) => h.handClass)).filter(opens);
+  return pool.length ? pool[Math.floor(rand() * pool.length)]! : handClass;
+}
+
 function pickSeededSpot(
   request: TrainingDrillRequest,
   tableSize: StrategyTableSize,
@@ -161,6 +198,10 @@ function pickSeededSpot(
       const idx = Math.floor(rand() * Math.min(chosenFam.hands.length, 8));
       handClass = chosenFam.hands[idx]!.handClass;
     }
+  }
+
+  if (target === 'preflop_facing_3bet' && familyId) {
+    handClass = openedHand(tableSize, stackDepthBb, heroPosition, familyId, handClass, rand);
   }
 
   return {
