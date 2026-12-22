@@ -30,6 +30,8 @@ import { preflopVerdictForDecision } from '../../../domain/review/preflopBaselin
 import { cancelStreetBaseline, computeStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { unwrap } from '../../../domain/review/reviewHelpers';
 import { StreetBaselineSection } from './StreetBaselineSection';
+import { MultiwayBaselineSection } from './MultiwayBaselineSection';
+import { buildMultiwaySpot, isMultiwayDecision, type OpponentType } from '../../../domain/review/multiwayBaseline';
 import { PreflopBaselineSection } from './PreflopBaselineSection';
 import { navigateTo } from '../../../domain/shellState';
 import type { ExternalSolverSpotInput } from '../../../domain/solver';
@@ -295,6 +297,8 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const [selectedPresetProfileId, setSelectedPresetProfileId] = useState<string | null>(null);
   const [revealHindsightCards, setRevealHindsightCards] = useState(false);
   const [flopBaseline, setFlopBaseline] = useState<{ key: string; state: StreetBaselineState } | null>(null);
+  // Player types chosen for the multiway estimate, per hand. Not saved.
+  const [typesByHand, setTypesByHand] = useState<Record<string, Record<string, OpponentType>>>({});
   const flopBaselineRun = useRef(0);
   const activeNote = store.activeHeroNoteSignal.value;
   const [historyExpanded, setHistoryExpanded] = useState(false);
@@ -787,6 +791,18 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
       if (flopBaselineRun.current === run) setFlopBaseline({ key, state });
     });
   };
+  // Several players: the two-player solvers do not apply, so the options are priced against player types.
+  const decisionState = currentDecision
+    ? unwrap(store.engine.sync.projectReplayState(snap.replaySource, currentDecision.preActionFrameIndex), 'projectReplayState')
+    : null;
+  const multiwaySpot =
+    currentDecision &&
+    decisionState &&
+    isMultiwayDecision(decisionState, record.payload.recordedActions, record.payload.heroPlayerId)
+      ? buildMultiwaySpot(record.payload, currentDecision.actionMeta.seq, decisionState, typesByHand[record.objectId])
+      : null;
+  // A limped pot the sampler does not price keeps only the preflop baseline.
+  const showMultiway = Boolean(multiwaySpot && (currentDecision?.street !== 'preflop' || multiwaySpot.status === 'ready'));
   const cancelStreetBaselineRun = () => {
     flopBaselineRun.current += 1;
     cancelStreetBaseline();
@@ -1820,7 +1836,17 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                   <PreflopBaselineSection verdict={preflopVerdict} wipeKey={frameIndex} />
                 )}
 
-                {currentDecision &&
+                {currentDecision && multiwaySpot && showMultiway && (
+                  <MultiwayBaselineSection
+                    spot={multiwaySpot}
+                    decision={currentDecision.actionMeta}
+                    onType={(playerId, type) =>
+                      setTypesByHand((all) => ({ ...all, [record.objectId]: { ...all[record.objectId], [playerId]: type } }))
+                    }
+                  />
+                )}
+
+                {currentDecision && !showMultiway &&
                   (currentDecision.street === 'flop' ||
                     currentDecision.street === 'turn' ||
                     currentDecision.street === 'river') && (

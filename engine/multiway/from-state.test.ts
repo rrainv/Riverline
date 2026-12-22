@@ -31,7 +31,7 @@ describe('multiway input from a poker state, postflop', () => {
     if (r.kind !== 'postflop') throw new Error(r.kind);
     expect(r.input.potBb).toBe(9);
     expect(r.input.heroStackBb).toBe(90);
-    expect(r.input.betSizesBb).toEqual([3, 6, 9, 5]);
+    expect(r.input.betSizesBb).toEqual([3, 5, 6, 9]);
     expect(r.input.opponents.map((o) => o.stackBb)).toEqual([60, 120]);
     expect(evaluateMultiwayDecision({ ...r.input, samples: 500 }).options).toHaveLength(5);
   });

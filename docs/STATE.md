@@ -38,7 +38,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 Owner order `AL-6` (2026-12-22); no beta (`AL-4`). Release is "ready" by the four lines in `AL-5`.
 
 1. **Finish the review build:** flop verdicts per hand (`tools/flop_verdicts.py`), a smoke pass, the installer.
-2. **Multiway in Review** (`docs/plans/2026-12-22-multiway-review-slice.md`).
+2. **Multiway in Review** (`docs/plans/2026-12-22-multiway-review-slice.md`): built and checked on one three-way hand in the browser; the owner's review is next. Not covered: facing a raise, earlier all-ins, editing or saving player types. A recorded hand now shows each option's value against chosen types.
 3. **Wider flop trees**, then **speed**, then **explanations**.
 4. Also open: retire the preflop formula anchors; load the ladder on demand (BUG_INBOX 59); the realization check.
 

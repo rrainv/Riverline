@@ -335,3 +335,4 @@ export {
   type StreetSolve,
 } from './street-baseline';
 export type { ComboRange } from '../../engine';
+export * from './multiway';

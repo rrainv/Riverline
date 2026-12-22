@@ -29,6 +29,8 @@ export interface FromStateArgs {
   readonly profiles?: Readonly<Record<string, OpponentProfile>>;
   /** What each opponent did before the flop (see `preflopLinesOf`). */
   readonly preflopLines?: Readonly<Record<string, PreflopLine>>;
+  /** Price a postflop decision with one opponent left too, for hands that started multiway. */
+  readonly allowHeadsUp?: boolean;
   /** The size hero actually bet or raised to, so it is priced next to the standard ones. */
   readonly playedToBb?: number;
 }
@@ -47,7 +49,7 @@ export function multiwayFromState(args: FromStateArgs): MultiwayFromState {
 
 function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly PokerPlayerState[]): MultiwayFromState {
   const { state } = args;
-  if (others.length < 2) return unsupported('heads_up');
+  if (others.length < (args.allowHeadsUp ? 1 : 2)) return unsupported('heads_up');
   const startStack = (p: PokerPlayerState) => p.currentStackMilliBb + p.streetContributionMilliBb;
   // A player all-in before this street can only win part of the earlier pot, which is not tracked here.
   if ([hero, ...others].some((p) => startStack(p) <= 0)) return unsupported('earlier_all_in');
@@ -85,7 +87,7 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
       input: { ...base, facing: { kind: 'bet', betBb: bb(current), bettorId: state.lastAggressorPlayerId! } },
     };
   }
-  const sizes = [potBb / 3, (2 * potBb) / 3, potBb, ...(args.playedToBb ? [args.playedToBb] : [])];
+  const sizes = [potBb / 3, (2 * potBb) / 3, potBb, ...(args.playedToBb ? [args.playedToBb] : [])].sort((a, b) => a - b);
   return { kind: 'postflop', input: { ...base, facing: { kind: 'none' }, betSizesBb: sizes } };
 }
 
