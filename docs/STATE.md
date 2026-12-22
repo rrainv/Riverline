@@ -2,7 +2,7 @@
 
 A snapshot, not a log: what is true now and what is next. Keep it under about 8 KB; when something is finished, replace its line instead of appending. History up to 2026-12-20 is in `docs/archive/STATE_HISTORY_2026-11-14_to_2026-12-20.md`.
 
-**Last updated:** 2026-12-22. `main` at v0.3.0 (friends beta release candidate, tagged 2026-12-21 as a pre-release). No public release yet: GitHub releases (latest tag v0.2.35; v0.2.36 was never tagged) are the owner's audit builds.
+**Last updated:** 2026-12-22. `main` at v0.3.1 (tagged 2026-12-22 as a pre-release: solver verdicts and multiway in Review, sandbox and duplicate-save fixes). v0.3.0 and v0.3.1 are not promoted, so installed copies are not offered them; latest stable is v0.2.35. No public release yet.
 
 ## What is true now
 
