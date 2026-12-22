@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { StreetBaselineState } from '../../../domain/review/types';
+import type { StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { StreetBaselineSection } from './StreetBaselineSection';
 
 const host = document.createElement('div');
@@ -11,10 +11,10 @@ describe('the badge on a street baseline', () => {
   const state = {
     status: 'ready',
     street: 'turn',
-    options: [{ kind: 'check', amountBb: null, frequencyPct: 100 }],
+    options: [{ label: 'check', kind: 'check', amountBb: null, freqPct: 100 }],
     playedIndex: 0,
     playedPct: 100,
-    band: 'common',
+    band: 'close',
     sizeMatch: null,
     potBb: 9.5,
     effectiveStackBb: 95.5,
