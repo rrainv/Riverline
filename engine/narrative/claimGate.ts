@@ -28,6 +28,17 @@ export function evaluateClaimGate(facts: DecisionFacts): GatedClaim {
     });
   }
 
+  if (facts.mix) {
+    return deepFreeze({
+      strength: 'mix',
+      allowedToStatePreference: false,
+      evGapBb: evGap,
+      measuredErrorBb: err,
+      tier: facts.tier,
+      reasonCode: 'mix_band',
+    });
+  }
+
   if (!compared) {
     return deepFreeze({
       strength: 'insufficient',

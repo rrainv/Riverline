@@ -1,5 +1,6 @@
 import { deepFreeze } from '../freeze';
 import { evaluateClaimGate } from './claimGate';
+import { realizeMix } from './mix';
 import type {
   DecisionFacts,
   ExplanationCardModel,
@@ -69,6 +70,17 @@ export function realizeExplanationCard(
   const gapStr = bidiLtr(`${fmt2(claim.evGapBb)} bb`);
   const best = facts.bestAction ?? '';
   const chosen = facts.chosenAction;
+
+  if (claim.reasonCode === 'mix_band' && facts.mix) {
+    const said = realizeMix(facts, facts.mix, locale);
+    return deepFreeze({
+      strength: claim.strength,
+      tier: claim.tier,
+      layer1Rule: said.rule,
+      layer2Why: depth === 'concise' ? null : said.why,
+      layer3Example: depth === 'deep' ? said.sure : null,
+    });
+  }
 
   // --- Layer 1: Direct Rule / Verdict ---
   let layer1Rule = '';
