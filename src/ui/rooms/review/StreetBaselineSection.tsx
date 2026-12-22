@@ -167,7 +167,7 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
         {heading}
         <TierBadge
           tier="estimated"
-          detail={t(state.neuralStats ? 'review.baseline.street.derivation.neural' : 'review.baseline.street.derivation.exact')}
+          detail={t(street === 'flop' ? 'review.baseline.street.derivation.neural' : 'review.baseline.street.derivation.exact')}
         />
       </div>
       <p className={styles.spot}>

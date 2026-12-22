@@ -43,6 +43,7 @@ import {
   buildStarterSpotRecord,
   COUNTERFACTUAL_RANGE_TEMPLATES,
   deriveEffectivePotMilliBb,
+  netBbOf,
   isEquityResult,
   isWeightedResult,
   roundToTenth,
@@ -584,14 +585,11 @@ export function createReviewStore(options: CreateReviewStoreOptions = {}): Revie
     const unitLabel = snap.record.payload.unitLabel;
     const finalPotBb = roundToTenth(deriveEffectivePotMilliBb(finalState) / 1000);
     const heroFinalPlayer = finalState.players.find((p) => p.playerId === heroId);
-    const heroInvestedTotalBb = heroFinalPlayer
-      ? heroFinalPlayer.totalPotContributionMilliBb / 1000
-      : 0;
     const payoutMilliBb = finalState.terminal.payoutsMilliBbByPlayer[heroId] ?? 0;
     const wonPotBb = payoutMilliBb / 1000;
-    const actualNetBb = finalState.terminal.isTerminal
-      ? roundToTenth(wonPotBb - heroInvestedTotalBb)
-      : null;
+    const actualNetBb = netBbOf(finalState, heroId);
+    // What hero really put in: without a returned uncalled bet, which the stack already reflects.
+    const heroInvestedTotalBb = actualNetBb === null ? 0 : roundToTenth(wonPotBb - actualNetBb);
 
     if (!finalState.terminal.isTerminal) {
       luckChannel.cancel();

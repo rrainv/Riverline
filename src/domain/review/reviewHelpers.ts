@@ -687,16 +687,17 @@ export function buildCounterfactualRangeSpec(
   };
 }
 
+/**
+ * Chips a player won or lost in a finished hand, from their stack, so a returned uncalled bet and
+ * any deduction are counted. Null while the hand is not settled.
+ */
+export function netBbOf(state: PokerState, playerId: string): number | null {
+  const player = state.players.find((p) => p.playerId === playerId);
+  if (!state.terminal.isTerminal || !player) return null;
+  return roundToTenth((player.currentStackMilliBb - player.startingStackMilliBb) / 1000);
+}
+
 export function summarizeRecord(record: SavedHandRecord, isStarterSample: boolean): SavedLibraryItemSummary {
-  const hero = record.payload.pokerState.players.find(
-    (p) => p.playerId === record.payload.heroPlayerId,
-  );
-  const terminal = record.payload.pokerState.terminal;
-  let heroNetBb: number | null = null;
-  if (terminal.isTerminal && hero) {
-    const payout = terminal.payoutsMilliBbByPlayer[record.payload.heroPlayerId] ?? 0;
-    heroNetBb = roundToTenth((payout - hero.totalPotContributionMilliBb) / 1000);
-  }
   return {
     record,
     isStarterSample,
@@ -705,7 +706,7 @@ export function summarizeRecord(record: SavedHandRecord, isStarterSample: boolea
     board: [...record.payload.pokerState.board],
     heroPosition: record.payload.heroPositionLabel,
     actionCount: record.payload.recordedActions.length,
-    heroNetBb,
+    heroNetBb: netBbOf(record.payload.pokerState, record.payload.heroPlayerId),
   };
 }
 
