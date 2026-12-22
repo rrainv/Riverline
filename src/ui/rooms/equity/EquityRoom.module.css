@@ -126,7 +126,7 @@
   gap: var(--sp-1);
   padding: var(--sp-3);
   border-radius: var(--radius);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line2);
   background: var(--panel-bg);
   color: var(--text);
   font-family: var(--font);
