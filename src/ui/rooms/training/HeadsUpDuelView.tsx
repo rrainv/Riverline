@@ -11,7 +11,9 @@ import {
   bossRushProgressSignal,
   recordBossMatchResult,
 } from '../../../domain/training/bossRushStore';
+import { langSignal } from '../../../domain/appearance';
 import { playTableSound } from '../../../domain/audio/tableAudio';
+import { duelNote } from '../../../domain/training/teacherJudge';
 import type { DuelBotStyleId, HandCategory } from '../../../engine-api';
 import { formatNumber, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
@@ -21,7 +23,6 @@ import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
 import { FeltTable, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
 import { HistoryRail, type HistoryStreetGroup } from '../../kit/history-rail/HistoryRail';
-import { TeacherCallout } from '../../kit/lamp/Lamp';
 import { TeacherStrip } from '../../kit/teacher-strip/TeacherStrip';
 import {
   OptionTickets,
@@ -381,7 +382,14 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
     ? live.pokerState.players.reduce((sum, p) => sum + p.totalPotContributionMilliBb, 0)
     : live.pokerState.potMilliBb;
   const potBb = Math.round((rawPotMilliBb / 1000) * 10) / 10;
-  const potDisplay = formatNumber(potBb, { maximumFractionDigits: 1 });
+  // One note a hand, about a decision worth it; the strip at the top carries it.
+  const teacherNote = live.pokerState.terminal.isTerminal
+    ? duelNote(
+        live.pokerState,
+        [live.heroCards[0], live.heroCards[1]],
+        langSignal.value,
+      )
+    : null;
 
   const isShowdown =
     live.pokerState.terminal.isTerminal && live.pokerState.terminal.reason === 'showdown';
@@ -749,52 +757,17 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                 `המשחק הסתיים (${signedNet} נטו על פני ${live.totalHands} ידיים). בדוק את הידיים המרכזיות מימין או התחל משחק חדש.`,
               )
             : live.pokerState.terminal.isTerminal
-            ? (() => {
-                const street = live.pokerState.street;
-                if (heroPlayer.folded && street === 'preflop' && potBb <= 4) {
-                  return loc(
-                    `Clean preflop fold. Save your chips for stronger spots and deal the next hand.`,
-                    `Чистый фолд на префлопе. Берегите стек для более сильных рук и переходите к следующей раздаче.`,
-                    `קיפול נקי בפרפלופ. שמור ז׳יטונים למצבים חזקים יותר וחלק את היד הבאה.`,
-                  );
-                }
-                if (heroPlayer.folded) {
-                  return loc(
-                    `Folded on ${street} (pot ${potDisplay} bb). If the turn or river price felt close, check the action rail or Equity (E).`,
-                    `Фолд на стрите ${street} (банк ${potDisplay} bb). Если решение было близким, проверьте ленту действий или Эквити (E).`,
-                    `קיפול ב-${street} (קופה ${potDisplay} bb). אם ההחלטה הייתה צמודה, בדוק ביומן המהלכים או ב-Equity (E).`,
-                  );
-                }
-                if (potBb <= 3) {
-                  return loc(
-                    `Small ${potDisplay} bb pot settled on ${street}. Nothing major at stake; ready for the next hand.`,
-                    `Небольшой банк ${potDisplay} bb завершён на стрите ${street}. Можно сразу переходить к следующей раздаче.`,
-                    `קופה קטנה של ${potDisplay} bb הסתיימה ב-${street}. מוכן ליד הבאה.`,
-                  );
-                }
-                return loc(
-                  `Hand ${live.handNumber} complete (pot ${potDisplay} bb). Check the action rail on the right or press Equity (E) to inspect the runout.`,
-                  `Раздача ${live.handNumber} завершена (банк ${potDisplay} bb). Проверьте ленту действий справа или нажмите Эквити (E).`,
-                  `יד ${live.handNumber} הסתיימה (קופה ${potDisplay} bb). בדוק את יומן המהלכים מימין או לחץ Equity (E).`,
-                );
-              })()
+            ? (teacherNote ??
+              loc(
+                `Hand ${live.handNumber} done.`,
+                `Раздача ${live.handNumber} сыграна.`,
+                `יד ${live.handNumber} הסתיימה.`,
+              ))
             : live.botStyle === 'loose_aggressive'
-              ? loc(
-                  `Astra is in Pressure Reg mode (${live.pokerState.street}, pot ${potDisplay} bb). Expect wider 3-bets and turn barrels; trap strong hands and defend bluff-catchers.`,
-                  `Астра играет агрессивно (${live.pokerState.street}, банк ${potDisplay} bb). Ждите широкие 3-беты и баррели; чаще ловите блефы и слоуплейте сильные руки.`,
-                  `אסטרה במצב לחץ אגרסיבי (${live.pokerState.street}, קופה ${potDisplay} bb). צפה ל-3-בטים רחבים וברלים; הגן על בלאף-קצ׳רים.`,
-                )
+              ? loc('Astra is pressing this match.', 'В этом матче Астра давит.', 'אסטרה לוחצת במשחק הזה.')
               : live.botStyle === 'tight_aggressive'
-                ? loc(
-                    `Astra is playing Tight (${live.pokerState.street}, pot ${potDisplay} bb). Steal blinds aggressively and respect big turn/river raises.`,
-                    `Астра играет тайтово (${live.pokerState.street}, банк ${potDisplay} bb). Чаще стилите блайнды и уважайте крупные рейзы на тёрне и ривере.`,
-                    `אסטרה משחקת הדוק (${live.pokerState.street}, קופה ${potDisplay} bb). גנוב בליינדים בתדירות גבוהה וכבד רייזים גדולים בטרן ובריבר.`,
-                  )
-                : loc(
-                    `Hand ${live.handNumber} vs Balanced Astra (${live.pokerState.street}, pot ${potDisplay} bb${live.pokerState.street !== 'preflop' ? ` · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}` : ''}). Play your range cleanly; Astra only sees her own cards.`,
-                    `Раздача ${live.handNumber} против сбалансированной Астры (${live.pokerState.street}, банк ${potDisplay} bb${live.pokerState.street !== 'preflop' ? ` · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}` : ''}). Астра видит только свои карты.`,
-                    `יד ${live.handNumber} מול אסטרה מאוזנת (${live.pokerState.street}, קופה ${potDisplay} bb${live.pokerState.street !== 'preflop' ? ` · SPR ${(heroStackBb / Math.max(1, potBb)).toFixed(1)}` : ''}). אסטרה רואה רק את הקלפים שלה.`,
-                  )
+                ? loc('Astra is playing tight.', 'Астра играет тайтово.', 'אסטרה משחקת הדוק.')
+                : loc('Astra is playing its balanced style.', 'Астра играет сбалансированно.', 'אסטרה משחקת בסגנון מאוזן.')
         }
         compact
       />
@@ -1123,31 +1096,6 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                       : t('training.duel.handOverTie')}
                   {showdownResultText ? ` · ${showdownResultText}` : ''}
                 </p>
-                <TeacherCallout
-                  surface="well"
-                  typingSpeed="instant"
-                  mood={(live.lastHandNetBb ?? 0) >= 0 ? 'approving' : 'curious'}
-                  text={
-                    heroPlayer.folded && live.pokerState.street === 'preflop' && potBb <= 4
-                      ? loc(
-                          `Folded preflop (${formatNumber(potBb, { maximumFractionDigits: 1 })} bb pot). Disciplined folds with weak holdings protect your stack for profitable spots.`,
-                          `Фолд на префлопе (банк ${formatNumber(potBb, { maximumFractionDigits: 1 })} bb). Дисциплинированный фолд слабых рук сохраняет стек для плюсовых спотов.`,
-                          `קיפול בפרפלופ (קופה ${formatNumber(potBb, { maximumFractionDigits: 1 })} bb). משמעת עם ידיים חלשות שומרת את הערימה למצבים רווחיים.`,
-                        )
-                      : potBb <= 3
-                        ? loc(
-                            `Small ${formatNumber(potBb, { maximumFractionDigits: 1 })} bb pot settled on ${t(`recorder.street.${live.pokerState.street}`)}. Save deep equity checks for larger contested pots.`,
-                            `Небольшой банк ${formatNumber(potBb, { maximumFractionDigits: 1 })} bb завершён (${t(`recorder.street.${live.pokerState.street}`)}). Глубокий разбор эквити лучше оставить для крупных банков.`,
-                            `קופה קטנה של ${formatNumber(potBb, { maximumFractionDigits: 1 })} bb הסתיימה (${t(`recorder.street.${live.pokerState.street}`)}). שמור בדיקות אקוויטי עמוקות לקופות גדולות.`,
-                          )
-                        : t('training.duel.postHandNote', {
-                            pot: formatNumber(potBb, {
-                              maximumFractionDigits: 1,
-                            }),
-                            street: t(`recorder.street.${live.pokerState.street}`),
-                          })
-                  }
-                />
                 <div className={styles.actionRow}>
                   <Button
                     variant="primary"

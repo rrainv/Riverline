@@ -9,6 +9,8 @@ export interface CausalWhyShiftInput {
   readonly comparePoolStyle?: PreflopPoolStyle;
   readonly bubbleFactor?: number;
   readonly playersInPot?: number;
+  /** Opening, jam and reshove figures are preflop ones. Defaults to preflop. */
+  readonly street?: 'preflop' | 'flop' | 'turn' | 'river';
 }
 
 export interface CausalShiftBullet {
@@ -40,6 +42,9 @@ export function computeCausalWhyShift(input: CausalWhyShiftInput): CausalWhyShif
   const basePool = input.comparePoolStyle ?? 'standard';
   const playersInPot = Math.max(2, Math.round(input.playersInPot ?? 2));
   const bubbleFactor = Math.max(1, input.bubbleFactor ?? 1);
+  const preflop = (input.street ?? 'preflop') === 'preflop';
+  // The pool and reshove figures describe a button open and the big blind's answer to it.
+  const buttonVsBlind = preflop && (input.position === 'BTN' || input.position === 'BB');
 
   let openDeltaPct: number | null = null;
   let defendDeltaPct: number | null = null;
@@ -47,7 +52,9 @@ export function computeCausalWhyShift(input: CausalWhyShiftInput): CausalWhyShif
   // 1. Pool shift comparison from solved nodal-locked EQR tables
   const stdRow = lookupTourneyPoolEqrRow(stackBb, basePool);
   const curRow = lookupTourneyPoolEqrRow(stackBb, pool);
-  if (pool !== basePool) {
+  if (!buttonVsBlind) {
+    // No figures for this seat or street.
+  } else if (pool !== basePool) {
     openDeltaPct = Math.round((curRow.btnOpenPct - stdRow.btnOpenPct) * 10) / 10;
     defendDeltaPct = Math.round((curRow.bbDefendPct - stdRow.bbDefendPct) * 10) / 10;
     const openDeltaSigned = `${openDeltaPct >= 0 ? '+' : ''}${openDeltaPct}`;
@@ -92,7 +99,9 @@ export function computeCausalWhyShift(input: CausalWhyShiftInput): CausalWhyShif
   }
 
   // 2. Stack gear mechanics
-  if (stackBb <= 12.5) {
+  if (stackBb <= 25.5 && !preflop) {
+    // Short-stack advice here is about jamming before the flop.
+  } else if (stackBb <= 12.5 && (input.position === 'BTN' || input.position === 'SB')) {
     const pf = lookupBbaPushFoldRow(input.position === 'SB' ? 'SB' : 'BTN', stackBb);
     bullets.push({
       id: 'stack-push-fold',
@@ -104,7 +113,7 @@ export function computeCausalWhyShift(input: CausalWhyShiftInput): CausalWhyShif
         jamPct: pf.jamPct,
       },
     });
-  } else if (stackBb <= 25.5) {
+  } else if (stackBb <= 25.5 && buttonVsBlind) {
     const rs = lookupBbaReshoveRow(stackBb);
     bullets.push({
       id: 'stack-bridge',
@@ -114,26 +123,6 @@ export function computeCausalWhyShift(input: CausalWhyShiftInput): CausalWhyShif
       params: {
         stackBb: roundedStackBb,
         bbReshovePct: rs.bbReshovePct,
-      },
-    });
-  } else if (stackBb < 40) {
-    bullets.push({
-      id: 'stack-middle',
-      factor: 'stack',
-      headline: `Middle gear (${roundedStackBb} BB): SPR compresses on turn`,
-      detail: 'Top pair good kicker is comfortable playing for stacks on low-SPR textures, while reverse-implied-odds offsuit broadways shrink.',
-      params: {
-        stackBb: roundedStackBb,
-      },
-    });
-  } else {
-    bullets.push({
-      id: 'stack-deep',
-      factor: 'stack',
-      headline: `Deep gear (${roundedStackBb} BB): Nut potential and position dominate`,
-      detail: 'At 40+ BB, suited aces, suited connectors, and position gain playability because you can realize full 3-street value with nutted hands.',
-      params: {
-        stackBb: roundedStackBb,
       },
     });
   }

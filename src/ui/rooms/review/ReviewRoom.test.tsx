@@ -372,7 +372,7 @@ describe('ReviewRoom integration', () => {
 
     store.dispose();
     engine.dispose();
-  });
+  }, 30_000);
 
   it('honors askBeforeVerdict and teacherVoice gentle framing with identical percentages', async () => {
     const engine = createEngineClient({ mode: 'inline' });

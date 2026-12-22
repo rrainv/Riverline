@@ -8,7 +8,8 @@ import { initializeRecordedHand } from '../initialize-hand';
 import { getLegalActionSpec } from '../legal-actions';
 import { getEstimatedBaselineCutoff } from '../personal-strategy/baseline';
 import type { PreflopPoolStyle } from '../personal-strategy/preflop-pack';
-import { buildPreflopVerdict, type PreflopVerdictAction } from '../personal-strategy/preflop-verdict';
+import { preflopActionsFromState } from '../narrative/judge';
+import { buildPreflopVerdict } from '../personal-strategy/preflop-verdict';
 import {
   createStrategyContext,
   playersBehindForPosition,
@@ -323,14 +324,7 @@ function computeBaselineMix(
   readonly tier: 'estimated' | 'unavailable';
   readonly segments: readonly TrainingDrillMixSegment[];
 } {
-  const positionOf = new Map(state.players.map((p) => [p.playerId, p.position ?? '']));
-  const actions: PreflopVerdictAction[] = state.actionHistory.map((record) => ({
-    positionLabel: positionOf.get(record.playerId) ?? '',
-    type: record.submittedAction.type,
-    ...(record.submittedAction.amountToMilliBb
-      ? { amountToMilliBb: record.submittedAction.amountToMilliBb }
-      : {}),
-  }));
+  const actions = preflopActionsFromState(state);
   // Hero's own decision; its type does not change the mix.
   actions.push({ positionLabel: heroPosition, type: 'fold' });
   const verdict = buildPreflopVerdict({

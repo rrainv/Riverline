@@ -2,6 +2,7 @@
  * Sentences for a decision that can only be compared by how often the baseline plays it. No preference is
  * claimed: a rare action may be worth as much as a common one.
  */
+import { insightLines } from './judge';
 import type { BaselineBand } from '../baseline-band';
 import type { BaselineActionFact, BaselineMixFact, DecisionFacts, NarrativeLocale } from './facts';
 
@@ -57,11 +58,11 @@ function comparison(f: DecisionFacts, m: BaselineMixFact, l: NarrativeLocale): s
       he: `זו הבחירה השכיחה ביותר של קו הבסיס עם היד הזו (${pct(m.playedPct)}).`,
     });
   } else {
-    const band = m.band ? BANDS[m.band] : null;
+    const band = BANDS[m.band];
     parts.push({
-      en: `The baseline does this ${pct(m.playedPct)} of the time with your hand${band ? `, ${band.en}` : ''}. Most often it chooses ${top} (${pct(m.topPct)}).`,
-      ru: `Базовая стратегия делает так с этой рукой в ${pct(m.playedPct)} случаев${band ? `: ${band.ru}` : ''}. Чаще всего она выбирает ${top} (${pct(m.topPct)}).`,
-      he: `קו הבסיס עושה זאת עם היד הזו ב-${pct(m.playedPct)} מהמקרים${band ? `, ${band.he}` : ''}. לרוב הוא בוחר ב${top} (${pct(m.topPct)}).`,
+      en: `The baseline does this ${pct(m.playedPct)} of the time with your hand, ${band.en}. Most often it chooses ${top} (${pct(m.topPct)}).`,
+      ru: `Базовая стратегия делает так с этой рукой в ${pct(m.playedPct)} случаев: ${band.ru}. Чаще всего она выбирает ${top} (${pct(m.topPct)}).`,
+      he: `קו הבסיס עושה זאת עם היד הזו ב-${pct(m.playedPct)} מהמקרים, ${band.he}. לרוב הוא בוחר ב${top} (${pct(m.topPct)}).`,
     });
   }
   const solved = m.source === 'street_solve' && (f.street === 'turn' || f.street === 'river');
@@ -150,5 +151,8 @@ function certainty(m: BaselineMixFact, l: NarrativeLocale): string {
 }
 
 export function realizeMix(f: DecisionFacts, m: BaselineMixFact, locale: NarrativeLocale) {
-  return { rule: comparison(f, m, locale), why: reason(f, m, locale), sure: certainty(m, locale) };
+  const why = [reason(f, m, locale), ...(m.insight ? insightLines(m.insight, locale) : [])]
+    .filter(Boolean)
+    .join(' ');
+  return { rule: comparison(f, m, locale), why: why || null, sure: certainty(m, locale) };
 }

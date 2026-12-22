@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { PreflopPoolStyle } from '../../../engine-api';
+import { handLine, type PreflopPoolStyle } from '../../../engine-api';
+import { langSignal } from '../../../domain/appearance';
 import {
   createSandboxStore,
   pendingSandboxSeedSignal,
@@ -49,6 +50,7 @@ export function SpotSandboxView() {
   const heroCards = sandbox.heroCardsSignal.value;
   const villainCards = sandbox.villainCardsSignal.value;
   const visibleBoard = sandbox.visibleBoardSignal.value;
+  const boardHand = handLine(heroCards, visibleBoard, langSignal.value);
   const street = sandbox.streetSignal.value;
   const potBb = sandbox.currentPotBbSignal.value;
   const heroStack = sandbox.heroRemainingStackBbSignal.value;
@@ -345,7 +347,7 @@ export function SpotSandboxView() {
                     title: `${handClass} · ${sandbox.positionSignal.value} (${formatNumber(sandbox.stackBbSignal.value)} BB)`,
                     body: firstBullet
                       ? t(`training.sandbox.causal.${firstBullet.id}.headline` as never, firstBullet.params)
-                      : causal.summary,
+                      : (boardHand ?? t('training.sandbox.causal.none')),
                     sourceRoom: 'sandbox',
                     handClass,
                   });
@@ -385,7 +387,7 @@ export function SpotSandboxView() {
               coachVisible
                 ? causal.bullets[0]
                   ? t(`training.sandbox.causal.${causal.bullets[0].id}.headline` as never, causal.bullets[0].params)
-                  : causal.summary
+                  : (boardHand ?? t('training.sandbox.causal.none'))
                 : t('training.sandbox.askFirst')
             }
             tier={{ tier: causal.tier }}
@@ -402,6 +404,7 @@ export function SpotSandboxView() {
                     <PokerNotation>{`${handClass} · ${sandbox.positionSignal.value} · ${formatNumber(sandbox.stackBbSignal.value)} BB`}</PokerNotation>
                   </p>
                 </div>
+                {boardHand && causal.bullets.length > 0 && <p className={styles.wellBody}>{boardHand}</p>}
                 {causal.bullets.map((b) => (
                   <div key={b.id} className={styles.wellCard}>
                     <h4 className={styles.wellTitle}>

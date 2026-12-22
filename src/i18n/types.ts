@@ -1122,7 +1122,6 @@ export interface MessageCatalogue {
   'training.duel.handOverWin': string;
   'training.duel.handOverLoss': string;
   'training.duel.handOverTie': string;
-  'training.duel.postHandNote': string;
   'training.duel.dealNextHand': string;
   'training.duel.readTableBtn': string;
   'training.duel.readTableTitle': string;
@@ -2394,16 +2393,13 @@ export interface MessageCatalogue {
   'training.sandbox.causal.pool-loose-calling.detail': string;
   'training.sandbox.causal.pool-tight-passive.headline': string;
   'training.sandbox.causal.pool-tight-passive.detail': string;
+  'training.sandbox.causal.none': string;
   'training.sandbox.causal.pool-standard.headline': string;
   'training.sandbox.causal.pool-standard.detail': string;
   'training.sandbox.causal.stack-push-fold.headline': string;
   'training.sandbox.causal.stack-push-fold.detail': string;
   'training.sandbox.causal.stack-bridge.headline': string;
   'training.sandbox.causal.stack-bridge.detail': string;
-  'training.sandbox.causal.stack-middle.headline': string;
-  'training.sandbox.causal.stack-middle.detail': string;
-  'training.sandbox.causal.stack-deep.headline': string;
-  'training.sandbox.causal.stack-deep.detail': string;
   'training.sandbox.causal.multiway-tax.headline': string;
   'training.sandbox.causal.multiway-tax.detail': string;
   'training.sandbox.causal.icm-bubble.headline': string;

@@ -130,7 +130,7 @@ export const SANDBOX_PRESETS: readonly SandboxPresetSpec[] = Object.freeze([
   },
   {
     id: 'multiway-wet-flop',
-    label: 'Home Game 50bb · 3-Way Wet Flop',
+    label: 'Home Game 50bb · Wet Flop',
     heroCards: ['Qd', 'Jh'],
     villainCards: ['Th', '9h'],
     boardFull: ['Qh', '8h', '7c', '3s', 'Kd'],
@@ -140,7 +140,7 @@ export const SANDBOX_PRESETS: readonly SandboxPresetSpec[] = Object.freeze([
     poolStyle: 'loose_calling',
     bbAnte: false,
     bubbleFactor: 1.0,
-    playersInPot: 3,
+    playersInPot: 2,
   },
   {
     id: 'bubble-pressure-25bb',
@@ -288,6 +288,7 @@ export function createSandboxStore() {
       poolStyle: poolStyleSignal.value,
       bubbleFactor: bubbleFactorSignal.value,
       playersInPot: playersInPotSignal.value,
+      street: streetSignal.value,
     }),
   );
 
