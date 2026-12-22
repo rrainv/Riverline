@@ -311,10 +311,35 @@ function createWebSolverClient(): SolverClient {
 }
 
 let sharedSolverClient: SolverClient | null = null;
+let sharedSolvesRunning = 0;
+
+/** True while any caller has a solve running on the shared client. */
+export function isSharedSolverBusy(): boolean {
+  return sharedSolvesRunning > 0;
+}
+
+/** Counts solves in flight, so work done ahead of time never takes the solver from someone. */
+function countingSolves(client: SolverClient): SolverClient {
+  const counted = <A extends unknown[]>(run: (...args: A) => Promise<SolverCompletionResult>) =>
+    async (...args: A): Promise<SolverCompletionResult> => {
+      sharedSolvesRunning += 1;
+      try {
+        return await run(...args);
+      } finally {
+        sharedSolvesRunning -= 1;
+      }
+    };
+  return {
+    ...client,
+    startFlopSolve: counted(client.startFlopSolve.bind(client)),
+    startRiverSolve: counted(client.startRiverSolve.bind(client)),
+    startTurnSolve: counted(client.startTurnSolve.bind(client)),
+  };
+}
 
 export function getSharedSolverClient(): SolverClient {
   if (!sharedSolverClient) {
-    sharedSolverClient = createSolverClient();
+    sharedSolverClient = countingSolves(createSolverClient());
   }
   return sharedSolverClient;
 }

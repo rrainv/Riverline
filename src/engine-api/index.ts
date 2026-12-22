@@ -1,6 +1,7 @@
 export {
   createSolverClient,
   getSharedSolverClient,
+  isSharedSolverBusy,
   type SolverClient,
   type SolverCompletionResult,
   type SolverProgressSnapshot,
@@ -326,6 +327,7 @@ export {
   WEIGHTED_EQUITY_REQUEST_VERSION,
 } from '../../engine/index';
 export {
+  tauriFlopNeuralBridge,
   FLOP_BASELINE_ITERATIONS,
   judgeFlopDecision,
   solveFlopBaseline,

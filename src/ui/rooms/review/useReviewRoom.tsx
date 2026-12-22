@@ -9,7 +9,8 @@ import {
 import {
   type BatchAuditReport,
 } from '../../../domain/review/batchAudit';
-import { type StreetBaselineState } from '../../../domain/review/streetBaseline';
+import { precomputeStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
+import { unwrap } from '../../../domain/review/reviewHelpers';
 import { type OpponentType } from '../../../domain/review/multiwayBaseline';
 import { ReviewMotionTracker, ReviewRoomProps } from './reviewRoomFormat';
 
@@ -104,6 +105,18 @@ export function useReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAg
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTab, store]);
+
+  // Solve the open hand in the background, so checking a decision waits less or not at all.
+  const solveAheadId = activeTab === 'review' && !snap.isStarterSample ? snap.record.objectId : null;
+  useEffect(() => {
+    if (!solveAheadId) return;
+    const live = store.replaySnapshotSignal.value;
+    return precomputeStreetBaseline({
+      payload: live.record.payload,
+      frames: live.frames,
+      stateAtFrame: (i) => unwrap(store.engine.sync.projectReplayState(live.replaySource, i), 'projectReplayState'),
+    }).stop;
+  }, [solveAheadId, store]);
 
   const unit = record.payload.unitLabel;
 

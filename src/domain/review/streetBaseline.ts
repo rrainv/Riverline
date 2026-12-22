@@ -3,11 +3,13 @@ import {
   getSharedSolverClient,
   holdemComboIdForCards,
   includeCombo,
+  isSharedSolverBusy,
   judgeStreetDecision,
   narrowRangesAlongStreet,
   solveExactStreet,
   solveFlopBaseline,
   streetSolveFromFlop,
+  tauriFlopNeuralBridge,
   HERO_OUTSIDE_RANGE_WEIGHT,
   type BaselineStreet,
   type ComboRange,
@@ -31,6 +33,7 @@ import {
 } from '../desktop/desktopBridge';
 import type { SavedHandPayload } from '../storage/types';
 import { ladderFormatForPayload } from './preflopBaseline';
+import { cachedStreetSolve } from './streetSolveCache';
 import type { ReplayFrameMeta } from './types';
 
 export type StreetBaselineUnavailableReason =
@@ -212,6 +215,10 @@ export interface StreetBaselineInputs {
   readonly onPhase?: (street: BaselineStreet) => void;
   /** Skips the desktop check and model loading (tests). */
   readonly skipModelSetup?: boolean;
+  /** Asked before a street starts solving; true gives the run up. */
+  readonly abandoned?: () => boolean;
+  /** Told while this run is the one using the solver. */
+  readonly onSolving?: (solving: boolean) => void;
 }
 
 /**
@@ -302,27 +309,37 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
       startRanges: { oopRange: ranges.oopRange, ipRange: ranges.ipRange },
       solveStreet: async (facts, narrowed) => {
         input.onPhase?.(facts.street);
-        if (facts.street === 'flop') {
-          const solve = await solveFlopBaseline(
-            {
-              board: facts.board as [string, string, string],
+        const owner = facts.street === 'flop' ? (input.flopBridge ?? tauriFlopNeuralBridge) : client;
+        const key = JSON.stringify([facts.street, facts.board, facts.potBb, facts.effectiveStackBb, narrowed]);
+        return cachedStreetSolve(owner, key, async () => {
+          if (input.abandoned?.()) throw new Error('Solve cancelled');
+          input.onSolving?.(true);
+          try {
+            if (facts.street === 'flop') {
+              const solve = await solveFlopBaseline(
+                {
+                  board: facts.board as [string, string, string],
+                  potBb: facts.potBb,
+                  effectiveStackBb: facts.effectiveStackBb,
+                  oopRange: narrowed.oopRange,
+                  ipRange: narrowed.ipRange,
+                },
+                input.flopBridge,
+              );
+              return streetSolveFromFlop(solve);
+            }
+            return await solveExactStreet(client, {
+              street: facts.street,
+              board: facts.board,
               potBb: facts.potBb,
               effectiveStackBb: facts.effectiveStackBb,
               oopRange: narrowed.oopRange,
               ipRange: narrowed.ipRange,
-            },
-            input.flopBridge,
-          );
-          return streetSolveFromFlop(solve);
-        }
-        return solveExactStreet(client, {
-          street: facts.street,
-          board: facts.board,
-          potBb: facts.potBb,
-          effectiveStackBb: facts.effectiveStackBb,
-          oopRange: narrowed.oopRange,
-          ipRange: narrowed.ipRange,
-          spotId: `review-${payload.handId}-${facts.street}`,
+              spotId: `review-${payload.handId}-${facts.street}`,
+            });
+          } finally {
+            input.onSolving?.(false);
+          }
         });
       },
     });
@@ -349,6 +366,35 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
     if (/No Turn CFV neural model/i.test(detail)) return unavailable('no_model');
     return unavailable('solve_failed', detail);
   }
+}
+
+/**
+ * Solves a hand's streets ahead of being asked, up to the hero's last decision after the flop,
+ * so a later check answers from the cache. Does nothing while the solver is already busy.
+ * `stop` gives it up, cancelling only work it started itself.
+ */
+export function precomputeStreetBaseline(
+  input: Omit<StreetBaselineInputs, 'decisionSeq' | 'onPhase' | 'abandoned' | 'onSolving'>,
+): { readonly done: Promise<void>; readonly stop: () => void } {
+  const last = [...input.payload.recordedActions].reverse().find((a) => a.isHero && a.street !== 'preflop');
+  let stopped = false;
+  let solving = false;
+  if (!last || isSharedSolverBusy()) return { done: Promise.resolve(), stop: () => {} };
+  const done = computeStreetBaseline({
+    ...input,
+    decisionSeq: last.seq,
+    abandoned: () => stopped,
+    onSolving: (now) => {
+      solving = now;
+    },
+  }).then(() => {});
+  return {
+    done,
+    stop: () => {
+      stopped = true;
+      if (solving) cancelStreetBaseline(input.solverClient);
+    },
+  };
 }
 
 /** Stops a running baseline solve (native flop, turn or river). Safe to call when none is running. */
