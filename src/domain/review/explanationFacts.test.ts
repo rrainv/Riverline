@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PreflopVerdict } from '../../engine-api';
-import { mixFromPreflop, mixFromStreet } from './explanationFacts';
+import { mixFromDrill, mixFromPreflop, mixFromStreet } from './explanationFacts';
 import type { StreetBaselineState } from './streetBaseline';
 
 const ready: Extract<StreetBaselineState, { status: 'ready' }> = {
@@ -61,5 +61,23 @@ describe('explanation facts', () => {
       source: 'preflop_tables',
       callersIgnored: 2,
     });
+  });
+
+  it('reads a graded drill answer without a second verdict, and nothing without a baseline', () => {
+    const graded = {
+      baselineTier: 'estimated' as const,
+      chosenActionType: 'raise' as const,
+      chosenPct: 0,
+      bestActionType: 'fold' as const,
+      bestPct: 100,
+    };
+    expect(mixFromDrill(graded)).toEqual({
+      played: { kind: 'raise' },
+      playedPct: 0,
+      top: { kind: 'fold' },
+      topPct: 100,
+      source: 'preflop_tables',
+    });
+    expect(mixFromDrill({ ...graded, baselineTier: 'unavailable' })).toBeNull();
   });
 });

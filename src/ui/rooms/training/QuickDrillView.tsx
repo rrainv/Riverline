@@ -20,6 +20,8 @@ import { Button } from '../../kit/button/Button';
 import { Chip, Kbd } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FeltTable, type SeatEmblem, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
+import { AskTeacherMenu } from '../../kit/explanation-card/AskTeacherMenu';
+import { mixFromDrill } from '../../../domain/review/explanationFacts';
 import { TeacherCallout } from '../../kit/lamp/Lamp';
 import { MixBar, type MixSegment } from '../../kit/mix-bar/MixBar';
 import {
@@ -193,6 +195,7 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
   }, [grade, loading, store]);
 
   const curExerciseId = ex?.exerciseId ?? null;
+  const drillMix = grade ? mixFromDrill(grade) : null;
   const curGradeAction = grade ? grade.chosenActionType : null;
   const curMotionSig = `${curExerciseId ?? 'none'}|${curGradeAction ?? 'unanswered'}`;
 
@@ -861,6 +864,21 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
                       ariaLabel={t('training.drill.mixHeading')}
                     />
                   )}
+
+                  {ex && drillMix ? (
+                    <AskTeacherMenu
+                      key={ex.exerciseId}
+                      facts={{
+                        street: 'preflop',
+                        heroHand: ex.heroCards.join(' '),
+                        potBb: ex.potAfterCallBb,
+                        chosenAction: grade.chosenActionType,
+                        measuredErrorBb: 0,
+                        tier: 'estimated',
+                        mix: drillMix,
+                      }}
+                    />
+                  ) : null}
                 </div>
               )}
             </PanelSection>

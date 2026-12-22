@@ -1,4 +1,9 @@
-import type { BaselineActionFact, BaselineMixFact, PreflopVerdict } from '../../engine-api';
+import type {
+  BaselineActionFact,
+  BaselineMixFact,
+  PreflopVerdict,
+  TrainingGradeOutput,
+} from '../../engine-api';
 import type { StreetBaselineState } from './streetBaseline';
 
 /** What "Why this action?" may say about a preflop decision, or null without a baseline. */
@@ -58,5 +63,25 @@ export function mixFromStreet(
       ...(state.sizeMatch ? { sizeRead: state.sizeMatch } : {}),
     },
     ...(state.evGapBb !== undefined ? { evGapBb: state.evGapBb } : {}),
+  };
+}
+
+/** The same for a graded quick drill. The drill has its own verdict, so no band is given. */
+export function mixFromDrill(
+  grade: Pick<
+    TrainingGradeOutput,
+    'baselineTier' | 'chosenActionType' | 'chosenPct' | 'bestActionType' | 'bestPct'
+  >,
+): BaselineMixFact | null {
+  const { chosenActionType: chosen, chosenPct, bestActionType: best, bestPct } = grade;
+  if (grade.baselineTier === 'unavailable' || chosenPct === null || best === null || bestPct === null) {
+    return null;
+  }
+  return {
+    played: { kind: chosen === 'bet' ? 'raise' : chosen },
+    playedPct: chosenPct,
+    top: { kind: best },
+    topPct: bestPct,
+    source: 'preflop_tables',
   };
 }

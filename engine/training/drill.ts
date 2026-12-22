@@ -7,9 +7,8 @@ import { getHoldemCombosForHandClass, HOLDEM_DECK } from '../holdem-combos';
 import { initializeRecordedHand } from '../initialize-hand';
 import { getLegalActionSpec } from '../legal-actions';
 import { getEstimatedBaselineCutoff } from '../personal-strategy/baseline';
-import { adjustFrequencyForPoolStyle } from '../personal-strategy/pool-adjust';
 import type { PreflopPoolStyle } from '../personal-strategy/preflop-pack';
-import { querySpotBaselineRegistry } from '../personal-strategy/spot-registry';
+import { buildPreflopVerdict, type PreflopVerdictAction } from '../personal-strategy/preflop-verdict';
 import {
   createStrategyContext,
   playersBehindForPosition,
@@ -47,29 +46,6 @@ function mulberry32(seed: number): () => number {
 
 function roundTenth(value: number): number {
   return Math.round(value * 10) / 10;
-}
-
-function findHandFamilyAndIndex(handClass: string): {
-  readonly familyId: StrategyFamilyId | null;
-  readonly index: number;
-} {
-  for (const fam of STRATEGY_FAMILIES) {
-    const index = fam.hands.findIndex((h) => h.handClass === handClass);
-    if (index >= 0) {
-      return { familyId: fam.id, index };
-    }
-  }
-  return { familyId: null, index: -1 };
-}
-
-function handStrengthScore(handClass: string): number {
-  const rankOrder = '23456789TJQKA';
-  const r1 = rankOrder.indexOf(handClass[0] ?? '2');
-  const r2 = rankOrder.indexOf(handClass[1] ?? '2');
-  const pair = r1 === r2;
-  const suited = handClass.endsWith('s');
-  if (pair) return 14 + r1 * 1.4;
-  return Math.max(r1, r2) + Math.min(r1, r2) * 0.55 + (suited ? 3.2 : 0);
 }
 
 function pickRandomCardsForHandClass(
@@ -331,194 +307,56 @@ function deriveRaisePresetsBb(
   return valid;
 }
 
+/**
+ * The answer a drill is graded against: the same solved preflop tables Review reads, asked about the
+ * same actions, so the two never disagree.
+ */
 function computeBaselineMix(
+  state: PokerState,
   tableSize: StrategyTableSize,
   stackDepthBb: StrategyStackDepthBb,
-  target: TrainingDrillTarget,
   heroPosition: string,
-  openerPosition: string | null,
-  handClass: string,
+  heroCards: readonly [string, string],
   raisePresetsBb: readonly number[],
-  poolStyle: PreflopPoolStyle = 'standard',
+  poolStyle: PreflopPoolStyle,
 ): {
   readonly tier: 'estimated' | 'unavailable';
   readonly segments: readonly TrainingDrillMixSegment[];
 } {
-  if (tableSize !== 6 || stackDepthBb !== 100) {
-    const reg = querySpotBaselineRegistry(
-      createStrategyContext({
-        tableSize,
-        stackDepthBb,
-        decisionFamily: target,
-        position: heroPosition,
-        openerPosition,
-      }),
-      poolStyle,
-    );
-    const freq = reg.available ? reg.row?.frequencies[handClass] : undefined;
-    if (freq) {
-      const raisePct = Math.round(freq.raise * 100);
-      const callPct = Math.round(freq.call * 100);
-      const foldPct = Math.max(0, 100 - raisePct - callPct);
-      const segments: TrainingDrillMixSegment[] = [];
-      if (foldPct > 0) {
-        segments.push({ id: 'fold', action: 'fold', labelKind: 'fold', amountBb: null, pct: foldPct, tone: 'fold' });
-      }
-      if (callPct > 0) {
-        segments.push({ id: 'call', action: 'call', labelKind: 'call', amountBb: null, pct: callPct, tone: 'call' });
-      }
-      if (raisePct > 0) {
-        const mainSize = raisePresetsBb[1] ?? raisePresetsBb[0] ?? 2.5;
-        segments.push({ id: `raise-${mainSize}`, action: 'raise', labelKind: 'raise', amountBb: mainSize, pct: raisePct, tone: 'raise2' });
-      }
-      return { tier: 'estimated', segments };
-    }
-    return { tier: 'unavailable', segments: [] };
-  }
+  const positionOf = new Map(state.players.map((p) => [p.playerId, p.position ?? '']));
+  const actions: PreflopVerdictAction[] = state.actionHistory.map((record) => ({
+    positionLabel: positionOf.get(record.playerId) ?? '',
+    type: record.submittedAction.type,
+    ...(record.submittedAction.amountToMilliBb
+      ? { amountToMilliBb: record.submittedAction.amountToMilliBb }
+      : {}),
+  }));
+  // Hero's own decision; its type does not change the mix.
+  actions.push({ positionLabel: heroPosition, type: 'fold' });
+  const verdict = buildPreflopVerdict({
+    actions,
+    decisionIndex: actions.length - 1,
+    seatCount: tableSize === 8 ? 8 : 6,
+    stackBb: stackDepthBb,
+    heroCards,
+    poolStyle,
+    format: 'cash_norake',
+  });
+  if (verdict.status !== 'ready') return { tier: 'unavailable', segments: [] };
 
-  const familyInfo = findHandFamilyAndIndex(handClass);
-  const strength = handStrengthScore(handClass);
-
-  if (target === 'preflop_rfi') {
-    const rfiCtx = createStrategyContext({
-      tableSize,
-      stackDepthBb,
-      decisionFamily: 'preflop_rfi',
-      position: heroPosition,
-    });
-    const cutoff = familyInfo.familyId
-      ? getEstimatedBaselineCutoff(rfiCtx, familyInfo.familyId)
-      : null;
-
-    let raisePct = 50;
-    if (cutoff !== null && familyInfo.index >= 0) {
-      const diff = familyInfo.index - cutoff;
-      if (diff <= -3) raisePct = 100;
-      else if (diff === -2) raisePct = 90;
-      else if (diff === -1) raisePct = 75;
-      else if (diff === 0) raisePct = 55;
-      else if (diff === 1) raisePct = 30;
-      else if (diff === 2) raisePct = 10;
-      else raisePct = 0;
-    } else {
-      raisePct = strength >= 21 ? 85 : strength >= 16 ? 40 : 0;
-    }
-    if (poolStyle !== 'standard') {
-      raisePct = Math.round(
-        adjustFrequencyForPoolStyle(raisePct / 100, 'first_in', poolStyle).adjustedFreq * 100,
-      );
-    }
-    const foldPct = 100 - raisePct;
-    const segments: TrainingDrillMixSegment[] = [];
-    if (foldPct > 0) {
-      segments.push({
-        id: 'fold',
-        action: 'fold',
-        labelKind: 'fold',
-        amountBb: null,
-        pct: foldPct,
-        tone: 'fold',
-      });
-    }
-    if (raisePct > 0) {
-      const mainSize = raisePresetsBb[1] ?? raisePresetsBb[0] ?? 2.5;
-      segments.push({
-        id: `raise-${mainSize}`,
-        action: 'raise',
-        labelKind: 'raise',
-        amountBb: mainSize,
-        pct: raisePct,
-        tone: 'raise2',
-      });
-    }
-    return { tier: 'estimated', segments };
-  }
-
-  if (target === 'preflop_facing_open') {
-    const s1 = raisePresetsBb[0] ?? 7;
-    const s2 = raisePresetsBb[1] ?? 8;
-    const s3 = raisePresetsBb[2] ?? 10;
-
-    if (handClass === 'AKs' || handClass === 'QQ' || handClass === 'KK' || handClass === 'AA') {
-      return {
-        tier: 'estimated',
-        segments: [
-          { id: 'call', action: 'call', labelKind: 'call', amountBb: null, pct: 40, tone: 'call' },
-          { id: `raise-${s1}`, action: 'raise', labelKind: 'raise', amountBb: s1, pct: 18, tone: 'raise1' },
-          { id: `raise-${s2}`, action: 'raise', labelKind: 'raise', amountBb: s2, pct: 30, tone: 'raise2' },
-          { id: `raise-${s3}`, action: 'raise', labelKind: 'raise', amountBb: s3, pct: 12, tone: 'raise3' },
-        ],
-      };
-    }
-
-    let foldPct = 0;
-    let callPct = 0;
-    let raisePct = 0;
-    if (strength >= 22) {
-      foldPct = 0;
-      callPct = 35;
-      raisePct = 65;
-    } else if (strength >= 18) {
-      foldPct = 15;
-      callPct = 55;
-      raisePct = 30;
-    } else if (strength >= 14.5) {
-      foldPct = 45;
-      callPct = 40;
-      raisePct = 15;
-    } else {
-      foldPct = 85;
-      callPct = 15;
-      raisePct = 0;
-    }
-
-    const segments: TrainingDrillMixSegment[] = [];
-    if (foldPct > 0) {
-      segments.push({ id: 'fold', action: 'fold', labelKind: 'fold', amountBb: null, pct: foldPct, tone: 'fold' });
-    }
-    if (callPct > 0) {
-      segments.push({ id: 'call', action: 'call', labelKind: 'call', amountBb: null, pct: callPct, tone: 'call' });
-    }
-    if (raisePct > 0) {
-      const rLow = Math.round(raisePct * 0.35);
-      const rMid = raisePct - rLow;
-      if (rLow > 0) {
-        segments.push({ id: `raise-${s1}`, action: 'raise', labelKind: 'raise', amountBb: s1, pct: rLow, tone: 'raise1' });
-      }
-      if (rMid > 0) {
-        segments.push({ id: `raise-${s2}`, action: 'raise', labelKind: 'raise', amountBb: s2, pct: rMid, tone: 'raise2' });
-      }
-    }
-    return { tier: 'estimated', segments };
-  }
-
-  // preflop_facing_3bet
-  const fourBetSize = raisePresetsBb[1] ?? raisePresetsBb[0] ?? 22;
-  let foldPct = 0;
-  let callPct = 0;
-  let raisePct = 0;
-  if (strength >= 25) {
-    foldPct = 0;
-    callPct = 30;
-    raisePct = 70;
-  } else if (strength >= 20.5) {
-    foldPct = 15;
-    callPct = 60;
-    raisePct = 25;
-  } else if (strength >= 17) {
-    foldPct = 55;
-    callPct = 35;
-    raisePct = 10;
-  } else {
-    foldPct = 90;
-    callPct = 10;
-    raisePct = 0;
-  }
+  const raisePct = Math.round(verdict.mix.raise * 100);
+  const callPct = Math.min(100 - raisePct, Math.round(verdict.mix.call * 100));
+  const foldPct = 100 - raisePct - callPct;
   const segments: TrainingDrillMixSegment[] = [];
-  if (foldPct > 0) segments.push({ id: 'fold', action: 'fold', labelKind: 'fold', amountBb: null, pct: foldPct, tone: 'fold' });
-  if (callPct > 0) segments.push({ id: 'call', action: 'call', labelKind: 'call', amountBb: null, pct: callPct, tone: 'call' });
+  if (foldPct > 0) {
+    segments.push({ id: 'fold', action: 'fold', labelKind: 'fold', amountBb: null, pct: foldPct, tone: 'fold' });
+  }
+  if (callPct > 0) {
+    segments.push({ id: 'call', action: 'call', labelKind: 'call', amountBb: null, pct: callPct, tone: 'call' });
+  }
   if (raisePct > 0) {
-    segments.push({ id: `raise-${fourBetSize}`, action: 'raise', labelKind: 'raise', amountBb: fourBetSize, pct: raisePct, tone: 'raise2' });
+    const size = raisePresetsBb[1] ?? raisePresetsBb[0] ?? 2.5;
+    segments.push({ id: `raise-${size}`, action: 'raise', labelKind: 'raise', amountBb: size, pct: raisePct, tone: 'raise2' });
   }
   return { tier: 'estimated', segments };
 }
@@ -565,12 +403,11 @@ export function generateTrainingDrill(
   const raisePresetsBb = deriveRaisePresetsBb(spot.target, state);
   const poolStyle: PreflopPoolStyle = request.poolStyle ?? 'standard';
   const baseline = computeBaselineMix(
+    state,
     tableSize,
     stackDepthBb,
-    spot.target,
     spot.heroPosition,
-    spot.openerPosition,
-    handClass,
+    heroCards,
     raisePresetsBb,
     poolStyle,
   );
