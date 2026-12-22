@@ -117,8 +117,9 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
     );
   }
 
-  if (state.status === 'loading' && phase) {
-    const shown = progress?.of === phase ? progress.now : null;
+  if (state.status === 'loading') {
+    const running = state.phase ?? street;
+    const shown = progress?.of === running ? progress.now : null;
     const left = shown?.secondsLeft ?? null;
     return (
       <section className={styles.section} aria-label={headingText} aria-busy="true">
@@ -129,12 +130,12 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
           </Button>
         </div>
         <p className={styles.note} role="status">
-          {t(LOADING_KEY[phase])}{' '}
+          {t(LOADING_KEY[running])}{' '}
           {left === null
             ? t('review.baseline.street.elapsed', { seconds: formatNumber(elapsed) })
             : t('review.baseline.street.timeLeft', { seconds: formatNumber(Math.max(1, Math.round(left))) })}
         </p>
-        {shown && <ProgressBar fraction={shown.fraction} label={t(LOADING_KEY[phase])} />}
+        {shown && <ProgressBar fraction={shown.fraction} label={t(LOADING_KEY[running])} />}
       </section>
     );
   }
