@@ -10,6 +10,7 @@ import type { StrategyFamilyId, StrategySpotRowId } from '../../../engine-api';
 import { formatNumber, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
+import { HeatGrid } from '../../kit/heat-grid/HeatGrid';
 import { Chip } from '../../kit/chip/Chip';
 import { Lamp, type LampMood } from '../../kit/lamp/Lamp';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
@@ -18,6 +19,15 @@ import { cx } from '../../kit/state';
 import { DailySpot } from './DailySpot';
 import { HomeModeTiles } from './HomeModeTiles';
 import styles from './HomeRoom.module.css';
+
+const PLAN_MARK = { set: '✓', in_progress: '…', conflict: '!', not_asked: '+', cannot_happen: '' } as const;
+const PLAN_TONE = {
+  set: 'okHigh',
+  in_progress: 'okLow',
+  conflict: 'overLow',
+  not_asked: 'neutral',
+  cannot_happen: 'struck',
+} as const;
 
 export interface HomeRoomProps {
   readonly store: HomeStore;
@@ -588,14 +598,27 @@ export function HomeRoom({
                           <span>{`${t('home.door.hands.planOpen')} ${arrow}`}</span>
                         </button>
                       </div>
-                      <div className={styles.planTrack} aria-hidden="true">
-                        <span
-                          className={styles.planFill}
-                          style={{
-                            transform: `scaleX(${Math.min(1, spotMap.setSpotsCount / spotMap.totalValidSpotsCount)})`,
-                          }}
-                        />
-                      </div>
+                      <HeatGrid
+                        variant="leakMap"
+                        compact
+                        ariaLabel={t('home.door.hands.plan')}
+                        columnHeaders={spotMap.positions}
+                        rows={spotMap.rows.map((row) => ({
+                          id: row.rowId,
+                          label: t(`strategy.spotMap.row.${row.rowId}`),
+                          cells: row.cells.map((cell) => ({
+                            id: `${cell.rowId}:${cell.position}`,
+                            label: PLAN_MARK[cell.state],
+                            tone: PLAN_TONE[cell.state],
+                            disabled: cell.state === 'cannot_happen',
+                            ariaLabel: `${t(`strategy.spotMap.row.${cell.rowId}`)} ${cell.position}`,
+                          })),
+                        }))}
+                        onActivateCell={(picked) => {
+                          const cell = spotMap.rows.flatMap((r) => r.cells).find((c) => `${c.rowId}:${c.position}` === picked.id);
+                          if (cell) onOpenStrategy('builder', { rowId: cell.rowId, position: cell.position });
+                        }}
+                      />
                     </PanelSection>
                   </div>
                 )}

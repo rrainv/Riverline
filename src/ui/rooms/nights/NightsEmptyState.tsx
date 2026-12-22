@@ -3,6 +3,7 @@ import type { NightsStore } from '../../../domain/nights';
 import { Button } from '../../kit/button/Button';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PlayingCardPair } from '../../kit/playing-card/PlayingCard';
+import { BlindsClockPanel } from './BlindsClockPanel';
 import styles from './NightsRoom.module.css';
 
 interface NightsEmptyStateProps {
@@ -58,6 +59,10 @@ export function NightsEmptyState({ store }: NightsEmptyStateProps) {
           </div>
         </PanelSection>
       </Panel>
+      {/* The blinds clock needs no open night, so it is ready beside the start card. */}
+      <div className={styles.emptyClock}>
+        <BlindsClockPanel store={store} />
+      </div>
     </div>
   );
 }

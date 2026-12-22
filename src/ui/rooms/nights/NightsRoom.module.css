@@ -15,11 +15,16 @@
 }
 
 .emptyWrap {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--gutter);
   inline-size: 100%;
-  max-inline-size: 820px;
+  max-inline-size: var(--room-max);
   margin-inline: auto;
   padding-block-start: var(--sp-3);
 }
+
 
 .roomHeader {
   display: flex;
@@ -1022,4 +1027,30 @@
 .randomMenuItem:hover {
   background: var(--hover);
   border-color: var(--accent);
+}
+
+/* On a tall, wide window the start card shares the screen with the blinds clock. */
+@media (min-width: 1120px) and (min-height: 900px) {
+  .emptyWrap .emptyGuideGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .emptyWrap .emptyHero {
+    padding-block: var(--sp-9);
+  }
+}
+
+.emptyClock {
+  min-inline-size: 0;
+}
+
+@media (max-width: 1119px), (max-height: 899px) {
+  .emptyWrap {
+    grid-template-columns: minmax(0, 1fr);
+    max-inline-size: 820px;
+  }
+
+  .emptyClock {
+    display: none;
+  }
 }

@@ -135,7 +135,7 @@ function buildOpponentNodeLock(
   return { nodeId: facingNodeId, actionFrequencies: makeVec(0.08, 0.25, 0.67) };
 }
 
-function solveScenarioInspection(
+export function solveScenarioInspection(
   scenario: PlayableTableScenario,
   opponent: PlayableTableOpponentId,
 ): SolvedNodeInspection {

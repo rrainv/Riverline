@@ -1,49 +1,65 @@
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
+import { buildDailySpot, type DailySpotOption } from '../../../domain/home/dailySpot';
 import { formatNumber, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
+import { MixBar, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
 import styles from './DailySpot.module.css';
 
-interface DailySpotSpec {
-  readonly id: 'k72r' | '986tt' | 'a72r' | 'q94r';
-  /** Matchup in poker notation. */
-  readonly label: string;
-  readonly potBb: number;
-  readonly hero: readonly [string, string];
-  readonly board: readonly [string, string, string];
-  /** Check, a third of the pot, three quarters of the pot. Written by hand, not solved. */
-  readonly mix: readonly [number, number, number];
+type ActionId = 'check' | 'bet50' | 'bet100' | 'allin';
+
+const TONES: Record<ActionId, MixSegmentTone> = {
+  check: 'call',
+  bet50: 'raise1',
+  bet100: 'raise2',
+  allin: 'raise3',
+};
+
+function actionId(label: string): ActionId {
+  if (label.startsWith('Check')) return 'check';
+  if (label.startsWith('All-in')) return 'allin';
+  return label.includes('100') ? 'bet100' : 'bet50';
 }
 
-const SPOTS: readonly DailySpotSpec[] = [
-  { id: 'k72r', label: 'BTN vs BB', potBb: 6.5, hero: ['Ah', 'Qd'], board: ['Ks', '7d', '2c'], mix: [22, 74, 4] },
-  { id: '986tt', label: 'BTN vs BB', potBb: 6.5, hero: ['As', 'Kd'], board: ['9h', '8h', '6c'], mix: [79, 16, 5] },
-  { id: 'a72r', label: 'CO vs BB', potBb: 7, hero: ['Qc', 'Jc'], board: ['Ad', '7s', '2h'], mix: [28, 68, 4] },
-  { id: 'q94r', label: '3BP IP · SPR 2', potBb: 22, hero: ['As', 'Qs'], board: ['Qh', '9d', '4s'], mix: [18, 64, 18] },
-];
-
-const OPTIONS = ['check', 'bet33', 'bet75'] as const;
+const percent = (share: number) => Math.round(share * 100);
+const bb = (value: number) => <PokerNotation>{`${formatNumber(value)} bb`}</PokerNotation>;
 
 export interface DailySpotProps {
   readonly onOpenPokerdle: () => void;
   readonly onInspect: () => void;
 }
 
-/** Home's centre stage: one spot a day, answered on the table itself. */
+/** Home's centre stage: one solved river spot a day, answered on the table itself. */
 export function DailySpot({ onOpenPokerdle, onInspect }: DailySpotProps) {
   const [opened] = useState(() => Date.now());
-  const [index, setIndex] = useState(() => Math.floor(opened / 86_400_000) % SPOTS.length);
-  const [choice, setChoice] = useState<number | null>(null);
-  const spot = SPOTS[index % SPOTS.length]!;
-  const best = Math.max(...spot.mix);
+  const [day, setDay] = useState(() => Math.floor(opened / 86_400_000));
+  const [choice, setChoice] = useState<string | null>(null);
+  const spot = useMemo(() => buildDailySpot(day), [day]);
+  const { scenario, options } = spot;
+  const picked = options.find((o) => o.label === choice) ?? null;
+  const bestEv = Math.max(...options.map((o) => o.evBb ?? -Infinity));
+  const mostOften = Math.max(...options.map((o) => o.frequency));
   const today = new Intl.DateTimeFormat(appearanceSignal.value.lang, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
   }).format(opened);
+  const handText = <PokerNotation>{spot.cards.join(' ')}</PokerNotation>;
+
+  const verdict = (chosen: DailySpotOption) => {
+    const loss = bestEv - (chosen.evBb ?? bestEv);
+    if (chosen.frequency >= 0.25 || loss <= 0.15) {
+      return tNodes('home.daily.agrees', { pct: percent(chosen.frequency), hand: handText });
+    }
+    return tNodes('home.daily.differs', {
+      pct: percent(chosen.frequency),
+      hand: handText,
+      loss: bb(Number(loss.toFixed(2))),
+    });
+  };
 
   return (
     <section className={styles.spot} data-tour="home-warmup" aria-labelledby="home-daily-heading">
@@ -52,83 +68,127 @@ export function DailySpot({ onOpenPokerdle, onInspect }: DailySpotProps) {
           {t('home.warmup.heading')}
         </h2>
         <span className={styles.date}>{today}</span>
-        <span className={styles.matchup}>
-          <PokerNotation>{spot.label}</PokerNotation>
-        </span>
+        <span className={styles.matchup}>{t('home.daily.river')}</span>
       </header>
 
       <div
         className={styles.felt}
         role="img"
-        aria-label={t('home.warmup.feltAria', { hero: spot.hero.join(' '), board: spot.board.join(' ') })}
+        aria-label={t('home.warmup.feltAria', { hero: spot.cards.join(' '), board: scenario.board.join(' ') })}
       >
-        <span className={styles.tag}>{t('home.warmup.checksToYou')}</span>
+        <span className={styles.pot}>{tNodes('home.warmup.pot', { amount: bb(scenario.potBb) })}</span>
         <span className={styles.cardRow} dir="ltr">
-          {spot.board.map((card) => (
+          {scenario.board.map((card) => (
             <PlayingCard key={card} card={card} size="table" />
           ))}
         </span>
-        <span className={styles.pot}>{tNodes('home.warmup.pot', { amount: <PokerNotation>{`${formatNumber(spot.potBb)} bb`}</PokerNotation> })}</span>
-        <span className={styles.hand}>
+        <span className={styles.hero}>
+          <span className={styles.tag}>{t('home.daily.yourHand')}</span>
           <span className={styles.cardRow} dir="ltr">
-            {spot.hero.map((card) => (
+            {spot.cards.map((card) => (
               <PlayingCard key={card} card={card} size="table" />
             ))}
           </span>
-          <span className={styles.tag}>{t('home.warmup.you')}</span>
+          <span className={styles.tag}>{tNodes('home.daily.behind', { amount: bb(scenario.stackBb) })}</span>
         </span>
       </div>
 
-      <div className={styles.answers}>
-        {OPTIONS.map((option, i) => (
-          <button
-            key={option}
-            type="button"
-            className={cx(
-              styles.answer,
-              choice === i && styles.picked,
-              choice !== null && spot.mix[i] === best && styles.best,
-            )}
-            aria-pressed={choice === i}
-            onClick={() => setChoice(i)}
-          >
-            <span className={styles.answerName}>{t(`home.warmup.option.${option}`)}</span>
-            <span className={styles.answerPct} dir="ltr">
-              {choice === null ? ' ' : `${spot.mix[i]}%`}
-            </span>
-            <span className={styles.track} aria-hidden="true">
-              <span className={styles.fill} style={{ transform: `scaleX(${choice === null ? 0 : spot.mix[i]! / 100})` }} />
-            </span>
-          </button>
+      <dl className={styles.ranges}>
+        {(
+          [
+            ['home.daily.yourRange', scenario.oopClasses],
+            ['home.daily.theirRange', scenario.ipClasses],
+          ] as const
+        ).map(([key, classes]) => (
+          <div key={key} className={styles.range}>
+            <dt className={styles.rangeName}>{t(key)}</dt>
+            <dd className={styles.rangeHands} dir="ltr">
+              {classes.map((c) => (
+                <span key={c} className={styles.combo}>
+                  {c}
+                </span>
+              ))}
+            </dd>
+          </div>
         ))}
+      </dl>
+
+      <p className={styles.question}>{t('home.daily.question')}</p>
+      <div className={styles.answers}>
+        {options.map((option) => {
+          const id = actionId(option.label);
+          return (
+            <button
+              key={option.label}
+              type="button"
+              className={cx(
+                styles.answer,
+                styles[id],
+                choice === option.label && styles.picked,
+                picked !== null && option.frequency === mostOften && styles.top,
+              )}
+              aria-pressed={choice === option.label}
+              onClick={() => setChoice(option.label)}
+            >
+              <span className={styles.answerName}>{t(`home.daily.action.${id}`)}</span>
+              <span className={styles.answerSize}>
+                {option.amountBb ? bb(option.amountBb) : t('home.daily.free')}
+              </span>
+              <span className={styles.answerPct} dir="ltr">
+                {picked ? `${percent(option.frequency)}%` : '?'}
+              </span>
+              <span className={styles.answerEv}>
+                {picked && option.evBb !== null
+                  ? tNodes('home.daily.value', { amount: bb(Number(option.evBb.toFixed(2))) })
+                  : ' '}
+              </span>
+              <span className={styles.track} aria-hidden="true">
+                <span className={styles.fill} style={{ transform: `scaleX(${picked ? option.frequency : 0})` }} />
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      <div className={styles.after}>
-        {choice === null ? (
-          <p className={styles.text}>{t('home.warmup.prompt')}</p>
-        ) : (
+      <div className={styles.reveal}>
+        <p className={styles.text}>{picked ? verdict(picked) : t('home.daily.prompt')}</p>
+        <p className={styles.rangeName}>{t('home.daily.wholeRange')}</p>
+        {picked ? (
           <>
-            <p className={styles.text}>{t(`home.warmup.verdict.${spot.id}`)}</p>
-            <p className={styles.source}>{t('home.warmup.handWritten')}</p>
+            <MixBar
+              ariaLabel={t('home.daily.wholeRange')}
+              segments={spot.rangeMix.map((r) => ({
+                id: r.label,
+                pct: r.share * 100,
+                label: `${percent(r.share)}%`,
+                tone: TONES[actionId(r.label)],
+              }))}
+            />
+            <p className={styles.source}>{t('home.daily.source')}</p>
           </>
+        ) : (
+          <span className={styles.locked} aria-hidden="true">
+            ?
+          </span>
         )}
-        <div className={styles.links}>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setIndex((n) => (n + 1) % SPOTS.length);
-              setChoice(null);
-            }}
-          >
-            {t('home.warmup.next')}
-          </Button>
-          <Button variant="secondary" onClick={onOpenPokerdle}>
-            {t('home.warmup.pokerdle')}
-          </Button>
-          <Button variant="secondary" onClick={onInspect}>
-            {t('home.warmup.inspect')}
-          </Button>
-        </div>
+      </div>
+
+      <div className={styles.links}>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setDay((n) => n + 1);
+            setChoice(null);
+          }}
+        >
+          {t('home.warmup.next')}
+        </Button>
+        <Button variant="secondary" onClick={onOpenPokerdle}>
+          {t('home.warmup.pokerdle')}
+        </Button>
+        <Button variant="secondary" onClick={onInspect}>
+          {t('home.warmup.inspect')}
+        </Button>
       </div>
     </section>
   );

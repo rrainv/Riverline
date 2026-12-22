@@ -1,9 +1,16 @@
 import { isTauriDesktop } from '../../../domain/desktop/desktopBridge';
 import { SPOT_COLLECTIONS } from '../../../engine-api';
-import type { TrainingStore } from '../../../domain/training';
-import { loc, t } from '../../../i18n';
+import {
+  getSharedPlayableSolverTableStore,
+  PLAYABLE_TABLE_SCENARIOS,
+  type TrainingStore,
+} from '../../../domain/training';
+import { formatNumber, loc, t } from '../../../i18n';
+import { PokerNotation } from '../../../i18n/PokerNotation';
+import type { MessageKey } from '../../../i18n/types';
 import { Button } from '../../kit/button/Button';
 import { ChipButton } from '../../kit/choice/Choice';
+import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import styles from './TrainingRoom.module.css';
 
 interface TrainingHubViewProps {
@@ -140,6 +147,44 @@ export function TrainingHubView({ store }: TrainingHubViewProps) {
           </div>
         </div>
       </div>
+
+      {/* Ready river spots: one click deals the board you pick. */}
+      <section className={styles.boards} aria-labelledby="hub-boards-heading">
+        <h2 id="hub-boards-heading" className={styles.lobbyEyebrow}>
+          {t('training.hub.boards')}
+        </h2>
+        <div className={styles.boardRow}>
+          {PLAYABLE_TABLE_SCENARIOS.map((scenario) => (
+            <button
+              key={scenario.id}
+              type="button"
+              className={styles.boardCard}
+              // A felt is dark on purpose, on light themes too.
+              data-audit-allow="true"
+              onClick={() => {
+                getSharedPlayableSolverTableStore().selectScenario(scenario.id);
+                store.setActiveView('solver_table');
+              }}
+            >
+              <span className={styles.boardName}>{t(scenario.labelKey as MessageKey)}</span>
+              <span className={styles.boardCards} dir="ltr">
+                {scenario.board.map((card) => (
+                  <PlayingCard key={card} card={card} size="small" />
+                ))}
+              </span>
+              <span className={styles.boardRanges}>
+                <span>{t('home.daily.yourRange')}</span>
+                <PokerNotation>{scenario.oopClasses.join(' ')}</PokerNotation>
+                <span>{t('home.daily.theirRange')}</span>
+                <PokerNotation>{scenario.ipClasses.join(' ')}</PokerNotation>
+              </span>
+              <span className={styles.boardMeta}>
+                <PokerNotation>{`${formatNumber(scenario.potBb)} bb · SPR ${formatNumber(Number((scenario.stackBb / scenario.potBb).toFixed(1)))}`}</PokerNotation>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* 3x2 Visual Mode Grid */}
       <div className={styles.lobbyModesGrid}>

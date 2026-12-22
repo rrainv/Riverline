@@ -864,3 +864,7 @@
     display: none;
   }
 }
+
+.handsExtra .doorReason {
+  color: var(--text);
+}
