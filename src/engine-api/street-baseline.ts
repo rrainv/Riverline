@@ -78,6 +78,12 @@ export interface ExactStreetParams {
   readonly spotId: string;
 }
 
+// A verdict needs a settled solve. Measured on a button against big blind turn (Kh 9s 4d 2c, all
+// rivers): 100 iterations left 1.8% of the pot exploitable and bet half the range where 400 and 800
+// iterations bet a third. The native solver stops at the target; the cap is only a backstop.
+const TURN_STOP = { params: { iterations: 500 }, targetExploitabilityPct: 0.3 } as const;
+const RIVER_STOP = { params: { iterations: 400 }, targetExploitabilityPct: 0.2 } as const;
+
 /** Exact turn or river solve through the shared solver client (native on desktop). */
 export async function solveExactStreet(client: SolverClient, params: ExactStreetParams): Promise<StreetSolve> {
   const menu = GOLDEN_V2_BET_MENU;
@@ -94,7 +100,7 @@ export async function solveExactStreet(client: SolverClient, params: ExactStreet
         ipRangeByCombo: params.ipRange,
         betMenu: menu,
       },
-      { params: { iterations: 150 }, targetExploitabilityPct: 0.35 },
+      RIVER_STOP,
     );
   } else {
     if (params.board.length !== 4) throw new RangeError('A turn solve needs four board cards.');
@@ -110,7 +116,7 @@ export async function solveExactStreet(client: SolverClient, params: ExactStreet
         riverBetMenu: menu,
         riverSamplingMode: 'all_rivers',
       },
-      { params: { iterations: 100 }, targetExploitabilityPct: 0.5 },
+      TURN_STOP,
     );
   }
   return {
