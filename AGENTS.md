@@ -101,6 +101,8 @@ docs/          STATE, DECISIONS, BUG_INBOX, IDEA_BANK, specs, handoff
 
 ## 9. Design rules (full spec: `docs/handoff/04_DESIGN_SPEC.md`)
 
+Layout and finish: check every screen against `docs/DESIGN_RULES.md` before showing it.
+
 - Identity: a calm, premium study desk at night; forest, jade, brass, felt. Never casino, never a generic dashboard.
 - One primary action per view (accent fill). Accent means action, never approval.
 - No duplicated information; never signal one state twice; show states visually.
