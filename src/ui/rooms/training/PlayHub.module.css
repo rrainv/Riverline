@@ -1,0 +1,51 @@
+/* Play: the three ways to play on top, then what you practise with. */
+.hub {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: clamp(160px, 19dvh, 188px) repeat(2, clamp(124px, 14dvh, 142px));
+  gap: var(--gutter);
+  inline-size: 100%;
+  max-inline-size: var(--room-max);
+  margin-inline: auto;
+}
+
+.hub > * {
+  grid-column: span 3;
+}
+
+.hub > .lead {
+  grid-column: span 4;
+}
+
+.cards {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(13, 5px);
+  grid-auto-rows: 5px;
+  gap: 1px;
+}
+
+.cell {
+  background: var(--line);
+}
+
+.cellOn {
+  background: var(--accent);
+}
+
+@media (max-width: 1119px) {
+  .hub {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: minmax(150px, auto);
+  }
+
+  .hub > *,
+  .hub > .lead {
+    grid-column: span 1;
+  }
+}

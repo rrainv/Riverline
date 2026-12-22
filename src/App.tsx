@@ -444,7 +444,7 @@ export function App() {
           {
             id: 'action:play-vs-solver',
             group: 'rooms',
-            label: loc('Play vs Solver', 'Играть против солвера', 'שחק מול הסולבר'),
+            label: t('training.rail.solverTable'),
             hint: t('rooms.training.nav'),
             searchIndex: 'play vs solver dcfr gto live hand table солвер סולבר',
             iconRoute: 'training',

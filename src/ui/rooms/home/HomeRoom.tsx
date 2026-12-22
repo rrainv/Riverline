@@ -369,7 +369,7 @@ export function HomeRoom({
                   type="button"
                   className={styles.heroFeltOval}
                   data-tour="home-felt"
-                  onClick={() => onOpenTraining('solver_table')}
+                  onClick={() => onOpenTraining('duel')}
                   onFocus={triggerCardFidget}
                   onMouseEnter={triggerCardFidget}
                   aria-label={t('home.door.play.feltAria')}
@@ -393,12 +393,12 @@ export function HomeRoom({
                 <div className={styles.doorActions}>
                   <Button
                     variant={handsHavePrimary ? 'secondary' : 'primary'}
-                    onClick={() => onOpenTraining('solver_table')}
+                    onClick={() => onOpenTraining('duel')}
                   >
                     {t('home.door.play.dealCta')}
                   </Button>
-                  <Button variant="secondary" onClick={() => onOpenTraining('duel')}>
-                    {t('training.hub.seat.duelTitle')}
+                  <Button variant="secondary" onClick={() => onOpenTraining('solver_table')}>
+                    {t('training.rail.solverTable')}
                   </Button>
                   <Button variant="secondary" onClick={() => onOpenTraining('sandbox')}>
                     {t('training.rail.sandbox')}

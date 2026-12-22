@@ -1,25 +1,20 @@
-import type { ComponentChildren } from 'preact';
-import { isTauriDesktop } from '../../../domain/desktop/desktopBridge';
-import { SPOT_COLLECTIONS } from '../../../engine-api';
+import { useState } from 'preact/hooks';
 import {
-  BOSS_RUSH_STAGES,
   getSharedPlayableSolverTableStore,
   getTodayDateKey,
   loadPokerdleStats,
-  ORBIT_BOTS,
-  pendingSandboxPresetSignal,
-  SANDBOX_PRESETS,
   PLAYABLE_TABLE_SCENARIOS,
   type TrainingStore,
 } from '../../../domain/training';
-import { formatNumber, loc, t } from '../../../i18n';
-import { PokerNotation } from '../../../i18n/PokerNotation';
-import type { MessageKey } from '../../../i18n/types';
-import { Button } from '../../kit/button/Button';
+import { PREFLOP_MATRIX_RANKS } from '../../../engine-api';
+import { loc, t } from '../../../i18n';
+import { SegmentedControl } from '../../kit/choice/Choice';
+import { ModeArt } from '../../kit/mode-tile/ModeArt';
+import { ModeTile } from '../../kit/mode-tile/ModeTile';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
-import { openPaintSpot, PAINT_SPOTS } from './RangePaintTrainerView';
-import styles from './TrainingRoom.module.css';
+import { PAINT_SPOTS } from './RangePaintTrainerView';
+import styles from './PlayHub.module.css';
 
 interface TrainingHubViewProps {
   readonly store: TrainingStore;
@@ -38,12 +33,11 @@ type ArtId =
   | 'boss'
   | 'daily';
 
-/** A large drawing behind each mode, in the tile's own colour. */
 function TileArt({ id }: { readonly id: ArtId }) {
-  const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 3, strokeLinecap: 'round' } as const;
+  const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 7, strokeLinecap: 'round' } as const;
   const solid = { fill: 'currentColor' } as const;
   return (
-    <svg viewBox="0 0 100 100" className={styles.tileArt} aria-hidden="true">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
       {id === 'table' && (
         <>
           <rect x="6" y="28" width="88" height="46" rx="23" {...line} />
@@ -134,345 +128,145 @@ function TileArt({ id }: { readonly id: ArtId }) {
   );
 }
 
-interface TileRow {
-  readonly id: string;
-  readonly name: ComponentChildren;
-  readonly detail?: ComponentChildren;
-  readonly onOpen?: () => void;
-}
+const STYLES = ['balanced', 'loose_aggressive', 'tight_aggressive'] as const;
 
-/** What a mode holds, named: each line is a way straight into it, or a fact about it. */
-function TileRows({ rows, columns }: { readonly rows: readonly TileRow[]; readonly columns?: boolean }) {
+function Chart() {
+  const chart = PAINT_SPOTS[0]!.loadBaseline();
   return (
-    <ul className={cx(styles.tileRows, columns && styles.tileColumns)}>
-      {rows.map((row) => {
-        const body = (
-          <>
-            <span className={styles.rowName}>{row.name}</span>
-            {row.detail !== undefined && <span className={styles.rowDetail}>{row.detail}</span>}
-          </>
-        );
-        return (
-          <li key={row.id}>
-            {row.onOpen ? (
-              <button type="button" className={cx(styles.row, styles.rowButton)} onClick={row.onOpen}>
-                {body}
-              </button>
-            ) : (
-              <span className={styles.row}>{body}</span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** One mode. The title button covers the tile; rows sit above it, never inside it. */
-function Tile({
-  art,
-  title,
-  sub,
-  onOpen,
-  wide,
-  children,
-}: {
-  readonly art: ArtId;
-  readonly title: string;
-  readonly sub: string;
-  readonly onOpen: () => void;
-  readonly wide?: boolean;
-  readonly children?: ComponentChildren;
-}) {
-  return (
-    <div className={cx(styles.tile, styles[`tile_${art}`], wide && styles.tileWide)}>
-      <TileArt id={art} />
-      <button type="button" className={styles.tileHit} onClick={onOpen}>
-        <span className={styles.tileTitle}>{title}</span>
-        <span className={styles.tileSub}>{sub}</span>
-      </button>
-      {children}
-    </div>
+    <span className={styles.matrix} dir="ltr">
+      {PREFLOP_MATRIX_RANKS.map((a, r) =>
+        PREFLOP_MATRIX_RANKS.map((b, c) => {
+          const name = r === c ? `${a}${b}` : r < c ? `${a}${b}s` : `${b}${a}o`;
+          return <span key={name} className={cx(styles.cell, chart.has(name) && styles.cellOn)} />;
+        }),
+      )}
+    </span>
   );
 }
 
 export function TrainingHubView({ store }: TrainingHubViewProps) {
-  const leaks = store.leakLabTargetsSignal.value.slice(0, 3);
-  const solverSub = isTauriDesktop()
-    ? loc(
-        'Play live postflop spots against the native solver, with value feedback.',
-        'Играйте постфлоп-споты против нативного солвера с оценкой ценности.',
-        'שחקו ספוטים בפוסטפלופ מול הסולבר המקומי, עם משוב שווי.',
-      )
-    : loc(
-        'Play live postflop spots against the in-browser solver, with value feedback.',
-        'Играйте постфлоп-споты против солвера в браузере с оценкой ценности.',
-        'שחקו ספוטים בפוסטפלופ מול הסולבר בדפדפן, עם משוב שווי.',
-      );
-
-  const record = loadPokerdleStats();
-  const playedToday = record.lastDailyDateKey === getTodayDateKey();
-  const styleName = (id: 'balanced' | 'loose_aggressive' | 'tight_aggressive') => t(`training.duel.style.${id}`);
-  const openSandbox = (presetId: string) => {
-    pendingSandboxPresetSignal.value = presetId;
-    store.setActiveView('sandbox');
-  };
+  const [opponent, setOpponent] = useState<(typeof STYLES)[number]>('balanced');
+  const board = PLAYABLE_TABLE_SCENARIOS[0]!;
+  const gaps = store.leakLabTargetsSignal.value.length;
+  const played = loadPokerdleStats().lastDailyDateKey === getTodayDateKey();
 
   return (
-    <div className={styles.bento} data-tour="play-lobby">
-      <div className={cx(styles.tile, styles.tile_table, styles.tileHero)}>
-        <TileArt id="table" />
-        <div className={styles.heroHead}>
-          <h2 className={styles.heroTitle}>{t('training.rail.solverTable')}</h2>
-          <p className={styles.tileSub}>{solverSub}</p>
-        </div>
-        <ul className={styles.boardList} aria-label={t('training.hub.boards')}>
-          {PLAYABLE_TABLE_SCENARIOS.map((scenario) => (
-            <li key={scenario.id}>
-              <button
-                type="button"
-                className={styles.boardItem}
-                onClick={() => {
-                  getSharedPlayableSolverTableStore().selectScenario(scenario.id);
-                  store.setActiveView('solver_table');
-                }}
-              >
-                <span className={styles.boardName}>{t(scenario.labelKey as MessageKey)}</span>
-                <span className={styles.boardCards} dir="ltr">
-                  {scenario.board.map((card) => (
-                    <PlayingCard key={card} card={card} size="mini" />
-                  ))}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className={styles.heroFoot}>
-          <Button variant="primary" onClick={() => store.setActiveView('solver_table')}>
-            {loc('Deal a live hand', 'Раздать руку', 'חלק יד חיה')}
-          </Button>
-        </div>
-      </div>
-
-      <Tile
-        art="duel"
-        wide
+    <div className={styles.hub} data-tour="play-lobby">
+      <ModeTile
+        className={styles.lead}
+        icon={<TileArt id="duel" />}
         title={t('training.hub.seat.duelTitle')}
-        sub={loc(
-                '10-hand paced heads-up match against Astra (she only sees her own cards), with a solver review of the biggest pot.',
-                'Матч из 10 раздач один на один против Astra (видит только свои карты) с разбором крупнейшего банка солвером.',
-                'משחק ראש בראש בן 10 ידיים מול Astra (רואה רק את הקלפים שלה), עם סקירת סולבר לקופה הגדולה.',
-              )}
+        sub={loc('Ten hands, preflop to showdown.', 'Десять раздач до вскрытия.', 'עשר ידיים עד לחשיפה.')}
         onOpen={() => {
-          void store.startHeadsUpDuel();
+          void store.startHeadsUpDuel(undefined, opponent);
         }}
+        visual={
+          <span className={styles.cards} dir="ltr">
+            <PlayingCard card="As" size="standard" />
+            <PlayingCard card="Kh" size="standard" />
+          </span>
+        }
       >
-        <TileRows
-          columns
-          rows={(
-            [
-              ['balanced', loc('Mixes value and bluffs', 'Сочетает вэлью и блефы', 'משלב ערך ובלופים')],
-              ['loose_aggressive', loc('Raises and barrels wide', 'Часто повышает и давит', 'מעלה ולוחץ בתדירות גבוהה')],
-              ['tight_aggressive', loc('Folds more, bets strong', 'Чаще пасует, ставит сильное', 'מקפל יותר, מהמר חזק')],
-            ] as const
-          ).map(([id, detail]) => ({
-            id,
-            name: styleName(id),
-            detail,
-            onOpen: () => {
-              void store.startHeadsUpDuel(undefined, id);
-            },
-          }))}
+        <SegmentedControl<(typeof STYLES)[number]>
+          ariaLabel={t('training.duel.style.label')}
+          value={opponent}
+          onChange={setOpponent}
+          options={STYLES.map((id) => ({ value: id, label: t(`training.duel.style.${id}`) }))}
         />
-      </Tile>
+      </ModeTile>
+      <ModeTile
+        className={styles.lead}
+        icon={<TileArt id="orbit" />}
+        title={loc('6-max table', 'Стол 6-макс', 'שולחן 6-מקס')}
+        sub={loc('A full orbit against five players.', 'Полный круг против пяти игроков.', 'סיבוב שלם מול חמישה שחקנים.')}
+        onOpen={() => store.setActiveView('orbit')}
+        art={<ModeArt id="seats" />}
+      />
+      <ModeTile
+        className={styles.lead}
+        icon={<TileArt id="boss" />}
+        title={loc('Boss rush', 'Boss Rush', 'Boss Rush')}
+        sub={loc('Five opponents, one after another.', 'Пять соперников по очереди.', 'חמישה יריבים בזה אחר זה.')}
+        onOpen={() => store.setActiveView('boss_rush')}
+        art={<ModeArt id="ladder" />}
+      />
 
-      <Tile
-        art="drill"
+      <ModeTile
+        icon={<TileArt id="table" />}
+        title={t('training.rail.solverTable')}
+        sub={loc('One solved decision at a time.', 'По одному решённому споту.', 'החלטה פתורה אחת בכל פעם.')}
+        onOpen={() => {
+          getSharedPlayableSolverTableStore().selectScenario(board.id);
+          store.setActiveView('solver_table');
+        }}
+        visual={
+          <span className={styles.cards} dir="ltr">
+            {board.board.map((c) => (
+              <PlayingCard key={c} card={c} size="mini" />
+            ))}
+          </span>
+        }
+      />
+      <ModeTile
+        icon={<TileArt id="drill" />}
         title={t('training.hub.seat.drillTitle')}
-        sub={t('training.hub.seat.drillSub')}
+        sub={loc('Quick preflop decisions.', 'Быстрые решения префлоп.', 'החלטות פריפלופ מהירות.')}
         onOpen={() => {
           void store.openQuickDrill();
         }}
-      >
-        <TileRows
-          columns
-          rows={SPOT_COLLECTIONS.map((pack) => ({
-            id: pack.id,
-            name: t(`training.pack.${pack.id}`),
-            onOpen: () => {
-              void store.startSpotCollection(pack.id);
-            },
-          }))}
-        />
-      </Tile>
-
-      <Tile
-        art="gauntlet"
-        title={t('training.rail.gauntlet')}
-        sub={loc(
-          'Five timed spots with a code to send a friend.',
-          'Пять спотов на время с кодом для друга.',
-          'חמישה ספוטים מתוזמנים עם קוד לשליחה לחבר.',
-        )}
-        onOpen={() => store.setActiveView('gauntlet')}
-      >
-        <TileRows
-          rows={[
-            { id: 'push', name: loc('Push or fold', 'Пуш или фолд', 'אול אין או קיפול') },
-            { id: 'icm', name: loc('Tournament bubble', 'Баббл турнира', 'באבל בטורניר') },
-            { id: 'odds', name: loc('Pot odds', 'Шансы банка', 'סיכויי קופה') },
-            { id: 'cbet', name: loc('Flop bet', 'Ставка на флопе', 'הימור בפלופ') },
-            { id: 'catch', name: loc('River call', 'Колл на ривере', 'השוואה בריבר') },
-          ]}
-          columns
-        />
-      </Tile>
-
-      <Tile
-        art="orbit"
-        title={t('training.hub.orbitBtn')}
-        sub={loc(
-                'Play a full 6-handed table orbit against realistic pool profiles.',
-                'Сыграйте полный круг за 6-макс столом против реалистичных профилей поля.',
-                'שחק סיבוב מלא בשולחן 6-מקס מול פרופילים מציאותיים.',
-              )}
-        onOpen={() => {
-          store.setActiveView('orbit');
-        }}
-      >
-        <TileRows
-          columns
-          rows={ORBIT_BOTS.map((bot) => ({ id: bot.playerId, name: bot.name, detail: styleName(bot.style) }))}
-        />
-      </Tile>
-      <Tile
-        art="leak"
-        title={t('training.hub.seat.leakTitle')}
-        sub={t('training.hub.seat.leakSub')}
-        onOpen={() => {
-          void store.openLeakLab();
-        }}
-      >
-        {leaks.length > 0 ? (
-          <TileRows
-            rows={leaks.map((leak) => ({
-              id: leak.key,
-              name: <PokerNotation>{leak.position}</PokerNotation>,
-              detail: t(`strategy.family.${leak.familyId}`),
-              onOpen: () => {
-                void store.openLeakLab(leak);
-              },
-            }))}
-          />
-        ) : (
-          <p className={styles.tileNote}>
-            {loc(
-              'No gaps to drill yet. Set a spot in your plan and they show here.',
-              'Пока нечего тренировать. Задайте спот в плане, и пробелы появятся здесь.',
-              'אין עדיין פערים לתרגול. הגדירו ספוט בתוכנית והם יופיעו כאן.',
-            )}
-          </p>
-        )}
-      </Tile>
-
-      <Tile
-        art="sandbox"
-        title={t('training.rail.sandbox')}
-        sub={loc(
-          'Set any board, pot and stack, then play it.',
-          'Задайте борд, банк и стек и сыграйте.',
-          'קבעו בורד, קופה וערימה ושחקו.',
-        )}
-        onOpen={() => store.setActiveView('sandbox')}
-      >
-        <TileRows
-          columns
-          rows={SANDBOX_PRESETS.map((preset) => ({
-            id: preset.id,
-            name: <PokerNotation>{preset.label}</PokerNotation>,
-            onOpen: () => openSandbox(preset.id),
-          }))}
-        />
-      </Tile>
-
-      <Tile
-        art="reading"
-        title={t('training.handReading.heading')}
-        sub={loc(
-          'Narrow their range street by street.',
-          'Сужайте диапазон соперника по стритам.',
-          'צמצמו את טווח היריב מרחוב לרחוב.',
-        )}
-        onOpen={() => store.setActiveView('hand_reading')}
-      >
-        <TileRows
-          rows={[
-            { id: 'limp', name: t('training.hub.limpLabBtn'), onOpen: () => store.openLimpLab() },
-            {
-              id: 'warm',
-              name: t('training.hub.warmUpBtn'),
-              onOpen: () => {
-                void store.startPreGameWarmUp();
-              },
-            },
-          ]}
-        />
-      </Tile>
-
-      <Tile
-        art="paint"
+        art={<ModeArt id="stack" />}
+      />
+      <ModeTile
+        icon={<TileArt id="paint" />}
         title={loc('Paint the matrix', 'Рисование диапазонов', 'צביעת מטריצה')}
         sub={loc('Draw a range from memory.', 'Нарисуйте диапазон по памяти.', 'ציירו טווח מהזיכרון.')}
         onOpen={() => store.setActiveView('range_paint')}
-      >
-        <TileRows
-          columns
-          rows={PAINT_SPOTS.map((spot) => ({
-            id: spot.id,
-            name: <PokerNotation>{spot.label()}</PokerNotation>,
-            onOpen: () => {
-              openPaintSpot(spot.id);
-              store.setActiveView('range_paint');
-            },
-          }))}
-        />
-      </Tile>
+        visual={<Chart />}
+      />
+      <ModeTile
+        icon={<TileArt id="reading" />}
+        title={loc('Hand reading', 'Чтение рук', 'קריאת ידיים')}
+        sub={loc('Narrow their range street by street.', 'Сужайте диапазон по стритам.', 'צמצמו טווח מרחוב לרחוב.')}
+        onOpen={() => store.setActiveView('hand_reading')}
+        art={<ModeArt id="funnel" />}
+      />
 
-      <Tile
-        art="boss"
-        title={loc('Boss Rush', 'Boss Rush', 'Boss Rush')}
-        sub={loc('Beat the opponents one after another.', 'Обыграйте соперников по очереди.', 'נצחו את היריבים בזה אחר זה.')}
-        onOpen={() => store.setActiveView('boss_rush')}
-      >
-        <TileRows
-          rows={BOSS_RUSH_STAGES.map((boss) => ({
-            id: boss.id,
-            name: boss.name,
-            detail: styleName(boss.botStyle),
-          }))}
-        />
-      </Tile>
-
-      <Tile
-        art="daily"
-        title={loc('Daily Pokerdle', 'Pokerdle дня', 'Pokerdle יומי')}
-        sub={loc('One puzzle hand a day.', 'Одна раздача-головоломка в день.', 'יד חידה אחת ביום.')}
+      <ModeTile
+        icon={<TileArt id="gauntlet" />}
+        title={loc('Gauntlet', 'Испытание', 'אתגר')}
+        sub={loc('Five timed spots to send a friend.', 'Пять спотов на время, для друга.', 'חמישה ספוטים מתוזמנים לחבר.')}
+        onOpen={() => store.setActiveView('gauntlet')}
+        art={<ModeArt id="trail" />}
+      />
+      <ModeTile
+        icon={<TileArt id="leak" />}
+        title={loc('Leak lab', 'Лаборатория пробелов', 'מעבדת פערים')}
+        sub={
+          gaps > 0
+            ? loc(`${gaps} gaps from your plan.`, `Пробелов по плану: ${gaps}.`, `${gaps} פערים מהתוכנית.`)
+            : loc('Set a spot in your plan first.', 'Сначала задайте спот в плане.', 'קודם הגדירו ספוט בתוכנית.')
+        }
+        onOpen={() => store.setActiveView('leak_lab')}
+        art={<ModeArt id="bars" />}
+      />
+      <ModeTile
+        icon={<TileArt id="sandbox" />}
+        title={t('training.rail.sandbox')}
+        sub={loc('Set the board, pot and stacks.', 'Задайте доску, банк и стеки.', 'הגדירו לוח, קופה וערימות.')}
+        onOpen={() => store.setActiveView('sandbox')}
+        art={<ModeArt id="sliders" />}
+      />
+      <ModeTile
+        icon={<TileArt id="daily" />}
+        title="Daily Pokerdle"
+        sub={
+          played
+            ? loc('Done for today.', 'На сегодня решено.', 'הושלם להיום.')
+            : loc("Today's puzzle is waiting.", 'Сегодняшняя задача ждёт.', 'החידה של היום מחכה.')
+        }
         onOpen={() => store.setActiveView('pokerdle')}
-      >
-        <TileRows
-          rows={[
-            {
-              id: 'today',
-              name: loc('Today', 'Сегодня', 'היום'),
-              detail: playedToday
-                ? loc('Done', 'Решено', 'הושלם')
-                : loc('Not played', 'Не сыграно', 'לא שוחק'),
-            },
-            { id: 'played', name: loc('Played', 'Сыграно', 'שוחקו'), detail: formatNumber(record.played) },
-            { id: 'won', name: loc('Solved', 'Разгадано', 'נפתרו'), detail: formatNumber(record.won) },
-          ]}
-        />
-      </Tile>
+        art={<ModeArt id="tiles" />}
+      />
     </div>
   );
 }

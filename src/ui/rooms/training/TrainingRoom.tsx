@@ -44,7 +44,7 @@ export function TrainingRoom({ store, onOpenReview }: TrainingRoomProps) {
       ) : activeView === 'limp_lab' ? (
         <LimpLabView store={store} />
       ) : activeView === 'hand_reading' ? (
-        <HandReadingDrillView />
+        <HandReadingDrillView onOpenLimpLab={() => store.openLimpLab()} />
       ) : activeView === 'leak_lab' ? (
         <QuickDrillView store={store} isLeakLab />
       ) : (

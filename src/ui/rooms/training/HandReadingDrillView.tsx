@@ -74,7 +74,7 @@ function isBroadways(hc: string): boolean {
   return b.has(r1) && b.has(r2);
 }
 
-export function HandReadingDrillView() {
+export function HandReadingDrillView({ onOpenLimpLab }: { readonly onOpenLimpLab: () => void }) {
   const [scenarioIdx, setScenarioIdx] = useState(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [checked, setChecked] = useState(false);
@@ -147,6 +147,11 @@ export function HandReadingDrillView() {
 
   return (
     <div className={styles.column}>
+      <div className={styles.filterGroup}>
+        <ChipButton selected={false} onToggle={onOpenLimpLab}>
+          {t('training.hub.limpLabBtn')}
+        </ChipButton>
+      </div>
       <Panel
         title={t('training.handReading.heading')}
         label={t('training.title')}

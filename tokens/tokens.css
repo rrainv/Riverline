@@ -16,8 +16,8 @@
 
   /* ---- Surfaces */
   --bg: #07150f;  /* flat fallback behind the page gradient */
-  --root-bg: radial-gradient(ellipse 105% 95% at 50% 34%,#267251 0%,#174d37 52%,#0c271c 100%);  /* page background */
-  --root-glow: rgba(255,226,160,.22);  /* warm lamp glow at the top of the page; transparent in light themes */
+  --root-bg: radial-gradient(ellipse 105% 95% at 50% 34%,#1f6045 0%,#123e2c 52%,#081d14 100%);  /* page background */
+  --root-glow: rgba(255,226,160,.18);  /* warm lamp glow at the top of the page; transparent in light themes */
   --panel-bg: linear-gradient(180deg,rgba(34,50,42,.90),rgba(13,23,18,.90));  /* every panel */
   --panel-solid: #16231c;  /* flat panel colour for color-mix(); --panel-bg is a gradient in dark themes */
   --panel-border: 1px solid rgba(255,255,255,.14);  /* panel edge */

@@ -12,6 +12,7 @@ import {
   type StrategyStackDepthBb,
   type StrategyTableSize,
   type TrainingDrillTarget,
+  SPOT_COLLECTIONS,
 } from '../../../engine-api';
 import type { DrillConfidenceLevel, PostflopTextureFilter, TrainingStore } from '../../../domain/training';
 import { formatNumber, loc, t, tNodes } from '../../../i18n';
@@ -420,6 +421,29 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
 
   return (
     <div className={styles.column}>
+      {!isLeakLab && (
+        <div className={styles.filterGroup}>
+          {SPOT_COLLECTIONS.map((pack) => (
+            <ChipButton
+              key={pack.id}
+              selected={false}
+              onToggle={() => {
+                void store.startSpotCollection(pack.id);
+              }}
+            >
+              {t(`training.pack.${pack.id}`)}
+            </ChipButton>
+          ))}
+          <ChipButton
+            selected={false}
+            onToggle={() => {
+              void store.startPreGameWarmUp();
+            }}
+          >
+            {t('training.hub.warmUpBtn')}
+          </ChipButton>
+        </div>
+      )}
       <div className={styles.filterRow}>
         <div className={styles.filterGroup}>
           <SegmentedControl

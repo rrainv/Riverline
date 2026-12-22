@@ -140,7 +140,7 @@ describe('HomeRoom (/)', () => {
     expect(primaries.map((b) => b.textContent)).toEqual(['Deal a hand']);
 
     primaries[0]!.click();
-    expect(onOpenTraining).toHaveBeenCalledWith('solver_table');
+    expect(onOpenTraining).toHaveBeenCalledWith('duel');
     findButtonByText(host, 'All ways to play').click();
     expect(onOpenTraining).toHaveBeenCalledWith('hub');
     findButtonByText(host, 'Start a game night').click();
