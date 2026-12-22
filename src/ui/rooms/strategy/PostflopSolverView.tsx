@@ -1098,7 +1098,7 @@ export function PostflopSolverView({ store, onDrillTexture }: PostflopSolverView
                         oopRange: solver.oopRangeTextSignal.value,
                         ipRange: solver.ipRangeTextSignal.value,
                       });
-                      void navigator.clipboard?.writeText(code);
+                      void navigator.clipboard?.writeText(code)?.catch(() => {});
                       setSpotShareMsg(loc('Copied', 'Скопировано', 'הועתק'));
                       window.setTimeout(() => setSpotShareMsg(null), 2600);
                     } catch {

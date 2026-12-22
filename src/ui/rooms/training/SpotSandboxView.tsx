@@ -58,6 +58,7 @@ export function SpotSandboxView() {
   const actions = sandbox.actionsSignal.value;
   const causal = sandbox.causalReportSignal.value;
   const simResult = sandbox.simResultSignal.value;
+  const betting = sandbox.bettingSignal.value;
   const coachVisible = sandbox.coachVisibleSignal.value;
   const revealVillain = sandbox.revealVillainSignal.value;
   const handClass = sandbox.heroHandClassSignal.value;
@@ -258,6 +259,7 @@ export function SpotSandboxView() {
 
             <div className={styles.barRow}>
               <Button
+                disabled={!betting.canCheckOrBet}
                 variant="secondary"
                 onClick={() => {
                   playTableSound('check');
@@ -267,6 +269,7 @@ export function SpotSandboxView() {
                 {t('training.sandbox.action.check')}
               </Button>
               <Button
+                disabled={!betting.canCheckOrBet}
                 variant="primary"
                 onClick={() => {
                   playTableSound('chip');
@@ -276,6 +279,7 @@ export function SpotSandboxView() {
                 {t('training.sandbox.action.bet33')}
               </Button>
               <Button
+                disabled={!betting.canCheckOrBet}
                 variant="secondary"
                 onClick={() => {
                   playTableSound('chip');
@@ -285,6 +289,7 @@ export function SpotSandboxView() {
                 {t('training.sandbox.action.bet75')}
               </Button>
               <Button
+                disabled={!betting.canCall}
                 variant="secondary"
                 onClick={() => {
                   playTableSound('chip');
@@ -294,6 +299,7 @@ export function SpotSandboxView() {
                 {t('training.sandbox.action.call')}
               </Button>
               <Button
+                disabled={!betting.canCall}
                 variant="secondary"
                 onClick={() => {
                   playTableSound('fold');
@@ -302,7 +308,7 @@ export function SpotSandboxView() {
               >
                 {t('training.sandbox.action.fold')}
               </Button>
-              <Button variant="secondary" onClick={() => sandbox.stepVillainBot()}>
+              <Button variant="secondary" disabled={!betting.canStepVillain} onClick={() => sandbox.stepVillainBot()}>
                 {t('training.sandbox.stepBot')}
               </Button>
               <ChipButton

@@ -2289,7 +2289,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                           <Button
                             variant="secondary"
                             onClick={() => {
-                              void navigator.clipboard?.writeText?.(shareCardText);
+                              void navigator.clipboard?.writeText?.(shareCardText)?.catch(() => {});
                               setShareCopied(true);
                             }}
                           >
@@ -2307,7 +2307,7 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                                   n: record.payload.handNote ?? '',
                                 };
                                 const code = `RLH1:${btoa(unescape(encodeURIComponent(JSON.stringify(compact))))}`;
-                                void navigator.clipboard?.writeText?.(code);
+                                void navigator.clipboard?.writeText?.(code)?.catch(() => {});
                                 setHandCodeMsg(
                                   loc('Hand code copied', 'Код раздачи скопирован', 'קוד היד הועתק'),
                                 );
