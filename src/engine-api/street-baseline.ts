@@ -81,7 +81,9 @@ export interface ExactStreetParams {
 // A verdict needs a settled solve. Measured on a button against big blind turn (Kh 9s 4d 2c, all
 // rivers): 100 iterations left 1.8% of the pot exploitable and bet half the range where 400 and 800
 // iterations bet a third. The native solver stops at the target; the cap is only a backstop.
-const TURN_STOP = { params: { iterations: 500 }, targetExploitabilityPct: 0.3 } as const;
+// beta and gamma other than the usual 0 and 2 reach the same target in 8 to 24% fewer passes on four
+// measured spots, and land as close to a far tighter solve or closer (SOLVER_PLAN, turn speed).
+const TURN_STOP = { params: { iterations: 500, beta: 0.5, gamma: 3 }, targetExploitabilityPct: 0.3 } as const;
 const RIVER_STOP = { params: { iterations: 400 }, targetExploitabilityPct: 0.2 } as const;
 
 /** Exact turn or river solve through the shared solver client (native on desktop). */
