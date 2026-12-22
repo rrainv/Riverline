@@ -46,7 +46,7 @@ describe('explanation facts', () => {
   it('reads a preflop verdict, with calling and checking as one action', () => {
     const verdict = {
       status: 'ready',
-      mix: { raise: 8, call: 0, fold: 92 },
+      mix: { raise: 0.08, call: 0, fold: 0.92 },
       played: 'call',
       playedBaselinePct: 0,
       band: 'far',

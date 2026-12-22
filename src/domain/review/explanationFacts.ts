@@ -4,10 +4,12 @@ import type { StreetBaselineState } from './streetBaseline';
 /** What "Why this action?" may say about a preflop decision, or null without a baseline. */
 export function mixFromPreflop(verdict: PreflopVerdict): BaselineMixFact | null {
   if (verdict.status !== 'ready') return null;
+  // The table's mix is in fractions; the facts are in percent, like the played share.
+  const percent = (share: number) => Math.round(share * 1000) / 10;
   const shares = [
-    { kind: 'raise', pct: verdict.mix.raise },
-    { kind: 'call', pct: verdict.mix.call },
-    { kind: 'fold', pct: verdict.mix.fold },
+    { kind: 'raise', pct: percent(verdict.mix.raise) },
+    { kind: 'call', pct: percent(verdict.mix.call) },
+    { kind: 'fold', pct: percent(verdict.mix.fold) },
   ] as const;
   const top = shares.reduce((best, s) => (s.pct > best.pct ? s : best));
   // The preflop tables do not separate calling from checking.

@@ -60,7 +60,7 @@ function comparison(f: DecisionFacts, m: BaselineMixFact, l: NarrativeLocale): s
     parts.push({
       en: `The baseline does this ${pct(m.playedPct)} of the time with your hand, ${BANDS[m.band].en}. Most often it chooses ${top} (${pct(m.topPct)}).`,
       ru: `Базовая стратегия делает так с этой рукой в ${pct(m.playedPct)} случаев: ${BANDS[m.band].ru}. Чаще всего она выбирает ${top} (${pct(m.topPct)}).`,
-      he: `קו הבסיס עושה זאת עם היד הזו ב-${pct(m.playedPct)} מהמקרים, ${BANDS[m.band].he}. לרוב הוא בוחר ב-${top} (${pct(m.topPct)}).`,
+      he: `קו הבסיס עושה זאת עם היד הזו ב-${pct(m.playedPct)} מהמקרים, ${BANDS[m.band].he}. לרוב הוא בוחר ב${top} (${pct(m.topPct)}).`,
     });
   }
   const solved = m.source === 'street_solve' && (f.street === 'turn' || f.street === 'river');
