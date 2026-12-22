@@ -747,6 +747,8 @@ export const en: MessageCatalogue = {
   'review.baseline.derivation.authored': 'Direct anchor',
   'review.baseline.derivation.solved': 'Solved tree',
   'review.baseline.derivation.price_adjusted': 'Solved tree, adjusted for the open size',
+  'review.multiway.equityHeading': "Equity against these types",
+  'review.multiway.equityNote': "Your share of the pot if nobody bet again. It is not the value of an option.",
   'review.multiway.heading': 'Against these opponents',
   'review.multiway.typeAria': 'Player type for {position}',
   'review.multiway.type.station': 'Calling station',

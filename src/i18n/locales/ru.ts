@@ -759,6 +759,8 @@ export const ru: MessageCatalogue = {
   'review.baseline.derivation.authored': 'Прямой якорь',
   'review.baseline.derivation.solved': 'Решённое дерево',
   'review.baseline.derivation.price_adjusted': 'Решённое дерево с поправкой на размер открытия',
+  'review.multiway.equityHeading': "Эквити против этих типов",
+  'review.multiway.equityNote': "Ваша доля банка, если больше никто не ставит. Это не ценность варианта.",
   'review.multiway.heading': 'Против этих соперников',
   'review.multiway.typeAria': 'Тип игрока на позиции {position}',
   'review.multiway.type.station': 'Коллер',

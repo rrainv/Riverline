@@ -42,3 +42,4 @@ export function runMultiway(request: MultiwayRequest): Promise<MultiwayResponse>
     worker.postMessage(request);
   });
 }
+export { classesForLine } from '../../engine/multiway/opponents';

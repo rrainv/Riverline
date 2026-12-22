@@ -803,6 +803,10 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
       : null;
   // A limped pot the sampler does not price keeps only the preflop baseline.
   const showMultiway = Boolean(multiwaySpot && (currentDecision?.street !== 'preflop' || multiwaySpot.status === 'ready'));
+  // One set of assumptions on screen: the player types replace the assumed-range panel. Shown cards keep
+  // that panel, because it also carries the hindsight view.
+  const typesReplaceRange =
+    showMultiway && multiwaySpot?.status === 'ready' && currentDecision?.street !== 'preflop' && !evalData.villainRevealedCards;
   const cancelStreetBaselineRun = () => {
     flopBaselineRun.current += 1;
     cancelStreetBaseline();
@@ -1660,6 +1664,8 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                   </p>
                 )}
 
+                {!typesReplaceRange && (
+                  <>
                 <div className={styles.counterfactualBar}>
                   <span className={styles.microLabel}>
                     <PokerTerm term="counterfactual_range">{t('review.decision.rangeAria')}</PokerTerm>
@@ -1831,15 +1837,21 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                     />
                   ))}
                 </EquityList>
+                  </>
+                )}
 
                 {preflopVerdict && (
                   <PreflopBaselineSection verdict={preflopVerdict} wipeKey={frameIndex} />
                 )}
 
-                {currentDecision && multiwaySpot && showMultiway && (
+                {currentDecision && multiwaySpot && showMultiway && !retryMasked && (
                   <MultiwayBaselineSection
                     spot={multiwaySpot}
                     decision={currentDecision.actionMeta}
+                    engine={store.engine}
+                    heroPlayerId={record.payload.heroPlayerId}
+                    heroCards={record.payload.heroCards}
+                    requiredEquityPct={evalData.requiredEquityPct}
                     onType={(playerId, type) =>
                       setTypesByHand((all) => ({ ...all, [record.objectId]: { ...all[record.objectId], [playerId]: type } }))
                     }

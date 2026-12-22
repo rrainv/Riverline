@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PokerPlayerState, PokerState } from '../../../engine';
 import type { RecordedActionMeta, SavedHandPayload } from '../storage/types';
-import { buildMultiwaySpot, isMultiwayDecision, judgeMultiway } from './multiwayBaseline';
+import { createEngineClient } from '../../engine-api';
+import { buildMultiwaySpot, isMultiwayDecision, judgeMultiway, multiwayEquity } from './multiwayBaseline';
 
 const player = (id: string, position: string, seat: number) =>
   ({
@@ -33,6 +34,19 @@ describe('multiway decisions in a recorded hand', () => {
     const headsUp = { ...state, players: [{ ...state.players[0]!, folded: true }, ...state.players.slice(1)] };
     expect(isMultiwayDecision(headsUp, actions, 'hero')).toBe(false);
     expect(isMultiwayDecision(headsUp, [...actions, act(5, 'flop', 'a', 'fold')], 'hero')).toBe(true);
+  });
+
+  it('moves the equity with the chosen types', async () => {
+    const engine = createEngineClient();
+    const equityAgainst = async (type: 'nit' | 'maniac') => {
+      const spot = buildMultiwaySpot(payload, 4, state, { a: type, b: type });
+      if (spot.status !== 'ready') throw new Error(spot.reason);
+      return (await multiwayEquity(spot, 'hero', engine))!;
+    };
+    const tight = await equityAgainst('nit');
+    const loose = await equityAgainst('maniac');
+    expect(Object.keys(tight.villainPct)).toEqual(['a', 'b']);
+    expect(loose.heroPct).not.toBe(tight.heroPct);
   });
 
   it('prices the played size against the chosen types', async () => {

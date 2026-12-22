@@ -1,23 +1,32 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
   judgeMultiway,
+  multiwayEquity,
   OPPONENT_TYPES,
+  type MultiwayEquity,
   type MultiwayOption,
   type MultiwaySpot,
   type MultiwayVerdict,
   type OpponentType,
 } from '../../../domain/review/multiwayBaseline';
 import type { RecordedActionMeta } from '../../../domain/storage/types';
+import type { EngineClient } from '../../../engine-api';
 import { formatNumber, t } from '../../../i18n';
 import type { MessageKey } from '../../../i18n/types';
 import { TierBadge } from '../../kit/chip/Chip';
 import { ChipButton } from '../../kit/choice/Choice';
+import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
 import styles from './PreflopBaselineSection.module.css';
 
 interface MultiwayBaselineSectionProps {
   readonly spot: MultiwaySpot;
   readonly decision: RecordedActionMeta;
   readonly onType: (playerId: string, type: OpponentType) => void;
+  readonly engine: EngineClient;
+  readonly heroPlayerId: string;
+  readonly heroCards: readonly string[];
+  /** The price of a call, shown as the first equity row when hero faces a bet. */
+  readonly requiredEquityPct: number | null;
 }
 
 const TYPE_KEY: Readonly<Record<OpponentType, MessageKey>> = {
@@ -43,15 +52,23 @@ const round = (value: number): string => formatNumber(Math.round(value * 10) / 1
  * One decision in a pot with several players: what each option is worth against the player types
  * chosen. Numbers come from the engine; this only lays them out.
  */
-export function MultiwayBaselineSection({ spot, decision, onType }: MultiwayBaselineSectionProps) {
+export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
+  const { spot, decision, onType, engine, heroPlayerId, heroCards, requiredEquityPct } = props;
   const heading = t('review.multiway.heading');
   // The request is rebuilt on every render; its content is what decides whether to sample again.
   const key = spot.status === 'ready' ? JSON.stringify(spot.request) : spot.reason;
   const [state, setState] = useState<{ key: string; verdict: MultiwayVerdict | null }>({ key: '', verdict: null });
   const [failedKey, setFailedKey] = useState('');
+  const [equity, setEquity] = useState<{ key: string; value: MultiwayEquity | null }>({ key: '', value: null });
   useEffect(() => {
     if (spot.status !== 'ready') return undefined;
     let stale = false;
+    multiwayEquity(spot, heroPlayerId, engine).then(
+      (value) => {
+        if (!stale) setEquity({ key, value });
+      },
+      () => undefined,
+    );
     judgeMultiway(spot, decision).then(
       (verdict) => {
         if (!stale) setState({ key, verdict });
@@ -83,6 +100,7 @@ export function MultiwayBaselineSection({ spot, decision, onType }: MultiwayBase
   }
 
   const verdict = state.key === key ? state.verdict : null;
+  const shares = equity.key === key ? equity.value : null;
   const mark = (index: number): string | null => {
     if (!verdict) return null;
     const marks: string[] = [];
@@ -108,6 +126,48 @@ export function MultiwayBaselineSection({ spot, decision, onType }: MultiwayBase
           ))}
         </div>
       ))}
+      {shares && (
+        <>
+          <span className={styles.label}>{t('review.multiway.equityHeading')}</span>
+          <EquityList
+            ariaLabel={t('review.multiway.equityHeading')}
+            rowKeys={['required', 'hero', ...spot.seats.map((seat) => seat.playerId)]}
+          >
+            {requiredEquityPct !== null && (
+              <EquityRow
+                id="required"
+                density="dense"
+                who={t('review.decision.neededRow')}
+                whoMeta={t('review.decision.neededMeta')}
+                hideCards
+                barTone="brass"
+                equityPct={requiredEquityPct}
+              />
+            )}
+            <EquityRow
+              id="hero"
+              density="dense"
+              who={t('review.decision.hadRow')}
+              isHero
+              cards={heroCards.map((card) => ({ card, state: 'face' as const }))}
+              barTone="accent"
+              equityPct={shares.heroPct}
+            />
+            {spot.seats.map((seat) => (
+              <EquityRow
+                key={seat.playerId}
+                id={seat.playerId}
+                density="dense"
+                who={t('review.decision.villainRow', { position: seat.positionLabel })}
+                whoMeta={t(TYPE_KEY[seat.type])}
+                barTone="under"
+                equityPct={shares.villainPct[seat.playerId] ?? 0}
+              />
+            ))}
+          </EquityList>
+          <p className={styles.note}>{t('review.multiway.equityNote')}</p>
+        </>
+      )}
       {!verdict && (
         <p className={styles.note} role="status">
           {t(failedKey === key ? 'review.multiway.failed' : 'review.multiway.working')}

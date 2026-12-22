@@ -1,12 +1,16 @@
 import {
+  classesForLine,
   multiwayFromState,
   OPPONENT_PRESETS,
   preflopLinesOf,
   runMultiway,
   type MultiwayRequest,
   type MultiwayUnsupportedReason,
+  type EngineClient,
 } from '../../engine-api';
-import type { PokerState } from '../../../engine';
+import { WEIGHTED_EQUITY_REQUEST_VERSION, type PokerState } from '../../../engine';
+import { isWeightedResult } from './reviewHelpers';
+import { parsePlayerHandInput } from '../shorthand';
 import type { RecordedActionMeta, SavedHandPayload } from '../storage/types';
 
 export type OpponentType = keyof typeof OPPONENT_PRESETS;
@@ -127,5 +131,54 @@ export async function judgeMultiway(
     tooClose,
     playedIndex: playedIndexOf(options, decision, response.kind === 'preflop'),
     samples: result.samples,
+  };
+}
+
+export interface MultiwayEquity {
+  /** Hero's share of the pot if the hand were checked down, 0 to 100. */
+  readonly heroPct: number;
+  readonly villainPct: Readonly<Record<string, number>>;
+}
+
+/**
+ * Equity against the same player types the options are priced with: each opponent holds the hands their
+ * type would have after what they did before the flop. Postflop only.
+ */
+export async function multiwayEquity(
+  spot: Extract<MultiwaySpot, { status: 'ready' }>,
+  heroPlayerId: string,
+  engine: EngineClient,
+): Promise<MultiwayEquity | null> {
+  if (spot.request.kind !== 'postflop') return null;
+  const { input } = spot.request;
+  const dead = [...input.heroCards, ...input.board];
+  const villains = input.opponents.map((o) => {
+    const parsed = parsePlayerHandInput(classesForLine(o.profile, o.preflopLine).join(','), { deadCards: dead, engine });
+    return parsed.ok && parsed.kind === 'range' ? { id: o.id, range: parsed.weightedRange } : null;
+  });
+  if (villains.some((v) => !v)) return null;
+  const response = await engine.async.calculateEquity({
+    schemaVersion: WEIGHTED_EQUITY_REQUEST_VERSION,
+    board: [...input.board],
+    deadCards: [],
+    method: 'auto',
+    samples: 6_000,
+    players: [
+      { id: heroPlayerId, kind: 'exact', cards: [...input.heroCards] },
+      ...villains.map((v) => ({
+        id: v!.id,
+        kind: 'range' as const,
+        range: v!.range,
+        sourceRole: 'explicit_opponent_model' as const,
+        sourceId: `player-type:${v!.id}`,
+        weightSemantics: 'relative_combo_likelihood' as const,
+      })),
+    ],
+  });
+  if (!response.ok || !isWeightedResult(response.data)) return null;
+  const pct = new Map(response.data.players.map((p) => [p.id, Math.round(p.equity * 1000) / 10]));
+  return {
+    heroPct: pct.get(heroPlayerId) ?? 0,
+    villainPct: Object.fromEntries(villains.map((v) => [v!.id, pct.get(v!.id) ?? 0])),
   };
 }

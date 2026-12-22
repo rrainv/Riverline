@@ -756,6 +756,8 @@ export const he: MessageCatalogue = {
   'review.baseline.derivation.authored': 'עוגן ישיר',
   'review.baseline.derivation.solved': 'עץ פתור',
   'review.baseline.derivation.price_adjusted': 'עץ פתור, מותאם לגודל הפתיחה',
+  'review.multiway.equityHeading': "אקוויטי מול הסוגים האלה",
+  'review.multiway.equityNote': "החלק שלך בקופה אם איש לא יהמר עוד. זה לא הערך של אפשרות.",
   'review.multiway.heading': 'מול היריבים האלה',
   'review.multiway.typeAria': 'סוג השחקן בעמדה {position}',
   'review.multiway.type.station': 'קולר',

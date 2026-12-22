@@ -739,6 +739,8 @@ export interface MessageCatalogue {
   'review.baseline.derivation.authored': string;
   'review.baseline.derivation.solved': string;
   'review.baseline.derivation.price_adjusted': string;
+  'review.multiway.equityHeading': string;
+  'review.multiway.equityNote': string;
   'review.multiway.heading': string;
   'review.multiway.typeAria': string;
   'review.multiway.type.station': string;
