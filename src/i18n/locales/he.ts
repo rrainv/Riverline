@@ -781,7 +781,7 @@ export const he: MessageCatalogue = {
   'review.multiway.raisedCall': 'רייז ב-{pct}%, ואז קול',
   'review.multiway.raisedFold': 'רייז ב-{pct}%, ואז פולד',
   'review.multiway.notPriced': 'הפעולה שלך אינה אחת האפשרויות שחושבו.',
-  'review.multiway.assumePostflop': 'ההנחה: סוגי השחקנים האלה, בלי הימורים אחרי הסיבוב הזה ובלי רייז שלך. סוג אחר עשוי לשנות את התשובה.',
+  'review.multiway.assumePostflop': 'ההנחה: סוגי השחקנים האלה, בלי הימורים אחרי הסיבוב הזה, ועל רייז שלך רק משלמים או מקפלים. סוג אחר עשוי לשנות את התשובה.',
   'review.multiway.assumePreflop': 'ההנחה: סוגי השחקנים האלה ובלי ריריז. סוג אחר עשוי לשנות את התשובה.',
   'review.multiway.unsupported.raised': 'רייז שני באותו רחוב עם כמה שחקנים עדיין לא מכוסה.',
   'review.multiway.unsupported.other': 'ההחלטה הזו עדיין לא מכוסה.',

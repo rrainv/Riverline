@@ -64,7 +64,7 @@ describe('multiway decisions in a recorded hand', () => {
 });
 
 describe('a flop raise in a hand recorded in the app', () => {
-  it('prices fold and call for hero after betting and being raised', async () => {
+  it('prices fold, call and a re-raise for hero after betting and being raised', async () => {
     const engine = createEngineClient({ mode: 'inline' });
     const recorder = createHandRecorderStore({
       engine,
@@ -97,7 +97,7 @@ describe('a flop raise in a hand recorded in the app', () => {
     const spot = buildMultiwaySpot(saved.payload, decision.seq, projected.data);
     if (spot.status !== 'ready') throw new Error(spot.reason);
     const verdict = await judgeMultiway(spot);
-    expect(verdict.options.map((o) => o.action)).toEqual(['fold', 'call']);
+    expect(verdict.options.map((o) => o.action)).toEqual(['fold', 'call', 'raise', 'raise']);
     expect(verdict.playedIndex).toBe(1);
     // The equity shown is against the hands the call is priced with: pot 33, call 12.
     const call = verdict.options[1]!;

@@ -50,17 +50,20 @@ export interface MultiwayDecisionInput {
   readonly facing: MultiwayFacing;
   /** Bet sizes in bb to evaluate when nothing is faced. Defaults to a third, two thirds and the whole pot. */
   readonly betSizesBb?: readonly number[];
+  /** Facing a bet or raise: the street total hero raised to, priced next to the usual raise sizes. */
+  readonly playedRaiseToBb?: number;
   readonly samples?: number;
   readonly seed?: number;
 }
 
 export interface MultiwayOptionEv {
-  readonly action: 'fold' | 'check' | 'call' | 'bet';
+  readonly action: 'fold' | 'check' | 'call' | 'bet' | 'raise';
+  /** A bet, a call, or for a raise the total it raises to on this street. */
   readonly amountBb: number | null;
   /** Expected chips won from here on, in bb (fold is 0). */
   readonly evBb: number;
   readonly standardErrorBb: number;
-  /** Share of samples in which every opponent folded to the bet (bets only). */
+  /** Share of samples in which every opponent folded (bets and raises). */
   readonly everyoneFoldsPct?: number;
   /** Share of samples in which the bet is raised (bets only). */
   readonly raisedPct?: number;
@@ -82,8 +85,8 @@ export interface MultiwayDecisionResult {
   readonly equity?: { readonly heroPct: number; readonly opponentPct: readonly number[] };
   /** What the numbers assume, in structured form so the screen can state each assumption. */
   readonly assumptions: {
-    /** Opponents can raise your bet; you then call or fold. Your own raises are not priced. */
-    readonly ownRaisesNotPriced: true;
+    /** Opponents can raise your bet; you then call or fold. A raise of yours is only called or folded to. */
+    readonly noReraiseAfterYourRaise: true;
     readonly checkedDownAfterThisStreet: true;
     readonly opponents: readonly { readonly id: string; readonly profile: OpponentProfile; readonly cardsKnown: boolean }[];
   };
@@ -241,6 +244,30 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
     track('call', facing.kind === 'bet' ? facing.betBb : toCall);
   }
 
+  // Raising: what is bet now, what hero already has in, and the pot those chips are in.
+  const current = facing.kind === 'bet' ? facing.betBb : facing.kind === 'raise' ? facing.toBb : 0;
+  const heroPut = facing.kind === 'raise' ? facing.heroPutBb : 0;
+  const putNow = input.opponents.map((o, i) => {
+    if (facing.kind === 'raise') return o.streetPutBb ?? 0;
+    return facing.kind === 'bet' && (i === bettorIndex || o.hasCalled) ? Math.min(current, stacks[i]!) : 0;
+  });
+  const potNow = input.potBb + putNow.reduce((sum, chips) => sum + chips, heroPut);
+  // A short all-in does not reopen the raising for a player who already bet.
+  const reopened = !(facing.kind === 'raise' && heroPut > 0 && facing.toBb - facing.betBb < facing.betBb);
+  const canRaise = facing.kind !== 'none' && reopened && heroStack > current && stacks.some((s) => s > current);
+  const raiseTos = canRaise
+    ? [
+        ...new Set(
+          [3 * current, current + potNow + current - heroPut, ...(input.playedRaiseToBb ? [input.playedRaiseToBb] : [])].map(
+            (r) => Math.min(heroStack, Math.round(r * 100) / 100),
+          ),
+        ),
+      ]
+        .filter((r) => r > current)
+        .sort((a, b) => a - b)
+    : [];
+  for (const r of raiseTos) track('raise', r);
+
   // Per bet size: what happened in each sample, settled after the loop once hero's answer to a raise is known.
   const betSamples = new Map<number, (number | Raised)[]>(sizes.map((b) => [b, []]));
   const heroScoreFor = (run: readonly number[]) => score(heroCodes[0], heroCodes[1], [...boardCodes, ...run]);
@@ -381,6 +408,24 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
       });
       ev[key('call', bet)]!.push(net(Math.min(bet, heroStack), put, callers));
     }
+    for (const r of raiseTos) {
+      const live = new Set<number>();
+      const put = holes.map((_, i) => {
+        const already = putNow[i]!;
+        const total = Math.min(r, stacks[i]!);
+        const price = total - already;
+        // Nothing more to put in (all in already) means they are still there; the rest decide.
+        if (stacks[i]! <= 0 || price <= 0 || continues(i, (price / potNow) * input.potBb)) {
+          live.add(i);
+          return Math.max(already, total);
+        }
+        return already;
+      });
+      const k = key('raise', r);
+      if (live.size === 0) fold[k] = (fold[k] ?? 0) + 1;
+      // What hero had in before this decision is already spent.
+      ev[k]!.push(net(r, put, live) + heroPut);
+    }
   }
 
   const raiseInfo = new Map<string, { raisedPct: number; againstRaise: 'call' | 'fold' }>();
@@ -399,9 +444,8 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
     const [action, amt] = k.split(':') as [MultiwayOptionEv['action'], string];
     const amountBb = amt === '' ? null : Number(amt);
     const base = { action, amountBb, evBb: w.mean, standardErrorBb: w.standardError };
-    return action === 'bet' && w.n > 0
-      ? { ...base, everyoneFoldsPct: (100 * (fold[k] ?? 0)) / w.n, ...raiseInfo.get(k)! }
-      : base;
+    if ((action !== 'bet' && action !== 'raise') || !(w.n > 0)) return base;
+    return { ...base, everyoneFoldsPct: (100 * (fold[k] ?? 0)) / w.n, ...raiseInfo.get(k) };
   });
   let bestIndex = 0;
   options.forEach((o, i) => {
@@ -418,7 +462,7 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
       ? { equity: { heroPct: (100 * shares[0]!) / settled, opponentPct: shares.slice(1).map((x) => (100 * x) / settled) } }
       : {}),
     assumptions: {
-      ownRaisesNotPriced: true,
+      noReraiseAfterYourRaise: true,
       checkedDownAfterThisStreet: true,
       opponents: input.opponents.map((o) => ({ id: o.id, profile: o.profile, cardsKnown: Boolean(o.cards) })),
     },

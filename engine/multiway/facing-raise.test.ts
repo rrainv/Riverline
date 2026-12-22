@@ -136,3 +136,46 @@ describe('a player all in from an earlier street', () => {
     expect(r.input.opponents.map((o) => [o.priorBb, o.stackBb])).toEqual([[10, 0], [30, 70]]);
   });
 });
+
+describe('raising a bet yourself', () => {
+  // River, pot 9, one opponent bets 6. Known cards, so who calls a raise follows from the profile alone.
+  const facingBet = (heroCards: readonly [string, string], extra: { stack?: number; heroStack?: number; raiseTo?: number } = {}) =>
+    evaluateMultiwayDecision({
+      heroCards,
+      board: ['9s', '5d', '2c', 'Jh', '3s'],
+      potBb: 9,
+      ...(extra.heroStack !== undefined ? { heroStackBb: extra.heroStack } : {}),
+      opponents: [{ id: 'a', profile: regular, cards: ['Ac', 'Ad'], ...(extra.stack !== undefined ? { stackBb: extra.stack } : {}) }],
+      facing: { kind: 'bet', betBb: 6, bettorId: 'a' },
+      ...(extra.raiseTo !== undefined ? { playedRaiseToBb: extra.raiseTo } : {}),
+      samples: 200,
+    });
+  const raises = (result: ReturnType<typeof facingBet>) => result.options.filter((o) => o.action === 'raise');
+
+  it('prices three times the bet, a pot raise and the size you used', () => {
+    expect(raises(facingBet(['9c', '9d'], { raiseTo: 30 })).map((o) => o.amountBb)).toEqual([18, 27, 30]);
+  });
+
+  it('collects the pot and the matched chips when called and ahead', () => {
+    const raise = raises(facingBet(['9c', '9d']))[0]!;
+    // A known hand is the whole range, so it is always called.
+    expect(raise.evBb).toBeCloseTo(9 + 18, 6);
+    expect(raise.everyoneFoldsPct).toBe(0);
+  });
+
+  it('never risks more than hero has, and offers no raise without the chips', () => {
+    expect(raises(facingBet(['9c', '9d'], { heroStack: 10 })).map((o) => o.amountBb)).toEqual([10]);
+    expect(raises(facingBet(['9c', '9d'], { heroStack: 6 }))).toEqual([]);
+  });
+
+  it('offers no raise when nobody has chips left to put in', () => {
+    expect(raises(facingBet(['9c', '9d'], { stack: 6 }))).toEqual([]);
+  });
+
+  it('can raise again after being raised, counting only the new chips', () => {
+    const result = facing(['9c', '9d'], ['Ac', 'Ad']);
+    const again = result.options.find((o) => o.action === 'raise')!;
+    expect(again.amountBb).toBe(54);
+    expect(again.evBb).toBeCloseTo(9 + 6 + 54, 6);
+  });
+});

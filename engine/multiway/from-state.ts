@@ -104,11 +104,13 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
         }
       : {}),
   };
+  const played = args.playedToBb ? { playedRaiseToBb: args.playedToBb } : {};
   if (raise) {
     return {
       kind: 'postflop',
       input: {
         ...base,
+        ...played,
         facing: {
           kind: 'raise',
           toBb: bb(current),
@@ -122,7 +124,7 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
   if (current > 0) {
     return {
       kind: 'postflop',
-      input: { ...base, facing: { kind: 'bet', betBb: bb(current), bettorId: state.lastAggressorPlayerId! } },
+      input: { ...base, ...played, facing: { kind: 'bet', betBb: bb(current), bettorId: state.lastAggressorPlayerId! } },
     };
   }
   const sizes = [potBb / 3, (2 * potBb) / 3, potBb, ...(args.playedToBb ? [args.playedToBb] : [])].sort((a, b) => a - b);

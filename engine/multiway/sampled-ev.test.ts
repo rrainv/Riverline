@@ -136,7 +136,7 @@ describe('sampled EV behaves sensibly with unknown hands', () => {
 
   it('states what it assumed', () => {
     const r = evaluateMultiwayDecision(input(OPPONENT_PRESETS.maniac));
-    expect(r.assumptions.ownRaisesNotPriced).toBe(true);
+    expect(r.assumptions.noReraiseAfterYourRaise).toBe(true);
     expect(r.assumptions.opponents[0]!.profile.id).toBe('maniac');
     expect(r.street).toBe('flop');
   });

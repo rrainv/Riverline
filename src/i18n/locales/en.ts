@@ -772,7 +772,7 @@ export const en: MessageCatalogue = {
   'review.multiway.raisedCall': 'raised {pct}%, then you call',
   'review.multiway.raisedFold': 'raised {pct}%, then you fold',
   'review.multiway.notPriced': 'What you did is not one of the priced options.',
-  'review.multiway.assumePostflop': 'Assumes these player types, no betting after this street and no raise by you. Another type can change the answer.',
+  'review.multiway.assumePostflop': 'Assumes these player types, no betting after this street, and that your raise is only called or folded to. Another type can change the answer.',
   'review.multiway.assumePreflop': 'Assumes these player types and no re-raise. Another type can change the answer.',
   'review.multiway.unsupported.raised': 'A second raise on this street with several players is not covered yet.',
   'review.multiway.unsupported.other': 'This decision is not covered.',

@@ -784,7 +784,7 @@ export const ru: MessageCatalogue = {
   'review.multiway.raisedCall': 'рейз в {pct}%, затем колл',
   'review.multiway.raisedFold': 'рейз в {pct}%, затем фолд',
   'review.multiway.notPriced': 'Ваше действие не входит в рассчитанные варианты.',
-  'review.multiway.assumePostflop': 'Расчёт исходит из этих типов игроков, без торговли на следующих раундах и без вашего рейза. Другой тип может изменить ответ.',
+  'review.multiway.assumePostflop': 'Расчёт исходит из этих типов игроков, без торговли на следующих раундах, а на ваш рейз отвечают только коллом или пасом. Другой тип может изменить ответ.',
   'review.multiway.assumePreflop': 'Расчёт исходит из этих типов игроков и без ре-рейза. Другой тип может изменить ответ.',
   'review.multiway.unsupported.raised': 'Повторный рейз на этом стрите в банке с несколькими игроками пока не разбирается.',
   'review.multiway.unsupported.other': 'Это решение пока не рассчитывается.',
