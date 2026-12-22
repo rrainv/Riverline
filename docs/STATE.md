@@ -10,7 +10,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 
 **Recent waves (merged):**
 - AB: suit-coloured card text (follows the 2-/4-colour deck), range bar contrast, Lamp-narrated guided walkthrough with stable `data-tour` anchors.
-- AC: shared imports validated (night packs through the engine ledger check before any write; spot codes in `src/domain/solver/spotCode.ts`; gauntlet codes); layout (wider rooms, one primary per view, pinned Review table, one Solver navigation level); room scroll restore fixed; per-room window titles; "solver baseline" wording instead of GTO authority (`AH-2`); felt ring and mix-bar pointer no longer widen their panels.
+- AC: shared imports validated before any write; wider rooms, one primary per view; "solver baseline" wording (`AH-2`).
 - Stable update channel (`AK-17`, `docs/RELEASING.md`): tags publish pre-release audit builds; `npm run release:promote` makes one the stable build installed copies update to. v0.2.35 is the current stable.
 - Feature tours (`AK-19`): the guided tour is a runner for short tours you do yourself (a step waits for the real action). Five tours: Deal a hand, Solve a spot, Record and Review, Equity with ranges, Run a game night. Started from Show me, the top-bar Help button, the palette or Learn's Guides; the welcome tour is 7 steps and ends in a tour chooser. Never-opened rooms and sub-tabs carry a dot on fresh installs (Settings, Teacher, to turn off).
 - Home with two equal front doors (`AK-1`, `AK-15`): Play now (felt, Deal a hand, duel, sandbox, Daily spot, all ways to play) and Your hands (next step with its reason, two more steps, live game night, all your hands); Studio modes column removed; Home's inline strings moved into the catalogue.
@@ -18,8 +18,8 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 - **Teacher (2026-12-22, v0.3.2):** one judge (`engine/narrative/judge.ts`, `docs/plans/2026-12-22-teacher-judge-design.md`) keeps drill, duel and Review quiet on easy preflop decisions; otherwise it says which hand of that kind and which seat changes the answer, and names your hand after the flop. "Why this action?" compares the play with the baseline. Drills grade against the solved preflop tables. Flop answers not yet checked in the desktop app. The owner has not yet tried it; table oddities are bug 67.
 - **Preflop solver (2026-12-22):** `preflop.rs` solves 2, 3, 6 and 8 handed trees, three formats, 10 to 200 bb (150 trees, about a minute to regenerate); the app reads them (`engine/personal-strategy/data/`), adjusting by price for other open sizes. They pass all 1,743 obvious decisions (the formula anchors fail 91); the formulas differ from them on 23.7% of decisions. Realization by hand class is this project's assumption, not a measurement (the closed-loop check, design step 2.4, is not run). Blunder benchmark tooling and a multiway engine (`engine/multiway/`, nothing on screen) are committed. Merged to `main` and pushed 2026-12-22 (no new tag or release).
 - Structure and speed (2026-12-22, `chore/speed-and-structure`): the four largest screens are split into a state file and panel files; `.test.ts` runs in Node, component tests in jsdom; the CI audits run as six parallel jobs; the engine is marked side-effect free (`package.json`), which keeps the 5 MB preflop table out of both background workers (dist 19 MB to 8 MB). Next largest files: `trainingStore.ts`, `eventLog.ts`, `equityStore.ts`.
-- Health pass (2026-12-20): dead Home code and two unimported modules removed, about 100 unused catalogue keys removed, `.gitignore` fixed, docs archived (see below).
-- Tooling and fixes (2026-12-20, `chore/health-tooling`): Vite 8, Vitest 5, Preact 11, TypeScript 7, jsdom 31, Playwright 1.66; oxlint and knip added as gates and to CI. Fixed: Nights dealer hooks after an early return (#38), flaky test teardown that made `npm test` exit 1, DCFR average weight in the TS solvers / preflop script / shipped WASM, non-zero-sum turn range EVs, training full-hand turn solved by the flop solver. Decisions review for the owner: `docs/DECISIONS_REVIEW_2026-12-20.md`.
+- Test evening (2026-12-22, `test/evening`, not pushed; holds the structure and multiway branches): 800 random hands recorded and reviewed through the app's own code. Fixed: all-ins in multiway pots were not priced. Open: bugs 68, 69. Not covered: clicking the screens, and heads-up turn and river advice (needs the desktop app).
+- Tooling (2026-12-20): Vite 8, Vitest 5, Preact 11, TypeScript 7; oxlint and knip are gates. Decisions review: `docs/DECISIONS_REVIEW_2026-12-20.md`.
 
 **Solver.** See `docs/SOLVER_PLAN.md`. 2026-12-20: external audit applied (`SOLVER_PLAN.md` §3b): turn core 1.7x faster with bit-identical labels, O(R) river best response, datagen sampler v3 and interruption-safe shards, thin LTO, preflop tables regenerated. AWS burst 1 done: 250k spots (sampler v2) on Drive `Riverline/data/aws_v2`, one NaN record (old code) now dropped by the trainer; datagen refuses non-finite records. Experiments E1–E7 measured (`SOLVER_PLAN.md` §3c): active-union kept behind `--active-union`; E2, E3, E6 dropped; E4 (DirectML) and E5 (Rust turn tree) parked. Colab step 3 (v2 teacher, 125k baseline on L4) running since 2026-12-20.
 
@@ -27,13 +27,12 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 
 | Gate | Result |
 |---|---|
-| `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy`, `build` | exit 0 (2026-12-20, merged into `main`) |
-| `npm test` | 111 files, 409 tests passed (2026-12-20, merged into `main`) |
-| `npm run golden` | 2 files, 5 tests passed |
-| `npm run benchmark:solver` | 16/16 passed |
-| `cargo test --release --lib` (solver crate) | 24 passed; `cargo check` (desktop) clean |
-| `npm run audit:layout` (full) | exit 0: 1858 states, 0 failures (2026-12-20, merged into `main`; was 150) |
-| `npm run audit:theme` (full) | exit 0: 42 of 42 runs clean (2026-12-20, merged into `main`; was 34 of 42 failing) |
+| `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy` | exit 0 (2026-12-22, branch `test/evening`) |
+| `npm test` | 138 files, 568 tests passed (2026-12-22, `test/evening`) |
+| `npm run golden` | 5 tests passed (2026-12-22) |
+| `npm run audit:layout` (full) | 1858 states, 0 failures (2026-12-22, before the multiway branch was added) |
+| `npm run audit:theme` (full) | 42 of 42 runs clean (2026-12-22, same build) |
+| `npm run benchmark:solver`, `cargo test --release --lib` | not rerun since 2026-12-20 (16/16; 24 passed) |
 
 ## What is next
 
