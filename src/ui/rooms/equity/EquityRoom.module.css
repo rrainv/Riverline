@@ -1139,3 +1139,17 @@
 .outsActionCardsRow {
   direction: ltr;
 }
+
+/* The second column scrolls on its own, so the page does not (bug 74). */
+@media (min-width: 1080px) {
+  .mainGrid > :last-child {
+    max-block-size: calc(100dvh - 320px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .mainGrid > :last-child > * {
+    flex-shrink: 0;
+  }
+}

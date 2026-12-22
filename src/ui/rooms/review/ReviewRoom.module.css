@@ -1379,3 +1379,17 @@
 :global([data-motion='reduced']) .myPlayRow:hover {
   transform: none;
 }
+
+/* The detail scrolls inside its own column, so the page does not (bug 74). */
+@media (min-width: 1080px) {
+  .inspectorCol {
+    max-block-size: calc(100dvh - 256px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .inspectorCol > * {
+    flex-shrink: 0;
+  }
+}
