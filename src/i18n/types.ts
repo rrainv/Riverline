@@ -1122,7 +1122,6 @@ export interface MessageCatalogue {
   'training.duel.handOverWin': string;
   'training.duel.handOverLoss': string;
   'training.duel.handOverTie': string;
-  'training.duel.postHandNote': string;
   'training.duel.dealNextHand': string;
   'training.duel.readTableBtn': string;
   'training.duel.readTableTitle': string;

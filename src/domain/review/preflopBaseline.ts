@@ -1,4 +1,10 @@
-import { buildPreflopVerdict, type PreflopLadderFormat, type PreflopVerdict } from '../../engine-api';
+import {
+  buildPreflopVerdict,
+  judgePreflop,
+  type PreflopJudgement,
+  type PreflopLadderFormat,
+  type PreflopVerdict,
+} from '../../engine-api';
 import type { SavedHandPayload, TableRulesPresetId } from '../storage/types';
 
 /** The recorded-hand presets are rake-free cash games; a new preset must say which tree it uses. */
@@ -11,19 +17,11 @@ export function ladderFormatForPayload(payload: SavedHandPayload): PreflopLadder
   return LADDER_FORMAT_BY_PRESET[payload.tablePreset];
 }
 
-/**
- * Preflop baseline verdict for one recorded hero decision, or null when the action is
- * not a preflop action of this hand. The classification and every number come from the
- * engine; this only reshapes the recorded actions.
- */
-export function preflopVerdictForDecision(
-  payload: SavedHandPayload,
-  actionSeq: number,
-): PreflopVerdict | null {
+function inputForDecision(payload: SavedHandPayload, actionSeq: number) {
   const preflop = payload.recordedActions.filter((a) => a.street === 'preflop');
   const decisionIndex = preflop.findIndex((a) => a.seq === actionSeq);
   if (decisionIndex < 0) return null;
-  return buildPreflopVerdict({
+  return {
     actions: preflop.map((a) => ({
       positionLabel: a.positionLabel,
       type: a.type,
@@ -34,5 +32,27 @@ export function preflopVerdictForDecision(
     stackBb: payload.startingStackBb,
     heroCards: payload.heroCards,
     format: ladderFormatForPayload(payload),
-  });
+  };
+}
+
+/**
+ * Preflop baseline verdict for one recorded hero decision, or null when the action is
+ * not a preflop action of this hand. The classification and every number come from the
+ * engine; this only reshapes the recorded actions.
+ */
+export function preflopVerdictForDecision(
+  payload: SavedHandPayload,
+  actionSeq: number,
+): PreflopVerdict | null {
+  const input = inputForDecision(payload, actionSeq);
+  return input ? buildPreflopVerdict(input) : null;
+}
+
+/** The teacher judge's sorting of the same decision. */
+export function preflopJudgementForDecision(
+  payload: SavedHandPayload,
+  actionSeq: number,
+): PreflopJudgement | null {
+  const input = inputForDecision(payload, actionSeq);
+  return input ? judgePreflop(input) : null;
 }

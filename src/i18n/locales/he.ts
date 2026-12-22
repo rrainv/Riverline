@@ -1139,7 +1139,6 @@ export const he: MessageCatalogue = {
   'training.duel.handOverWin': 'היד הסתיימה: זכית +{net} bb.',
   'training.duel.handOverLoss': 'היד הסתיימה: אסטרה לקחה את הקופה ({net} bb).',
   'training.duel.handOverTie': 'היד הסתיימה: חלוקת קופה.',
-  'training.duel.postHandNote': 'הסתיים ב{street} עם קופה של {pot} bb. בדוק אקוויטי מול אסטרה או סקור רגעי מפתח בסיום.',
   'training.duel.dealNextHand': 'חלק יד {next} / {total}',
   'training.duel.readTableBtn': 'קרא את השולחן',
   'training.duel.readTableTitle': 'נתוני אסטרה נצפים (במעקב: {hands} ידיים)',

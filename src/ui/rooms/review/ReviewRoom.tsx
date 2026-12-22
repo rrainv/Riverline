@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
+  judgementLine,
   REPLAY_FRAME_OPERATIONS,
   handClassOfCards,
   realizeHandStory,
@@ -26,7 +27,10 @@ import type {
   ReplayFrameMeta,
   ReviewStore,
 } from '../../../domain/review';
-import { preflopVerdictForDecision } from '../../../domain/review/preflopBaseline';
+import {
+  preflopJudgementForDecision,
+  preflopVerdictForDecision,
+} from '../../../domain/review/preflopBaseline';
 import { mixFromPreflop, mixFromStreet } from '../../../domain/review/explanationFacts';
 import { cancelStreetBaseline, computeStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { unwrap } from '../../../domain/review/reviewHelpers';
@@ -819,6 +823,10 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
   const retryMasked = Boolean(retryEnabled && currentDecision && !retryChoice);
   // "Why this action?" reads the baseline already on screen; it computes nothing of its own.
   const preflopMix = preflopVerdict ? mixFromPreflop(preflopVerdict) : null;
+  const judgement =
+    currentDecision && currentDecision.street === 'preflop'
+      ? preflopJudgementForDecision(record.payload, currentDecision.actionMeta.seq)
+      : null;
   const explained = preflopMix ? { mix: preflopMix } : mixFromStreet(flopBaselineState);
 
   const hasThinkingNote = Boolean(
@@ -829,6 +837,12 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
     Boolean(currentDecision) &&
     !hasThinkingNote &&
     evalData.heroEquityPct !== null;
+  // An easy decision, played the baseline's way, needs no teacher at all.
+  const teacherQuiet = judgement?.kind === 'obvious_followed' && !retryMasked && !verdictGated;
+  const easyMissed =
+    judgement?.kind === 'obvious_not_followed' && !retryMasked && !verdictGated
+      ? judgementLine(judgement, langSignal.value)
+      : null;
 
   const canShowVillainExactCards =
     isSettledNow || revealHindsightCards || curRevealedIds.size > 0;
@@ -1904,15 +1918,17 @@ export function ReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain
                   </div>
                 )}
 
-                <TeacherCallout
-                  surface="well"
-                  heading={coachHeading ?? t('review.teacher.heading')}
-                  text={coachText}
-                  mood={coachMood}
-                  typingSpeed="instant"
-                />
+                {!teacherQuiet && (
+                  <TeacherCallout
+                    surface="well"
+                    heading={coachHeading ?? t('review.teacher.heading')}
+                    text={easyMissed ?? coachText}
+                    mood={coachMood}
+                    typingSpeed="instant"
+                  />
+                )}
 
-                {currentDecision && !showMultiway && !retryMasked && !verdictGated &&
+                {currentDecision && !showMultiway && !retryMasked && !verdictGated && !teacherQuiet &&
                   (explained || evalData.heroEquityPct !== null) && (
                   <AskTeacherMenu
                     facts={{

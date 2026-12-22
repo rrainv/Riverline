@@ -21,7 +21,10 @@ import { Chip, Kbd } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FeltTable, type SeatEmblem, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
 import { AskTeacherMenu } from '../../kit/explanation-card/AskTeacherMenu';
+import { langSignal } from '../../../domain/appearance';
 import { mixFromDrill } from '../../../domain/review/explanationFacts';
+import { drillJudgement } from '../../../domain/training/teacherJudge';
+import { judgementLine } from '../../../engine-api';
 import { TeacherCallout } from '../../kit/lamp/Lamp';
 import { MixBar, type MixSegment } from '../../kit/mix-bar/MixBar';
 import {
@@ -322,7 +325,17 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
         ? 'training.drill.teacherReasonEdge'
         : 'training.drill.teacherReasonSpot';
 
-  const teacherText = grade
+  // An easy or one-sided answer gets the judge's single line instead of the drill's note.
+  const judgement =
+    ex && grade && grade.baselineTier !== 'unavailable'
+      ? drillJudgement(ex, grade.chosenActionType)
+      : null;
+  const judgeLine = judgement ? judgementLine(judgement, langSignal.value) : null;
+  const easy = judgement?.kind.startsWith('obvious') ?? false;
+
+  const teacherText = judgeLine
+    ? judgeLine
+    : grade
     ? grade.baselineTier === 'unavailable'
       ? equityCheck && equityCheck.heroEquityPct !== null && equityCheck.marginPct !== null
         ? t('training.drill.teacherUnavailableWithEquity', {
@@ -865,7 +878,7 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
                     />
                   )}
 
-                  {ex && drillMix ? (
+                  {ex && drillMix && !easy ? (
                     <AskTeacherMenu
                       key={ex.exerciseId}
                       facts={{

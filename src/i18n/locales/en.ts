@@ -1130,7 +1130,6 @@ export const en: MessageCatalogue = {
   'training.duel.handOverWin': 'Hand settled: you win +{net} bb.',
   'training.duel.handOverLoss': 'Hand settled: Astra wins pot ({net} bb).',
   'training.duel.handOverTie': 'Hand settled: split pot.',
-  'training.duel.postHandNote': 'Ended on {street} with a {pot} bb pot. Check equity vs Astra or inspect key moments after the match.',
   'training.duel.dealNextHand': 'Deal hand {next} / {total}',
   'training.duel.readTableBtn': 'Read the table',
   'training.duel.readTableTitle': 'Observed Astra stats (watching {hands} hands)',

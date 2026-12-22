@@ -1142,7 +1142,6 @@ export const ru: MessageCatalogue = {
   'training.duel.handOverWin': 'Раздача завершена: выигрыш +{net} бб.',
   'training.duel.handOverLoss': 'Раздача завершена: Astra забирает банк ({net} бб).',
   'training.duel.handOverTie': 'Раздача завершена: делёж банка.',
-  'training.duel.postHandNote': 'Стрит: {street}, банк {pot} bb. Проверь эквити против Астры или разбери ключевые моменты после матча.',
   'training.duel.dealNextHand': 'Раздача {next} / {total}',
   'training.duel.readTableBtn': 'Наблюдение за столом',
   'training.duel.readTableTitle': 'Наблюдаемая статистика Astra ({hands} раздач)',
