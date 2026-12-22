@@ -1,3 +1,4 @@
+import { SANDBOX_PRESETS } from './sandboxStore';
 import { describe, expect, it } from 'vitest';
 import {
   computeCausalWhyShift,
@@ -233,5 +234,28 @@ describe('Slice 3 Spot Sandbox, Causal Teacher, Monte Carlo Simulator, Upgraded 
     } finally {
       applyGamePreset('online_6max');
     }
+  });
+});
+
+describe('the coach only quotes figures that belong to the spot shown', () => {
+  const ids = (over: Record<string, unknown>) =>
+    computeCausalWhyShift({ position: 'BTN', stackBb: 45, poolStyle: 'standard', ...over }).bullets.map((b) => b.id);
+
+  it('keeps opening figures to the button and big blind before the flop', () => {
+    expect(ids({ street: 'preflop' })).toContain('pool-standard');
+    expect(ids({ street: 'preflop', position: 'BB' })).toContain('pool-standard');
+    expect(ids({ street: 'preflop', position: 'CO' })).not.toContain('pool-standard');
+    expect(ids({ street: 'flop' })).not.toContain('pool-standard');
+  });
+
+  it('keeps jam and reshove figures to the seats they were worked out for', () => {
+    expect(ids({ street: 'preflop', stackBb: 10, position: 'SB' })).toContain('stack-push-fold');
+    expect(ids({ street: 'preflop', stackBb: 10, position: 'UTG' })).not.toContain('stack-push-fold');
+    expect(ids({ street: 'turn', stackBb: 10 })).not.toContain('stack-push-fold');
+    expect(ids({ street: 'preflop', stackBb: 18, position: 'CO' })).not.toContain('stack-bridge');
+  });
+
+  it('offers no three-way preset, since the sandbox plays one opponent', () => {
+    expect(SANDBOX_PRESETS.every((p) => p.playersInPot === 2)).toBe(true);
   });
 });

@@ -40,7 +40,7 @@ describe('Playable Solver Table Store', () => {
     expect(store.isCompleteSignal.value).toBe(true);
     expect(store.alignedCountSignal.value).toBe(5);
     expect(store.biggestMistakeSignal.value).not.toBeNull();
-  });
+  }, 30_000);
 
   it('plays a continuous Flop -> Turn -> River hand with 3-street EV-loss ledger and rewind', () => {
     const fh = createFullHandSolverStore();

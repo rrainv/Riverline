@@ -2394,6 +2394,7 @@ export interface MessageCatalogue {
   'training.sandbox.causal.pool-loose-calling.detail': string;
   'training.sandbox.causal.pool-tight-passive.headline': string;
   'training.sandbox.causal.pool-tight-passive.detail': string;
+  'training.sandbox.causal.none': string;
   'training.sandbox.causal.pool-standard.headline': string;
   'training.sandbox.causal.pool-standard.detail': string;
   'training.sandbox.causal.stack-push-fold.headline': string;

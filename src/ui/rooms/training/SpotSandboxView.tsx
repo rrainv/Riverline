@@ -345,7 +345,7 @@ export function SpotSandboxView() {
                     title: `${handClass} · ${sandbox.positionSignal.value} (${formatNumber(sandbox.stackBbSignal.value)} BB)`,
                     body: firstBullet
                       ? t(`training.sandbox.causal.${firstBullet.id}.headline` as never, firstBullet.params)
-                      : causal.summary,
+                      : t('training.sandbox.causal.none'),
                     sourceRoom: 'sandbox',
                     handClass,
                   });
@@ -385,7 +385,7 @@ export function SpotSandboxView() {
               coachVisible
                 ? causal.bullets[0]
                   ? t(`training.sandbox.causal.${causal.bullets[0].id}.headline` as never, causal.bullets[0].params)
-                  : causal.summary
+                  : t('training.sandbox.causal.none')
                 : t('training.sandbox.askFirst')
             }
             tier={{ tier: causal.tier }}
