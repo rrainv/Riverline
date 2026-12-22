@@ -92,7 +92,11 @@
   font-size: var(--fs-micro);
   letter-spacing: var(--ls-label);
   text-transform: uppercase;
-  color: var(--on-felt);
+  /* A dark tag, so the small caption reads on every felt. */
+  padding-inline: var(--sp-3);
+  border-radius: var(--radius-pill);
+  background: var(--overlay-bg);
+  color: var(--overlay-ink);
 }
 
 /* The Lamp as a portrait tile, not a strip: the lamp's glow, then the greeting stacked under it. */
