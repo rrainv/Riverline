@@ -87,6 +87,10 @@ describe('PreflopBaselineSection', () => {
     await waitUntil(() => !store.decisionEvaluationSignal.value.isLoading);
     expect(host.textContent).toContain('Preflop baseline');
     // The hand story uses raise-to amounts, like the decision list (bug 52).
+    Array.from(host.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Hand story')!
+      .click();
+    await waitUntil(() => host.textContent?.includes('You raised') ?? false);
     const plain = (host.textContent ?? '').replace(/[\u2066-\u2069]/g, '');
     expect(plain).toContain('You raised 3.0 bb, BB raised 10.0 bb, you called 7.0 bb');
   });

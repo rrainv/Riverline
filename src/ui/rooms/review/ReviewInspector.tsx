@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import {
   handClassOfCards,
   realizeHandStory,
@@ -32,6 +33,7 @@ import { type ReviewedHand } from './reviewedHand';
 /** The verdict, what-if and notes for the selected decision. */
 export function ReviewInspector({ model }: { model: ReviewedHand }) {
   const { store, record, snap, frameIndex, frameMeta, pokerState, currentDecision, counterfactualMode, evalData, luck, activeNote, unit, inspectorTab, setInspectorTab, selectedPresetProfileId, setSelectedPresetProfileId, revealHindsightCards, setRevealHindsightCards, setTypesByHand, retryEnabled, setRetryChoiceByKey, curRevealedIds, isSettledNow, decisionTier, counterfactualOptions, rangeLabelText, neededPctText, decisionKey, preflopVerdict, runStreetBaseline, multiwaySpot, showMultiway, typesReplaceRange, cancelStreetBaselineRun, flopBaselineState, retryChoice, retryMasked, explained, verdictGated, teacherQuiet, easyMissed, visibleVillainCards, coachHeading, coachText, coachMood, luckTier, priorInvestedBb, decompScaleMax, notesCount } = model;
+  const [showStory, setShowStory] = useState(false);
   return (
     <>
         <div className={styles.inspectorCol}>
@@ -366,7 +368,12 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                   />
                 )}
 
-                {record.payload.heroCards.length === 2 && (() => {
+                {record.payload.heroCards.length === 2 && (
+                  <ChipButton selected={showStory} onToggle={() => setShowStory((v) => !v)}>
+                    {loc('Hand story', 'История раздачи', 'סיפור היד')}
+                  </ChipButton>
+                )}
+                {showStory && record.payload.heroCards.length === 2 && (() => {
                   const ps = record.payload.pokerState;
                   const heroPl = ps.players.find((p) => p.playerId === record.payload.heroPlayerId);
                   const posByPlayer = new Map(ps.players.map((p) => [p.playerId, p.position]));

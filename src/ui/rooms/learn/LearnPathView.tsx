@@ -760,7 +760,6 @@ export function LearnPathView({
             </Button>
           </div>
         </Panel>
-        <LearnGuidesPanel />
       </div>
 
       <div className={styles.detailColumn}>
@@ -1209,6 +1208,7 @@ export function LearnPathView({
             </div>
           </Panel>
         )}
+        <LearnGuidesPanel />
       </div>
     </div>
   );
