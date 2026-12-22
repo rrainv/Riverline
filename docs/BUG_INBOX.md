@@ -79,3 +79,4 @@ One line per bug. Fixed in batches, not as they appear. A bug that blocks the cu
 | 73 | 2026-12-22 (mode walk) | Play, Paint the matrix | Scrolls by 15 px at 1920x1032; the matrix fills only the left half of its panel. | P3 | Open |
 | 74 | 2026-12-22 (layout pass) | Review and Equity | Page no longer scrolls at 1920x1032 (the detail column scrolls instead). At 1366x728 the left column is still taller than the screen: Review by about 200 px, Equity by 120. Needs the small-screen sizing pass. | P2 | Open |
 | 75 | 2026-12-22 (speed measurement) | Dev server | `vite` on port 5179 used about 2 CPU cores while idle, which slows solves and spoils timings. Likely watching build folders or worktrees (not confirmed). | P3 | Open |
+| 76 | 2026-12-23 (desktop check) | Review baseline | On AKo, K94 rainbow then 2, after a flop bet and call, the turn baseline bets 12 bb into 9.5 (125%) 100% of the time. Looks too aggressive; not checked against an outside solver. | P2 | Open |

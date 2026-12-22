@@ -126,12 +126,14 @@ Ultra 9 185H (22 threads), release build, otherwise idle, outside the app window
 
 | Street | Time | Notes |
 |---|---|---|
-| Flop | 23 s (2 boards) | 100 iterations, 226 ms each, 1,799 model calls; R about 150 |
+| Flop | 34 to 35 s (3 runs) | 150 iterations (what the app runs), 228 to 232 ms each, 8 threads; R = 149. An earlier 23 s here used 100 iterations |
 | Turn | 19.5 s, 7.1 s, 3.2 s | single-raised 97.5 bb, 3-bet 90 bb, 30 bb behind; to 0.3% pot; 17 to 38 ms per iteration; exploitability checks are about 23% of the time |
 | River | under 0.3 s | to 0.2% pot |
 | JavaScript side | about 0.1 s at most | tree, payload of 0.2 MB, unpacking |
 
-The earlier "1 to 3 minutes" was taken with another solve running. Flop iterations cannot be cut as they are: 50 against 100 changes the top root action for 5 to 13% of hands, and 100 against 200 still for 1 to 7% (44 s at 200). Not measured: the split between model and CFR time in the flop, the desktop window end to end, a weaker PC.
+The earlier "1 to 3 minutes" was taken with another solve running. Flop iterations cannot be cut as they are: 50 against 100 changes the top root action for 5 to 13% of hands, and 100 against 200 still for 1 to 7% (44 s at 200). Not measured: the split between model and CFR time in the flop, a weaker PC.
+
+In the desktop app (2026-12-23, release, one BTN against BB hand, button pressed as the hand opened): flop about 56 s, river under 1 s. The turn took about 30 s on the first run (read from CPU time, not timed on its own) and 1 s when Rust still held it. Once solved, flop, turn and river each answered in 0.1 s, and leaving Review mid-solve dropped the app's CPU to zero. Why the app's flop is slower than the benchmark's is not known (another board and ranges, or the app itself).
 
 ## 4. Rules
 
