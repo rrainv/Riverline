@@ -28,7 +28,8 @@ export interface BaselineActionFact {
 export interface BaselineMixFact {
   readonly played: BaselineActionFact;
   readonly playedPct: number;
-  readonly band: BaselineBand;
+  /** Left out where the screen already grades the answer on its own scale. */
+  readonly band?: BaselineBand;
   /** The baseline's most frequent action. */
   readonly top: BaselineActionFact;
   readonly topPct: number;
