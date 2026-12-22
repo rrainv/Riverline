@@ -369,9 +369,11 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                 )}
 
                 {record.payload.heroCards.length === 2 && (
-                  <ChipButton selected={showStory} onToggle={() => setShowStory((v) => !v)}>
-                    {loc('Hand story', 'История раздачи', 'סיפור היד')}
-                  </ChipButton>
+                  <div className={styles.chipGroup}>
+                    <ChipButton selected={showStory} onToggle={() => setShowStory((v) => !v)}>
+                      {loc('Hand story', 'История раздачи', 'סיפור היד')}
+                    </ChipButton>
+                  </div>
                 )}
                 {showStory && record.payload.heroCards.length === 2 && (() => {
                   const ps = record.payload.pokerState;
