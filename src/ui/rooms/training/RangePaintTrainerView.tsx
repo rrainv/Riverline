@@ -16,6 +16,7 @@ import { Lamp } from '../../kit/lamp/Lamp';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { cx } from '../../kit/state';
 import styles from './RangePaintTrainerView.module.css';
+import room from './TrainingRoom.module.css';
 
 type PaintSpotId = 'utg_100' | 'co_100' | 'btn_100' | 'sb_100' | 'btn_10bb_jam' | 'sb_15bb_jam';
 
@@ -293,7 +294,7 @@ export function RangePaintTrainerView({ onBack }: { readonly onBack?: () => void
 
   return (
     <div
-      className={styles.wrap}
+      className={`${styles.wrap} ${room.screen}`}
       onPointerUp={() => {
         dragModeRef.current = null;
       }}
@@ -307,71 +308,8 @@ export function RangePaintTrainerView({ onBack }: { readonly onBack?: () => void
         tier={{ tier: spot.tier, detail: spot.tierDetail }}
       >
         <div className={styles.wrap}>
-          <div className={styles.topBar}>
-            <div className={styles.chipRow}>
-              {onBack && (
-                <Button variant="secondary" onClick={onBack}>
-                  {loc('← Back', '← Назад', 'חזרה →')}
-                </Button>
-              )}
-              {PAINT_SPOTS.map((sp) => (
-                <ChipButton
-                  key={sp.id}
-                  selected={sp.id === spotId}
-                  onToggle={() => switchSpot(sp.id)}
-                >
-                  <PokerNotation>{sp.label()}</PokerNotation>
-                </ChipButton>
-              ))}
-            </div>
-            <Chip>
-              <PokerNotation>
-                {`${paintedCombos} / 1326 (${((paintedCombos / 1326) * 100).toFixed(1)}%)`}
-              </PokerNotation>
-            </Chip>
-          </div>
-
-          <p className={styles.coachText}>{spot.prompt()}</p>
-
           <div className={styles.layout}>
             <div className={styles.wrap}>
-              <div className={styles.chipRow}>
-                <Button
-                  variant="secondary"
-                  disabled={graded}
-                  onClick={() => toggleFamilyPreset((hc) => hc.length === 2)}
-                >
-                  {loc('Toggle pairs', 'Все пары', 'כל הזוגות')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={graded}
-                  onClick={() => toggleFamilyPreset((hc) => hc.startsWith('A') && hc.endsWith('s'))}
-                >
-                  {loc('Toggle Axs', 'Все Axs', 'כל Axs')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={graded}
-                  onClick={() =>
-                    toggleFamilyPreset(
-                      (hc) => 'AKQJT'.includes(hc[0]!) && 'AKQJT'.includes(hc[1]!) && hc.length === 3,
-                    )
-                  }
-                >
-                  {loc('Toggle Broadway', 'Бродвей', 'ברודוויי')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setPainted(new Set());
-                    setGraded(false);
-                  }}
-                >
-                  {loc('Clear grid', 'Очистить', 'נקה לוח')}
-                </Button>
-              </div>
-
               <div
                 className={styles.matrix}
                 dir="ltr"
@@ -434,6 +372,72 @@ export function RangePaintTrainerView({ onBack }: { readonly onBack?: () => void
                 </div>
               )}
 
+            </div>
+
+            <div className={styles.wrap}>
+          <div className={styles.topBar}>
+            <div className={styles.chipRow}>
+              {onBack && (
+                <Button variant="secondary" onClick={onBack}>
+                  {loc('← Back', '← Назад', 'חזרה →')}
+                </Button>
+              )}
+              {PAINT_SPOTS.map((sp) => (
+                <ChipButton
+                  key={sp.id}
+                  selected={sp.id === spotId}
+                  onToggle={() => switchSpot(sp.id)}
+                >
+                  <PokerNotation>{sp.label()}</PokerNotation>
+                </ChipButton>
+              ))}
+            </div>
+            <Chip>
+              <PokerNotation>
+                {`${paintedCombos} / 1326 (${((paintedCombos / 1326) * 100).toFixed(1)}%)`}
+              </PokerNotation>
+            </Chip>
+          </div>
+
+          <p className={styles.coachText}>{spot.prompt()}</p>
+
+              <div className={styles.chipRow}>
+                <Button
+                  variant="secondary"
+                  disabled={graded}
+                  onClick={() => toggleFamilyPreset((hc) => hc.length === 2)}
+                >
+                  {loc('Toggle pairs', 'Все пары', 'כל הזוגות')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={graded}
+                  onClick={() => toggleFamilyPreset((hc) => hc.startsWith('A') && hc.endsWith('s'))}
+                >
+                  {loc('Toggle Axs', 'Все Axs', 'כל Axs')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={graded}
+                  onClick={() =>
+                    toggleFamilyPreset(
+                      (hc) => 'AKQJT'.includes(hc[0]!) && 'AKQJT'.includes(hc[1]!) && hc.length === 3,
+                    )
+                  }
+                >
+                  {loc('Toggle Broadway', 'Бродвей', 'ברודוויי')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setPainted(new Set());
+                    setGraded(false);
+                  }}
+                >
+                  {loc('Clear grid', 'Очистить', 'נקה לוח')}
+                </Button>
+              </div>
+
               <div className={styles.chipRow}>
                 {!graded ? (
                   <Button
@@ -458,9 +462,6 @@ export function RangePaintTrainerView({ onBack }: { readonly onBack?: () => void
                   </Button>
                 )}
               </div>
-            </div>
-
-            <div className={styles.wrap}>
               {gradeStats ? (
                 <>
                   <FactTileRow columns={2}>

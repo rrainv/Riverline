@@ -10,10 +10,12 @@ import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { TextField } from '../../kit/input/TextField';
+import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { Lamp } from '../../kit/lamp/Lamp';
 import { Panel } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import styles from './SpotSandboxView.module.css';
+import room from './TrainingRoom.module.css';
 
 export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) {
   const store = useMemo(() => createGauntletStore(1), []);
@@ -103,7 +105,7 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
         : null;
 
     return (
-      <div className={styles.sandbox}>
+      <div className={`${styles.sandbox} ${room.screen} ${room.screenNarrow}`}>
         <Panel
           label={t('training.gauntlet.eyebrow')}
           title={t('training.gauntlet.completeTitle', {
@@ -191,7 +193,7 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
   if (!spot) return null;
 
   return (
-    <div className={styles.sandbox}>
+    <div className={`${styles.sandbox} ${room.screen} ${room.screenNarrow}`}>
       <Panel
         label={t('training.gauntlet.progress', {
           current: formatNumber(idx + 1),
@@ -217,9 +219,6 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
                   : `Friend Challenge #${activeChallenge.seed}`}
               </Chip>
             )}
-            {spot.board.map((card) => (
-              <PlayingCard key={card} card={card} size="mini" />
-            ))}
             <Button
               variant="secondary"
               onClick={() => {
@@ -255,6 +254,17 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
             </div>
           )}
 
+          <FactTileRow>
+            <FactTile label={loc('Spot', 'Спот', 'ספוט')} value={idx + 1} decimals={0} unit={`/ ${spots.length}`} instant />
+            <FactTile label={loc('Matched', 'Совпало', 'תואם')} value={alignedCount} decimals={0} instant />
+          </FactTileRow>
+          {spot.board.length > 0 && (
+            <div className={styles.barRow} dir="ltr">
+              {spot.board.map((card) => (
+                <PlayingCard key={card} card={card} size="small" />
+              ))}
+            </div>
+          )}
           <p className={styles.wellBody}>{t(spot.promptKey as never, spot.promptParams)}</p>
 
           <div className={styles.barRow}>

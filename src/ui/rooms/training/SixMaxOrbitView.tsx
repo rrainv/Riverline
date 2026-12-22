@@ -9,7 +9,7 @@ import {
   type TrainingActionTicketId,
   type TrainingStore,
 } from '../../../domain/training';
-import { formatNumber, t, tNodes } from '../../../i18n';
+import { formatNumber, t, tNodes , loc } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip, Kbd } from '../../kit/chip/Chip';
@@ -21,6 +21,7 @@ import {
   type LadderSizeOption,
   type OptionTicketItem,
 } from '../../kit/option-tickets/OptionTickets';
+import { ModeTile } from '../../kit/mode-tile/ModeTile';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { InlineEquityDrawer } from '../equity/InlineEquityDrawer';
 import { formatCardGlyph } from '../equity/equityFormatters';
@@ -43,7 +44,6 @@ function formatWinnerNames(winnerIds: readonly string[]): string {
 
 export function SixMaxOrbitView({ store, onOpenReview }: SixMaxOrbitViewProps) {
   const live = store.orbitStateSignal.value;
-  const [setupLineup, setSetupLineup] = useState<OrbitLineupId>('standard_mix');
   const [equityOverlayOpen, setEquityOverlayOpen] = useState(false);
   const [inspectedHandNumber, setInspectedHandNumber] = useState<number | null>(null);
 
@@ -76,34 +76,35 @@ export function SixMaxOrbitView({ store, onOpenReview }: SixMaxOrbitViewProps) {
 
   if (!live) {
     return (
-      <div className={styles.column}>
-        <Panel title={t('training.orbit.heading')}>
-          <div className={styles.spotSummary}>
-            <p className={styles.promptText}>{t('training.setup.orbitIntro')}</p>
-            <PanelSection label={t('training.orbit.lineupAria')}>
-              <SegmentedControl<OrbitLineupId>
-                ariaLabel={t('training.orbit.lineupAria')}
-                value={setupLineup}
-                onChange={setSetupLineup}
-                options={[
-                  { value: 'standard_mix', label: t('training.orbit.lineup.standard_mix') },
-                  { value: 'home_game_loose', label: t('training.orbit.lineup.home_game_loose') },
-                  { value: 'pressure_regs', label: t('training.orbit.lineup.pressure_regs') },
-                ]}
-              />
-            </PanelSection>
-            <div className={styles.actionRow}>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  void store.startSixMaxOrbit(undefined, setupLineup);
-                }}
-              >
-                {t('training.setup.orbitStart')}
-              </Button>
-            </div>
-          </div>
-        </Panel>
+      <div className={`${styles.column} ${styles.screen}`}>
+        <p className={styles.promptText}>
+          {loc('Pick the table. Six hands, one from each seat.', 'Выберите стол. Шесть раздач, по одной с каждой позиции.', 'בחרו שולחן. שש ידיים, אחת מכל מושב.')}
+        </p>
+        <div className={styles.choiceGrid}>
+          {(['standard_mix', 'home_game_loose', 'pressure_regs'] as const).map((lineup) => (
+            <ModeTile
+              key={lineup}
+              icon={<span aria-hidden="true">♠</span>}
+              title={t(`training.orbit.lineup.${lineup}`)}
+              sub={loc('Five opponents', 'Пять соперников', 'חמישה יריבים')}
+              onOpen={() => {
+                void store.startSixMaxOrbit(undefined, lineup);
+              }}
+              visual={
+                <ul className={styles.roster}>
+                  {ORBIT_BOTS.map((bot) => (
+                    <li key={bot.playerId}>
+                      <strong>
+                        <bdi dir="ltr">{bot.name}</bdi>
+                      </strong>
+                      <span>{t(`training.duel.style.${getOrbitBotStyle(lineup, bot.playerId)}`)}</span>
+                    </li>
+                  ))}
+                </ul>
+              }
+            />
+          ))}
+        </div>
       </div>
     );
   }

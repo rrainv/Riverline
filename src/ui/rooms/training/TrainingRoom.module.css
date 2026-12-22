@@ -594,3 +594,58 @@
   font-variant-numeric: var(--num);
   color: var(--text);
 }
+
+/* A single-column screen never stretches into a pancake (docs/DESIGN_RULES.md). */
+.screen {
+  inline-size: 100%;
+  max-inline-size: 880px;
+  margin-inline: auto;
+}
+
+.screenNarrow {
+  max-inline-size: 640px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(260px, 1fr);
+  gap: var(--sp-7);
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.choiceGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-5);
+  min-block-size: 260px;
+}
+
+.roster {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--radius-s);
+  list-style: none;
+  font-size: var(--fs-micro);
+  color: var(--text2);
+}
+
+.roster li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-6);
+}
+
+@media (max-width: 720px) {
+  .choiceGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -86,6 +86,7 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
   const topLeak = isLeakLab ? store.leakLabTargetsSignal.value[0] ?? null : null;
   const [equityOverlayOpen, setEquityOverlayOpen] = useState(false);
   const [quickConfirm, setQuickConfirm] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [confidence, setConfidence] = useState<DrillConfidenceLevel | undefined>(undefined);
 
   useEffect(() => {
@@ -421,6 +422,19 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
 
   return (
     <div className={styles.column}>
+      <div className={styles.filterGroup}>
+        <ChipButton selected={setupOpen} onToggle={() => setSetupOpen((v) => !v)}>
+          {loc('Setup and packs', 'Настройки и наборы', 'הגדרות וחבילות')}
+        </ChipButton>
+        <ChipButton
+          selected={equityOverlayOpen}
+          onToggle={() => setEquityOverlayOpen((prev) => !prev)}
+        >
+          {t('equityOverlay.trigger')} <Kbd>{shortcuts.inlineEquity}</Kbd>
+        </ChipButton>
+      </div>
+      {setupOpen && (
+        <>
       {!isLeakLab && (
         <div className={styles.filterGroup}>
           {SPOT_COLLECTIONS.map((pack) => (
@@ -506,12 +520,6 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
         >
           {t('training.drill.quickConfirm')}
         </ChipButton>
-        <ChipButton
-          selected={equityOverlayOpen}
-          onToggle={() => setEquityOverlayOpen((prev) => !prev)}
-        >
-          {t('equityOverlay.trigger')} <Kbd>{shortcuts.inlineEquity}</Kbd>
-        </ChipButton>
       </div>
 
       {filters.target !== 'postflop_texture' && (
@@ -528,6 +536,8 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
             </ChipButton>
           ))}
         </div>
+      )}
+        </>
       )}
 
       {isLeakLab && topLeak ? (

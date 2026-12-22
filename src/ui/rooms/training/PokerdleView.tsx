@@ -22,6 +22,7 @@ import { Panel } from '../../kit/panel/Panel';
 import { cx } from '../../kit/state';
 import { formatCardGlyph } from '../equity/equityFormatters';
 import styles from './PokerdleView.module.css';
+import room from './TrainingRoom.module.css';
 
 const MAX_ATTEMPTS = 6;
 
@@ -135,7 +136,7 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
   };
 
   return (
-    <div className={styles.wrap}>
+    <div className={`${styles.wrap} ${room.screen}`}>
       <Panel
         label={
           isPractice
@@ -176,6 +177,7 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
             </div>
           </div>
 
+          <div className={styles.play}>
           <div className={styles.board} dir="ltr" role="grid" aria-label="Pokerdle 6 by 5 board">
             {Array.from({ length: MAX_ATTEMPTS }).map((_, rIdx) => {
               const submitted = rows[rIdx];
@@ -226,6 +228,7 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
             })}
           </div>
 
+          <div className={styles.side}>
           {finished ? (
             <div className={styles.resultBox}>
               <Lamp mood={won ? 'approving' : 'curious'} size={44} />
@@ -310,6 +313,8 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
               </div>
             </>
           )}
+          </div>
+          </div>
         </div>
       </Panel>
     </div>

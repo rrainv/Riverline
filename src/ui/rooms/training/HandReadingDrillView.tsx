@@ -146,7 +146,7 @@ export function HandReadingDrillView({ onOpenLimpLab }: { readonly onOpenLimpLab
   }));
 
   return (
-    <div className={styles.column}>
+    <div className={`${styles.column} ${styles.screen}`}>
       <div className={styles.filterGroup}>
         <ChipButton selected={false} onToggle={onOpenLimpLab}>
           {t('training.hub.limpLabBtn')}
@@ -157,7 +157,16 @@ export function HandReadingDrillView({ onOpenLimpLab }: { readonly onOpenLimpLab
         label={t('training.title')}
         tier={{ tier: 'estimated', detail: t('training.handReading.tierDetail') }}
       >
-        <div className={styles.spotSummary}>
+        <div className={styles.split}>
+          <div dir="ltr">
+            <HeatGrid
+              variant="matrix13"
+              ariaLabel={t('training.handReading.heading')}
+              rows={gridRows}
+              onActivateCell={(cell) => toggleClass(cell.id)}
+            />
+          </div>
+          <div className={styles.spotSummary}>
           <p className={styles.spotMeta}>
             <PokerNotation>{scenario.lineSummary}</PokerNotation>
           </p>
@@ -191,15 +200,6 @@ export function HandReadingDrillView({ onOpenLimpLab }: { readonly onOpenLimpLab
             </div>
           </PanelSection>
 
-          <div dir="ltr">
-            <HeatGrid
-              variant="matrix13"
-              ariaLabel={t('training.handReading.heading')}
-              rows={gridRows}
-              onActivateCell={(cell) => toggleClass(cell.id)}
-            />
-          </div>
-
           <div className={styles.actionRow}>
             <Button
               variant="primary"
@@ -227,6 +227,7 @@ export function HandReadingDrillView({ onOpenLimpLab }: { readonly onOpenLimpLab
               <FactTile label={t('training.handReading.recall')} value={metrics.recallPct} decimals={0} unit="%" instant />
             </FactTileRow>
           )}
+          </div>
         </div>
       </Panel>
     </div>
