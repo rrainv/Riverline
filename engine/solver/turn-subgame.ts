@@ -85,9 +85,33 @@ export interface TurnSolverSession {
     nodeAvg: Float64Array,
     comboEvs?: Float64Array,
   ): SolvedNodeInspection;
-  getConditionedRiverSpot(nodeId: number, riverCard: string): TurnConditionedRiverSpot;
+  /** `solved`: turn strategies by node from a solver elsewhere; without it this session's own are used. */
+  getConditionedRiverSpot(
+    nodeId: number,
+    riverCard: string,
+    solved?: ReadonlyMap<number, Float64Array>,
+  ): TurnConditionedRiverSpot;
   getBestResponseInput(): TurnBestResponseInput;
+  /** The tree and river runouts, without strategies: what a solver elsewhere needs to solve it. */
+  getTreeInput(): TurnTreeInput;
 }
+
+export interface TurnTreeInput {
+  readonly potBb: number;
+  readonly turnCount: number;
+  readonly oopPrior: Float64Array;
+  readonly ipPrior: Float64Array;
+  readonly turnNodes: readonly RiverTreeNode[];
+  readonly baseRivers: readonly {
+    readonly weight: number;
+    readonly ctx: RiverComboContext;
+    readonly riverToTurnIdx: Int32Array;
+  }[];
+  readonly branchesByLeaf: ReadonlyMap<number, readonly { readonly riverNodes: readonly RiverTreeNode[] }[]>;
+}
+
+/** The most a tree may need when the native solver holds it (the browser limit is far lower). */
+export const MAX_NATIVE_SOLVER_MEMORY_BYTES = 1024 * 1024 * 1024;
 
 export const MAX_SOLVER_MEMORY_BYTES = 256 * 1024 * 1024;
 
@@ -171,6 +195,8 @@ interface PreparedRiverBranch {
 export function createTurnSolverSession(
   spec: TurnSubgameSpec,
   params: DcfrParams = { ...DEFAULT_DCFR_PARAMS, iterations: 80 },
+  /** `solvesElsewhere`: another solver does the iterations, so nothing is reserved for them here. */
+  options: { readonly solvesElsewhere?: boolean } = {},
 ): TurnSolverSession {
   assertCardArray(spec.turnBoard, 'turnSubgame.turnBoard');
   if (spec.turnBoard.length !== 4 || new Set(spec.turnBoard).size !== 4) {
@@ -218,7 +244,7 @@ export function createTurnSolverSession(
     riverBetMenu: spec.riverBetMenu,
     riverCardCount: weightedRiverCards.length,
   });
-  if (estimatedBytes > MAX_SOLVER_MEMORY_BYTES) {
+  if (estimatedBytes > (options.solvesElsewhere ? MAX_NATIVE_SOLVER_MEMORY_BYTES : MAX_SOLVER_MEMORY_BYTES)) {
     throw new RangeError(`over_memory: modelled footprint ${estimatedBytes} bytes exceeds cap`);
   }
 
@@ -389,7 +415,7 @@ export function createTurnSolverSession(
       const actionCfvsByNode = new Map<number, readonly Float32Array[]>();
       const nextReachByNode = new Map<number, Float32Array>();
       const oppChildCfvByNode = new Map<number, Float32Array>();
-      for (const rn of rNodes) {
+      for (const rn of options.solvesElsewhere ? [] : rNodes) {
         if (!rn.terminal) {
           const len = rn.actions.length * rc;
           regretsByNode.set(rn.id, new Float32Array(len));
@@ -801,6 +827,7 @@ export function createTurnSolverSession(
   let iteration = 0;
 
   function stepIterations(count: number): void {
+    if (options.solvesElsewhere) throw new Error('This turn is solved elsewhere.');
     for (let k = 0; k < count; k += 1) {
       iteration += 1;
       const t = iteration;
@@ -1255,6 +1282,18 @@ export function createTurnSolverSession(
     });
   }
 
+  function getTreeInput(): TurnTreeInput {
+    return {
+      potBb: spec.potBb,
+      turnCount: R,
+      oopPrior,
+      ipPrior,
+      turnNodes,
+      baseRivers: riverBoardsBase.map((rb) => ({ weight: rb.weight, ctx: rb.ctx, riverToTurnIdx: rb.riverToTurnIdx })),
+      branchesByLeaf: riverBranchesByLeaf,
+    };
+  }
+
   function getBestResponseInput(): TurnBestResponseInput {
     const { turnAvg, riverAvgs } = extractAllAvgs();
     const oopCfv = new Float64Array(R);
@@ -1407,8 +1446,12 @@ export function createTurnSolverSession(
     return impacts;
   }
 
-  function getConditionedRiverSpot(nodeId: number, riverCard: string): TurnConditionedRiverSpot {
-    const { turnAvg } = extractAllAvgs();
+  function getConditionedRiverSpot(
+    nodeId: number,
+    riverCard: string,
+    solved?: ReadonlyMap<number, Float64Array>,
+  ): TurnConditionedRiverSpot {
+    const turnAvg = solved ?? extractAvgMap(turnNodes, cumStratByNode, R);
     const oopReach = new Float64Array(oopPrior);
     const ipReach = new Float64Array(ipPrior);
     const safeNodeId =
@@ -1506,6 +1549,7 @@ export function createTurnSolverSession(
     inspectNodeWithExternalStrategy,
     getConditionedRiverSpot,
     getBestResponseInput,
+    getTreeInput,
   };
 }
 

@@ -226,8 +226,8 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       activeStrategyMap = null;
       activeInspectionCache = null;
       const params: DcfrParams = { ...DEFAULT_DCFR_PARAMS, ...options?.params };
-      const session = createTurnSolverSession(spec, params);
-      const bi = session.getBestResponseInput();
+      const session = createTurnSolverSession(spec, params, { solvesElsewhere: true });
+      const bi = session.getTreeInput();
       const R = bi.turnCount;
 
       const turnCard0 = new Array<number>(R).fill(0);
@@ -400,8 +400,20 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       riverCard: string,
     ): Promise<TurnConditionedRiverSpot | null> {
       if (activeSolveSeq !== currentSeq) return null;
-      if (activeMode === 'native_turn' && activeTurnSession) {
-        return activeTurnSession.getConditionedRiverSpot(nodeId, riverCard);
+      if (activeMode === 'native_turn' && activeTurnSession && activeStrategyMap) {
+        // The strategies live in the native solver; fetch them so the ranges narrow by what it found.
+        const seq = activeSolveSeq;
+        const session = activeTurnSession;
+        const solved = new Map(activeStrategyMap);
+        await Promise.all(
+          session.getTreeInput().turnNodes.map(async (node, id) => {
+            if (node.terminal || solved.has(id)) return;
+            const flat = await tauriInvoke<number[] | null>('inspect_native_turn_node', { nodeId: id });
+            if (flat && flat.length > 0) solved.set(id, Float64Array.from(flat));
+          }),
+        );
+        if (seq !== currentSeq) return null;
+        return session.getConditionedRiverSpot(nodeId, riverCard, solved);
       }
       return fallbackClient.getConditionedRiverSpot(nodeId, riverCard);
     },
