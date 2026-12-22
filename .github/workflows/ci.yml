@@ -92,13 +92,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-shell-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
+      # No system packages: the runner image already has what headless Chromium needs, and apt
+      # mirrors took from seconds to eight minutes to serve them.
       - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps --only-shell chromium
-
-      - name: Install Playwright system deps (cached browser)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+        run: npx playwright install --only-shell chromium
 
       - name: Install Python Pillow
         run: python -m pip install Pillow
