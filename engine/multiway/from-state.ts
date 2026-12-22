@@ -12,7 +12,6 @@ export type MultiwayUnsupportedReason =
   | 'heads_up'
   | 'raised'
   | 'no_limpers'
-  | 'earlier_all_in'
   | 'not_a_decision';
 
 export type MultiwayFromState =
@@ -51,11 +50,10 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
   const { state } = args;
   if (others.length < (args.allowHeadsUp ? 1 : 2)) return unsupported('heads_up');
   const startStack = (p: PokerPlayerState) => p.currentStackMilliBb + p.streetContributionMilliBb;
-  // A player all-in before this street can only win part of the earlier pot, which is not tracked here.
-  if ([hero, ...others].some((p) => startStack(p) <= 0)) return unsupported('earlier_all_in');
   const current = state.currentBetMilliBb;
   const streetMoney = state.players.reduce((sum, p) => sum + p.streetContributionMilliBb, 0);
-  const potBb = bb(state.potMilliBb - streetMoney);
+  let potBb = bb(state.potMilliBb - streetMoney);
+  let raise: { readonly betBb: number; readonly bettorId: string } | null = null;
   if (current > 0) {
     // Exactly one bet: everyone who put money in this street matched it (or is all-in for less).
     const raised =
@@ -63,16 +61,34 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
       state.players.some(
         (p) => p.streetContributionMilliBb > 0 && p.streetContributionMilliBb < current && p.currentStackMilliBb > 0,
       );
-    if (raised || !others.some((p) => p.playerId === state.lastAggressorPlayerId)) return unsupported('raised');
+    if (!others.some((p) => p.playerId === state.lastAggressorPlayerId)) return unsupported('raised');
+    if (raised) {
+      // One bet and one raise can be read; a re-raise cannot.
+      const aggression = (state.actionHistory ?? []).filter(
+        (a) => a.street === state.street && a.currentBetAfterMilliBb > a.currentBetBeforeMilliBb,
+      );
+      if (aggression.length !== 2) return unsupported('raised');
+      raise = { betBb: bb(aggression[0]!.currentBetAfterMilliBb), bettorId: aggression[0]!.playerId };
+      // Chips from players who have since folded stay in the pot.
+      const folded = state.players.filter((p) => p.folded || !p.dealtIn);
+      potBb += bb(folded.reduce((sum, p) => sum + p.streetContributionMilliBb, 0));
+    }
   }
+  // A player all in from an earlier street only wins what they paid into, so who paid what matters.
+  const sidePots = others.some((p) => startStack(p) <= 0);
+  const earlier = (p: PokerPlayerState) => bb(p.totalPotContributionMilliBb - p.streetContributionMilliBb);
+  const gone = state.players.filter((p) => p.folded || !p.dealtIn);
   const opponents: MultiwayOpponent[] = others.map((p) => ({
     id: p.playerId,
     profile: args.profiles?.[p.playerId] ?? OPPONENT_PRESETS.regular,
     stackBb: bb(startStack(p)),
+    ...(sidePots ? { priorBb: earlier(p) } : {}),
     ...(args.preflopLines?.[p.playerId] ? { preflopLine: args.preflopLines[p.playerId]! } : {}),
-    ...(current > 0 && p.playerId !== state.lastAggressorPlayerId && p.streetContributionMilliBb > 0
+    ...(current > 0 && !raise && p.playerId !== state.lastAggressorPlayerId && p.streetContributionMilliBb > 0
       ? { hasCalled: true }
       : {}),
+    ...(raise ? { streetPutBb: bb(p.streetContributionMilliBb) } : {}),
+    ...(raise && p.playerId === raise.bettorId ? { hasBet: true } : {}),
   }));
   const base = {
     heroCards: args.heroCards,
@@ -80,7 +96,29 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
     potBb,
     heroStackBb: bb(startStack(hero)),
     opponents,
+    ...(sidePots
+      ? {
+          heroPriorBb: earlier(hero),
+          // Against a raise, the folded players' chips on this street are part of the pot too.
+          foldedPriorBb: gone.map((p) => earlier(p) + (raise ? bb(p.streetContributionMilliBb) : 0)).filter((c) => c > 0),
+        }
+      : {}),
   };
+  if (raise) {
+    return {
+      kind: 'postflop',
+      input: {
+        ...base,
+        facing: {
+          kind: 'raise',
+          toBb: bb(current),
+          betBb: raise.betBb,
+          raiserId: state.lastAggressorPlayerId!,
+          heroPutBb: bb(hero.streetContributionMilliBb),
+        },
+      },
+    };
+  }
   if (current > 0) {
     return {
       kind: 'postflop',

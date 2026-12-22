@@ -49,13 +49,12 @@ describe('multiway input from a poker state, postflop', () => {
     expect(r.input.opponents.map((o) => o.stackBb)).toEqual([60, 120]);
   });
 
-  it('refuses raises, earlier all-ins and heads-up', () => {
+  it('refuses raises and heads-up', () => {
     const reason = (s: PokerState) => {
       const r = multiwayFromState({ state: s, heroId: 'hero', heroCards: cards });
       return r.kind === 'unsupported' ? r.reason : r.kind;
     };
     expect(reason(state({ players: trio(0, 6, 18), currentBetMilliBb: 18000, lastAggressorPlayerId: 'b' }))).toBe('raised');
-    expect(reason(state({ players: [...trio().slice(0, 2), player('b', 'BB', 1, 0)] }))).toBe('earlier_all_in');
     expect(reason(state({ players: trio().slice(0, 2) }))).toBe('heads_up');
   });
 });

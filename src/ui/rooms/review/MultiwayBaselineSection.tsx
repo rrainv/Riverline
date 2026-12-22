@@ -86,11 +86,7 @@ export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
 
   if (spot.status === 'unsupported') {
     const reason: MessageKey =
-      spot.reason === 'raised'
-        ? 'review.multiway.unsupported.raised'
-        : spot.reason === 'earlier_all_in'
-          ? 'review.multiway.unsupported.earlierAllIn'
-          : 'review.multiway.unsupported.other';
+      spot.reason === 'raised' ? 'review.multiway.unsupported.raised' : 'review.multiway.unsupported.other';
     return (
       <section className={styles.section} aria-label={heading}>
         <span className={styles.label}>{heading}</span>
@@ -100,7 +96,8 @@ export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
   }
 
   const verdict = state.key === key ? state.verdict : null;
-  const shares = equity.key === key ? equity.value : null;
+  // Facing a bet or raise the sampler's own equity is the one that matches the option values.
+  const shares = verdict?.equity ?? (equity.key === key ? equity.value : null);
   const mark = (index: number): string | null => {
     if (!verdict) return null;
     const marks: string[] = [];

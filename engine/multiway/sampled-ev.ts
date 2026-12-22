@@ -13,19 +13,40 @@ export interface MultiwayOpponent {
   readonly preflopLine?: PreflopLine;
   /** Has already matched the bet hero faces, so cannot fold to it. */
   readonly hasCalled?: boolean;
+  /** Facing a raise: chips already put in on this street. */
+  readonly streetPutBb?: number;
+  /** Facing a raise: made the bet that was raised. */
+  readonly hasBet?: boolean;
+  /** Chips put in on earlier streets; needed to split side pots when someone is already all-in. */
+  readonly priorBb?: number;
 }
 
-export type MultiwayFacing = { readonly kind: 'none' } | { readonly kind: 'bet'; readonly betBb: number; readonly bettorId: string };
+export type MultiwayFacing =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'bet'; readonly betBb: number; readonly bettorId: string }
+  | {
+      /** One bet and one raise on this street. `toBb` is the raise's total, `betBb` the bet it raised. */
+      readonly kind: 'raise';
+      readonly toBb: number;
+      readonly betBb: number;
+      readonly raiserId: string;
+      /** What hero already put in on this street; it is spent and not part of any option. */
+      readonly heroPutBb: number;
+    };
 
 export interface MultiwayDecisionInput {
   readonly heroCards: readonly [string, string];
   /** Three to five community cards. */
   readonly board: readonly string[];
-  /** Pot before any bet being faced, in bb. */
+  /** Pot before any bet being faced, in bb. Facing a raise, also the chips of players who folded on this street. */
   readonly potBb: number;
-  /** Hero's chips behind, in bb. Unlimited when absent. */
+  /** Hero's chips behind at the start of this street, in bb. Unlimited when absent. */
   readonly heroStackBb?: number;
   readonly opponents: readonly MultiwayOpponent[];
+  /** Hero's chips from earlier streets, with `priorBb` of the opponents. */
+  readonly heroPriorBb?: number;
+  /** Earlier chips of each player who has since folded. */
+  readonly foldedPriorBb?: readonly number[];
   readonly facing: MultiwayFacing;
   /** Bet sizes in bb to evaluate when nothing is faced. Defaults to a third, two thirds and the whole pot. */
   readonly betSizesBb?: readonly number[];
@@ -54,6 +75,11 @@ export interface MultiwayDecisionResult {
   readonly bestIndex: number;
   readonly samples: number;
   readonly seed: number;
+  /**
+   * Facing a bet or raise: each player's share of the pot if checked down, over the same sampled hands
+   * the options are priced with, so the two agree. Opponents are in input order.
+   */
+  readonly equity?: { readonly heroPct: number; readonly opponentPct: readonly number[] };
   /** What the numbers assume, in structured form so the screen can state each assumption. */
   readonly assumptions: {
     /** Opponents can raise your bet; you then call or fold. Your own raises are not priced. */
@@ -79,6 +105,9 @@ interface OpponentRange {
   /** Combos that could bet when checked to, with their index in `combos`. */
   readonly bettingPool: readonly number[];
   readonly bluffPool: readonly number[];
+  /** Combos that raise a bet: the top of the range, and its bluffs from the very bottom. */
+  readonly raisePool: readonly number[];
+  readonly raiseBluffPool: readonly number[];
 }
 
 /**
@@ -131,7 +160,11 @@ function buildOpponentRange(
   const bettingPool = Array.from({ length: Math.min(betCount, combos.length) }, (_, i) => i);
   const bluffStart = Math.floor(combos.length / 2);
   const bluffPool = Array.from({ length: Math.max(0, combos.length - bluffStart) }, (_, i) => bluffStart + i);
-  return { opponent, combos, percentile, bettingPool, bluffPool };
+  const raises = opponent.profile.raiseVsBetShare * combos.length;
+  const raiseBluffs = Math.round(raises * opponent.profile.bluffFraction);
+  const raisePool = Array.from({ length: Math.min(combos.length, Math.max(1, Math.round(raises) - raiseBluffs)) }, (_, i) => i);
+  const raiseBluffPool = Array.from({ length: Math.min(combos.length, raiseBluffs) }, (_, i) => combos.length - 1 - i);
+  return { opponent, combos, percentile, bettingPool, bluffPool, raisePool, raiseBluffPool };
 }
 
 function streetOf(boardLength: number): 'flop' | 'turn' | 'river' {
@@ -171,11 +204,18 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
 
   const ranges = input.opponents.map((o) => buildOpponentRange(o, boardCodes, blocked, rand));
   const facing = input.facing;
-  const bettorIndex = facing.kind === 'bet' ? input.opponents.findIndex((o) => o.id === facing.bettorId) : -1;
-  if (facing.kind === 'bet' && bettorIndex < 0) throw new RangeError('The bettor is not among the opponents.');
+  const aggressorId = facing.kind === 'bet' ? facing.bettorId : facing.kind === 'raise' ? facing.raiserId : null;
+  const bettorIndex = aggressorId === null ? -1 : input.opponents.findIndex((o) => o.id === aggressorId);
+  if (facing.kind !== 'none' && bettorIndex < 0) throw new RangeError('The bettor is not among the opponents.');
 
   const heroStack = input.heroStackBb ?? Infinity;
+  const toCall = facing.kind === 'raise' ? Math.min(heroStack - facing.heroPutBb, facing.toBb - facing.heroPutBb) : 0;
   const stacks = input.opponents.map((o) => o.stackBb ?? Infinity);
+  const heroPrior = input.heroPriorBb ?? 0;
+  const priors = input.opponents.map((o) => o.priorBb ?? 0);
+  const foldedPrior = input.foldedPriorBb ?? [];
+  // What the earlier contributions do not account for (all of the pot when none are given).
+  const dead = input.potBb - [heroPrior, ...priors, ...foldedPrior].reduce((sum, chips) => sum + chips, 0);
   const sizes =
     facing.kind === 'none'
       ? [
@@ -198,12 +238,15 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
     for (const b of sizes) track('bet', b);
   } else {
     track('fold', null);
-    track('call', facing.betBb);
+    track('call', facing.kind === 'bet' ? facing.betBb : toCall);
   }
 
   // Per bet size: what happened in each sample, settled after the loop once hero's answer to a raise is known.
   const betSamples = new Map<number, (number | Raised)[]>(sizes.map((b) => [b, []]));
   const heroScoreFor = (run: readonly number[]) => score(heroCodes[0], heroCodes[1], [...boardCodes, ...run]);
+
+  const shares = new Array<number>(input.opponents.length + 1).fill(0);
+  let settled = 0;
 
   for (let s = 0; s < samples; s += 1) {
     // Draw each opponent's hand; skip the sample if the draws collide too often.
@@ -215,10 +258,19 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
       let pick = -1;
       for (let attempt = 0; attempt < 24; attempt += 1) {
         let idx: number;
-        if (facing.kind === 'bet' && i === bettorIndex) {
-          const bluff = rand() < r.opponent.profile.bluffFraction && r.bluffPool.length > 0;
-          const poolIdx = bluff ? r.bluffPool : r.bettingPool;
-          idx = poolIdx[Math.floor(rand() * poolIdx.length)]!;
+        const from = (value: readonly number[], bluffs: readonly number[]) => {
+          const bluff = rand() < r.opponent.profile.bluffFraction && bluffs.length > 0;
+          const poolIdx = bluff ? bluffs : value;
+          return poolIdx[Math.floor(rand() * poolIdx.length)]!;
+        };
+        if (facing.kind === 'raise' && i === bettorIndex) {
+          idx = from(r.raisePool, r.raiseBluffPool);
+        } else if ((facing.kind === 'bet' && i === bettorIndex) || (facing.kind === 'raise' && r.opponent.hasBet)) {
+          idx = from(r.bettingPool, r.bluffPool);
+        } else if (facing.kind === 'raise' && (r.opponent.streetPutBb ?? 0) > 0) {
+          // They called the bet before the raise, so they hold a hand that continues against it.
+          const share = effectiveContinueShare(r.opponent.profile, street, facing.betBb / input.potBb);
+          idx = Math.floor(rand() * Math.max(1, Math.round(share * r.combos.length)));
         } else {
           idx = Math.floor(rand() * r.combos.length);
         }
@@ -250,12 +302,20 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
     const full = [...boardCodes, ...run];
     const heroScore = heroScoreFor(run);
     const oppScores = holes.map((h) => score(h.c0, h.c1, full));
+    const scores = [heroScore, ...oppScores];
+    const top = Math.max(...scores);
+    const winners = scores.filter((x) => x === top).length;
+    scores.forEach((x, i) => {
+      if (x === top) shares[i]! += 1 / winners;
+    });
+    settled += 1;
 
     // Hero's result when `put` chips go in on this street and `live` opponents reach showdown.
     const net = (heroPut: number, put: readonly number[], live: ReadonlySet<number>): number => {
-      const entries: PotEntry[] = [{ putIn: heroPut, live: true, score: heroScore }];
-      holes.forEach((_, i) => entries.push({ putIn: put[i]!, live: live.has(i), score: oppScores[i]! }));
-      return potShare(entries, input.potBb, 0) - heroPut;
+      const entries: PotEntry[] = [{ putIn: heroPrior + heroPut, live: true, score: heroScore }];
+      holes.forEach((_, i) => entries.push({ putIn: priors[i]! + put[i]!, live: live.has(i), score: oppScores[i]! }));
+      for (const chips of foldedPrior) entries.push({ putIn: chips, live: false, score: 0 });
+      return potShare(entries, dead, 0) - heroPut;
     };
     // An opponent who is already all-in cannot fold; the others continue with the top of their range.
     const continues = (i: number, price: number): boolean =>
@@ -292,6 +352,22 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
         if (callers.size === 0) fold[k] = (fold[k] ?? 0) + 1;
         betSamples.get(b)!.push(net(b, put, callers));
       }
+    } else if (facing.kind === 'raise') {
+      ev[key('fold', null)]!.push(0);
+      const potNow = input.potBb + input.opponents.reduce((sum, o) => sum + (o.streetPutBb ?? 0), facing.heroPutBb);
+      const callers = new Set<number>([bettorIndex]);
+      const put = holes.map((_, i) => {
+        const already = input.opponents[i]!.streetPutBb ?? 0;
+        const total = Math.min(facing.toBb, stacks[i]!);
+        if (i !== bettorIndex && already < total) {
+          const share = effectiveContinueShare(input.opponents[i]!.profile, street, (total - already) / potNow);
+          if (stacks[i]! > 0 && holes[i]!.rank >= share) return already;
+        }
+        callers.add(i);
+        return total;
+      });
+      // `net` subtracts everything hero has in; the part already in was spent before this decision.
+      ev[key('call', toCall)]!.push(net(facing.heroPutBb + toCall, put, callers) + facing.heroPutBb);
     } else {
       ev[key('fold', null)]!.push(0);
       const bet = facing.betBb;
@@ -338,6 +414,9 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
     bestIndex,
     samples,
     seed,
+    ...(facing.kind !== 'none' && settled > 0
+      ? { equity: { heroPct: (100 * shares[0]!) / settled, opponentPct: shares.slice(1).map((x) => (100 * x) / settled) } }
+      : {}),
     assumptions: {
       ownRaisesNotPriced: true,
       checkedDownAfterThisStreet: true,
