@@ -1,5 +1,5 @@
 import { encodeCard, evaluateSevenCodesUnchecked } from '../evaluator';
-import { effectiveContinueShare, rangeClasses, type OpponentProfile } from './opponents';
+import { classesForLine, effectiveContinueShare, type OpponentProfile, type PreflopLine } from './opponents';
 import { ALL_COMBOS, mulberry32, potShare, RunningStat, type ComboCodes, type PotEntry } from './sampling';
 
 export interface MultiwayOpponent {
@@ -9,6 +9,8 @@ export interface MultiwayOpponent {
   readonly cards?: readonly [string, string];
   /** Chips behind at the start of this street, in bb. Unlimited when absent; 0 for a player already all-in. */
   readonly stackBb?: number;
+  /** What they did before the flop; narrows their range. */
+  readonly preflopLine?: PreflopLine;
   /** Has already matched the bet hero faces, so cannot fold to it. */
   readonly hasCalled?: boolean;
 }
@@ -39,6 +41,10 @@ export interface MultiwayOptionEv {
   readonly standardErrorBb: number;
   /** Share of samples in which every opponent folded to the bet (bets only). */
   readonly everyoneFoldsPct?: number;
+  /** Share of samples in which the bet is raised (bets only). */
+  readonly raisedPct?: number;
+  /** Whether the value assumes you call or fold when raised (bets only). */
+  readonly againstRaise?: 'call' | 'fold';
 }
 
 export interface MultiwayDecisionResult {
@@ -50,7 +56,8 @@ export interface MultiwayDecisionResult {
   readonly seed: number;
   /** What the numbers assume, in structured form so the screen can state each assumption. */
   readonly assumptions: {
-    readonly noRaises: true;
+    /** Opponents can raise your bet; you then call or fold. Your own raises are not priced. */
+    readonly ownRaisesNotPriced: true;
     readonly checkedDownAfterThisStreet: true;
     readonly opponents: readonly { readonly id: string; readonly profile: OpponentProfile; readonly cardsKnown: boolean }[];
   };
@@ -84,7 +91,7 @@ function buildOpponentRange(
   blocked: ReadonlySet<number>,
   rand: () => number,
 ): OpponentRange {
-  const wanted = new Set(rangeClasses(opponent.profile.rangeShare));
+  const wanted = new Set(classesForLine(opponent.profile, opponent.preflopLine));
   let pool: ComboCodes[];
   if (opponent.cards) {
     pool = [{ id: 'known', handClass: '', c0: encodeCard(opponent.cards[0]), c1: encodeCard(opponent.cards[1]) }];
@@ -131,10 +138,22 @@ function streetOf(boardLength: number): 'flop' | 'turn' | 'river' {
   return boardLength === 3 ? 'flop' : boardLength === 4 ? 'turn' : 'river';
 }
 
+/** A raise over a bet is made to this many times the bet. */
+const RAISE_TO_TIMES_BET = 3;
+
+interface Raised {
+  /** Hero's result by calling the raise. */
+  call: number;
+  /** Hero's result by folding to it. */
+  fold: number;
+}
+
 /**
  * What each option is worth against opponents described by profiles. Samples the opponents' hands from
  * their ranges and the unseen cards, applies each opponent's continue decision to a bet, and settles the
- * pot. Assumes no raises and no further betting after this street (the hand is checked down). Tier is
+ * pot. An opponent can raise hero's bet with the top of their range (and a few bluffs); hero then
+ * calls or folds, whichever is worth more across all such raises (never hand by hand, which would be
+ * seeing their cards). No further betting after this street (the hand is checked down). Tier is
  * always `estimated`: it is only as good as the assumptions about the opponents.
  */
 export function evaluateMultiwayDecision(input: MultiwayDecisionInput): MultiwayDecisionResult {
@@ -182,6 +201,8 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
     track('call', facing.betBb);
   }
 
+  // Per bet size: what happened in each sample, settled after the loop once hero's answer to a raise is known.
+  const betSamples = new Map<number, (number | Raised)[]>(sizes.map((b) => [b, []]));
   const heroScoreFor = (run: readonly number[]) => score(heroCodes[0], heroCodes[1], [...boardCodes, ...run]);
 
   for (let s = 0; s < samples; s += 1) {
@@ -244,6 +265,22 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
       const zeros = holes.map(() => 0);
       ev[key('check', null)]!.push(net(0, zeros, new Set(holes.map((_, i) => i))));
       for (const b of sizes) {
+        const raiseTo = Math.min(heroStack, RAISE_TO_TIMES_BET * b);
+        const raisers = new Set<number>();
+        holes.forEach((h, i) => {
+          const profile = input.opponents[i]!.profile;
+          const bluffs = profile.raiseVsBetShare * profile.bluffFraction;
+          const value = profile.raiseVsBetShare - bluffs;
+          // A revealed hand has no rank among other hands, so no raise is assumed for it.
+          const ranked = !input.opponents[i]!.cards;
+          if (ranked && raiseTo > b && stacks[i]! > b && (h.rank < value || h.rank >= 1 - bluffs)) raisers.add(i);
+        });
+        if (raisers.size > 0) {
+          // Everyone who is not raising gives up to the raise.
+          const put = holes.map((_, i) => (raisers.has(i) ? Math.min(raiseTo, stacks[i]!) : 0));
+          betSamples.get(b)!.push({ call: net(raiseTo, put, raisers), fold: -b });
+          continue;
+        }
         const callers = new Set<number>();
         const put = holes.map((_, i) => {
           const price = Math.min(b, stacks[i]!);
@@ -253,7 +290,7 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
         });
         const k = key('bet', b);
         if (callers.size === 0) fold[k] = (fold[k] ?? 0) + 1;
-        ev[k]!.push(net(b, put, callers));
+        betSamples.get(b)!.push(net(b, put, callers));
       }
     } else {
       ev[key('fold', null)]!.push(0);
@@ -270,11 +307,25 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
     }
   }
 
+  const raiseInfo = new Map<string, { raisedPct: number; againstRaise: 'call' | 'fold' }>();
+  for (const [b, outcomes] of betSamples) {
+    const raised = outcomes.filter((o): o is Raised => typeof o !== 'number');
+    const mean = (pick: (r: Raised) => number) => raised.reduce((sum, r) => sum + pick(r), 0);
+    const answer = mean((r) => r.call) >= mean((r) => r.fold) ? 'call' : 'fold';
+    for (const o of outcomes) ev[key('bet', b)]!.push(typeof o === 'number' ? o : o[answer]);
+    raiseInfo.set(key('bet', b), {
+      raisedPct: outcomes.length > 0 ? (100 * raised.length) / outcomes.length : 0,
+      againstRaise: answer,
+    });
+  }
+
   const options: MultiwayOptionEv[] = Object.entries(ev).map(([k, w]) => {
     const [action, amt] = k.split(':') as [MultiwayOptionEv['action'], string];
     const amountBb = amt === '' ? null : Number(amt);
     const base = { action, amountBb, evBb: w.mean, standardErrorBb: w.standardError };
-    return action === 'bet' && w.n > 0 ? { ...base, everyoneFoldsPct: (100 * (fold[k] ?? 0)) / w.n } : base;
+    return action === 'bet' && w.n > 0
+      ? { ...base, everyoneFoldsPct: (100 * (fold[k] ?? 0)) / w.n, ...raiseInfo.get(k)! }
+      : base;
   });
   let bestIndex = 0;
   options.forEach((o, i) => {
@@ -288,7 +339,7 @@ export function evaluateMultiwayDecision(input: MultiwayDecisionInput): Multiway
     samples,
     seed,
     assumptions: {
-      noRaises: true,
+      ownRaisesNotPriced: true,
       checkedDownAfterThisStreet: true,
       opponents: input.opponents.map((o) => ({ id: o.id, profile: o.profile, cardsKnown: Boolean(o.cards) })),
     },

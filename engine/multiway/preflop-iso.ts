@@ -1,6 +1,6 @@
 import { encodeCard, evaluateSevenCodesUnchecked } from '../evaluator';
 import { PREFLOP_EQUITY_VS_RANDOM } from './preflop-order';
-import { rangeClasses, type OpponentProfile } from './opponents';
+import { classesForLine, rangeClasses, type OpponentProfile } from './opponents';
 import { ALL_COMBOS, mulberry32, potShare, RunningStat, type ComboCodes, type PotEntry } from './sampling';
 
 /**
@@ -74,7 +74,8 @@ interface PreflopRange {
 }
 
 function rangeFor(opponent: LimpOpponent, blocked: ReadonlySet<number>): PreflopRange {
-  const wanted = new Set(rangeClasses(opponent.kind === 'blind' ? 1 : opponent.profile.rangeShare));
+  // A limper would have raised the top of their hands; a blind still holds anything.
+  const wanted = new Set(opponent.kind === 'blind' ? rangeClasses(1) : classesForLine(opponent.profile, 'limped'));
   const combos = ALL_COMBOS.filter((c) => wanted.has(c.handClass) && !blocked.has(c.c0) && !blocked.has(c.c1));
   combos.sort((a, b) => PREFLOP_EQUITY_VS_RANDOM[b.handClass]! - PREFLOP_EQUITY_VS_RANDOM[a.handClass]!);
   return { combos };

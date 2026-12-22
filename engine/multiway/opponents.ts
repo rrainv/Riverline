@@ -15,6 +15,12 @@ export interface OpponentProfile {
   readonly isoContinueShare: number;
   /** How much a bigger bet shrinks the continue share: 0 ignores size, 1 halves it at a pot-sized bet. */
   readonly sizeSensitivity: number;
+  /** Share of all starting hands they raise first in (preflop raise frequency). */
+  readonly raiseShare: number;
+  /** Share of all starting hands they re-raise a raise with. */
+  readonly reraiseShare: number;
+  /** Share of the range that raises a bet on the flop, turn or river. */
+  readonly raiseVsBetShare: number;
   /** Share of the range that bets when checked to (the strongest hands). */
   readonly betShare: number;
   /** Share of that opponent's bets that are bluffs (hands from the weaker half of the range). */
@@ -25,23 +31,23 @@ export const OPPONENT_PRESETS: Readonly<Record<'station' | 'limper' | 'nit' | 'r
   Object.freeze({
     station: {
       id: 'station', label: 'Calling station', rangeShare: 0.55,
-      continueShare: { flop: 0.8, turn: 0.72, river: 0.65 }, sizeSensitivity: 0.1, betShare: 0.12, bluffFraction: 0.05, isoContinueShare: 0.85,
+      continueShare: { flop: 0.8, turn: 0.72, river: 0.65 }, sizeSensitivity: 0.1, betShare: 0.12, bluffFraction: 0.05, isoContinueShare: 0.85, raiseShare: 0.07, reraiseShare: 0.02, raiseVsBetShare: 0.04,
     },
     limper: {
       id: 'limper', label: 'Limper', rangeShare: 0.45,
-      continueShare: { flop: 0.55, turn: 0.45, river: 0.4 }, sizeSensitivity: 0.5, betShare: 0.15, bluffFraction: 0.1, isoContinueShare: 0.7,
+      continueShare: { flop: 0.55, turn: 0.45, river: 0.4 }, sizeSensitivity: 0.5, betShare: 0.15, bluffFraction: 0.1, isoContinueShare: 0.7, raiseShare: 0.06, reraiseShare: 0.02, raiseVsBetShare: 0.05,
     },
     nit: {
       id: 'nit', label: 'Nit', rangeShare: 0.14,
-      continueShare: { flop: 0.6, turn: 0.5, river: 0.45 }, sizeSensitivity: 0.8, betShare: 0.3, bluffFraction: 0.05, isoContinueShare: 0.35,
+      continueShare: { flop: 0.6, turn: 0.5, river: 0.45 }, sizeSensitivity: 0.8, betShare: 0.3, bluffFraction: 0.05, isoContinueShare: 0.35, raiseShare: 0.1, reraiseShare: 0.03, raiseVsBetShare: 0.06,
     },
     regular: {
       id: 'regular', label: 'Regular', rangeShare: 0.25,
-      continueShare: { flop: 0.55, turn: 0.42, river: 0.36 }, sizeSensitivity: 0.7, betShare: 0.35, bluffFraction: 0.3, isoContinueShare: 0.45,
+      continueShare: { flop: 0.55, turn: 0.42, river: 0.36 }, sizeSensitivity: 0.7, betShare: 0.35, bluffFraction: 0.3, isoContinueShare: 0.45, raiseShare: 0.19, reraiseShare: 0.06, raiseVsBetShare: 0.1,
     },
     maniac: {
       id: 'maniac', label: 'Maniac', rangeShare: 0.6,
-      continueShare: { flop: 0.65, turn: 0.58, river: 0.5 }, sizeSensitivity: 0.2, betShare: 0.55, bluffFraction: 0.5, isoContinueShare: 0.8,
+      continueShare: { flop: 0.65, turn: 0.58, river: 0.5 }, sizeSensitivity: 0.2, betShare: 0.55, bluffFraction: 0.5, isoContinueShare: 0.8, raiseShare: 0.4, reraiseShare: 0.14, raiseVsBetShare: 0.22,
     },
   } satisfies Record<string, OpponentProfile>);
 
@@ -64,6 +70,36 @@ export function rangeClasses(rangeShare: number): readonly string[] {
     combos += classCombos(label);
   }
   return out;
+}
+
+/** What a player did before the flop, which narrows the hands they can hold. */
+export type PreflopLine = 'raised' | 'reraised' | 'called_raise' | 'limped' | 'checked_option';
+
+/**
+ * The hand classes left after a preflop action: raisers hold the top of the strength order, callers
+ * and limpers the band below what that type would have raised. With no action known, everything
+ * the type plays.
+ */
+export function classesForLine(profile: OpponentProfile, line?: PreflopLine): readonly string[] {
+  const band = (from: number, to: number) => {
+    const skip = new Set(rangeClasses(from));
+    return rangeClasses(Math.max(to, from)).filter((c) => !skip.has(c));
+  };
+  switch (line) {
+    case 'raised':
+      return rangeClasses(profile.raiseShare);
+    case 'reraised':
+      return rangeClasses(profile.reraiseShare);
+    case 'called_raise':
+      return band(profile.reraiseShare, profile.rangeShare);
+    case 'limped':
+      return band(profile.raiseShare, profile.rangeShare);
+    // The big blind saw the flop for free with anything it did not raise.
+    case 'checked_option':
+      return band(profile.raiseShare, 1);
+    default:
+      return rangeClasses(profile.rangeShare);
+  }
 }
 
 /**

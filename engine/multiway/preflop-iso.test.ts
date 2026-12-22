@@ -7,6 +7,8 @@ import { potShare } from './sampling';
 const profile = (share: number): OpponentProfile => ({
   ...OPPONENT_PRESETS.limper,
   isoContinueShare: share,
+  raiseShare: 0,
+  reraiseShare: 0,
   sizeSensitivity: 0,
   continueShare: { flop: share, turn: share, river: share },
 });

@@ -1,5 +1,5 @@
 import type { PokerPlayerState, PokerState } from '../schema';
-import { OPPONENT_PRESETS, type OpponentProfile } from './opponents';
+import { OPPONENT_PRESETS, type OpponentProfile, type PreflopLine } from './opponents';
 import type { IsoDecisionInput, LimpOpponent } from './preflop-iso';
 import type { MultiwayDecisionInput, MultiwayOpponent } from './sampled-ev';
 
@@ -27,6 +27,8 @@ export interface FromStateArgs {
   readonly heroCards: readonly [string, string];
   /** Profiles chosen for particular opponents; others get the limper or regular preset. */
   readonly profiles?: Readonly<Record<string, OpponentProfile>>;
+  /** What each opponent did before the flop (see `preflopLinesOf`). */
+  readonly preflopLines?: Readonly<Record<string, PreflopLine>>;
   /** The size hero actually bet or raised to, so it is priced next to the standard ones. */
   readonly playedToBb?: number;
 }
@@ -65,6 +67,7 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
     id: p.playerId,
     profile: args.profiles?.[p.playerId] ?? OPPONENT_PRESETS.regular,
     stackBb: bb(startStack(p)),
+    ...(args.preflopLines?.[p.playerId] ? { preflopLine: args.preflopLines[p.playerId]! } : {}),
     ...(current > 0 && p.playerId !== state.lastAggressorPlayerId && p.streetContributionMilliBb > 0
       ? { hasCalled: true }
       : {}),
@@ -120,4 +123,28 @@ function preflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly P
       : input,
     playersStillToAct: others.length - inHand.length,
   };
+}
+
+/**
+ * The last meaningful thing each player did before the flop, from the recorded preflop actions in
+ * order. A player who only posted and folded, or never acted, gets no entry.
+ */
+export function preflopLinesOf(
+  actions: readonly { readonly playerId: string; readonly type: string }[],
+): Readonly<Record<string, PreflopLine>> {
+  const lines: Record<string, PreflopLine> = {};
+  let raises = 0;
+  for (const action of actions) {
+    if (action.type === 'raise' || action.type === 'bet' || action.type === 'all_in') {
+      raises += 1;
+      lines[action.playerId] = raises === 1 ? 'raised' : 'reraised';
+    } else if (action.type === 'call') {
+      // A raiser who then calls a re-raise keeps the raising range.
+      if (raises === 0) lines[action.playerId] = 'limped';
+      else if ((lines[action.playerId] ?? 'limped') === 'limped') lines[action.playerId] = 'called_raise';
+    } else if (action.type === 'check') {
+      lines[action.playerId] ??= 'checked_option';
+    }
+  }
+  return lines;
 }

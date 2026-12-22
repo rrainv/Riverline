@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classCombos, effectiveContinueShare, OPPONENT_PRESETS, rangeClasses, type OpponentProfile } from './opponents';
+import { classCombos, classesForLine, effectiveContinueShare, OPPONENT_PRESETS, rangeClasses, type OpponentProfile } from './opponents';
 import { evaluateMultiwayDecision } from './sampled-ev';
 
 const profile = (continueAll: number, over: Partial<OpponentProfile> = {}): OpponentProfile => ({
@@ -11,6 +11,9 @@ const profile = (continueAll: number, over: Partial<OpponentProfile> = {}): Oppo
   betShare: 0.2,
   bluffFraction: 0,
   isoContinueShare: continueAll,
+  raiseShare: 0,
+  reraiseShare: 0,
+  raiseVsBetShare: 0,
   ...over,
 });
 
@@ -133,8 +136,64 @@ describe('sampled EV behaves sensibly with unknown hands', () => {
 
   it('states what it assumed', () => {
     const r = evaluateMultiwayDecision(input(OPPONENT_PRESETS.maniac));
-    expect(r.assumptions.noRaises).toBe(true);
+    expect(r.assumptions.ownRaisesNotPriced).toBe(true);
     expect(r.assumptions.opponents[0]!.profile.id).toBe('maniac');
     expect(r.street).toBe('flop');
+  });
+});
+
+describe('what a player did before the flop', () => {
+  const p = OPPONENT_PRESETS.regular;
+
+  it('keeps raisers at the top and limpers and callers below what they would have raised', () => {
+    expect(classesForLine(p, 'raised')).toEqual(rangeClasses(p.raiseShare));
+    expect(classesForLine(p, 'limped')).not.toContain('AA');
+    expect(classesForLine(p, 'called_raise')).not.toContain('AA');
+    expect(classesForLine(p, 'called_raise')).toContain('JTs');
+    expect(classesForLine(p, 'checked_option')).toContain('72o');
+    expect(classesForLine(p)).toEqual(rangeClasses(p.rangeShare));
+  });
+
+  it('changes what the same bet is worth', () => {
+    const bet = (preflopLine: 'raised' | 'limped') =>
+      evaluateMultiwayDecision({
+        heroCards: ['Th', 'Td'],
+        board: ['9s', '5d', '2c'],
+        potBb: 10,
+        opponents: [{ id: 'a', profile: p, preflopLine }, { id: 'b', profile: p, preflopLine }],
+        facing: { kind: 'none' },
+        betSizesBb: [6],
+        samples: 4000,
+      }).options.find((o) => o.action === 'bet')!;
+    expect(bet('limped').evBb).toBeGreaterThan(bet('raised').evBb);
+  });
+});
+
+describe('opponents who raise', () => {
+  const run = (raiseVsBetShare: number, heroCards: readonly [string, string]) =>
+    evaluateMultiwayDecision({
+      heroCards,
+      board: ['9s', '5d', '2c'],
+      potBb: 10,
+      heroStackBb: 100,
+      opponents: [{ id: 'a', profile: profile(0.5, { raiseVsBetShare }) }],
+      facing: { kind: 'none' },
+      betSizesBb: [10],
+      samples: 4000,
+    }).options.find((o) => o.action === 'bet')!;
+
+  it('makes a weak hand fold to the raise and lose by betting more often', () => {
+    const passive = run(0, ['7h', '6h']);
+    const raising = run(0.4, ['7h', '6h']);
+    expect(passive.raisedPct).toBe(0);
+    expect(raising.raisedPct).toBeGreaterThan(25);
+    expect(raising.againstRaise).toBe('fold');
+    expect(raising.evBb).toBeLessThan(passive.evBb);
+  });
+
+  it('calls a raise with the nuts and gains from it', () => {
+    const raising = run(0.4, ['9h', '9d']);
+    expect(raising.againstRaise).toBe('call');
+    expect(raising.evBb).toBeGreaterThan(run(0, ['9h', '9d']).evBb);
   });
 });

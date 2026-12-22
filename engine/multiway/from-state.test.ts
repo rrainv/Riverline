@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PokerPlayerState, PokerState } from '../schema';
-import { multiwayFromState } from './from-state';
+import { multiwayFromState, preflopLinesOf } from './from-state';
 import { evaluateIsoDecision } from './preflop-iso';
 import { evaluateMultiwayDecision } from './sampled-ev';
 
@@ -92,5 +92,24 @@ describe('multiway input from a poker state, limped preflop', () => {
       heroCards: cards,
     });
     expect(r).toEqual({ kind: 'unsupported', reason: 'no_limpers' });
+  });
+});
+
+describe('preflop lines', () => {
+  const act = (playerId: string, type: string) => ({ playerId, type });
+
+  it('names what each player did last', () => {
+    expect(
+      preflopLinesOf([
+        act('limp', 'call'),
+        act('open', 'raise'),
+        act('flat', 'call'),
+        act('out', 'fold'),
+        act('limp', 'call'),
+        act('bb', 'raise'),
+        act('open', 'call'),
+      ]),
+    ).toEqual({ limp: 'called_raise', open: 'raised', flat: 'called_raise', bb: 'reraised' });
+    expect(preflopLinesOf([act('a', 'call'), act('bb', 'check')])).toEqual({ a: 'limped', bb: 'checked_option' });
   });
 });
