@@ -95,10 +95,11 @@
   background: var(--accent);
 }
 
+/* A long translated name takes a second line; it is never cut. */
 .label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+  text-align: start;
 }
 
 .badge {
