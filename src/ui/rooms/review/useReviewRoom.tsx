@@ -6,10 +6,8 @@ import {
   shortcutsSignal,
   teacherVoiceSignal,
 } from '../../../domain/appearance';
-import {
-  type BatchAuditReport,
-} from '../../../domain/review/batchAudit';
-import { type StreetBaselineState } from '../../../domain/review/streetBaseline';
+import { precomputeStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
+import { unwrap } from '../../../domain/review/reviewHelpers';
 import { type OpponentType } from '../../../domain/review/multiwayBaseline';
 import { ReviewMotionTracker, ReviewRoomProps } from './reviewRoomFormat';
 
@@ -26,7 +24,6 @@ export function useReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAg
   const evalData = store.decisionEvaluationSignal.value;
   const luck = store.decisionsVsLuckSignal.value;
   const [inspectorTab, setInspectorTab] = useState<'verdict' | 'whatif' | 'notes'>('verdict');
-  const [batchAuditReport, setBatchAuditReport] = useState<BatchAuditReport | null>(null);
   const [selectedPresetProfileId, setSelectedPresetProfileId] = useState<string | null>(null);
   const [revealHindsightCards, setRevealHindsightCards] = useState(false);
   const [flopBaseline, setFlopBaseline] = useState<{ key: string; state: StreetBaselineState } | null>(null);
@@ -105,6 +102,18 @@ export function useReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAg
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTab, store]);
 
+  // Solve the open hand in the background, so checking a decision waits less or not at all.
+  const solveAheadId = activeTab === 'review' && !snap.isStarterSample ? snap.record.objectId : null;
+  useEffect(() => {
+    if (!solveAheadId) return;
+    const live = store.replaySnapshotSignal.value;
+    return precomputeStreetBaseline({
+      payload: live.record.payload,
+      frames: live.frames,
+      stateAtFrame: (i) => unwrap(store.engine.sync.projectReplayState(live.replaySource, i), 'projectReplayState'),
+    }).stop;
+  }, [solveAheadId, store]);
+
   const unit = record.payload.unitLabel;
 
   return {
@@ -134,8 +143,6 @@ export function useReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAg
     unit,
     inspectorTab,
     setInspectorTab,
-    batchAuditReport,
-    setBatchAuditReport,
     selectedPresetProfileId,
     setSelectedPresetProfileId,
     revealHindsightCards,

@@ -79,7 +79,8 @@ export function PreflopBaselineSection({ verdict, wipeKey = 0 }: PreflopBaseline
   };
 
   const segments: MixSegment[] = [];
-  let playedMid = 50;
+  // No marker when the baseline never plays it: there is no place on the bar for it.
+  let playedMid: number | undefined;
   let cursor = 0;
   for (const kind of ORDER) {
     const pct = verdict.mix[kind] * 100;

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { StreetBaselineState, StreetBaselineUnavailableReason } from '../../../domain/review/streetBaseline';
+import { readNativeSolveProgress, type NativeSolveProgress } from '../../../domain/desktop/desktopBridge';
 import { formatNumber, t } from '../../../i18n';
 import type { MessageKey } from '../../../i18n/types';
 import { Button } from '../../kit/button/Button';
 import { TierBadge } from '../../kit/chip/Chip';
 import { MixBar, type MixSegment, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
+import { ProgressBar } from '../../kit/progress-bar/ProgressBar';
 import styles from './PreflopBaselineSection.module.css';
 
 interface StreetBaselineSectionProps {
@@ -72,6 +74,23 @@ function actionLabel(kind: string, amountBb: number | null): string {
 export function StreetBaselineSection({ street, state, handClass, onRun, onCancel, wipeKey = 0 }: StreetBaselineSectionProps) {
   const [elapsed, setElapsed] = useState(0);
   const loading = state.status === 'loading';
+  const phase = state.status === 'loading' ? (state.phase ?? street) : null;
+  const [progress, setProgress] = useState<{ readonly of: string; readonly now: NativeSolveProgress } | null>(null);
+  useEffect(() => {
+    if (!phase) return undefined;
+    let live = true;
+    const read = () =>
+      void readNativeSolveProgress().then((now) => {
+        if (live && now) setProgress({ of: phase, now });
+      });
+    read();
+    const id = setInterval(read, 500);
+    return () => {
+      live = false;
+      clearInterval(id);
+      setProgress(null);
+    };
+  }, [phase]);
   useEffect(() => {
     if (!loading) {
       setElapsed(0);
@@ -99,7 +118,9 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
   }
 
   if (state.status === 'loading') {
-    const phase = state.phase ?? street;
+    const running = state.phase ?? street;
+    const shown = progress?.of === running ? progress.now : null;
+    const left = shown?.secondsLeft ?? null;
     return (
       <section className={styles.section} aria-label={headingText} aria-busy="true">
         <div className={styles.head}>
@@ -109,8 +130,12 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
           </Button>
         </div>
         <p className={styles.note} role="status">
-          {t(LOADING_KEY[phase])} {t('review.baseline.street.elapsed', { seconds: formatNumber(elapsed) })}
+          {t(LOADING_KEY[running])}{' '}
+          {left === null
+            ? t('review.baseline.street.elapsed', { seconds: formatNumber(elapsed) })
+            : t('review.baseline.street.timeLeft', { seconds: formatNumber(Math.max(1, Math.round(left))) })}
         </p>
+        {shown && <ProgressBar fraction={shown.fraction} label={t(LOADING_KEY[running])} />}
       </section>
     );
   }
@@ -133,7 +158,8 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
 
   const segments: MixSegment[] = [];
   let cursor = 0;
-  let playedMid = 50;
+  // No marker when the baseline never plays it: there is no place on the bar for it.
+  let playedMid: number | undefined;
   let betRank = 0;
   state.options.forEach((option, i) => {
     if (option.freqPct < 0.5) {
@@ -157,6 +183,9 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
     cursor += option.freqPct;
   });
   const played = state.options[state.playedIndex]!;
+  const worth = state.options.map((o) => o.evBb).filter((v): v is number => v !== undefined);
+  // The flop network's values are too rough to list one by one.
+  const best = street !== 'flop' && worth.length === state.options.length ? Math.max(...worth) : null;
   const stats = state.neuralStats;
   const coveragePct =
     stats && stats.oracleCalls > 0 ? Math.round((100 * stats.outOfBoxRefreshes) / stats.oracleCalls) : 0;
@@ -189,19 +218,29 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
           pct: formatNumber(Math.round(state.playedPct)),
         })}
       </p>
+      {best !== null && (
+        <div className={styles.worth}>
+          <span className={styles.note}>{t('review.baseline.street.worth')}</span>
+          <ul className={styles.worthList}>
+            {state.options.map((option, i) => {
+              const below = Math.round((best - (option.evBb ?? best)) * 100) / 100;
+              return (
+                <li key={option.label} className={i === state.playedIndex ? styles.worthPlayed : undefined}>
+                  <span>{actionLabel(option.kind, option.amountBb)}</span>
+                  <bdi dir="ltr">
+                    {below < 0.01 ? t('review.baseline.street.worthBest') : `-${formatNumber(below)} bb`}
+                  </bdi>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {state.sizeMatch && (
         <p className={styles.note}>
           {t('review.baseline.street.sizeNote', {
             observed: formatNumber(Math.round(state.sizeMatch.observedBb * 10) / 10),
             tree: formatNumber(Math.round(state.sizeMatch.treeBb * 10) / 10),
-          })}
-        </p>
-      )}
-      {state.evGapBb !== undefined && state.evGapBb < -0.05 && (
-        <p className={styles.note}>
-          {t('review.baseline.street.evGap', {
-            action: actionLabel(played.kind, played.amountBb),
-            gap: formatNumber(Math.round(-state.evGapBb * 10) / 10),
           })}
         </p>
       )}

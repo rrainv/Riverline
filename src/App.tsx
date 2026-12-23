@@ -444,7 +444,7 @@ export function App() {
           {
             id: 'action:play-vs-solver',
             group: 'rooms',
-            label: loc('Play vs Solver', 'Играть против солвера', 'שחק מול הסולבר'),
+            label: t('training.rail.solverTable'),
             hint: t('rooms.training.nav'),
             searchIndex: 'play vs solver dcfr gto live hand table солвер סולבר',
             iconRoute: 'training',
@@ -1000,23 +1000,9 @@ export function App() {
 
     navigateTo('strategy');
     if (intent.kind === 'solver_spot') {
-      const board = intent.board.slice(0, 5);
-      const potBb = intent.potBb && intent.potBb >= 1 ? intent.potBb : 10;
-      const effectiveStackBb = intent.stackBb && intent.stackBb >= 1 ? intent.stackBb : 50;
-      void import('./domain/solver').then(({ getSharedSolverStore }) => {
-        getSharedSolverStore().loadExternalSpot({
-          sourceRoomLabel:
-            intent.ipPos && intent.oopPos
-              ? `${intent.ipPos} vs ${intent.oopPos}`
-              : t('rooms.strategy.nav'),
-          board,
-          oopRangeText: 'QQ, JJ, TT, AQs, AJs, KQs, QJs, 98s',
-          ipRangeText: 'AA, KK, AKs, AQs, KQs, QJs, JTs, 98s',
-          potBb,
-          effectiveStackBb,
-          summaryLine: intent.rawQuery,
-        });
-      });
+      void import('./domain/solver').then(({ getSharedSolverStore, solverSpotFromQuery }) =>
+        getSharedSolverStore().loadExternalSpot(solverSpotFromQuery(intent)),
+      );
       void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('postflopLab')));
     } else if (intent.kind === 'pushfold_spot') {
       void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('pushFoldIcm')));
@@ -1076,6 +1062,7 @@ export function App() {
                   return;
                 }
                 if (mode === 'quick_drill') return tr.openQuickDrill();
+                if (mode === 'revisit') return tr.openQuickDrill().then(() => tr.retryMissedSpot());
                 if (mode === 'duel') return tr.startHeadsUpDuel();
                 tr.setActiveView('hub');
               }),
@@ -1095,6 +1082,22 @@ export function App() {
                 }
               }),
             );
+          }}
+          onSolveSpot={(input) => {
+            void import('./domain/solver').then(({ getSharedSolverStore }) => getSharedSolverStore().loadExternalSpot(input));
+            navigateTo('strategy');
+            void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('postflopLab')));
+          }}
+          onCheckHands={() => {
+            navigateTo('review');
+            void loadReviewStore().then(async (rev) => {
+              rev.setSavedTagFilter('all');
+              rev.setActiveSideTab('saved');
+              await rev.refreshSavedLibrary();
+              const { getSharedHandCheck } = await import('./domain/review/handCheck');
+              const check = getSharedHandCheck();
+              if (check.state.value.status !== 'running') await check.start(rev.savedHandsSignal.value);
+            });
           }}
           onOpenReview={(handObjectId, filterTag) => {
             navigateTo('review');
@@ -1181,18 +1184,6 @@ export function App() {
             });
             navigateTo('equity', { preserveReturn: true });
             void loadEquityStore().then((eq) => eq.loadExternalMatchup(input));
-          }}
-          onSolveSpot={(input: ExternalSolverSpotInput) => {
-            setReturnContext({
-              fromRoute: 'hand',
-              label: t('rooms.hand.nav'),
-              onReturn: () => navigateTo('hand'),
-            });
-            void import('./domain/solver').then(({ getSharedSolverStore }) => {
-              getSharedSolverStore().loadExternalSpot(input);
-            });
-            navigateTo('strategy', { preserveReturn: true });
-            void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('postflopLab')));
           }}
         />
       ) : route === 'review' && reviewStore ? (
@@ -1352,6 +1343,10 @@ export function App() {
               rev.setActiveSideTab('saved');
               return rev.refreshSavedLibrary();
             });
+          }}
+          onOpenPlan={() => {
+            navigateTo('strategy');
+            void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('spotMap')));
           }}
         />
       ) : route === 'nights' && nightsStore ? (

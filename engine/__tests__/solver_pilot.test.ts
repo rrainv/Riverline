@@ -313,6 +313,37 @@ describe('Offline DCFR Solver Pilot (#1)', () => {
     expect(station98sBet).toBeLessThanOrEqual(gto98sBet + 0.05);
   });
 
+  it('weights a later node by the hands that take the path to it', () => {
+    const spec: RiverSubgameSpec = {
+      spotId: 'reach-test',
+      board: ['Ks', '9d', '7c', '2h', '4s'],
+      potBb: 10,
+      effectiveStackBb: 30,
+      oopRangeByCombo: expandHandClassesToComboMap(['KK', 'QJs']),
+      ipRangeByCombo: expandHandClassesToComboMap(['AA', 'QTs']),
+      betMenu: { betPcts: [0.5], raisePcts: [1.0], raiseCap: 1, includeAllIn: false },
+    };
+    const solve = solveRiverSubgame(spec, { alpha: 1.5, beta: 0, gamma: 2, iterations: 200 });
+    const root = inspectRiverNode(solve, 0);
+    const bet = root.actions.find((a) => a.kind === 'bet')!;
+    const facing = inspectRiverNode(solve, bet.nextNodeId);
+    const raise = facing.actions.find((a) => !a.isTerminal)!;
+    const later = inspectRiverNode(solve, raise.nextNodeId);
+    expect(later.player).toBe(0);
+
+    const combosAt = (n: typeof root) => Object.values(n.combosByHandClass).flat();
+    const betShare = new Map(combosAt(root).map((c) => [c.comboId, c.weight * c.actionFrequencies[bet.label]!]));
+    let total = 0;
+    let calls = 0;
+    const call = later.actions.find((a) => a.kind === 'call')!;
+    for (const c of combosAt(later)) {
+      expect(c.weight).toBeCloseTo(betShare.get(c.comboId)!, 2);
+      total += c.weight;
+      calls += c.weight * c.actionFrequencies[call.label]!;
+    }
+    expect(call.frequency).toBeCloseTo(calls / total, 2);
+  });
+
   it('supports bucket-aware node-locking (strong/medium/weak terciles) and exposes per-action actionEvsBb', () => {
     const board: readonly [string, string, string, string, string] = ['Ks', 'Qd', '7c', '2h', '4s'];
     const oop = expandHandClassesToComboMap(['KK', 'QJs', '98s']);

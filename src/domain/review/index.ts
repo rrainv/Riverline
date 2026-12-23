@@ -2,7 +2,6 @@ export {
   buildCounterfactualRangeSpec,
   buildReviewReplaySession,
   buildStarterFridayHandRecord,
-  COUNTERFACTUAL_RANGE_TEMPLATES,
   createReviewStore,
   getSharedReviewStore,
   resetSharedReviewStore,
@@ -25,3 +24,4 @@ export type {
   SavedLibraryItemSummary,
   SavedLibrarySort,
 } from './types';
+export { assumedRangeText } from './assumedRange';

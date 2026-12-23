@@ -91,4 +91,36 @@ describe('solverStore', () => {
     expect(store.statusSignal.value).toBe('cancelled');
     expect(store.errorMessageSignal.value).toBeNull();
   });
+
+  it('solves its spot again instead of showing the answers of a solve another room asked for', async () => {
+    const root = { nodeId: 0, actions: [{ label: 'Check', nextNodeId: 1, isTerminal: false }], matrix169: [] };
+    let latest = 0;
+    const client = makeStubClient();
+    client.latestSolveId = () => latest;
+    client.startRiverSolve = vi.fn(async () => ({
+      stopReason: 'converged',
+      iteration: 1,
+      elapsedMs: 1,
+      oopEvBb: 1,
+      ipEvBb: 1,
+      exploitabilityPctPot: 0.1,
+      rootInspection: root,
+      solveId: ++latest,
+    })) as never;
+    client.inspectNode = vi.fn(async (nodeId: number) => ({ ...root, nodeId })) as never;
+    const store = createSolverStore(client);
+    store.streetSignal.value = 'river';
+    store.boardSignal.value = ['Ks', 'Qd', '7c', '2h', '4s'];
+    store.oopRangeTextSignal.value = 'AA, 77';
+    store.ipRangeTextSignal.value = 'JJ, 98s';
+    await store.confirmAndSolve();
+    await store.navigateToChild(0);
+    expect(store.activeInspectionSignal.value?.nodeId).toBe(1);
+
+    latest += 1;
+    await store.navigateToChild(0);
+    expect(client.inspectNode).toHaveBeenCalledTimes(1);
+    expect(client.startRiverSolve).toHaveBeenCalledTimes(2);
+    expect(store.activeInspectionSignal.value?.nodeId).toBe(0);
+  });
 });

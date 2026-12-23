@@ -1,7 +1,10 @@
 pub mod lan_companion;
 pub mod onnx_slot;
 pub mod request_guard;
+pub mod solve_progress;
 pub mod solver_commands;
+#[cfg(feature = "ort-runtime")]
+mod split_oracle;
 pub mod storage_commands;
 pub mod updater_commands;
 pub mod window_state;
@@ -41,12 +44,15 @@ pub fn run() {
             solver_commands::inspect_native_river_node,
             solver_commands::solve_turn_native,
             solver_commands::inspect_native_turn_node,
+            solver_commands::inspect_native_turn_node_evs,
             solver_commands::load_turn_model_native,
             solver_commands::solve_flop_neural_native,
             solver_commands::inspect_native_flop_node,
+            solver_commands::inspect_native_flop_node_evs,
             solver_commands::solve_pushfold_native,
             solver_commands::compute_runouts_native,
             solver_commands::cancel_native_solve,
+            solver_commands::native_solve_progress,
             storage_commands::get_default_models_dir,
             storage_commands::get_bundled_models_dir,
             storage_commands::pick_sync_folder,

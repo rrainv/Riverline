@@ -562,7 +562,7 @@ export const POKER_GLOSSARY: Readonly<Record<PokerTermId, PokerTermEntry>> = {
     ],
   },
   counterfactual_range: {
-    title: () => loc('Counterfactual Villain Range', 'Предполагаемый диапазон оппонента', 'טווח יריב משוער'),
+    title: () => loc('Assumed opponent range', 'Предполагаемый диапазон оппонента', 'טווח יריב משוער'),
     tabs: [
       {
         id: 'meaning',
@@ -877,7 +877,7 @@ export const BOARD_TEXTURE_GLOSSARY: Readonly<Record<BoardTextureTagId, PokerTer
         body: () =>
           loc(
             'Frequent small bets (25% to 33% pot) fold out villain’s raw air cheaply while getting thin value.',
-            'Частые мелкие ставки (25-33% банка) дёшево выбивают воздух оппонента и добирают тонкое вэлью.',
+            'Частые мелкие ставки (25-33% банка) дёшево выбивают воздух оппонента и добирают тонкое валью.',
             'הימורים קטנים בתדירות גבוהה (25% עד 33% קופה) מקפלים ידיים ריקות בזול.',
           ),
       },

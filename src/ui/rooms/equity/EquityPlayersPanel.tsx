@@ -8,7 +8,7 @@ import {
 } from '../../../domain/shorthand';
 import { getSharedStrategyStore } from '../../../domain/strategy';
 import { createStrategyContext } from '../../../engine-api';
-import { formatNumber, formatPercent, t, tNodes } from '../../../i18n';
+import { formatNumber, formatPercent, t, tNodes, loc } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { ChipButton } from '../../kit/choice/Choice';
@@ -182,7 +182,7 @@ export function EquityPlayersPanel({ model }: { model: EquityRoomModel }) {
                                     <button
                                       type="button"
                                       className={styles.profileDeleteBtn}
-                                      aria-label={`Remove ${prof.name}`}
+                                      aria-label={loc(`Remove ${prof.name}`, `Удалить ${prof.name}`, `הסר את ${prof.name}`)}
                                       onClick={() => deleteVillainProfile(prof.id)}
                                     >
                                       ×

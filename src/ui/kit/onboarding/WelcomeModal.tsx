@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import {
   appearanceSignal,
   updateAppearance,
@@ -11,6 +11,7 @@ import {
 import { loc } from '../../../i18n';
 import { Button } from '../button/Button';
 import { Lamp } from '../lamp/Lamp';
+import { trapFocusKeyDown, useEscapeLayer, useModalFocus } from '../overlay/Overlay';
 import { Portal } from '../overlay/Portal';
 import { cx } from '../state';
 import styles from './WelcomeModal.module.css';
@@ -67,12 +68,17 @@ export function WelcomeModal({ open, onFinish, onCustomizeTheme }: WelcomeModalP
   const [goal, setGoal] = useState<OnboardingGoal>('study');
   const prefs = appearanceSignal.value;
 
-  if (!open) return null;
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const complete = (startTour: boolean) => {
     saveOnboardingState({ welcomeCompleted: true, goal });
     onFinish({ goal, startTour });
   };
+  // Escape does what Skip does.
+  useEscapeLayer(open, () => complete(false));
+  useModalFocus(open, dialogRef);
+
+  if (!open) return null;
 
   const handleCustomizeTheme = () => {
     saveOnboardingState({ welcomeCompleted: true, goal });
@@ -99,7 +105,9 @@ export function WelcomeModal({ open, onFinish, onCustomizeTheme }: WelcomeModalP
   return (
     <Portal>
     <div
+      ref={dialogRef}
       className={styles.backdrop}
+      onKeyDown={(event) => trapFocusKeyDown(event, dialogRef.current)}
       role="dialog"
       aria-modal="true"
       aria-label={loc('Welcome to Riverline', 'Добро пожаловать в Riverline', 'ברוכים הבאים ל-Riverline')}
@@ -122,9 +130,9 @@ export function WelcomeModal({ open, onFinish, onCustomizeTheme }: WelcomeModalP
             </h2>
             <p className={styles.desc}>
               {loc(
-                'Your offline poker studio: honest math, interactive drills, home-game nights, and a native Rust DCFR solver.',
-                'Ваша офлайн-студия покера: честная математика, тренажёры, домашние игры и нативный Rust DCFR-солвер.',
-                'סטודיו הפוקר האופליין שלך: מתמטיקה כנה, תרגולים, ערבי פוקר ביתיים וסולבר DCFR מקומי.',
+                'Your offline poker studio: honest math, interactive drills, home-game nights, and a solver that runs on your own machine.',
+                'Ваша офлайн-студия покера: честная математика, тренажёры, домашние игры и солвер, который считает на вашем компьютере.',
+                'סטודיו הפוקר האופליין שלך: מתמטיקה כנה, תרגולים, ערבי פוקר ביתיים וסולבר שרץ על המחשב שלך.',
               )}
             </p>
           </div>
@@ -232,7 +240,7 @@ export function WelcomeModal({ open, onFinish, onCustomizeTheme }: WelcomeModalP
                 {loc('Solver & equity', 'Солвер и эквити', 'סולבר ואקוויטי')}
               </span>
               <span className={styles.goalSub}>
-                {loc('Runout matrices, ranges & Rust DCFR', 'Ранауты, диапазоны и Rust DCFR', 'מטריצות ראנאאוטים ו-Rust DCFR')}
+                {loc('Solve any spot, card by card', 'Решение любого спота, карта за картой', 'פתרון כל ספוט, קלף אחר קלף')}
               </span>
             </button>
             <button

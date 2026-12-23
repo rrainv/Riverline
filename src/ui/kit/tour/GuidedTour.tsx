@@ -4,6 +4,7 @@ import { renderColorizedCards } from '../../../i18n/PokerNotation';
 import { Button } from '../button/Button';
 import { Lamp, type LampMood } from '../lamp/Lamp';
 import { Portal } from '../overlay/Portal';
+import { useEscapeLayer } from '../overlay/Overlay';
 import { cx, motionIsInstant, readDurationMs } from '../state';
 import styles from './GuidedTour.module.css';
 
@@ -319,15 +320,13 @@ export function GuidedTour({ tour, event, onClose }: GuidedTourProps) {
     setCardPos(placeCard(rect, cardRef.current.offsetWidth, cardRef.current.offsetHeight));
   }, [open, rect, typed.done]);
 
+  // A dialog opened during the tour closes first.
+  useEscapeLayer(open, onClose);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      if (isTypingTarget(e.target)) return;
+      if (e.defaultPrevented || isTypingTarget(e.target)) return;
       const rtl = document.documentElement.dir === 'rtl';
       if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) {
         e.preventDefault();

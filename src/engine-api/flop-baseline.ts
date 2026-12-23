@@ -1,14 +1,18 @@
 import {
   buildRiverTree,
+  buildSolvedNodeInspection,
   buildStreetBaselineVerdict,
   GOLDEN_V2_ABSTRACTION_ID,
+  findPathToNode,
   GOLDEN_V2_FLOP_MENU,
   HOLDEM_COMBOS,
   HOLDEM_DECK,
+  reachAlongPath,
   walkObservedActions,
   type ComboRange,
   type ObservedStreetAction,
   type RiverTreeNode,
+  type SolvedNodeInspection,
   type StreetBaselineVerdict,
   type TreeWalkFailure,
 } from '../../engine';
@@ -64,11 +68,15 @@ export interface FlopNeuralBridge {
   solve(request: NativeFlopNeuralRequest): Promise<NativeFlopNeuralResponse>;
   /** Flat average strategy of one node, laid out as action times combo count. */
   inspect(nodeId: number): Promise<readonly number[] | null>;
+  /** Value in bb of each action, same layout; null for a hand that has none. */
+  inspectEvs?(nodeId: number): Promise<readonly (number | null)[] | null>;
 }
 
 export const tauriFlopNeuralBridge: FlopNeuralBridge = {
   solve: (request) => tauriInvoke<NativeFlopNeuralResponse>('solve_flop_neural_native', { request }),
   inspect: (nodeId) => tauriInvoke<readonly number[] | null>('inspect_native_flop_node', { nodeId }),
+  inspectEvs: (nodeId) =>
+    tauriInvoke<readonly (number | null)[] | null>('inspect_native_flop_node_evs', { nodeId }),
 };
 
 export interface FlopBaselineParams {
@@ -93,14 +101,22 @@ export interface FlopBaselineStats {
 }
 
 export interface FlopBaselineSolve {
+  readonly request: NativeFlopNeuralRequest;
+  /** Null when the solve gave none. */
+  readonly oopEvBb: number | null;
+  readonly ipEvBb: number | null;
   readonly tree: readonly RiverTreeNode[];
   readonly comboIds: readonly string[];
   readonly stats: FlopBaselineStats;
   strategyAt(nodeId: number): Promise<readonly number[] | null>;
+  /** Value in bb of each action, same layout, counted from the start of the flop. */
+  evsAt(nodeId: number): Promise<readonly (number | null)[] | null>;
 }
 
-export const FLOP_BASELINE_ITERATIONS = 150;
+/** Measured against exact solves of ten flops: docs/SOLVER_PLAN.md, flop passes. */
+export const FLOP_BASELINE_ITERATIONS = 60;
 
+const COMBO_BY_ID = new Map(HOLDEM_COMBOS.map((combo) => [combo.id, combo] as const));
 const DECK_INDEX = new Map(HOLDEM_DECK.map((card, i) => [card, i] as const));
 
 function normalized(weights: readonly number[]): number[] {
@@ -162,15 +178,22 @@ export function buildFlopBaselineRequest(params: FlopBaselineParams): {
   };
 }
 
+/** The native side keeps only the latest flop solve; an older one must not read the newer one's answers. */
+let latestFlopSolve = 0;
+
 /** Runs one neural flop solve. Rejects with the native error text (for example no model loaded). */
 export async function solveFlopBaseline(
   params: FlopBaselineParams,
   bridge: FlopNeuralBridge = tauriFlopNeuralBridge,
 ): Promise<FlopBaselineSolve> {
   const { request, tree, comboIds } = buildFlopBaselineRequest(params);
+  const id = ++latestFlopSolve;
   const response = await bridge.solve(request);
   if (response.cancelled) throw new Error('Solve cancelled');
   return {
+    request,
+    oopEvBb: response.oopEvBb ?? null,
+    ipEvBb: response.ipEvBb ?? null,
     tree,
     comboIds,
     stats: {
@@ -182,8 +205,55 @@ export async function solveFlopBaseline(
       oodRowsOverThreshold: response.oodRowsOverThreshold,
       oracleRows: response.oracleRows,
     },
-    strategyAt: (nodeId) => bridge.inspect(nodeId),
+    strategyAt: async (nodeId) => {
+      const strategy = id === latestFlopSolve ? await bridge.inspect(nodeId) : null;
+      return id === latestFlopSolve ? strategy : null;
+    },
+    evsAt: async (nodeId) => {
+      const values = id === latestFlopSolve ? await bridge.inspectEvs?.(nodeId) : null;
+      return id === latestFlopSolve ? (values ?? null) : null;
+    },
   };
+}
+
+/** One decision of a finished flop solve as the solver screen shows it, or null when it is gone. */
+export async function inspectFlopNode(solve: FlopBaselineSolve, nodeId: number): Promise<SolvedNodeInspection | null> {
+  const { tree, comboIds, request } = solve;
+  const node = tree[nodeId];
+  if (!node || node.terminal) return null;
+  const count = comboIds.length;
+  const path = findPathToNode(tree, nodeId);
+  const strategies = new Map<number, Float64Array>();
+  for (const id of new Set([...path.map((step) => step.nodeId), nodeId])) {
+    const flat = await solve.strategyAt(id);
+    if (!flat) return null;
+    strategies.set(id, Float64Array.from(flat));
+  }
+  const nodeAvg = strategies.get(nodeId)!;
+  const values = await solve.evsAt(nodeId);
+  if (nodeAvg.length !== node.actions.length * count || values?.length !== nodeAvg.length) return null;
+  const evs = Float64Array.from(values, (v) => v ?? NaN);
+  const combos = comboIds.map((id) => COMBO_BY_ID.get(id)!);
+  const priors = [Float64Array.from(request.oopPrior), Float64Array.from(request.ipPrior)] as const;
+  const actor = node.player;
+  const opponent = 1 - actor;
+  return buildSolvedNodeInspection({
+    nodeId,
+    node,
+    nodes: tree,
+    potBb: request.potBb,
+    count,
+    card0: Int32Array.from(request.card0),
+    card1: Int32Array.from(request.card1),
+    handClasses: combos.map((c) => c.handClass),
+    comboIds,
+    comboCards: combos.map((c) => c.cards),
+    ownPrior: priors[actor]!,
+    ownReach: reachAlongPath(priors[actor]!, actor, path, tree, strategies),
+    oppReach: reachAlongPath(priors[opponent]!, opponent, path, tree, strategies),
+    nodeAvg,
+    actionEvsBb: node.actions.map((_, a) => evs.slice(a * count, (a + 1) * count)),
+  });
 }
 
 export type FlopDecisionJudgement =

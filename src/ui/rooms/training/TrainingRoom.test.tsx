@@ -36,8 +36,8 @@ describe('TrainingRoom UI integration', () => {
     expect(text).not.toContain('Full hand');
     // Weekly counts live on Home; the hub does not repeat them.
     expect(text).not.toContain('This week');
-    expect(text).toContain('More ways to practise');
-    expect(text).toContain('Duel opponent');
+    expect(text).toContain('Paint the matrix');
+    expect(text).toContain('Solver spots');
     expect(text).toContain('Balanced');
     expect(text).toContain('Pressure reg');
     expect(text).toContain('Tight');

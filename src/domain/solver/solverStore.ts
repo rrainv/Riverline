@@ -1,4 +1,6 @@
 import { signal } from '@preact/signals';
+import { isTauriDesktop } from '../desktop/desktopBridge';
+import { ensureFlopModelLoaded } from '../desktop/flopModel';
 import { classifyComboAgainstBoard } from '../equity/rangeBreakdown';
 import { activeGameSettingsSignal } from '../gameSettings';
 import type {
@@ -14,8 +16,11 @@ import type {
 import {
   getSharedEngineClient,
   getSharedSolverClient,
+  GOLDEN_V2_FLOP_MENU,
   HOLDEM_COMBOS,
   HOLDEM_DECK,
+  RIVER_STOP,
+  TURN_STOP,
 } from '../../engine-api';
 import { parsePlayerHandInput } from '../shorthand';
 import { loc } from '../../i18n';
@@ -48,6 +53,7 @@ export interface SolverProgressReadout {
   readonly maxIterations: number;
   readonly elapsedMs: number;
   readonly exploitabilityPctPot: number | null;
+  readonly secondsLeft?: number | null;
 }
 
 export interface SolverEvSummary {
@@ -67,18 +73,27 @@ export interface SolverNodePathStep {
   readonly label: string;
 }
 
+const NEURAL_FLOP_MENU_LABEL = '33% / 75% / 125% / All-in';
+
+/** The browser's own solver is slow, so it stops sooner. The desktop solves as far as Review does. */
+const BROWSER_STOP = {
+  river: { params: { iterations: 280 }, targetExploitabilityPct: 0.3 },
+  turnFast: { params: { iterations: 60 }, targetExploitabilityPct: 0.6 },
+  turnExact: { params: { iterations: 80 }, targetExploitabilityPct: 0.6 },
+} as const;
+
 const BET_MENUS: Readonly<Record<SolverBetMenuPresetId, { readonly menu: RiverBetMenu; readonly label: string }>> = {
   lean: {
     menu: { betPcts: [0.5, 1.0], raisePcts: [0.75], raiseCap: 1, includeAllIn: true },
-    label: '50% / 100% / All-in · Cap 1',
+    label: '50% / 100% / All-in',
   },
   standard: {
     menu: { betPcts: [0.33, 0.75, 1.25], raisePcts: [0.75], raiseCap: 2, includeAllIn: true },
-    label: '33% / 75% / 125% · Cap 2',
+    label: '33% / 75% / 125% / All-in',
   },
   rich: {
     menu: { betPcts: [0.33, 0.5, 0.75, 1.0, 1.5], raisePcts: [0.5, 1.0], raiseCap: 2, includeAllIn: true },
-    label: '33% / 50% / 75% / 100% / 150% · Cap 2',
+    label: '33% / 50% / 75% / 100% / 150% / All-in',
   },
 };
 
@@ -130,7 +145,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   const rakePctSignal = signal<number>(activeGameSettingsSignal.value.rakePct);
   const rakeCapBbSignal = signal<number>(activeGameSettingsSignal.value.rakeCapBb);
   const betMenuPresetSignal = signal<SolverBetMenuPresetId>('lean');
-  const turnAccuracySignal = signal<'fast' | 'exact'>('fast');
+  const turnAccuracySignal = signal<'fast' | 'exact'>(isTauriDesktop() ? 'exact' : 'fast');
   const poolStyleSignal = signal<PreflopPoolStyle>(activeGameSettingsSignal.value.poolStyle);
 
   const pendingConfirmationSignal = signal<SolverPendingConfirmation | null>(null);
@@ -156,6 +171,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     readonly lineSummary: string;
   } | null = null;
   let activeSolveSeq = 0;
+  let shownSolveId: number | undefined;
 
   type RangeHitSummary = {
     readonly oop: { readonly twoPairPlusPct: number; readonly onePairPct: number; readonly drawsPct: number };
@@ -254,7 +270,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     const mySeq = ++activeSolveSeq;
     statusSignal.value = 'running';
     errorMessageSignal.value = null;
-    progressSignal.value = { iteration: 0, maxIterations: streetSignal.value === 'river' ? 280 : 60, elapsedMs: 0, exploitabilityPctPot: null };
+    progressSignal.value = { iteration: 0, maxIterations: 0, elapsedMs: 0, exploitabilityPctPot: null };
     nodePathSignal.value = [{ nodeId: 0, label: 'Root (OOP)' }];
     selectedHandClassSignal.value = null;
 
@@ -265,6 +281,10 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           errorMessageSignal.value = boardErrorText('flop');
           return;
         }
+        // The network answers for its own bet menu and without locked hands; anything else is the rough one.
+        const neural =
+          isTauriDesktop() && nodeLocksSignal.value.length === 0 && (await ensureFlopModelLoaded()) === 'ready';
+        if (mySeq !== activeSolveSeq) return;
         const flopIters = 120;
         progressSignal.value = { iteration: 0, maxIterations: flopIters, elapsedMs: 0, exploitabilityPctPot: null };
         const res = await client.startFlopSolve(
@@ -278,7 +298,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             rakeCapBb: rakeCapBbSignal.value,
             oopRangeByCombo: oopMap,
             ipRangeByCombo: ipMap,
-            flopBetMenu: menuCfg.menu,
+            flopBetMenu: neural ? GOLDEN_V2_FLOP_MENU : menuCfg.menu,
             nodeLocks: nodeLocksSignal.value,
           },
           {
@@ -291,12 +311,14 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
                 maxIterations: p.maxIterations,
                 elapsedMs: p.elapsedMs,
                 exploitabilityPctPot: p.exploitabilityPctPot,
+                secondsLeft: p.secondsLeft,
               };
               if (p.rootInspection) activeInspectionSignal.value = p.rootInspection;
             },
           },
         );
         if (mySeq !== activeSolveSeq) return;
+        shownSolveId = res.solveId;
         statusSignal.value = res.stopReason === 'cancelled' ? 'cancelled' : 'solved';
         progressSignal.value = {
           iteration: res.iteration,
@@ -304,14 +326,13 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           elapsedMs: res.elapsedMs,
           exploitabilityPctPot: res.exploitabilityPctPot,
         };
-        const leafTag = res.usedNeuralLeaf
-          ? 'Neural CFV leaf (3.06% pot MAE)'
-          : 'Stratified equity leaf';
         evSummarySignal.value = {
           oopEvBb: res.oopEvBb,
           ipEvBb: res.ipEvBb,
           exploitabilityPctPot: res.exploitabilityPctPot,
-          abstractionLabel: `Flop · ${leafTag} · ${menuCfg.label}`,
+          abstractionLabel: neural
+            ? `${NEURAL_FLOP_MENU_LABEL} · ${loc('neural network from the turn on', 'с тёрна считает нейросеть', 'מהטרן והלאה רשת נוירונים')}`
+            : `${menuCfg.label} · ${loc('rough estimate from the turn on', 'с тёрна грубая оценка', 'מהטרן והלאה הערכה גסה')}`,
         };
         if (nodeLocksSignal.value.length === 0) {
           baselineGtoEvSignal.value = { oopEvBb: res.oopEvBb, ipEvBb: res.ipEvBb };
@@ -329,6 +350,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           errorMessageSignal.value = boardErrorText('river');
           return;
         }
+        const riverStop = isTauriDesktop() ? RIVER_STOP : BROWSER_STOP.river;
         const res = await client.startRiverSolve(
           {
             spotId: `custom-river-${Date.now()}`,
@@ -344,8 +366,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             nodeLocks: nodeLocksSignal.value,
           },
           {
-            params: { iterations: 280 },
-            targetExploitabilityPct: 0.3,
+            ...riverStop,
             onProgress(p) {
               if (mySeq !== activeSolveSeq) return;
               progressSignal.value = {
@@ -353,16 +374,18 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
                 maxIterations: p.maxIterations,
                 elapsedMs: p.elapsedMs,
                 exploitabilityPctPot: p.exploitabilityPctPot,
+                secondsLeft: p.secondsLeft,
               };
               if (p.rootInspection) activeInspectionSignal.value = p.rootInspection;
             },
           },
         );
         if (mySeq !== activeSolveSeq) return;
+        shownSolveId = res.solveId;
         statusSignal.value = res.stopReason === 'cancelled' ? 'cancelled' : 'solved';
         progressSignal.value = {
           iteration: res.iteration,
-          maxIterations: 280,
+          maxIterations: riverStop.params.iterations,
           elapsedMs: res.elapsedMs,
           exploitabilityPctPot: res.exploitabilityPctPot,
         };
@@ -370,9 +393,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           oopEvBb: res.oopEvBb,
           ipEvBb: res.ipEvBb,
           exploitabilityPctPot: res.exploitabilityPctPot,
-          abstractionLabel: activeConditionedLine
-            ? `River (${activeConditionedLine}) · ${menuCfg.label}`
-            : `River · ${menuCfg.label}`,
+          abstractionLabel: activeConditionedLine ? `${activeConditionedLine} · ${menuCfg.label}` : menuCfg.label,
         };
         if (nodeLocksSignal.value.length === 0) {
           baselineGtoEvSignal.value = { oopEvBb: res.oopEvBb, ipEvBb: res.ipEvBb };
@@ -390,7 +411,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           errorMessageSignal.value = boardErrorText('turn');
           return;
         }
-        const turnIters = turnAccuracySignal.value === 'exact' ? 80 : 60;
+        const turnStop = isTauriDesktop() ? TURN_STOP : turnAccuracySignal.value === 'exact' ? BROWSER_STOP.turnExact : BROWSER_STOP.turnFast;
+        const turnIters = turnStop.params.iterations;
         const samplingMode = turnAccuracySignal.value === 'exact' ? 'exact_isomorphic' : 'stratified_fast';
         progressSignal.value = { iteration: 0, maxIterations: turnIters, elapsedMs: 0, exploitabilityPctPot: null };
         const res = await client.startTurnSolve(
@@ -409,8 +431,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             nodeLocks: nodeLocksSignal.value,
           },
           {
-            params: { iterations: turnIters },
-            targetExploitabilityPct: 0.6,
+            ...turnStop,
             onProgress(p) {
               if (mySeq !== activeSolveSeq) return;
               progressSignal.value = {
@@ -418,11 +439,13 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
                 maxIterations: p.maxIterations,
                 elapsedMs: p.elapsedMs,
                 exploitabilityPctPot: p.exploitabilityPctPot,
+                secondsLeft: p.secondsLeft,
               };
             },
           },
         );
         if (mySeq !== activeSolveSeq) return;
+        shownSolveId = res.solveId;
         statusSignal.value = res.stopReason === 'cancelled' ? 'cancelled' : 'solved';
         progressSignal.value = {
           iteration: res.iteration,
@@ -430,15 +453,16 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           elapsedMs: res.elapsedMs,
           exploitabilityPctPot: res.exploitabilityPctPot,
         };
-        const branchTag =
-          res.compressedRiverCount !== undefined && res.rawRiverCount !== undefined
-            ? `${res.compressedRiverCount}/${res.rawRiverCount} ${turnAccuracySignal.value === 'exact' ? 'iso' : 'strat'} rivers`
-            : `${res.riverCardsEvaluated ?? 16} rivers`;
+        const rivers = res.compressedRiverCount ?? res.riverCardsEvaluated;
+        const riversTag =
+          turnAccuracySignal.value === 'exact'
+            ? loc('every river', 'все риверы', 'כל הריברים')
+            : loc(`${rivers ?? 16} typical rivers`, `типичных риверов: ${rivers ?? 16}`, `${rivers ?? 16} ריברים טיפוסיים`);
         evSummarySignal.value = {
           oopEvBb: res.oopEvBb,
           ipEvBb: res.ipEvBb,
           exploitabilityPctPot: res.exploitabilityPctPot,
-          abstractionLabel: `Turn->River · ${menuCfg.label} · ${branchTag}`,
+          abstractionLabel: `${menuCfg.label} · ${riversTag}`,
           riverCardsEvaluated: res.riverCardsEvaluated,
           rawRiverCount: res.rawRiverCount,
           compressedRiverCount: res.compressedRiverCount,
@@ -473,12 +497,23 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     client.cancel();
   }
 
+  /** Whether the shared solver still holds the spot on screen; Review may have solved another since. */
+  const holdsShownSolve = () => client.latestSolveId?.() === shownSolveId;
+
+  /** A decision of the spot on screen. When its solve is gone the spot is solved again, from the top. */
+  async function inspectShown(nodeId: number) {
+    const found = holdsShownSolve() ? await client.inspectNode(nodeId) : null;
+    if (found && holdsShownSolve()) return found;
+    await confirmAndSolve();
+    return null;
+  }
+
   async function navigateToChild(actionIndex: number) {
     const cur = activeInspectionSignal.value;
     if (!cur) return;
     const act = cur.actions[actionIndex];
     if (!act || act.isTerminal) return;
-    const next = await client.inspectNode(act.nextNodeId);
+    const next = await inspectShown(act.nextNodeId);
     if (!next) return;
     if (nodeLocksSignal.value.length === 0) {
       baselineGtoInspectionsSignal.value = {
@@ -494,7 +529,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   async function navigateToBreadcrumb(pathIndex: number) {
     const target = nodePathSignal.value[pathIndex];
     if (!target) return;
-    const next = await client.inspectNode(target.nodeId);
+    const next = await inspectShown(target.nodeId);
     if (!next) return;
     nodePathSignal.value = nodePathSignal.value.slice(0, pathIndex + 1);
     activeInspectionSignal.value = next;
@@ -505,6 +540,10 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     const base = boardSignal.value.slice(0, 4);
     if (base.length !== 4) return;
     const currentNodeId = nodePathSignal.value.at(-1)?.nodeId ?? 0;
+    if (!holdsShownSolve()) {
+      await confirmAndSolve();
+      return;
+    }
     const conditioned = await client.getConditionedRiverSpot(currentNodeId, riverCard);
     if (conditioned) {
       potBbSignal.value = conditioned.potBb;

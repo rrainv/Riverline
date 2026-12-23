@@ -15,11 +15,16 @@
 }
 
 .emptyWrap {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--gutter);
   inline-size: 100%;
-  max-inline-size: 820px;
+  max-inline-size: var(--room-max);
   margin-inline: auto;
   padding-block-start: var(--sp-3);
 }
+
 
 .roomHeader {
   display: flex;
@@ -1022,4 +1027,67 @@
 .randomMenuItem:hover {
   background: var(--hover);
   border-color: var(--accent);
+}
+
+/* On a tall, wide window the start card shares the screen with the blinds clock. */
+@media (min-width: 1120px) and (min-height: 900px) {
+  .emptyWrap .emptyHero {
+    padding-block: var(--sp-9);
+  }
+}
+
+.emptyClock {
+  min-inline-size: 0;
+}
+
+@media (max-width: 1119px), (max-height: 899px) {
+  .emptyWrap {
+    grid-template-columns: minmax(0, 1fr);
+    max-inline-size: 820px;
+  }
+
+  .emptyClock {
+    display: none;
+  }
+}
+
+.emptyStart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter);
+  min-inline-size: 0;
+}
+
+.emptyStart .emptyGuideGrid {
+  flex: 1 1 auto;
+}
+
+.emptyStart .emptyGuideCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+  background:
+    radial-gradient(120% 80% at 50% 100%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
+    var(--panel-solid);
+}
+
+.emptyGuideArt {
+  align-self: center;
+  margin-block-start: auto;
+  inline-size: 84%;
+  max-block-size: 180px;
+  margin-block-end: auto;
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  opacity: 0.45;
+}
+
+/* The drawings shrink away before they would make a short window scroll. */
+@media (max-height: 899px) {
+  .emptyGuideArt {
+    display: none;
+  }
 }

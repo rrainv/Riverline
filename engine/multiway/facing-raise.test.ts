@@ -30,6 +30,35 @@ describe('facing a raise', () => {
     expect(result.options[result.bestIndex]!.action).toBe('fold');
   });
 
+  it('takes a second raiser to hold only the strongest raising hands, with no bluffs', () => {
+    const call = (reraise: boolean) =>
+      evaluateMultiwayDecision({
+        heroCards: ['Ac', 'Jd'],
+        board: ['9s', '5d', '2c', 'Ah', '3s'],
+        potBb: 9,
+        opponents: [{ id: 'a', profile: { ...regular, bluffFraction: 0.5 }, streetPutBb: 18 }],
+        facing: { kind: 'raise', toBb: 18, betBb: 6, raiserId: 'a', heroPutBb: 0, ...(reraise ? { reraise: true } : {}) },
+        samples: 4000,
+      }).options.find((o) => o.action === 'call')!.evBb;
+    expect(call(true)).toBeLessThan(call(false));
+  });
+
+  it('does not let a short all-in reopen the raising', () => {
+    const options = evaluateMultiwayDecision({
+      heroCards: ['9c', '9d'],
+      board: ['9s', '5d', '2c', 'Jh', '3s'],
+      potBb: 9,
+      opponents: [
+        { id: 'a', profile: regular, cards: ['Ac', 'Ad'], streetPutBb: 45, stackBb: 45 },
+        { id: 'b', profile: regular, cards: ['4c', '4d'], streetPutBb: 40 },
+      ],
+      // The last full raise was 22 (18 to 40); going to 45 adds only 5.
+      facing: { kind: 'raise', toBb: 45, betBb: 40, raiserId: 'a', heroPutBb: 40, reraise: true, betRaiseByBb: 22 },
+      samples: 100,
+    }).options;
+    expect(options.map((o) => o.action)).toEqual(['fold', 'call']);
+  });
+
   it('draws the value hands of an unknown raiser from a narrower top than a bettor has', () => {
     const call = (kind: 'bet' | 'raise') =>
       evaluateMultiwayDecision({
@@ -87,8 +116,19 @@ describe('a raised flop from a poker state', () => {
     expect(r.input.potBb).toBe(9);
   });
 
-  it('still refuses a re-raise', () => {
-    expect(map(raised([...one, aggression('a', 18, 40)]))).toEqual({ kind: 'unsupported', reason: 'raised' });
+  it('reads a re-raise as a raise of the raise', () => {
+    // a bet 6, b raised to 18, a raised to 40; hero had 6 in.
+    const s = raised([...one, aggression('a', 18, 40)]);
+    const r = map({
+      ...s,
+      currentBetMilliBb: 40000,
+      lastAggressorPlayerId: 'a',
+      potMilliBb: 67000,
+      players: [s.players[0]!, player('a', 'SB', 0, 20, 40), s.players[2]!],
+    } as PokerState);
+    if (r.kind !== 'postflop') throw new Error(r.kind);
+    expect(r.input.facing).toEqual({ kind: 'raise', toBb: 40, betBb: 18, raiserId: 'a', heroPutBb: 6, reraise: true, betRaiseByBb: 12 });
+    expect(r.input.opponents.map((o) => [o.id, o.hasRaised ?? false, o.hasBet ?? false])).toEqual([['a', false, false], ['b', true, false]]);
   });
 });
 

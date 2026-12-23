@@ -14,6 +14,7 @@ import {
   analyzeStreets,
   computeStreetBaseline,
   extractStreetFacts,
+  precomputeStreetBaseline,
   type StreetFacts,
 } from './streetBaseline';
 import { createReviewStore } from './reviewStore';
@@ -239,5 +240,48 @@ describe('analyzeStreets', () => {
       solveStreet: make(0.2).solve,
     });
     expect(r).toEqual({ status: 'unavailable', reason: 'wrong_actor' });
+  });
+});
+
+/** The uniform bridge, counting how often the flop is actually solved. */
+function countingBridge() {
+  const inner = uniformBridge();
+  const bridge = { solves: 0, inspect: inner.inspect, solve: inner.solve };
+  bridge.solve = (request) => {
+    bridge.solves += 1;
+    return inner.solve(request);
+  };
+  return bridge;
+}
+
+describe('street solve reuse', () => {
+  it('solves a flop once, however often its decisions are checked', async () => {
+    const { inputs } = setup();
+    const bridge = countingBridge();
+    const first = await computeStreetBaseline({ ...inputs, flopBridge: bridge });
+    const second = await computeStreetBaseline({ ...inputs, flopBridge: bridge });
+    expect(second).toEqual(first);
+    expect(bridge.solves).toBe(1);
+  });
+
+  it('solves in advance, so the later check reuses it', async () => {
+    const { inputs } = setup();
+    const bridge = countingBridge();
+    const { done } = precomputeStreetBaseline({ ...inputs, flopBridge: bridge });
+    await done;
+    expect(bridge.solves).toBe(1);
+    expect((await computeStreetBaseline({ ...inputs, flopBridge: bridge })).status).toBe('ready');
+    expect(bridge.solves).toBe(1);
+  });
+
+  it('does not keep a solve that failed', async () => {
+    const { inputs } = setup();
+    const bridge = countingBridge();
+    const good = bridge.solve;
+    let fail = true;
+    bridge.solve = (request) => (fail ? Promise.reject(new Error('boom')) : good(request));
+    expect((await computeStreetBaseline({ ...inputs, flopBridge: bridge })).status).toBe('unavailable');
+    fail = false;
+    expect((await computeStreetBaseline({ ...inputs, flopBridge: bridge })).status).toBe('ready');
   });
 });

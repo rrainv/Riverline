@@ -166,9 +166,9 @@ export function CommandPalette({
           id: `spot-intent-solver-${spotIntent.board.join('')}`,
           group: 'spot',
           label: loc(
-            `Open DCFR Solver: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
-            `Открыть DCFR солвер: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
-            `פתח סולבר DCFR: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
+            `Open in the solver: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
+            `Открыть в солвере: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
+            `פתח בסולבר: ${spotIntent.board.join(' ')}${spotIntent.stackBb ? ` · ${spotIntent.stackBb} bb` : ''}`,
             lang,
           ),
           hint: [spotIntent.ipPos, spotIntent.oopPos].filter(Boolean).join(' vs ') || undefined,
@@ -399,7 +399,7 @@ export function CommandPalette({
                         aria-selected={isSelected}
                         className={cx(styles.resultBtn, isSelected && styles.resultBtnSelected)}
                         onClick={() => selectItem(item)}
-                        onMouseEnter={() => setSelectedIndex(idx)}
+                        onMouseMove={() => setSelectedIndex(idx)}
                         onFocus={() => setSelectedIndex(idx)}
                       >
                         <span className={styles.resultMain}>

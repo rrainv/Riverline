@@ -16,6 +16,7 @@ import { Lamp } from '../../kit/lamp/Lamp';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { cx } from '../../kit/state';
 import styles from './BossRushView.module.css';
+import room from './TrainingRoom.module.css';
 
 interface BossRushViewProps {
   readonly store: TrainingStore;
@@ -45,7 +46,7 @@ export function BossRushView({ store, onBack }: BossRushViewProps) {
   };
 
   return (
-    <div className={styles.wrap}>
+    <div className={`${styles.wrap} ${room.screen}`}>
       <Panel
         label={loc('Campaign · 5-Boss Ladder', 'Кампания · 5 боссов', 'קמפיין · 5 בוסים')}
         title={loc('Beat the Table · Boss Rush', 'Покори стол · Boss Rush', 'כבוש את השולחן · Boss Rush')}

@@ -11,6 +11,8 @@ import {
   type PokerState,
 } from '../../engine-api';
 import {
+  parseActionShorthandToken,
+  plainWordsToShorthand,
   tokenizeActionShorthandLine,
 } from '../shorthand';
 import {
@@ -127,6 +129,29 @@ export interface CreateHandRecorderStoreOptions {
   readonly repository?: StudyRepository;
   readonly autoLoadSaved?: boolean;
   readonly initialPreset?: RecorderPresetId;
+}
+
+/** Hero's own two cards told before the flop ("hero AsKd raises 2.5"), taken out of the line. */
+function takeHeroCards(tokens: readonly string[]): {
+  readonly tokens: readonly string[];
+  readonly heroCards: readonly [string, string] | null;
+} {
+  const none = { tokens, heroCards: null };
+  const at = tokens.indexOf('hero') + 1;
+  if (at === 0 || tokens.slice(0, at).includes('/')) return none;
+  const cardsOf = (token: string | undefined) => {
+    const parsed = token === undefined ? null : parseActionShorthandToken(token);
+    return parsed?.ok && parsed.kind === 'board_cards' ? parsed.cards : [];
+  };
+  const first = cardsOf(tokens[at]);
+  const cards = first.length === 1 ? [...first, ...cardsOf(tokens[at + 1])] : first;
+  const [a, b] = cards;
+  if (cards.length !== 2 || !a || !b || a === b) return none;
+  const rest = tokens.slice(at + (first.length === 1 ? 2 : 1));
+  const next = rest[0] === undefined ? null : parseActionShorthandToken(rest[0]);
+  // "hero AsKd, co opens" only names the cards; "hero AsKd raises" is also hero's turn.
+  const heroActs = next?.ok === true && next.kind !== 'position' && next.kind !== 'street_sep';
+  return { tokens: [...tokens.slice(0, heroActs ? at : at - 1), ...rest], heroCards: [a, b] };
 }
 
 export function createHandRecorderStore(
@@ -484,6 +509,39 @@ export function createHandRecorderStore(
     return legal.fold.available;
   });
 
+  /** The seats reached by folding one player after another, never past Hero or a seat that has already acted. */
+  const foldPathSignal = computed(() => {
+    const snap = handSnapshotSignal.value;
+    const acted = new Set(
+      snap.recordedActions.filter((a) => a.street === snap.pokerState.street).map((a) => a.playerId),
+    );
+    const path: { readonly playerId: string; readonly folds: readonly RecordedStep[] }[] = [];
+    let state = snap.pokerState;
+    let folds: readonly RecordedStep[] = [];
+    while (state.phase === 'betting' && state.actingPlayerId && state.actingPlayerId !== 'hero') {
+      const legal = engine.sync.legalActions(state);
+      if (!legal.ok || !legal.data.fold.available || legal.data.check.available) break;
+      const fold: RecordedStep = {
+        kind: 'action',
+        playerId: state.actingPlayerId,
+        type: 'fold',
+        amountToMilliBb: null,
+        approximate: false,
+      };
+      const next = replayStepsOntoState(state, [fold]);
+      if (!next.ok || next.state.phase !== 'betting' || !next.state.actingPlayerId) break;
+      if (acted.has(next.state.actingPlayerId)) break;
+      state = next.state;
+      folds = [...folds, fold];
+      path.push({ playerId: next.state.actingPlayerId, folds });
+    }
+    return path;
+  });
+
+  const foldToSeatIdsSignal: ReadonlySignal<readonly string[]> = computed(() =>
+    foldPathSignal.value.map((p) => p.playerId),
+  );
+
   const activeHeroNoteSignal = computed(() => {
     const snap = handSnapshotSignal.value;
     const chosenSeq = selectedNoteActionSeqSignal.value;
@@ -819,6 +877,15 @@ export function createHandRecorderStore(
     return added;
   }
 
+  function foldToSeat(playerId: string): number {
+    const target = foldPathSignal.value.find((p) => p.playerId === playerId);
+    if (!target) return 0;
+    stepsSignal.value = [...stepsSignal.value, ...target.folds];
+    syncShorthandTokensFromSteps();
+    clearEphemeralInteraction();
+    return target.folds.length;
+  }
+
   function togglePendingBoardCard(card: string): void {
     const snap = handSnapshotSignal.value;
     const pending = snap.pokerState.pendingChance;
@@ -899,7 +966,7 @@ export function createHandRecorderStore(
   }
 
   function setShorthandTokens(tokens: readonly string[]): void {
-    shorthandTokensSignal.value = [...tokens];
+    shorthandTokensSignal.value = plainWordsToShorthand(tokens);
     shorthandErrorSignal.value = null;
     shorthandErrorDetailSignal.value = null;
   }
@@ -920,19 +987,23 @@ export function createHandRecorderStore(
       shorthandDraftSignal.value = '';
     }
 
+    const told = takeHeroCards(tokens);
+    const heroCards = told.heroCards ?? heroCardsSignal.value;
     const baseState = createDealtInitialState(
       seatCountSignal.value,
       heroSeatIndexSignal.value,
-      heroCardsSignal.value,
+      heroCards,
       handIdSignal.value,
     );
-    const compiled = compileShorthandTokensToState(engine, baseState, tokens);
+    const compiled = compileShorthandTokensToState(engine, baseState, told.tokens);
     if (!compiled.ok) {
       shorthandErrorSignal.value = compiled.failedToken || compiled.message;
       shorthandErrorDetailSignal.value = compiled;
       return false;
     }
 
+    heroCardsSignal.value = heroCards;
+    shorthandTokensSignal.value = told.tokens;
     stepsSignal.value = [...compiled.steps];
     clearEphemeralInteraction();
     emitTourEvent('recorder.applied');
@@ -1422,6 +1493,7 @@ export function createHandRecorderStore(
     ladderOptionsSignal,
     currentStreetSignal,
     canFoldRemainingToHeroSignal,
+    foldToSeatIdsSignal,
     activeHeroNoteSignal,
     setTablePreset,
     setSeatCount,
@@ -1444,6 +1516,7 @@ export function createHandRecorderStore(
     setApproximateSize,
     confirmTicketAction,
     foldRemainingToHeroOrEnd,
+    foldToSeat,
     togglePendingBoardCard,
     commitPendingBoardCards,
     dealRandomPendingStreet,

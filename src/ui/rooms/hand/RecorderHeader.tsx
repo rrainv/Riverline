@@ -1,98 +1,47 @@
 import { getSharedReviewStore } from '../../../domain/review';
+import { startTour } from '../../../domain/onboarding/onboardingPrefs';
 import { navigateTo } from '../../../domain/shellState';
-import { loc, t } from '../../../i18n';
+import { t } from '../../../i18n';
+import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
-import { Kbd } from '../../kit/chip/Chip';
-import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { cx } from '../../kit/state';
 import styles from './HandRoom.module.css';
 import { type HandRoomModel } from './handRoomModel';
-import { formatCardGlyph, heroCardSuitClasses } from './handRoomFormat';
 
-/** Title, game preset, seats and the hand's own actions. */
+/** Title, the table rules in one button, and the hand's own actions. */
 export function RecorderHeader({ model }: { model: HandRoomModel }) {
-  const { tablePreset, seatCount, heroCards, state, inputMode, linkedNightId, shortcuts, handleSave, tablePresetOptions, seatCountOptions, heroPositionLabel, handleCopyScript, rulesOpen, setRulesOpen, savedNotice, copiedNotice, lastSavedRecord, equityOverlayOpen, setEquityOverlayOpen, store, onReturnToNight } = model;
+  const { state, linkedNightId, handleSave, handleSaveAndReview, actionCount, formatSummaryText, rulesOpen, setRulesOpen, savedNotice, lastSavedRecord, store, onReturnToNight } = model;
+  // Recording more after a save makes the saved copy old, so the hand can be analyzed afresh.
+  const savedThisHand =
+    lastSavedRecord &&
+    lastSavedRecord.payload.handId === state.handId &&
+    lastSavedRecord.payload.recordedActions.length === actionCount;
   return (
     <>
       <header className={cx(styles.roomHeader, state.terminal.isTerminal && styles.roomHeaderSettled)}>
-        <div className={styles.headingGroup}>
-          <div className={styles.studioMetaRow}>
-            <span
-              className={cx(styles.recPill, state.terminal.isTerminal && styles.recPillSettled)}
-              role="status"
-              aria-live="polite"
-            >
-              <span
-                className={cx(styles.recDot, state.terminal.isTerminal && styles.recDotSettled)}
-                aria-hidden="true"
-              />
-              REC
-            </span>
-            <h1 className={styles.roomTitle}>{t('recorder.title')}</h1>
-            {heroCards[0] && heroCards[1] && (
-              <span className={styles.studioHeroPill} dir="ltr">
-                <span>{heroPositionLabel}</span>
-                <span
-                  className={cx(
-                    styles.studioHeroCard,
-                    heroCardSuitClasses(heroCards[0]),
-                  )}
-                >
-                  {formatCardGlyph(heroCards[0])}
-                </span>
-                <span
-                  className={cx(
-                    styles.studioHeroCard,
-                    heroCardSuitClasses(heroCards[1]),
-                  )}
-                >
-                  {formatCardGlyph(heroCards[1])}
-                </span>
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className={styles.headerControls}>
-          <SegmentedControl
-            ariaLabel={t('recorder.preset.label')}
-            options={tablePresetOptions}
-            value={tablePreset}
-            onChange={(next) => store.setTablePreset(next)}
-          />
-          <SegmentedControl
-            ariaLabel={t('recorder.seats.label')}
-            options={seatCountOptions}
-            value={String(seatCount) as '6' | '8'}
-            onChange={(next) => store.setSeatCount(Number(next) as 6 | 8)}
-          />
+        <h1 className={styles.roomTitle}>{t('recorder.title')}</h1>
+        <button
+          type="button"
+          className={styles.rulesToggleBtn}
+          aria-expanded={rulesOpen}
+          onClick={() => setRulesOpen((prev) => !prev)}
+        >
+          <span>{t('recorder.rules.toggleBtn')}</span>
+          <span className={styles.rulesSummary}>
+            <PokerNotation>{formatSummaryText}</PokerNotation>
+          </span>
+        </button>
           <div className={styles.headerButtons}>
-            <Button
-              variant="secondary"
-              confirmed={copiedNotice}
-              onClick={() => void handleCopyScript()}
-            >
-              {copiedNotice
-                ? loc('Copied!', 'Скопировано!', 'הועתק!')
-                : loc('Copy Hand Script', 'Копировать запись', 'העתק תמליל יד')}
-            </Button>
-            <button
-              type="button"
-              className={styles.rulesToggleBtn}
-              aria-expanded={rulesOpen}
-              onClick={() => setRulesOpen((prev) => !prev)}
-            >
-              {t('recorder.rules.toggleBtn')}
-            </button>
+            {actionCount === 0 && (
+              <Button variant="secondary" onClick={() => startTour('record-review')}>
+                {t('tour.showMe')}
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => store.resetHand()}>
               {t('recorder.actions.newHand')}
             </Button>
             <Button
-              variant={
-                inputMode === 'tap' && (state.phase === 'terminal' || state.phase === 'showdown')
-                  ? 'primary'
-                  : 'secondary'
-              }
+              variant="secondary"
               confirmed={savedNotice}
               tourAnchor="recorder-save"
               onClick={() => void handleSave()}
@@ -106,9 +55,9 @@ export function RecorderHeader({ model }: { model: HandRoomModel }) {
                 {t('recorder.actions.saved')}
               </span>
             )}
-            {lastSavedRecord && lastSavedRecord.payload.handId === state.handId && (
+            {savedThisHand ? (
               <Button
-                variant="secondary"
+                variant="primary"
                 tourAnchor="recorder-open-review"
                 onClick={() => {
                   const reviewStore = getSharedReviewStore();
@@ -119,20 +68,21 @@ export function RecorderHeader({ model }: { model: HandRoomModel }) {
               >
                 {t('review.actions.openReview')}
               </Button>
+            ) : (
+              <Button
+                variant={state.terminal.isTerminal ? 'primary' : 'secondary'}
+                disabled={actionCount === 0}
+                onClick={() => void handleSaveAndReview()}
+              >
+                {t('recorder.actions.analyze')}
+              </Button>
             )}
             {linkedNightId && onReturnToNight && (
               <Button variant="secondary" onClick={() => onReturnToNight(linkedNightId)}>
                 {t('recorder.actions.backToNight')}
               </Button>
             )}
-            <ChipButton
-              selected={equityOverlayOpen}
-              onToggle={() => setEquityOverlayOpen((prev) => !prev)}
-            >
-              {t('equityOverlay.trigger')} <Kbd>{shortcuts.inlineEquity}</Kbd>
-            </ChipButton>
           </div>
-        </div>
       </header>
     </>
   );

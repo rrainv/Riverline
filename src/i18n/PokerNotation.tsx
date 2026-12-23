@@ -47,26 +47,54 @@ export function renderColorizedCards(text: string): ComponentChildren {
   return parts;
 }
 
-function colorizeChildren(children: ComponentChildren): ComponentChildren {
-  if (typeof children === 'string') return renderColorizedCards(children);
-  if (Array.isArray(children)) {
-    return children.map((child) =>
-      typeof child === 'string' ? renderColorizedCards(child) : child,
+const HEBREW_RE = /[\u0590-\u05FF]/;
+/**
+ * A stretch without Hebrew letters, such as "13.5 bb" or "A♥ K♥ 7♣": from its first letter, digit or
+ * signed number to its last, so brackets and dashes around it still belong to the Hebrew sentence.
+ */
+const NOTATION_RUN_RE =
+  /(?:[+\-\u2212](?=[$€₪]?\d))?[$€₪A-Za-z0-9](?:[^\u0590-\u05FF]*(?:[A-Za-z0-9%+$€₪]|[♠♥♦♣]\uFE0E?))?/g;
+
+/** Keeps each piece of notation left-to-right inside a Hebrew phrase. */
+function isolateNotation(text: string): ComponentChildren {
+  const parts: ComponentChildren[] = [];
+  let last = 0;
+  for (const match of text.matchAll(NOTATION_RUN_RE)) {
+    parts.push(
+      text.slice(last, match.index),
+      <bdi key={`n-${match.index}`} dir="ltr">
+        {renderColorizedCards(match[0])}
+      </bdi>,
     );
+    last = match.index + match[0].length;
   }
+  parts.push(text.slice(last));
+  return parts;
+}
+
+function mapStrings(children: ComponentChildren, render: (text: string) => ComponentChildren): ComponentChildren {
+  if (typeof children === 'string') return render(children);
+  if (Array.isArray(children)) return children.map((child) => (typeof child === 'string' ? render(child) : child));
   return children;
+}
+
+function hasHebrew(children: ComponentChildren): boolean {
+  if (typeof children === 'string') return HEBREW_RE.test(children);
+  return Array.isArray(children) && children.some((child) => typeof child === 'string' && HEBREW_RE.test(child));
 }
 
 /**
  * Isolates poker cards, ranges, amounts, and position codes left-to-right
  * inside right-to-left (Hebrew) sentences, with tabular numerals and
- * deck-aware suit coloring (2-color and 4-color deck).
+ * deck-aware suit coloring (2-color and 4-color deck). A phrase with Hebrew words in it reads
+ * right-to-left, with only the notation inside it kept left-to-right.
  */
 export function PokerNotation({ children, className }: PokerNotationProps) {
   const cls = className ? `${styles.notation} ${className}` : styles.notation;
+  const hebrew = hasHebrew(children);
   return (
-    <bdi dir="ltr" className={cls}>
-      {colorizeChildren(children)}
+    <bdi dir={hebrew ? 'rtl' : 'ltr'} className={cls}>
+      {mapStrings(children, hebrew ? isolateNotation : renderColorizedCards)}
     </bdi>
   );
 }

@@ -918,7 +918,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                                 });
                               }}
                             >
-                              Review biggest pot
+                              {loc('Review biggest pot', 'Разобрать самый большой банк', 'סקור את הקופה הגדולה')}
                             </Button>
                           )}
                         </div>

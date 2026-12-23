@@ -480,7 +480,7 @@ export function SettingsRoom({
             </div>
             <p className={styles.desktopMeta}>
               {isDesktop && caps
-                ? `${loc('Rust native', 'Rust нативный', 'Rust מקומי')} · ${caps.cpuThreads}T${caps.loadedOnnxModel ? ` · ${caps.loadedOnnxModel}` : ''}`
+                ? `${loc(`Solver on ${caps.cpuThreads} threads`, `Солвер: потоков ${caps.cpuThreads}`, `סולבר: ${caps.cpuThreads} תהליכונים`)}${caps.loadedOnnxModel ? ` · ${loc('flop network ready', 'сеть для флопа готова', 'רשת הפלופ מוכנה')}` : ''}`
                 : loc('Browser preview mode', 'Режим браузера', 'מצב תצוגת דפדפן')}
             </p>
             {isDesktop && (

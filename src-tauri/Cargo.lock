@@ -3235,10 +3235,11 @@ dependencies = [
 
 [[package]]
 name = "riverline-desktop"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "aes-gcm",
  "ort",
+ "rayon",
  "riverline-solver",
  "serde",
  "serde_json",

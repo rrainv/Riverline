@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { t } from '../../../i18n';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initAppearance, updateAppearance } from '../../../domain/appearance';
 import { ensureLocaleLoaded } from '../../../i18n';
@@ -56,7 +57,9 @@ describe('HomeRoom (/)', () => {
         store={store}
         onOpenTraining={onOpenTraining}
         onOpenStrategy={onOpenStrategy}
+        onSolveSpot={vi.fn()}
         onOpenReview={onOpenReview}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={onOpenHandRecorder}
         onOpenEquity={onOpenEquity}
         onOpenNights={onOpenNights}
@@ -97,7 +100,9 @@ describe('HomeRoom (/)', () => {
         store={store}
         onOpenTraining={vi.fn()}
         onOpenStrategy={vi.fn()}
+        onSolveSpot={vi.fn()}
         onOpenReview={vi.fn()}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={onOpenHandRecorder}
         onOpenEquity={vi.fn()}
         onOpenNights={vi.fn()}
@@ -124,7 +129,9 @@ describe('HomeRoom (/)', () => {
         store={store}
         onOpenTraining={onOpenTraining}
         onOpenStrategy={vi.fn()}
+        onSolveSpot={vi.fn()}
         onOpenReview={vi.fn()}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={vi.fn()}
         onOpenEquity={vi.fn()}
         onOpenNights={onOpenNights}
@@ -140,7 +147,7 @@ describe('HomeRoom (/)', () => {
     expect(primaries.map((b) => b.textContent)).toEqual(['Deal a hand']);
 
     primaries[0]!.click();
-    expect(onOpenTraining).toHaveBeenCalledWith('solver_table');
+    expect(onOpenTraining).toHaveBeenCalledWith('duel');
     findButtonByText(host, 'All ways to play').click();
     expect(onOpenTraining).toHaveBeenCalledWith('hub');
     findButtonByText(host, 'Start a game night').click();
@@ -156,7 +163,9 @@ describe('HomeRoom (/)', () => {
         store={store}
         onOpenTraining={vi.fn()}
         onOpenStrategy={vi.fn()}
+        onSolveSpot={vi.fn()}
         onOpenReview={onOpenReview}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={vi.fn()}
         onOpenEquity={vi.fn()}
         onOpenNights={vi.fn()}
@@ -182,7 +191,9 @@ describe('HomeRoom (/)', () => {
       store,
       onOpenTraining: vi.fn(),
       onOpenStrategy: vi.fn(),
+      onSolveSpot: vi.fn(),
       onOpenReview: vi.fn(),
+      onCheckHands: vi.fn(),
       onOpenHandRecorder: vi.fn(),
       onOpenEquity: vi.fn(),
       onOpenNights: vi.fn(),
@@ -216,7 +227,9 @@ describe('HomeRoom (/)', () => {
         store={store}
         onOpenTraining={vi.fn()}
         onOpenStrategy={vi.fn()}
+        onSolveSpot={vi.fn()}
         onOpenReview={onOpenReview}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={vi.fn()}
         onOpenEquity={vi.fn()}
         onOpenNights={vi.fn()}
@@ -244,7 +257,9 @@ describe('HomeRoom (/)', () => {
         store={store}
         onOpenTraining={onOpenTraining}
         onOpenStrategy={onOpenStrategy}
+        onSolveSpot={vi.fn()}
         onOpenReview={vi.fn()}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={onOpenHandRecorder}
         onOpenEquity={onOpenEquity}
         onOpenNights={vi.fn()}
@@ -269,5 +284,34 @@ describe('HomeRoom (/)', () => {
     expect(onOpenTraining).toHaveBeenCalledWith('gauntlet');
     tile('Record a hand').click();
     expect(onOpenHandRecorder).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands the daily spot itself to the solver', async () => {
+    updateAppearance({ lang: 'en' }, { persist: false });
+    const onSolveSpot = vi.fn();
+    const noop = vi.fn();
+    render(
+      <HomeRoom
+        store={createHomeStore()}
+        onOpenTraining={noop}
+        onOpenStrategy={noop}
+        onSolveSpot={onSolveSpot}
+        onOpenReview={noop}
+        onCheckHands={noop}
+        onOpenHandRecorder={noop}
+        onOpenEquity={noop}
+        onOpenNights={noop}
+      />,
+      host,
+    );
+    await flush();
+    Array.from(host.querySelectorAll('button'))
+      .find((b) => b.textContent === t('home.warmup.inspect'))!
+      .click();
+    const sent = onSolveSpot.mock.calls[0]![0];
+    expect(sent.board).toHaveLength(5);
+    expect(sent.oopRangeText).not.toBe('');
+    expect(sent.ipRangeText).not.toBe('');
+    expect(sent.potBb).toBeGreaterThan(0);
   });
 });

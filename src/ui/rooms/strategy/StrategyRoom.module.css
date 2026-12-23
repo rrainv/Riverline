@@ -71,6 +71,12 @@
   text-transform: none;
 }
 
+.rangePair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
 .rangeFieldGroup {
   display: flex;
   flex-direction: column;
@@ -1104,24 +1110,6 @@
   gap: var(--sp-2);
 }
 
-.solverProgressTrack {
-  position: relative;
-  inline-size: 100%;
-  block-size: var(--sp-2);
-  border-radius: var(--radius-pill);
-  background: var(--well);
-  border: 1px solid var(--line);
-  overflow: hidden;
-}
-
-.solverProgressFill {
-  block-size: 100%;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--accent), var(--ok));
-  transform-origin: left center;
-  transition: transform var(--dur-2) var(--ease-out);
-}
-
 .solverShareRow {
   display: flex;
   flex-wrap: wrap;
@@ -1153,19 +1141,6 @@
 }
 
 /* Unified Solver Engine Status & .rlm Loader Strip */
-.solverTopStrip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-5);
-  padding: var(--sp-4) var(--sp-5);
-  border-radius: var(--radius);
-  background: var(--panel-bg);
-  border: var(--panel-border);
-  box-shadow: var(--shadow);
-}
-
 .solverEngineStatus {
   display: inline-flex;
   flex-wrap: wrap;

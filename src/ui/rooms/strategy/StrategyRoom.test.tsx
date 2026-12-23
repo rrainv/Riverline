@@ -30,7 +30,7 @@ describe('StrategyRoom', () => {
     await store.hydrate();
 
     render(<StrategyRoom store={store} />, host);
-    expect(host.textContent).toContain('On-demand DCFR solver');
+    expect(host.textContent).toContain('Solve a spot');
 
     store.setActiveView('spotMap');
     await Promise.resolve();

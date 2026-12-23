@@ -42,3 +42,31 @@
   align-items: center;
   gap: var(--sp-2);
 }
+
+.worth {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.worthList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+
+.worthList li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.worthPlayed {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}

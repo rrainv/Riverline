@@ -12,6 +12,11 @@
   gap: var(--sp-2);
 }
 
+/* The seat plates stand above the felt's own box. */
+.table {
+  padding-block-start: var(--sp-4);
+}
+
 .splitGrid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
@@ -65,19 +70,6 @@
   color: var(--text2);
 }
 
-.streetStrip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.actionLog {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-}
-
 .simTable {
   width: 100%;
   border-collapse: collapse;
@@ -109,13 +101,6 @@
   margin: 0;
   font-size: var(--fs-small);
   color: var(--accent-text);
-}
-
-.cardEditRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
 }
 
 .cardEditLabel {

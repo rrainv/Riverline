@@ -1,4 +1,4 @@
-import type { BaselineActionFact, BaselineMixFact, PreflopVerdict } from '../../engine-api';
+import { costStandsOut, type BaselineActionFact, type BaselineMixFact, type PreflopVerdict } from '../../engine-api';
 import type { StreetBaselineState } from './streetBaseline';
 
 /** What "Why this action?" may say about a preflop decision, or null without a baseline. */
@@ -57,6 +57,6 @@ export function mixFromStreet(
       ...(outsideRange ? { outsideRange } : {}),
       ...(state.sizeMatch ? { sizeRead: state.sizeMatch } : {}),
     },
-    ...(state.evGapBb !== undefined ? { evGapBb: state.evGapBb } : {}),
+    ...(state.evGapBb !== undefined && costStandsOut(state) ? { evGapBb: state.evGapBb } : {}),
   };
 }

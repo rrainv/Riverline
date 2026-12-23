@@ -45,6 +45,9 @@ export interface TableSeat {
   actionBubble?: ComponentChildren;
   bet?: string;
   cards?: TableCardSpec[];
+  /** Makes the seat's disc a button; `pickLabel` says what picking it does. */
+  onPick?: () => void;
+  pickLabel?: string;
 }
 
 export interface TableMenuSeat {
@@ -451,10 +454,21 @@ function FeltHandTable({
                 )}
               </span>
 
+              {seat.onPick && (
+                <button
+                  type="button"
+                  className={styles.seatPick}
+                  aria-label={seat.pickLabel ?? seat.name}
+                  title={seat.pickLabel}
+                  data-audit-allow="true"
+                  onClick={seat.onPick}
+                />
+              )}
+
               <span className={styles.tag}>
                 <span className={styles.seatNameRow}>
                   <b className={styles.seatName}>{seat.name}</b>
-                  {seat.isHero && !/hero|герой|גיבור/i.test(seat.name) && (
+                  {seat.isHero && !/hero|герой|хиро|גיבור|הירו/i.test(seat.name) && (
                     <span className={styles.heroBadge} data-hero-badge="true">
                       {loc('HERO', 'ГЕРОЙ', 'גיבור')}
                     </span>

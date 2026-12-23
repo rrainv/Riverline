@@ -27,7 +27,6 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
   return (
     <>
               <Panel
-                label={t('recorder.mode.label')}
                 title={
                   currentActor
                     ? currentActor.playerId === 'hero'
@@ -46,16 +45,191 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                 }
                 tier={tierConfig}
               >
+                {inputMode === 'tap' && (
+                  <>
+                    {state.phase === 'betting' ? (
+                      <>
+                <OptionTickets
+                  tickets={tickets}
+                  selectedTicketId={selectedTicket}
+                  onSelectTicket={(id) => {
+                    const choice = id as TicketChoiceId;
+                    store.selectTicket(choice);
+                    if (
+                      store.quickTapVillainsSignal.value &&
+                      currentActor &&
+                      currentActor.playerId !== 'hero' &&
+                      (choice === 'fold' || choice === 'check' || choice === 'call')
+                    ) {
+                      playTableSound('confirm');
+                      store.confirmTicketAction();
+                    }
+                  }}
+                  ladderLabel={showLadder ? t('recorder.tickets.ladderLabel') : undefined}
+                  sizes={kitSizes}
+                  selectedSizeId={selectedSizeId}
+                  onSelectSize={(id) => store.selectSizeId(id as 's1' | 's2' | 's3')}
+                  onAdjustSize={(id, nextVal) =>
+                    store.adjustLadderSize(id as 's1' | 's2' | 's3', nextVal)
+                  }
+                  onResetSizes={() => store.resetSizeLadder()}
+                  confirmLabel={t('recorder.actions.confirmAction')}
+                  onConfirm={() => store.confirmTicketAction()}
+                  confirmDisabled={!selectedTicket}
+                />
+
+                {showLadder && (
+                  <div className={styles.quickRow}>
+                    <ChipButton
+                      selected={approximateSize}
+                      onToggle={(next) => store.setApproximateSize(next)}
+                    >
+                      {t('recorder.actions.approximate')}
+                    </ChipButton>
+                    {state.potMilliBb > 0 &&
+                      kitSizes &&
+                      kitSizes.length > 0 &&
+                      ([0.33, 0.5, 0.75, 1] as const).map((pct) => {
+                        const targetSize =
+                          kitSizes.find((s) => s.id === selectedSizeId) ?? kitSizes[0]!;
+                        const rawBb = Math.round(((state.potMilliBb * pct) / 1000) * 10) / 10;
+                        const minBb = targetSize.min ?? 0.5;
+                        const maxBb = targetSize.max ?? rawBb;
+                        const clampedBb = Math.max(minBb, Math.min(maxBb, rawBb));
+                        return (
+                          <Button
+                            key={pct}
+                            variant="secondary"
+                            onClick={() =>
+                              store.adjustLadderSize(
+                                targetSize.id as 's1' | 's2' | 's3',
+                                clampedBb,
+                              )
+                            }
+                          >
+                            {pct === 1
+                              ? t('recorder.tickets.potFull')
+                              : `${Math.round(pct * 100)}%`}
+                          </Button>
+                        );
+                      })}
+                  </div>
+                )}
+              </>
+            ) : state.phase === 'chance' ? (
+              <div className={styles.boardPickerBox}>
+                <div className={styles.stagedSlots}>
+                  <div className={styles.stagedCards}>
+                    {Array.from({ length: neededBoardCount }, (_, i) => {
+                      const picked = pendingBoardCards[i];
+                      return picked ? (
+                        <PlayingCard key={picked} card={picked} size="small" />
+                      ) : (
+                        <span key={i} className={styles.stagedSlotEmpty}>
+                          {t('recorder.board.slotEmpty')}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  <div className={styles.stagedActions}>
+                    <Button
+                      variant="primary"
+                      disabled={pendingBoardCards.length !== neededBoardCount}
+                      onClick={() => store.commitPendingBoardCards()}
+                    >
+                      {t('recorder.board.confirmStreet', {
+                        picked: pendingBoardCards.length,
+                        needed: neededBoardCount,
+                      })}
+                    </Button>
+                    <Button variant="secondary" onClick={() => store.dealRandomPendingStreet()}>
+                      {t('recorder.board.randomStreet')}
+                    </Button>
+                  </div>
+                </div>
+
+                <HeatGrid
+                  variant="runout"
+                  ariaLabel={t('recorder.board.gridAria')}
+                  rows={boardHeatRows}
+                  activeId={pendingBoardCards[pendingBoardCards.length - 1] ?? null}
+                  onActivateCell={(cell) => store.togglePendingBoardCard(cell.id)}
+                />
+              </div>
+            ) : state.phase === 'showdown' ? (
+              <div className={styles.terminalBox}>
+                <p className={styles.terminalLine}>{t('recorder.showdown.revealPrompt')}</p>
+                <div className={styles.revealRow}>
+                  {(state.showdown.requiredRevealPlayerIds ?? []).map((pid) => {
+                    const p = state.players.find((pl) => pl.playerId === pid);
+                    if (!p) return null;
+                    return (
+                      <Button
+                        key={pid}
+                        variant="secondary"
+                        onClick={() => {
+                          setRevealStagedFirst(null);
+                          setPickerTarget({
+                            kind: 'reveal',
+                            playerId: pid,
+                            title: t('recorder.showdown.pickCardTitle', { slot: 1 }),
+                          });
+                        }}
+                      >
+                        {t('recorder.showdown.revealBtn', { position: p.position })}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className={styles.terminalBox}>
+                <p className={styles.terminalLine}>
+                  {state.terminal.reason === 'showdown'
+                    ? t('recorder.terminal.wonShowdown', { winners: winnerLabels })
+                    : t('recorder.terminal.wonFold', { winners: winnerLabels })}
+                </p>
+                {Object.entries(state.terminal.payoutsMilliBbByPlayer).map(([pid, amt]) => {
+                  const pos = state.players.find((p) => p.playerId === pid)?.position ?? pid;
+                  return (
+                    <p key={pid} className={styles.terminalLine}>
+                      {tNodes('recorder.terminal.payoutLine', {
+                        position: <PokerNotation>{pos}</PokerNotation>,
+                        amount: <PokerNotation>{formatAmountWithUnit(amt, unit)}</PokerNotation>,
+                      })}
+                    </p>
+                  );
+                })}
+              </div>
+                    )}
+
+                    <div className={styles.modeBar}>
+                      <div className={styles.headerButtons}>
+                        <ChipButton
+                          selected={store.quickTapVillainsSignal.value}
+                          onToggle={(next) => store.setQuickTapVillains(next)}
+                        >
+                          {t('recorder.actions.quickTapVillains')}
+                        </ChipButton>
+                        {canFoldRemaining && (
+                          <Button variant="secondary" onClick={() => store.foldRemainingToHeroOrEnd()}>
+                            {t('recorder.actions.foldRemaining')}
+                          </Button>
+                        )}
+                      </div>
+                      <Button
+                        variant="secondary"
+                        disabled={store.stepsSignal.value.length === 0}
+                        onClick={() => store.stepBack()}
+                      >
+                        {t('recorder.actions.undo')}
+                      </Button>
+                    </div>
+                  </>
+                )}
+
                 <div className={styles.fastShorthandDock}>
                   <div className={styles.fastShorthandHeader}>
-                    <div className={styles.fastShorthandTitleGroup}>
-                      <span className={styles.fastShorthandLabel}>
-                        {loc('Fast Shorthand', 'Быстрый шортхенд', 'קיצור מהיר')}
-                      </span>
-                      <span className={styles.fastShorthandExample} dir="ltr">
-                        utg f · btn r2.5 · bb c / Qh7c2h
-                      </span>
-                    </div>
                     <SegmentedControl
                       ariaLabel={t('recorder.mode.label')}
                       options={modeOptions}
@@ -71,7 +245,10 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                         dir="ltr"
                         className={styles.quickShorthandInput}
                         value={quickShorthand}
-                        onInput={(e) => setQuickShorthand(e.currentTarget.value)}
+                        onInput={(e) => {
+                          setQuickShorthand(e.currentTarget.value);
+                          store.setShorthandDraft('');
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
@@ -79,9 +256,9 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                           }
                         }}
                         placeholder={loc(
-                          'Type shorthand & press Enter (e.g. f f r2.5 c / Qh7c2h)…',
-                          'Введите шортхенд и Enter (напр. f f r2.5 c / Qh7c2h)…',
-                          'הקלד קיצור ולחץ Enter (למשל f f r2.5 c / Qh7c2h)…',
+                          'Tell the hand: I have AsKd, co raises 2.5, I call',
+                          'Опишите раздачу: у меня AsKd, co рейз 2.5, я колл',
+                          'ספר את היד: יש לי AsKd, co מעלה 2.5, אני משווה',
                         )}
                         aria-label={loc(
                           'Fast shorthand quick entry',
@@ -108,6 +285,14 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                         {loc('Paste', 'Вставить', 'הדבק')}
                       </Button>
                     </div>
+                  )}
+
+                  {inputMode === 'tap' && quickShorthand && store.shorthandErrorSignal.value && (
+                    <p className={styles.errorText} role="alert">
+                      <PokerNotation>
+                        {semanticShorthandError ?? `“${store.shorthandErrorSignal.value}”: ${t('recorder.shorthand.errToken')}`}
+                      </PokerNotation>
+                    </p>
                   )}
 
                   {inputMode === 'shorthand' && (
@@ -176,7 +361,7 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                             const pl = state.players.find((p) => p.playerId === st.playerId);
                             const who =
                               st.playerId === heroId
-                                ? `${loc('Hero', 'Герой', 'גיבור')} (${pl?.position ?? heroPos})`
+                                ? `${loc('Hero', 'Hero', 'גיבור')} (${pl?.position ?? heroPos})`
                                 : (pl?.position ?? st.playerId);
                             const act =
                               st.type === 'fold'
@@ -392,182 +577,6 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
               </div>
                   )}
                 </div>
-
-                {inputMode === 'tap' && (
-                  <>
-                    <div className={styles.modeBar}>
-                      <div className={styles.headerButtons}>
-                        <ChipButton
-                          selected={store.quickTapVillainsSignal.value}
-                          onToggle={(next) => store.setQuickTapVillains(next)}
-                        >
-                          {t('recorder.actions.quickTapVillains')}
-                        </ChipButton>
-                        {canFoldRemaining && (
-                          <Button variant="secondary" onClick={() => store.foldRemainingToHeroOrEnd()}>
-                            {t('recorder.actions.foldRemaining')}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-
-                    {state.phase === 'betting' ? (
-                      <>
-                <OptionTickets
-                  tickets={tickets}
-                  selectedTicketId={selectedTicket}
-                  onSelectTicket={(id) => {
-                    const choice = id as TicketChoiceId;
-                    store.selectTicket(choice);
-                    if (
-                      store.quickTapVillainsSignal.value &&
-                      currentActor &&
-                      currentActor.playerId !== 'hero' &&
-                      (choice === 'fold' || choice === 'check' || choice === 'call')
-                    ) {
-                      playTableSound('confirm');
-                      store.confirmTicketAction();
-                    }
-                  }}
-                  ladderLabel={showLadder ? t('recorder.tickets.ladderLabel') : undefined}
-                  sizes={kitSizes}
-                  selectedSizeId={selectedSizeId}
-                  onSelectSize={(id) => store.selectSizeId(id as 's1' | 's2' | 's3')}
-                  onAdjustSize={(id, nextVal) =>
-                    store.adjustLadderSize(id as 's1' | 's2' | 's3', nextVal)
-                  }
-                  onResetSizes={() => store.resetSizeLadder()}
-                  confirmLabel={t('recorder.actions.confirmAction')}
-                  onConfirm={() => store.confirmTicketAction()}
-                  confirmDisabled={!selectedTicket}
-                />
-
-                {showLadder && (
-                  <div className={styles.quickRow}>
-                    <ChipButton
-                      selected={approximateSize}
-                      onToggle={(next) => store.setApproximateSize(next)}
-                    >
-                      {t('recorder.actions.approximate')}
-                    </ChipButton>
-                    {state.potMilliBb > 0 &&
-                      kitSizes &&
-                      kitSizes.length > 0 &&
-                      ([0.33, 0.5, 0.75, 1] as const).map((pct) => {
-                        const targetSize =
-                          kitSizes.find((s) => s.id === selectedSizeId) ?? kitSizes[0]!;
-                        const rawBb = Math.round(((state.potMilliBb * pct) / 1000) * 10) / 10;
-                        const minBb = targetSize.min ?? 0.5;
-                        const maxBb = targetSize.max ?? rawBb;
-                        const clampedBb = Math.max(minBb, Math.min(maxBb, rawBb));
-                        return (
-                          <Button
-                            key={pct}
-                            variant="secondary"
-                            onClick={() =>
-                              store.adjustLadderSize(
-                                targetSize.id as 's1' | 's2' | 's3',
-                                clampedBb,
-                              )
-                            }
-                          >
-                            {pct === 1
-                              ? t('recorder.tickets.potFull')
-                              : `${Math.round(pct * 100)}%`}
-                          </Button>
-                        );
-                      })}
-                  </div>
-                )}
-              </>
-            ) : state.phase === 'chance' ? (
-              <div className={styles.boardPickerBox}>
-                <div className={styles.stagedSlots}>
-                  <div className={styles.stagedCards}>
-                    {Array.from({ length: neededBoardCount }, (_, i) => {
-                      const picked = pendingBoardCards[i];
-                      return picked ? (
-                        <PlayingCard key={picked} card={picked} size="small" />
-                      ) : (
-                        <span key={i} className={styles.stagedSlotEmpty}>
-                          {t('recorder.board.slotEmpty')}
-                        </span>
-                      );
-                    })}
-                  </div>
-                  <div className={styles.stagedActions}>
-                    <Button
-                      variant="primary"
-                      disabled={pendingBoardCards.length !== neededBoardCount}
-                      onClick={() => store.commitPendingBoardCards()}
-                    >
-                      {t('recorder.board.confirmStreet', {
-                        picked: pendingBoardCards.length,
-                        needed: neededBoardCount,
-                      })}
-                    </Button>
-                    <Button variant="secondary" onClick={() => store.dealRandomPendingStreet()}>
-                      {t('recorder.board.randomStreet')}
-                    </Button>
-                  </div>
-                </div>
-
-                <HeatGrid
-                  variant="runout"
-                  ariaLabel={t('recorder.board.gridAria')}
-                  rows={boardHeatRows}
-                  activeId={pendingBoardCards[pendingBoardCards.length - 1] ?? null}
-                  onActivateCell={(cell) => store.togglePendingBoardCard(cell.id)}
-                />
-              </div>
-            ) : state.phase === 'showdown' ? (
-              <div className={styles.terminalBox}>
-                <p className={styles.terminalLine}>{t('recorder.showdown.revealPrompt')}</p>
-                <div className={styles.revealRow}>
-                  {(state.showdown.requiredRevealPlayerIds ?? []).map((pid) => {
-                    const p = state.players.find((pl) => pl.playerId === pid);
-                    if (!p) return null;
-                    return (
-                      <Button
-                        key={pid}
-                        variant="secondary"
-                        onClick={() => {
-                          setRevealStagedFirst(null);
-                          setPickerTarget({
-                            kind: 'reveal',
-                            playerId: pid,
-                            title: t('recorder.showdown.pickCardTitle', { slot: 1 }),
-                          });
-                        }}
-                      >
-                        {t('recorder.showdown.revealBtn', { position: p.position })}
-                      </Button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              <div className={styles.terminalBox}>
-                <p className={styles.terminalLine}>
-                  {state.terminal.reason === 'showdown'
-                    ? t('recorder.terminal.wonShowdown', { winners: winnerLabels })
-                    : t('recorder.terminal.wonFold', { winners: winnerLabels })}
-                </p>
-                {Object.entries(state.terminal.payoutsMilliBbByPlayer).map(([pid, amt]) => {
-                  const pos = state.players.find((p) => p.playerId === pid)?.position ?? pid;
-                  return (
-                    <p key={pid} className={styles.terminalLine}>
-                      {tNodes('recorder.terminal.payoutLine', {
-                        position: <PokerNotation>{pos}</PokerNotation>,
-                        amount: <PokerNotation>{formatAmountWithUnit(amt, unit)}</PokerNotation>,
-                      })}
-                    </p>
-                  );
-                })}
-              </div>
-                    )}
-                  </>
-                )}
               </Panel>
     </>
   );

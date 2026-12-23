@@ -64,7 +64,7 @@
   font-variant-numeric: var(--num);
   font-size: var(--fs-lead);
   font-weight: var(--fw-semibold);
-  color: var(--brass);
+  color: var(--brass-text);
 }
 
 .tvMode .blindsDisplay {

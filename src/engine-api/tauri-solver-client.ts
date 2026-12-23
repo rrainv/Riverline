@@ -3,6 +3,7 @@ import {
   buildRiverTree,
   createTurnSolverSession,
   DEFAULT_DCFR_PARAMS,
+  GOLDEN_V2_FLOP_MENU,
   inspectRiverNode,
   type DcfrParams,
   type FlopSubgameSpec,
@@ -13,7 +14,8 @@ import {
   type TurnSolverSession,
   type TurnSubgameSpec,
 } from '../../engine';
-import { tauriInvoke } from '../domain/desktop/desktopBridge';
+import { readNativeSolveProgress, tauriInvoke } from '../domain/desktop/desktopBridge';
+import { FLOP_BASELINE_ITERATIONS, inspectFlopNode, solveFlopBaseline, type FlopBaselineSolve } from './flop-baseline';
 import type { SolverClient, SolverCompletionResult, SolverProgressSnapshot } from './solver-client';
 
 interface NativeRiverSolveResponse {
@@ -35,21 +37,58 @@ function normalizeActionVec(vec: readonly number[], len: number): number[] {
   return Array.from({ length: len }, (_, i) => Math.max(0, vec[i] ?? 0) / sum);
 }
 
+/** Each action's value in bb per hand at a solved turn node, or null when the solve is gone. */
+async function readTurnActionEvs(nodeId: number, expectedLength: number): Promise<Float64Array | null> {
+  const flat = await tauriInvoke<readonly (number | null)[] | null>('inspect_native_turn_node_evs', { nodeId });
+  return flat && flat.length === expectedLength ? Float64Array.from(flat, (v) => v ?? NaN) : null;
+}
+
+const PROGRESS_EVERY_MS = 400;
+
+/** Runs a native solve and reports how far it is while it runs. */
+async function withProgress<T>(
+  run: () => Promise<T>,
+  maxIterations: number,
+  onProgress: ((progress: SolverProgressSnapshot) => void) | undefined,
+): Promise<T> {
+  if (!onProgress) return run();
+  const started = Date.now();
+  let running = true;
+  const timer = setInterval(() => {
+    void readNativeSolveProgress().then((now) => {
+      if (!running || !now) return;
+      onProgress({
+        iteration: Math.round(now.fraction * maxIterations),
+        maxIterations,
+        elapsedMs: Date.now() - started,
+        exploitabilityPctPot: null,
+        rootInspection: null,
+        secondsLeft: now.secondsLeft,
+      });
+    });
+  }, PROGRESS_EVERY_MS);
+  try {
+    return await run();
+  } finally {
+    running = false;
+    clearInterval(timer);
+  }
+}
+
 /**
- * Native Tauri v2 SolverClient.
- * Routes River subgames directly to the native Rust `crates/riverline-solver` core over IPC
- * (10-30x faster than WASM), while delegating Turn/Flop to the wrapped fallback client
- * until Turn/ONNX native commands are enabled.
+ * Solver client for the desktop app: river and turn go to the native Rust solver, a flop to the
+ * neural flop solver. The network knows one bet menu and no locked hands, so a flop asked for with
+ * anything else goes to the wrapped fallback client.
  */
 export function createTauriSolverClient(fallbackClient: SolverClient): SolverClient {
   let currentSeq = 0;
   let activeSolveSeq = 0;
   let activeRiverInternal: RiverSolveInternal | null = null;
   let activeTurnSession: TurnSolverSession | null = null;
-  let activeTurnRootOopEvs: Float64Array | null = null;
   let activeStrategyMap: Map<number, Float64Array> | null = null;
   let activeInspectionCache: Map<number, SolvedNodeInspection> | null = null;
-  let activeMode: 'native_river' | 'native_turn' | 'fallback' = 'fallback';
+  let activeFlop: FlopBaselineSolve | null = null;
+  let activeMode: 'native_river' | 'native_turn' | 'native_flop' | 'fallback' = 'fallback';
 
   return {
     async startRiverSolve(
@@ -65,7 +104,6 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       activeMode = 'native_river';
       activeRiverInternal = null;
       activeTurnSession = null;
-      activeTurnRootOopEvs = null;
       activeStrategyMap = null;
       activeInspectionCache = null;
       const combos = buildRiverComboContext(spec);
@@ -117,7 +155,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       }
 
       const maxIterations = params.iterations;
-      const response = await tauriInvoke<NativeRiverSolveResponse>('solve_river_native', {
+      const response = await withProgress(() => tauriInvoke<NativeRiverSolveResponse>('solve_river_native', {
         request: {
           potBb: spec.potBb,
           rakePct: spec.rakePct ?? 0,
@@ -138,7 +176,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
           maxIterations,
           targetExploitabilityPct: options?.targetExploitabilityPct ?? 0.35,
         },
-      });
+      }), maxIterations, options?.onProgress);
       if (seq !== currentSeq) {
         throw new Error('Solve cancelled');
       }
@@ -222,7 +260,6 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       activeMode = 'native_turn';
       activeRiverInternal = null;
       activeTurnSession = null;
-      activeTurnRootOopEvs = null;
       activeStrategyMap = null;
       activeInspectionCache = null;
       const params: DcfrParams = { ...DEFAULT_DCFR_PARAMS, ...options?.params };
@@ -271,7 +308,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       });
 
       const maxIterations = params.iterations;
-      const response = await tauriInvoke<NativeRiverSolveResponse>('solve_turn_native', {
+      const response = await withProgress(() => tauriInvoke<NativeRiverSolveResponse>('solve_turn_native', {
         request: {
           potBb: bi.potBb,
           rakePct: spec.rakePct ?? 0,
@@ -289,17 +326,18 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
           maxIterations,
           targetExploitabilityPct: options?.targetExploitabilityPct ?? 0.5,
         },
-      });
+      }), maxIterations, options?.onProgress);
       if (seq !== currentSeq) {
         throw new Error('Solve cancelled');
       }
 
       const avgStrategyByNode = new Map<number, Float64Array>();
       const rootAvg = Float64Array.from(response.rootAvgStrategy);
-      const rootOopEvs = Float64Array.from(response.rootOopComboEvs);
+      const rootEvs = await readTurnActionEvs(0, rootAvg.length);
+      if (seq !== currentSeq) throw new Error('Solve cancelled');
       avgStrategyByNode.set(0, rootAvg);
       const inspectionCache = new Map<number, SolvedNodeInspection>();
-      const rootInspection = session.inspectNodeWithExternalStrategy(0, rootAvg, rootOopEvs);
+      const rootInspection = rootEvs ? session.inspectNodeWithExternalStrategy(0, new Map([[0, rootAvg]]), rootEvs) : null;
       if (rootInspection) {
         inspectionCache.set(0, rootInspection);
       }
@@ -308,7 +346,6 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       activeSolveSeq = seq;
       activeStrategyMap = avgStrategyByNode;
       activeTurnSession = session;
-      activeTurnRootOopEvs = rootOopEvs;
       activeInspectionCache = inspectionCache;
 
       options?.onProgress?.({
@@ -339,16 +376,49 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       },
     ): Promise<SolverCompletionResult> {
       const seq = ++currentSeq;
-      if (activeMode === 'native_river' || activeMode === 'native_turn') {
-        void tauriInvoke('cancel_native_solve').catch(() => {});
+      if (activeMode !== 'fallback') void tauriInvoke('cancel_native_solve').catch(() => {});
+      activeRiverInternal = null;
+      activeTurnSession = null;
+      activeStrategyMap = null;
+      activeInspectionCache = null;
+      activeFlop = null;
+      if (spec.flopBetMenu === GOLDEN_V2_FLOP_MENU && !spec.nodeLocks?.length) {
+        fallbackClient.cancel();
+        activeMode = 'native_flop';
+        const solve = await withProgress(
+          () =>
+            solveFlopBaseline({
+              board: spec.flopBoard,
+              potBb: spec.potBb,
+              effectiveStackBb: spec.effectiveStackBb,
+              oopRange: spec.oopRangeByCombo,
+              ipRange: spec.ipRangeByCombo,
+              rakePct: spec.rakePct,
+              rakeCapBb: spec.rakeCapBb,
+            }),
+          FLOP_BASELINE_ITERATIONS,
+          options?.onProgress,
+        );
+        if (seq !== currentSeq) throw new Error('Solve cancelled');
+        const rootInspection = await inspectFlopNode(solve, 0);
+        if (seq !== currentSeq) throw new Error('Solve cancelled');
+        if (solve.oopEvBb === null || solve.ipEvBb === null) throw new Error('The flop solve gave no values.');
+        activeSolveSeq = seq;
+        activeFlop = solve;
+        activeInspectionCache = new Map(rootInspection ? [[0, rootInspection]] : []);
+        return {
+          stopReason: 'max_iterations',
+          iteration: FLOP_BASELINE_ITERATIONS,
+          elapsedMs: solve.stats.elapsedMs,
+          oopEvBb: solve.oopEvBb,
+          ipEvBb: solve.ipEvBb,
+          exploitabilityPctPot: null,
+          rootInspection,
+          usedNeuralLeaf: true,
+        };
       }
       activeMode = 'fallback';
       activeSolveSeq = seq;
-      activeRiverInternal = null;
-      activeTurnSession = null;
-      activeTurnRootOopEvs = null;
-      activeStrategyMap = null;
-      activeInspectionCache = null;
       return fallbackClient.startFlopSolve(spec, options);
     },
 
@@ -374,22 +444,28 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
         return inspection;
       }
       if (activeMode === 'native_turn' && activeTurnSession && activeStrategyMap) {
-        if (!activeStrategyMap.has(nodeId)) {
-          const flat = await tauriInvoke<number[] | null>('inspect_native_turn_node', { nodeId });
+        // The nodes on the way there say how often each hand arrives.
+        for (const id of [...activeTurnSession.nodesOnTheWayTo(nodeId), nodeId]) {
+          if (activeStrategyMap.has(id)) continue;
+          const flat = await tauriInvoke<number[] | null>('inspect_native_turn_node', { nodeId: id });
           if (seq !== currentSeq || activeSolveSeq !== seq || !activeTurnSession || !activeStrategyMap) {
             return null;
           }
           if (!flat || flat.length === 0) return null;
-          activeStrategyMap.set(nodeId, Float64Array.from(flat));
+          activeStrategyMap.set(id, Float64Array.from(flat));
         }
-        const inspection = activeTurnSession.inspectNodeWithExternalStrategy(
-          nodeId,
-          activeStrategyMap.get(nodeId)!,
-          nodeId === 0 ? activeTurnRootOopEvs ?? undefined : undefined,
-        );
+        const evs = await readTurnActionEvs(nodeId, activeStrategyMap.get(nodeId)!.length);
+        if (!evs || seq !== currentSeq || activeSolveSeq !== seq || !activeTurnSession || !activeStrategyMap) return null;
+        const inspection = activeTurnSession.inspectNodeWithExternalStrategy(nodeId, activeStrategyMap, evs);
         if (inspection && seq === currentSeq && activeSolveSeq === seq) {
           activeInspectionCache?.set(nodeId, inspection);
         }
+        return inspection;
+      }
+      if (activeMode === 'native_flop' && activeFlop) {
+        const inspection = await inspectFlopNode(activeFlop, nodeId);
+        if (seq !== currentSeq || activeSolveSeq !== seq) return null;
+        if (inspection) activeInspectionCache?.set(nodeId, inspection);
         return inspection;
       }
       return fallbackClient.inspectNode(nodeId);
@@ -421,9 +497,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
     cancel(): void {
       currentSeq += 1;
       activeInspectionCache?.clear();
-      if (activeMode === 'native_river' || activeMode === 'native_turn') {
-        void tauriInvoke('cancel_native_solve').catch(() => {});
-      }
+      if (activeMode !== 'fallback') void tauriInvoke('cancel_native_solve').catch(() => {});
       fallbackClient.cancel();
     },
 
@@ -431,9 +505,9 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       currentSeq += 1;
       activeRiverInternal = null;
       activeTurnSession = null;
-      activeTurnRootOopEvs = null;
       activeStrategyMap = null;
       activeInspectionCache = null;
+      activeFlop = null;
       fallbackClient.terminate();
     },
   };

@@ -32,13 +32,6 @@ import type {
   ReviewStreetSummary,
   SavedLibraryItemSummary,
 } from './types';
-export const COUNTERFACTUAL_RANGE_TEMPLATES: Readonly<
-  Record<Exclude<CounterfactualRangeId, 'showed'>, string>
-> = {
-  tight: 'QQ+, AKs, AKo',
-  standard: 'TT+, AJs+, KQs, AQo+',
-  loose: '77+, A9s+, KTs+, QJs, JTs, AJo+, KQo',
-};
 
 export const STARTER_FRIDAY_OBJECT_ID = 'starter-friday-section8';
 export const STARTER_SPOT_OBJECT_ID = 'starter-tuesday-spot';
@@ -672,9 +665,9 @@ export function buildReviewReplaySession(
 export function buildCounterfactualRangeSpec(
   engine: EngineClient,
   mode: Exclude<CounterfactualRangeId, 'showed'>,
+  rangeString: string,
   deadCards: readonly string[],
 ): CounterfactualRangeSpec | null {
-  const rangeString = COUNTERFACTUAL_RANGE_TEMPLATES[mode];
   const parsed = parsePlayerHandInput(rangeString, { deadCards, engine });
   if (!parsed.ok || parsed.kind !== 'range') return null;
   return {

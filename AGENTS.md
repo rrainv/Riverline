@@ -86,7 +86,7 @@ src/domain/    stores and types: hand, session, plan, evidence, settings, saved 
 src/ui/kit/    shared components (`*.tsx` + `*.module.css`, the only place visual patterns are defined)
 src/ui/rooms/  home, training, strategy, hand, equity, review, nights, learn, settings
 src/i18n/      message catalogues (en, ru, he), templates, Intl helpers
-tokens/        tokens.css, tokens.json (the single source of visual values)
+tokens/        tokens.css (the single source of visual values)
 tools/         audits, golden-number generator (`eqexact.py`), raw-values check
 docs/          STATE, DECISIONS, BUG_INBOX, IDEA_BANK, specs, handoff
 ```
@@ -100,6 +100,8 @@ docs/          STATE, DECISIONS, BUG_INBOX, IDEA_BANK, specs, handoff
 - Stack (confirm before changing): TypeScript strict, Vite, Preact with `@preact/signals`, Vitest, CSS Modules (`*.module.css`) with plain CSS on tokens. No CSS framework, no component library.
 
 ## 9. Design rules (full spec: `docs/handoff/04_DESIGN_SPEC.md`)
+
+Layout and finish: check every screen against `docs/DESIGN_RULES.md` before showing it.
 
 - Identity: a calm, premium study desk at night; forest, jade, brass, felt. Never casino, never a generic dashboard.
 - One primary action per view (accent fill). Accent means action, never approval.

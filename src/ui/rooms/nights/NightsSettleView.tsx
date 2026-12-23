@@ -664,7 +664,7 @@ export function NightsSettleView({
                           : Promise.resolve(false);
                       void tryCopy.then((copied) => {
                         if (copied) {
-                          setReceiptPngStatus('PNG copied');
+                          setReceiptPngStatus(loc('Image copied', 'Картинка скопирована', 'התמונה הועתקה'));
                         } else {
                           const url = URL.createObjectURL(blob);
                           const a = document.createElement('a');
@@ -672,7 +672,7 @@ export function NightsSettleView({
                           a.download = `riverline-night-${dateStamp}.png`;
                           a.click();
                           URL.revokeObjectURL(url);
-                          setReceiptPngStatus('PNG saved');
+                          setReceiptPngStatus(loc('Image saved', 'Картинка сохранена', 'התמונה נשמרה'));
                         }
                         window.setTimeout(() => setReceiptPngStatus(null), 2600);
                       });

@@ -1,4 +1,4 @@
-import { loc } from '../../../i18n';
+import { loc, t } from '../../../i18n';
 import { renderColorizedCards } from '../../../i18n/PokerNotation';
 import { cx } from '../../kit/state';
 import styles from './HandRoom.module.css';
@@ -7,7 +7,7 @@ import { formatCardGlyph, formatCompactActionCode } from './handRoomFormat';
 
 /** The line so far, street by street. */
 export function RecorderScript({ model }: { model: HandRoomModel }) {
-  const { state, effectiveSpr, reachedScriptStreets, upcomingScriptStreets, selectedNoteSeq, latestActionSeq, currentActor, chancePrompt, potText, sprText, store } = model;
+  const { state, effectiveSpr, reachedScriptStreets, upcomingScriptStreets, selectedNoteSeq, latestActionSeq, currentActor, chancePrompt, potText, sprText, actionCount, store } = model;
   return (
     <>
               <section
@@ -27,6 +27,8 @@ export function RecorderScript({ model }: { model: HandRoomModel }) {
                     )}
                   </div>
                 </div>
+
+                {actionCount === 0 && <p className={styles.scriptHint}>{t('recorder.finish.hint')}</p>}
 
                 <div className={styles.scriptTimeline}>
                   {reachedScriptStreets.map((seg) => (

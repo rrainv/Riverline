@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { PokerNotation } from '../../../i18n/PokerNotation';
 import { cx, type ForcedState } from '../state';
 import styles from './HeatGrid.module.css';
 
@@ -436,7 +437,7 @@ export function HeatGrid({
                   aria-hidden="true"
                 />
               )}
-              <span>{entry.label}</span>
+              <PokerNotation>{entry.label}</PokerNotation>
             </span>
           ))}
         </div>

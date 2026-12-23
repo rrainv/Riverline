@@ -378,9 +378,9 @@ export function usePostflopSolver({ store, onDrillTexture }: PostflopSolverViewP
         mood: 'thinking' as const,
         accent: 'brass' as const,
         message: loc(
-          `Solving ${boardGlyphs} with DCFR (iteration ${iter}). Watch the range frequencies settle as exploitability drops.`,
-          `Считаю ${boardGlyphs} через DCFR (итерация ${iter}). Частоты стабилизируются по мере снижения эксплойтабельности.`,
-          `פותר ${boardGlyphs} עם DCFR (איטרציה ${iter}). התדירויות מתייצבות ככל שהניצול יורד.`,
+          `Solving ${boardGlyphs} (pass ${iter}). The frequencies settle as the answer gets closer.`,
+          `Считаю ${boardGlyphs} (проход ${iter}). Частоты стабилизируются по мере приближения к ответу.`,
+          `פותר ${boardGlyphs} (מעבר ${iter}). התדירויות מתייצבות ככל שמתקרבים לתשובה.`,
         ),
         bullets: undefined as readonly TeacherBullet[] | undefined,
       };

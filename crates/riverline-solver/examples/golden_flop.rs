@@ -442,7 +442,7 @@ impl ExactFlopSolver {
             for i in 0..r {
                 let mut pos_sum = 0.0;
                 for a in 0..na { let v = reg[a * r + i]; if v > 0.0 { pos_sum += v; } }
-                if pos_sum <= 0.0 {
+                if pos_sum < f64::MIN_POSITIVE {
                     for a in 0..na { sig[a * r + i] = uniform; }
                 } else {
                     let inv = 1.0 / pos_sum;
@@ -504,7 +504,7 @@ impl ExactFlopSolver {
         for i in 0..r {
             let mut sum = 0.0;
             for a in 0..na { sum += cum[a * r + i]; }
-            if sum <= 0.0 {
+            if sum < f64::MIN_POSITIVE {
                 for a in 0..na { avg[a * r + i] = uniform; }
             } else {
                 let inv = 1.0 / sum;

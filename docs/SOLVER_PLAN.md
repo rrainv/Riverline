@@ -120,6 +120,109 @@ Both fit one rule: acting last x1.181 and having raised last x1.274. The model h
 
 Tables not rebuilt: the BB change may overshoot and there is no measured reference for it. Next, in order: (1) measure again with ranges from the patched solver until the two agree; (2) add a second bet size (33%); (3) add the raiser term and rebuild if BB defence holds; (4) treat the squeeze rule separately (bug 67).
 
+## 3e. Speed measured cleanly (2026-12-22)
+
+Ultra 9 185H (22 threads), release build, otherwise idle, outside the app window: the app's own JavaScript built the turn and river requests, the Rust cores solved them; flop by `bench_flop_ort` with the C2 int8 model, `golden_v2`.
+
+| Street | Time | Notes |
+|---|---|---|
+| Flop | 34 to 35 s (3 runs) | 150 iterations (what the app runs), 228 to 232 ms each, 8 threads; R = 149. An earlier 23 s here used 100 iterations |
+| Turn | 19.5 s, 7.1 s, 3.2 s | single-raised 97.5 bb, 3-bet 90 bb, 30 bb behind; to 0.3% pot; 17 to 38 ms per iteration; exploitability checks are about 23% of the time |
+| River | under 0.3 s | to 0.2% pot |
+| JavaScript side | about 0.1 s at most | tree, payload of 0.2 MB, unpacking |
+
+The earlier "1 to 3 minutes" was taken with another solve running. Flop iterations cannot be cut as they are: 50 against 100 changes the top root action for 5 to 13% of hands, and 100 against 200 still for 1 to 7% (44 s at 200). Not measured: the split between model and CFR time in the flop, a weaker PC.
+
+In the desktop app (2026-12-23, release, one BTN against BB hand, button pressed as the hand opened): flop about 56 s, river under 1 s. The turn took about 30 s on the first run (read from CPU time, not timed on its own) and 1 s when Rust still held it. Once solved, flop, turn and river each answered in 0.1 s, and leaving Review mid-solve dropped the app's CPU to zero. Why the app's flop is slower than the benchmark's is not known (another board and ranges, or the app itself).
+
+### Flop speed, first pass (2026-12-23)
+
+The model was 97% of the flop time. A pass through the tree needs about nine leaf calls whose inputs are all fixed before the first one runs, so the solver now asks for them together and the app keeps several copies of the model to answer side by side (`model_workers` in `src-tauri/src/onnx_slot.rs`: 5 copies on 3 threads each on this machine). Strategies are byte-identical to the old build on golden flops 0, 1, 3 and 7.
+
+| Flop 0, 150 iterations | Median of 5 runs | Peak memory |
+|---|---|---|
+| Old: 1 copy, 8 threads | 26.5 s | 170 MB |
+| 3 copies, 4 threads | 20.2 s | 300 MB |
+| 5 copies, 3 threads (chosen) | 18.5 s | 430 MB |
+| 9 copies, 2 threads | 17.3 s | 680 MB |
+
+Another test suite was running on one core and timings moved a lot between runs (the old build 26 to 35 s), so runs were alternated. In the desktop app the same hand's flop went from about 56 s to about 38 s (one run each); the turn took about 37 s on that run, river under 1 s. Only this machine is measured.
+
+### Turn speed (2026-12-23)
+
+The turn solve now weighs its passes differently (DCFR beta 0.5 and gamma 3 instead of 0 and 2) and still stops at 0.3% of the pot. The recorded test hand went from 32.5 s to about 11 s with the same answer.
+
+It was also checked against a second, independent solver (the open-source `postflop-solver`, run outside this repository for comparison only, never shipped or linked) with the same ranges, sizes and stacks. The number is what our mix gives up against that solver's own values, in percent of the pot, for each player:
+
+| Turn spot | Ours | The other solver's own mix |
+|---|---|---|
+| Short stacks | 0.028 / 0.028 | 0.019 / 0.020 |
+| 3-bet pot | 0.027 / 0.012 | 0.019 / 0.009 |
+| Single raised | 0.023 / 0.009 | 0.018 / 0.006 |
+| K94 then 2 (bug 76) | 0.011 / 0.010 | 0.000 / 0.006 |
+
+The big turn bet of bug 76 is confirmed: with A♠K♦ the other solver also always bets 125% (worth 12.97 bb, against 12.86 for 75%, 12.64 for 33% and 12.50 for a check).
+
+### Turn bet sizes on twelve spots (2026-12-23)
+
+Ranges came from our own flop solves and the app's own code built each request; the outside solver answered the same trees. "Gives up" is what our mix loses against that solver's values, in percent of the pot, first player / second player.
+
+| Turn | Ours gives up | Its own mix | Our time |
+|---|---|---|---|
+| 3-bet pot, A72 then J, flop bet called | 0.046 / 0.083 | 0.039 / 0.042 | 1 s |
+| 3-bet pot, Q63 then K, flop bet called | 0.014 / 0.028 | 0.012 / 0.025 | 2 s |
+| BTN and BB, 876 then T, checked through | 0.041 / 0.018 | 0.023 / 0.016 | 23 s |
+| BTN and BB, 876 then 2, bigger flop bet called | 0.003 / 0.017 | 0.000 / 0.012 | 8 s |
+| BTN and BB, K94 then 7, checked through | 0.010 / 0.005 | 0.006 / 0.004 | 24 s |
+| BTN and BB, K94 then Q, flop bet called | 0.010 / 0.015 | 0.000 / 0.006 | 10 s |
+| BTN and BB, Q83 one suit then A, flop bet called | 0.002 / 0.021 | 0.000 / 0.016 | 13 s |
+| 20 bb, QT6 then 2, flop bet called | 0.025 / 0.037 | 0.011 / 0.027 | 3 s |
+| 40 bb, K72 then 7, flop bet called | 0.036 / 0.179 | 0.029 / 0.133 | 10 s |
+| SB and BB, AQJ then 4, checked through | 0.025 / 0.032 | 0.017 / 0.017 | 24 s |
+| SB and BB, AQJ then 3, flop bet called | 0.026 / 0.026 | 0.013 / 0.014 | 12 s |
+| UTG and BB, AK5 then 5, flop bet called | 0.029 / 0.013 | 0.019 / 0.010 | 8 s |
+
+No size is systematically too big or too small: where the mixes differ, the options are worth nearly the same. Checked at each player's first turn decision only (the second player after a check); the values include all later play.
+
+### Flop passes (2026-12-23)
+
+Sixty passes weighted beta 0.5, gamma 5 replace 150 weighted 0 and 2. Scored on the ten exactly solved flops (`data/flop_verdicts/values_flop*.txt`, `tools/flop_verdicts.py`), as the value the mix gives up in percent of the pot:
+
+| Passes | All decisions | First decision | Worst flop |
+|---|---|---|---|
+| 150, old weights | 0.314 | 0.316 | 0.469 |
+| 60, gamma 3 | 0.298 | 0.325 | 0.436 |
+| **60, gamma 5 (used)** | **0.282** | **0.301** | **0.426** |
+| 40, gamma 5 | 0.348 | 0.420 | 0.538 |
+| 400, old weights | 0.266 | 0.263 | 0.441 |
+
+So the answer is a little better in 40% of the time. What remains comes from the network, not from the number of passes. On a wide BTN against BB flop (743 hands) 60 passes take 17.9 s on this machine; about 240 of the 280 ms of a pass are the network.
+
+### Two-part network (2026-12-23, `AL-27`)
+
+A flop solve asks about the same 49 turn boards thousands of times; only the ranges and the stack change. `tools/train_turn_split.py` puts everything about the board into an encoder that runs once per solve and leaves a small part (three blocks of 1,024) for every pass. Distilled from the same teacher on 160,000 spots' boards and ranges with fresh combinations, 87.7M rows, 140 minutes on one A100.
+
+| | Old: `C2_student_1536x6` | New: `C3_split_1024x3` |
+|---|---|---|
+| Files | 64.6 MB | 13.5 MB |
+| Error on 96 exactly solved turn spots, 8-bit | 2.68% of the pot | 2.13% (1.51% before 8-bit) |
+| Ten golden flops, given up, all decisions / first / worst flop | 0.282 / 0.301 / 0.426% | 0.247 / 0.309 / 0.306% |
+| Eleven realistic flops against the outside solver, all / first | 0.162 / 0.083% | 0.122 / 0.096% |
+| Time on those eleven, average | 13.6 s | 8.2 s |
+| Action values off by, middle case / worst tenth | 1.64 / 12.6% | 1.50 / 11.0% |
+| "Clearly worse" calls that were fine / real errors caught | 6.8 / 84.1% | 4.1 / 86.5% |
+
+The first decision is level or slightly worse; everything after it is better, and it takes 40% less time. The 8-bit version scored as well as the full one on the eleven flops, so the small one ships.
+
+**Ship gate (step 9 and `AF-6`: median at most 1.0%, worst at most 3.0% of the pot).** Ten golden flops, the network's flop strategy locked and every turn and river solved exactly (`golden_flop --iters 80 --lock-strategy`, leaf tolerance 0; flop 9 was also run at 150 and moved by under 0.01). The step asks for 50 to 100 flops; ten were run.
+
+| Flop | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | Median | Mean |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Old, % of the pot | 0.567 | 1.461 | 0.918 | 0.474 | 1.579 | 0.607 | 1.262 | 1.106 | 0.573 | 0.178 | 0.76 | 0.87 |
+| New | 0.515 | 0.560 | 0.779 | 0.275 | 0.780 | 0.390 | 0.742 | 0.711 | 0.477 | 0.334 | 0.54 | 0.56 |
+
+Known weakness: the "unlike the training data" score passes its threshold (99th percentile of training-like situations) on 2 to 48% of a solve's rows, against 1 to 7% before, so the stored `trust` value reads `out_of_distribution` for most real flops. On eleven flops it said little about the real error for either network (rank correlation 0.35 and 0.26). The threshold was left as measured, not raised to silence it, and nothing on screen depends on it.
+
 ## 4. Rules
 
 - Never mix pre-`F5` and post-`F5` labels in one training run.

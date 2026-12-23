@@ -11,7 +11,7 @@ import {
   type RiverTreeNode,
   type TerminalScratch,
 } from './river-subgame';
-import { buildSolvedNodeInspection } from './tree-inspector';
+import { buildSolvedNodeInspection, findPathToNode, reachAlongPath } from './tree-inspector';
 import {
   DEFAULT_DCFR_PARAMS,
   type DcfrParams,
@@ -80,12 +80,15 @@ export interface TurnSolverSession {
   getSummary(): TurnSolveResult;
   getRiverRunouts(): readonly TurnRiverRunoutImpact[];
   inspectNode(nodeId: number): SolvedNodeInspection;
+  /** Both arrays are laid out as action times hand; `actionEvs` is in bb. */
   inspectNodeWithExternalStrategy(
     nodeId: number,
-    nodeAvg: Float64Array,
-    comboEvs?: Float64Array,
+    strategyByNode: ReadonlyMap<number, Float64Array>,
+    actionEvs: Float64Array,
   ): SolvedNodeInspection;
   /** `solved`: turn strategies by node from a solver elsewhere; without it this session's own are used. */
+  /** Decision nodes passed on the way to `nodeId`. */
+  nodesOnTheWayTo(nodeId: number): readonly number[];
   getConditionedRiverSpot(
     nodeId: number,
     riverCard: string,
@@ -1181,22 +1184,7 @@ export function createTurnSolverSession(
   const turnComboIds = turnEntries.map((e) => e.comboId);
   const turnComboCards = turnEntries.map((e) => e.cards);
 
-  function findTurnPath(targetNodeId: number): readonly { nodeId: number; actionIndex: number }[] {
-    const path: { nodeId: number; actionIndex: number }[] = [];
-    function dfs(curId: number): boolean {
-      if (curId === targetNodeId) return true;
-      const n = turnNodes[curId];
-      if (!n || n.terminal) return false;
-      for (let a = 0; a < n.actions.length; a += 1) {
-        path.push({ nodeId: curId, actionIndex: a });
-        if (dfs(n.actions[a]!.nextNodeId)) return true;
-        path.pop();
-      }
-      return false;
-    }
-    dfs(0);
-    return path;
-  }
+  const findTurnPath = (nodeId: number) => findPathToNode(turnNodes, nodeId);
 
   function inspectNode(nodeId: number): SolvedNodeInspection {
     const node = turnNodes[nodeId];
@@ -1208,16 +1196,9 @@ export function createTurnSolverSession(
     const ownPrior = actor === 0 ? oopPrior : ipPrior;
     const oppPrior = actor === 0 ? ipPrior : oopPrior;
 
-    const oppReach = new Float64Array(oppPrior);
     const path = findTurnPath(nodeId);
-    for (const step of path) {
-      const pNode = turnNodes[step.nodeId]!;
-      if (!pNode.terminal && pNode.player !== actor) {
-        const pAvg = turnAvg.get(step.nodeId)!;
-        const base = step.actionIndex * R;
-        for (let j = 0; j < R; j += 1) oppReach[j] = oppReach[j]! * pAvg[base + j]!;
-      }
-    }
+    const ownReach = reachAlongPath(ownPrior, actor, path, turnNodes, turnAvg);
+    const oppReach = reachAlongPath(oppPrior, 1 - actor, path, turnNodes, turnAvg);
 
     const actionCfvs: Float64Array[] = [];
     for (let a = 0; a < node.actions.length; a += 1) {
@@ -1238,6 +1219,7 @@ export function createTurnSolverSession(
       comboIds: turnComboIds,
       comboCards: turnComboCards,
       ownPrior,
+      ownReach,
       oppReach,
       nodeAvg: turnAvg.get(nodeId)!,
       actionCfvs,
@@ -1246,8 +1228,8 @@ export function createTurnSolverSession(
 
   function inspectNodeWithExternalStrategy(
     nodeId: number,
-    nodeAvg: Float64Array,
-    comboEvs?: Float64Array,
+    strategyByNode: ReadonlyMap<number, Float64Array>,
+    actionEvs: Float64Array,
   ): SolvedNodeInspection {
     const node = turnNodes[nodeId];
     if (!node || node.terminal) {
@@ -1256,14 +1238,7 @@ export function createTurnSolverSession(
     const actor = node.player;
     const ownPrior = actor === 0 ? oopPrior : ipPrior;
     const oppPrior = actor === 0 ? ipPrior : oopPrior;
-    const oppReach = new Float64Array(oppPrior);
-    const actionCfvs: Float64Array[] = node.actions.map(() => {
-      const cfv = new Float64Array(R);
-      if (comboEvs && comboEvs.length === R) {
-        cfv.set(comboEvs);
-      }
-      return cfv;
-    });
+    const path = findTurnPath(nodeId);
     return buildSolvedNodeInspection({
       nodeId,
       node,
@@ -1276,9 +1251,10 @@ export function createTurnSolverSession(
       comboIds: turnComboIds,
       comboCards: turnComboCards,
       ownPrior,
-      oppReach,
-      nodeAvg,
-      actionCfvs,
+      ownReach: reachAlongPath(ownPrior, actor, path, turnNodes, strategyByNode),
+      oppReach: reachAlongPath(oppPrior, 1 - actor, path, turnNodes, strategyByNode),
+      nodeAvg: strategyByNode.get(nodeId)!,
+      actionEvsBb: node.actions.map((_, a) => actionEvs.slice(a * R, (a + 1) * R)),
     });
   }
 
@@ -1547,6 +1523,7 @@ export function createTurnSolverSession(
     getRiverRunouts,
     inspectNode,
     inspectNodeWithExternalStrategy,
+    nodesOnTheWayTo: (nodeId) => findTurnPath(nodeId).map((step) => step.nodeId),
     getConditionedRiverSpot,
     getBestResponseInput,
     getTreeInput,

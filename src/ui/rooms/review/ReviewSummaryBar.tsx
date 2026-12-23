@@ -6,14 +6,14 @@ import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
-import { formatAmount, formatSignedAmount, formatStreetName } from './reviewFormatters';
+import { formatSignedAmount } from './reviewFormatters';
 import styles from './ReviewRoom.module.css';
 
 import { type ReviewedHand } from './reviewedHand';
 
 /** The hand at a glance and the hero's decisions. */
 export function ReviewSummaryBar({ model }: { model: ReviewedHand }) {
-  const { store, record, snap, frameMeta, pokerState, luck, unit } = model;
+  const { store, record, snap, pokerState, luck } = model;
   return (
     <>
       <header className={styles.summaryBar}>
@@ -38,20 +38,10 @@ export function ReviewSummaryBar({ model }: { model: ReviewedHand }) {
           {pokerState.players.find((p) => p.playerId === record.payload.heroPlayerId)?.position && (
             <Chip>
               <PokerNotation>
-                {`${loc('Hero', 'Хиро', 'הירו')} ${pokerState.players.find((p) => p.playerId === record.payload.heroPlayerId)!.position}`}
+                {`${loc('Hero', 'Hero', 'הירו')} ${pokerState.players.find((p) => p.playerId === record.payload.heroPlayerId)!.position}`}
               </PokerNotation>
             </Chip>
           )}
-          <Chip>
-            <PokerNotation>
-              {`${formatStreetName(frameMeta.street)} · ${snap.decisions.length} ${loc('dec.', 'реш.', 'החל.')}`}
-            </PokerNotation>
-          </Chip>
-          <Chip>
-            <PokerNotation>
-              {`${loc('Pot', 'Банк', 'קופה')} ${formatAmount(pokerState.potMilliBb / 1000, unit)}`}
-            </PokerNotation>
-          </Chip>
           {luck.isAvailable && luck.handEvBb !== null && (
             <Chip>
               <PokerNotation>

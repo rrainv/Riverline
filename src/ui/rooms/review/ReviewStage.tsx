@@ -21,7 +21,7 @@ import { type ReviewedHand } from './reviewedHand';
 
 /** The table, replay controls and the street timeline. */
 export function ReviewStage({ model }: { model: ReviewedHand }) {
-  const { store, onOpenInEquity, onDrillDecision, onPlayAgain, record, snap, frameIndex, frameMeta, pokerState, currentDecision, selectedDecisionIdx, evalData, allowCardMotion, shortcuts, unit, historyExpanded, setHistoryExpanded, equityOverlayOpen, setEquityOverlayOpen, retryEnabled, setRetryEnabled, opponentEye, setOpponentEye, historyGroups, activeMotion, feltSeats, feltBoard, showdownResultText, currentStreetSummary, currentPotText, hasAnyHiddenVillainNow, verdictGated, streetTimelineNodes, maxTimelinePotMilliBb, inflectionStreet, canSolveCurrentStreet, handleSolveCurrentStreet } = model;
+  const { store, onOpenInEquity, onDrillDecision, onPlayAgain, record, snap, frameIndex, frameMeta, pokerState, currentDecision, selectedDecisionIdx, evalData, allowCardMotion, shortcuts, unit, historyExpanded, setHistoryExpanded, equityOverlayOpen, setEquityOverlayOpen, retryEnabled, setRetryEnabled, opponentEye, setOpponentEye, historyGroups, activeMotion, feltSeats, feltBoard, showdownResultText, currentStreetSummary, currentPotText, verdictGated, streetTimelineNodes, maxTimelinePotMilliBb, inflectionStreet, canSolveCurrentStreet, handleSolveCurrentStreet } = model;
   return (
     <>
         <div className={styles.stageCol}>
@@ -83,9 +83,9 @@ export function ReviewStage({ model }: { model: ReviewedHand }) {
                   })}
                 </span>
                 <span className={styles.stageMetaDivider} aria-hidden="true" />
-                <PokerNotation>
-                  {currentStreetSummary && currentStreetSummary.spr !== null ? (
-                    <PokerTerm term="spr">
+                {currentStreetSummary && currentStreetSummary.spr !== null ? (
+                  <PokerTerm term="spr">
+                    <PokerNotation>
                       {t('review.replay.potSpr', {
                         pot: currentPotText,
                         spr: formatNumber(currentStreetSummary.spr, {
@@ -93,11 +93,11 @@ export function ReviewStage({ model }: { model: ReviewedHand }) {
                           maximumFractionDigits: 1,
                         }),
                       })}
-                    </PokerTerm>
-                  ) : (
-                    t('review.replay.potOnly', { pot: currentPotText })
-                  )}
-                </PokerNotation>
+                    </PokerNotation>
+                  </PokerTerm>
+                ) : (
+                  <PokerNotation>{t('review.replay.potOnly', { pot: currentPotText })}</PokerNotation>
+                )}
               </div>
 
               {canSolveCurrentStreet && (
@@ -117,9 +117,9 @@ export function ReviewStage({ model }: { model: ReviewedHand }) {
                       />
                     </svg>
                     {loc(
-                      'Solve this street in DCFR',
-                      'Решить этот стрит в DCFR',
-                      'פתור רחוב זה ב-DCFR',
+                      'Open in the solver',
+                      'Открыть в солвере',
+                      'פתח בסולבר',
                     )}
                   </Button>
                 </div>
@@ -282,10 +282,6 @@ export function ReviewStage({ model }: { model: ReviewedHand }) {
                 )}
               </div>
             </div>
-
-            {hasAnyHiddenVillainNow && (
-              <p className={styles.noticeBanner}>{t('review.replay.hiddenNotice')}</p>
-            )}
 
             {opponentEye && (
               <p className={styles.noticeBanner}>

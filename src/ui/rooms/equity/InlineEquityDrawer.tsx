@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { matchesShortcutEvent, shortcutsSignal } from '../../../domain/appearance';
 import { getSharedEquityStore } from '../../../domain/equity';
-import { COUNTERFACTUAL_RANGE_TEMPLATES } from '../../../domain/review';
+import { assumedRangeText } from '../../../domain/review';
 import { navigateTo } from '../../../domain/shellState';
 import { buildRangeMatrixMask, parsePlayerHandInput } from '../../../domain/shorthand';
 import {
@@ -43,6 +43,8 @@ export interface InlineEquityDrawerProps {
   readonly baseBoard: readonly string[];
   readonly revealedVillainCards?: readonly [string, string] | null;
   readonly villainLabel?: string;
+  /** The opponent's range when their play is known; otherwise what that kind of player holds. */
+  readonly rangeTextFor?: (id: 'tight' | 'standard' | 'loose') => string;
   readonly defaultSource: InlineEquitySourceId;
   readonly lockedMessage?: string;
   readonly priceFacts?: InlineEquityPriceInput | null;
@@ -72,6 +74,7 @@ export function InlineEquityDrawer({
   baseBoard,
   revealedVillainCards = null,
   villainLabel,
+  rangeTextFor = assumedRangeText,
   defaultSource,
   lockedMessage,
   priceFacts = null,
@@ -162,7 +165,7 @@ export function InlineEquityDrawer({
   const trimmedCustomRange = debouncedCustomRange.trim();
   const rangeTemplate =
     resolvedSource === 'tight' || resolvedSource === 'standard' || resolvedSource === 'loose'
-      ? COUNTERFACTUAL_RANGE_TEMPLATES[resolvedSource]
+      ? rangeTextFor(resolvedSource)
       : resolvedSource === 'custom'
         ? trimmedCustomRange || 'top 20%'
         : null;

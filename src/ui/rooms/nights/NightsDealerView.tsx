@@ -921,8 +921,8 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
             {[
               { label: '2× BB', val: bbAmt * 2 },
               { label: '3× BB', val: bbAmt * 3 },
-              { label: '½ Pot', val: Math.max(bbAmt, Math.round(pot * 0.5)) },
-              { label: 'Pot', val: Math.max(bbAmt, Math.round(pot)) },
+              { label: loc('½ pot', '½ банка', '½ קופה'), val: Math.max(bbAmt, Math.round(pot * 0.5)) },
+              { label: loc('Pot', 'Банк', 'קופה'), val: Math.max(bbAmt, Math.round(pot)) },
             ].map((preset) => (
               <ChipButton
                 key={preset.label}

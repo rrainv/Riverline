@@ -4,6 +4,7 @@
 //! active solved session for microsecond node inspection.
 
 use crate::onnx_slot::{default_onnx_status, OnnxSlotStatus, TractTurnOracle};
+use crate::solve_progress::{Estimator, ProgressSlot, SolveProgress};
 use crate::request_guard::{
     fingerprint_river, fingerprint_turn, validate_flop, validate_pushfold_request, validate_river,
     validate_runouts_request, validate_turn,
@@ -43,9 +44,11 @@ pub struct NativeSolverState {
     turn_lru: Mutex<VecDeque<CachedTurnEntry>>,
     /// One flag per running solve; a cancel request sets all of them.
     cancel_flags: Mutex<Vec<Arc<AtomicBool>>>,
+    progress: Arc<ProgressSlot>,
 }
 
-/// Registers a fresh cancel flag for one solve and removes it when dropped (also on early return).
+/// Registers a fresh cancel flag for one solve and removes it when dropped (also on early return),
+/// clearing the progress shown once no solve is left.
 pub struct SolveToken<'a> {
     state: &'a NativeSolverState,
     pub flag: Arc<AtomicBool>,
@@ -55,6 +58,9 @@ impl Drop for SolveToken<'_> {
     fn drop(&mut self) {
         if let Ok(mut flags) = self.state.cancel_flags.lock() {
             flags.retain(|f| !Arc::ptr_eq(f, &self.flag));
+            if flags.is_empty() {
+                self.state.progress.set(None);
+            }
         }
     }
 }
@@ -87,6 +93,7 @@ impl Default for NativeSolverState {
             river_lru: Mutex::new(VecDeque::with_capacity(SOLVER_LRU_CAPACITY)),
             turn_lru: Mutex::new(VecDeque::with_capacity(SOLVER_LRU_CAPACITY)),
             cancel_flags: Mutex::new(Vec::new()),
+            progress: Arc::default(),
         }
     }
 }
@@ -184,6 +191,11 @@ pub fn get_native_capabilities(
         loaded_onnx_model: loaded,
         app_version: app.package_info().version.to_string(),
     }
+}
+
+#[tauri::command]
+pub fn native_solve_progress(state: State<'_, NativeSolverState>) -> Option<SolveProgress> {
+    state.progress.read()
 }
 
 #[tauri::command]
@@ -423,6 +435,23 @@ pub fn inspect_native_turn_node(
     }
 }
 
+/// Value in bb of each action at a turn decision, action times hand; a hand with no value is null.
+#[tauri::command]
+pub async fn inspect_native_turn_node_evs(
+    node_id: usize,
+    state: State<'_, NativeSolverState>,
+) -> Result<Option<Vec<f64>>, String> {
+    let core = state
+        .active_turn
+        .lock()
+        .map_err(|_| "Native solver state lock poisoned".to_string())?
+        .clone();
+    let Some(core) = core else { return Ok(None) };
+    tauri::async_runtime::spawn_blocking(move || Some(core.action_evs_for_node(node_id)))
+        .await
+        .map_err(|e| format!("Reading the turn solve failed: {e}"))
+}
+
 #[tauri::command]
 pub async fn solve_turn_native(
     app: tauri::AppHandle,
@@ -448,6 +477,7 @@ pub async fn solve_turn_native(
     let token = state.begin_solve();
     let cancel = Arc::clone(&token.flag);
     let app_for_events = app.clone();
+    let progress = Arc::clone(&state.progress);
 
     let (core, response) = tauri::async_runtime::spawn_blocking(move || {
         let t0 = Instant::now();
@@ -508,6 +538,8 @@ pub async fn solve_turn_native(
         // Exploitability is measured every 25 iterations; the final one is measured once, after the loop.
         let check_every = 25u32;
         let mut stop_reason = "max_iterations".to_string();
+        let mut estimate = Estimator::new(max_iter, request.target_exploitability_pct);
+        progress.set(Some(SolveProgress::default()));
 
         while core.iteration() < max_iter {
             if cancel.load(Ordering::Relaxed) {
@@ -526,6 +558,10 @@ pub async fn solve_turn_native(
             } else {
                 None
             };
+            if let Some(pct) = expl_pct {
+                estimate.record_check(iter_now, pct);
+            }
+            progress.set(Some(estimate.update(iter_now, t0.elapsed().as_secs_f64())));
 
             let _ = app_for_events.emit(
                 "solver-progress",
@@ -782,6 +818,7 @@ pub async fn solve_flop_neural_native(
 
     let token = state.begin_solve();
     let cancel = Arc::clone(&token.flag);
+    let progress = Arc::clone(&state.progress);
 
     let (core, resp) = tauri::async_runtime::spawn_blocking(move || -> Result<(FlopNeuralSolverCore, NativeFlopNeuralSolveResponse), String> {
         let t0 = Instant::now();
@@ -823,7 +860,23 @@ pub async fn solve_flop_neural_native(
             solver.set_rake_supported(!meta.rake_free);
         }
         let wanted = request.iterations.max(1);
-        let done = solver.step_iterations_cancellable(wanted, oracle.as_ref(), &cancel)?;
+        // In short runs so the screen can follow along; the passes are the same as one long run.
+        let mut done = 0u32;
+        progress.set(Some(SolveProgress::default()));
+        while done < wanted && !cancel.load(Ordering::Relaxed) {
+            let step = (wanted - done).min(2);
+            done += solver.step_iterations_cancellable(step, oracle.as_ref(), &cancel)?;
+            let fraction = done as f64 / wanted as f64;
+            let elapsed = t0.elapsed().as_secs_f64();
+            progress.set(Some(SolveProgress {
+                fraction,
+                seconds_left: (done >= 8).then(|| elapsed / done as f64 * (wanted - done) as f64),
+            }));
+        }
+        // A given-up solve is thrown away, so only a finished one is worth pricing.
+        if done >= wanted {
+            solver.evaluate_average(oracle.as_ref())?;
+        }
         let root_avg_strategy = solver.avg_strategy_for_node(0);
         let root_ev = solver.root_ev_bb();
         let oop_range_equity = solver.range_equity_oop();
@@ -891,6 +944,19 @@ pub fn inspect_native_flop_node(
             Ok(Some(core.avg_strategy_for_node(node_id)))
         }
     }
+}
+
+/// Value in bb of each action at a flop decision, action times hand; a hand with no value is null.
+#[tauri::command]
+pub fn inspect_native_flop_node_evs(
+    node_id: usize,
+    state: State<'_, NativeSolverState>,
+) -> Result<Option<Vec<f64>>, String> {
+    let guard = state
+        .active_flop
+        .lock()
+        .map_err(|_| "Native flop solver lock poisoned".to_string())?;
+    Ok(guard.as_ref().and_then(|core| core.action_values_for_node(node_id)).map(<[f64]>::to_vec))
 }
 
 #[derive(Debug, Deserialize)]

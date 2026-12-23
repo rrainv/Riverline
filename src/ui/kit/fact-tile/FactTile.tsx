@@ -143,7 +143,7 @@ export function FactTile({
       {(tier !== undefined || note !== undefined) && (
         <div className={styles.meta}>
           {tier !== undefined && <TierBadge tier={tier} />}
-          {note !== undefined && <span className={styles.note}>{note}</span>}
+          {note !== undefined && <span className={styles.note}>{typeof note === 'string' ? <PokerNotation>{note}</PokerNotation> : note}</span>}
         </div>
       )}
     </div>

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "abstraction": "golden_v2",
+  "featureLayout": "turn-v1-2711",
+  "rakeFree": false,
+  "trainedRakePctMax": 0.05999999865889549,
+  "trainedRakeCapBbMax": 5.0,
+  "arch": "split",
+  "trainedSprMin": 0.07142857142857142,
+  "trainedSprMax": 25.0,
+  "trainedPotMin": 4.0,
+  "trainedPotMax": 120.0,
+  "trainSpots": 160000,
+  "labelIters": 150,
+  "valWMaePct": 2.130476474761963,
+  "oodThreshold": 73.81703169425654,
+  "oodOutput": true,
+  "zeroSum": "valid_opp",
+  "exporter": "export_split_onnx 1",
+  "distilledFrom": "teacher.pt",
+  "int8Variant": "split",
+  "exportValidation": {
+    "spots": 96,
+    "w_mae_pct": 2.130476474761963
+  },
+  "solverVersion": 2
+}

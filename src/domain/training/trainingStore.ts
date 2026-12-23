@@ -1488,6 +1488,8 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
     },
 
     retryMissedSpot() {
+      // More spots may have come due since the app started.
+      missedDrillQueueSignal.value = getDueRevisitItems(persistedRevisitQueue).map((item) => item.exercise);
       const queue = missedDrillQueueSignal.value;
       const target = queue[0];
       if (!target) return;

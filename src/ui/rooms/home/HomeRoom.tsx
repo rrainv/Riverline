@@ -1,3 +1,4 @@
+import type { ExternalSolverSpotInput } from '../../../domain/solver/solverStore';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
 import type {
@@ -10,25 +11,40 @@ import type { StrategyFamilyId, StrategySpotRowId } from '../../../engine-api';
 import { formatNumber, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
+import { HeatGrid } from '../../kit/heat-grid/HeatGrid';
 import { Chip } from '../../kit/chip/Chip';
 import { Lamp, type LampMood } from '../../kit/lamp/Lamp';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
+import { DailySpot } from './DailySpot';
 import { HomeModeTiles } from './HomeModeTiles';
 import styles from './HomeRoom.module.css';
+
+const PLAN_MARK = { set: '✓', in_progress: '…', conflict: '!', not_asked: '+', cannot_happen: '' } as const;
+const PLAN_TONE = {
+  set: 'okHigh',
+  in_progress: 'okLow',
+  conflict: 'overLow',
+  not_asked: 'neutral',
+  cannot_happen: 'struck',
+} as const;
 
 export interface HomeRoomProps {
   readonly store: HomeStore;
   readonly onOpenTraining: (
-    mode: 'hub' | 'sandbox' | 'gauntlet' | 'solver_table' | 'quick_drill' | 'duel' | 'leak_lab' | 'pokerdle',
+    mode: 'hub' | 'sandbox' | 'gauntlet' | 'solver_table' | 'quick_drill' | 'duel' | 'leak_lab' | 'pokerdle' | 'revisit',
     leak?: { readonly position: string; readonly familyId: StrategyFamilyId },
   ) => void;
   readonly onOpenStrategy: (
     view: 'playbook' | 'spotMap' | 'builder' | 'leakMap' | 'postflopLab',
     spot?: { readonly rowId: StrategySpotRowId; readonly position: string; readonly leakCellKey?: string },
   ) => void;
+  /** Opens the solver with this spot filled in. */
+  readonly onSolveSpot: (spot: ExternalSolverSpotInput) => void;
   readonly onOpenReview: (handObjectId?: string, filterTag?: SavedObjectTagId) => void;
+  /** Opens the saved hands and starts comparing them with the baseline. */
+  readonly onCheckHands: () => void;
   readonly onOpenHandRecorder: () => void;
   readonly onOpenEquity: (
     matchupId?: string,
@@ -112,92 +128,6 @@ function getEasterEggNickname(c0: string, c1: string): string | null {
   }
 }
 
-interface HomeWarmupSpot {
-  readonly id: string;
-  /** Matchup and pot, shown beside the cards. */
-  readonly spotLabel: string;
-  readonly hero: readonly [string, string];
-  readonly board: readonly [string, string, string];
-  readonly options: readonly { readonly label: string; readonly pct: number }[];
-  readonly bestIdx: number;
-  readonly verdict: string;
-}
-
-const HOME_WARMUP_SPOTS: readonly HomeWarmupSpot[] = [
-  {
-    id: 'k72r',
-    spotLabel: 'BTN vs BB · 6.5 bb',
-    hero: ['Ah', 'Qd'],
-    board: ['Ks', '7d', '2c'],
-    options: [
-      { label: 'Check', pct: 22 },
-      { label: 'Bet 33%', pct: 74 },
-      { label: 'Bet 75%', pct: 4 },
-    ],
-    bestIdx: 1,
-    verdict: 'k72r',
-  },
-  {
-    id: '986tt',
-    spotLabel: 'BTN vs BB · 6.5 bb',
-    hero: ['As', 'Kd'],
-    board: ['9h', '8h', '6c'],
-    options: [
-      { label: 'Check', pct: 79 },
-      { label: 'Bet 33%', pct: 16 },
-      { label: 'Bet 75%', pct: 5 },
-    ],
-    bestIdx: 0,
-    verdict: '986tt',
-  },
-  {
-    id: 'a72r',
-    spotLabel: 'CO vs BB · 7 bb',
-    hero: ['Qc', 'Jc'],
-    board: ['Ad', '7s', '2h'],
-    options: [
-      { label: 'Check', pct: 28 },
-      { label: 'Bet 33%', pct: 68 },
-      { label: 'Bet 75%', pct: 4 },
-    ],
-    bestIdx: 1,
-    verdict: 'a72r',
-  },
-  {
-    id: 'q94r',
-    spotLabel: '3BP IP · 22 bb (SPR 2)',
-    hero: ['As', 'Qs'],
-    board: ['Qh', '9d', '4s'],
-    options: [
-      { label: 'Check', pct: 18 },
-      { label: 'Bet 33%', pct: 64 },
-      { label: 'Bet 75%', pct: 18 },
-    ],
-    bestIdx: 1,
-    verdict: 'q94r',
-  },
-];
-
-function getWarmupVerdict(id: string): string {
-  switch (id) {
-    case 'k72r':
-      return t('home.warmup.verdict.k72r');
-    case '986tt':
-      return t('home.warmup.verdict.986tt');
-    case 'a72r':
-      return t('home.warmup.verdict.a72r');
-    default:
-      return t('home.warmup.verdict.q94r');
-  }
-}
-
-function getWarmupOptionLabel(label: string): string {
-  if (label === 'Check') return t('home.warmup.option.check');
-  if (label === 'Bet 33%') return t('home.warmup.option.bet33');
-  if (label === 'Bet 75%') return t('home.warmup.option.bet75');
-  return label;
-}
-
 function formatSignedDelta(delta: number): string {
   return delta > 0 ? `+${delta}` : String(delta);
 }
@@ -235,7 +165,9 @@ export function HomeRoom({
   store,
   onOpenTraining,
   onOpenStrategy,
+  onSolveSpot,
   onOpenReview,
+  onCheckHands,
   onOpenHandRecorder,
   onOpenEquity,
   onOpenNights,
@@ -246,10 +178,6 @@ export function HomeRoom({
   const [fidgetCards, setFidgetCards] = useState<readonly [string, string]>(['Ah', 'Kh']);
   const [fidgetDealTick, setFidgetDealTick] = useState(0);
   const lastFidgetAtRef = useRef(0);
-  const [warmupIdx, setWarmupIdx] = useState(
-    () => Math.floor(Date.now() / 86_400_000) % HOME_WARMUP_SPOTS.length,
-  );
-  const [warmupChoice, setWarmupChoice] = useState<number | null>(null);
 
   const triggerCardFidget = () => {
     const now = Date.now();
@@ -260,8 +188,6 @@ export function HomeRoom({
   };
 
   const easterEgg = getEasterEggNickname(fidgetCards[0], fidgetCards[1]);
-  const activeWarmup = HOME_WARMUP_SPOTS[warmupIdx % HOME_WARMUP_SPOTS.length]!;
-
 
   const prefs = appearanceSignal.value;
   const loading = store.loadingSignal.value;
@@ -304,6 +230,12 @@ export function HomeRoom({
         break;
       case 'quick_drill':
         onOpenTraining('quick_drill');
+        break;
+      case 'revisit_due':
+        onOpenTraining('revisit');
+        break;
+      case 'check_hands':
+        onCheckHands();
         break;
       case 'record_hand':
         onOpenHandRecorder();
@@ -366,8 +298,20 @@ export function HomeRoom({
           title: tNodes('home.steps.reviewHand.title', {
             hand: <PokerNotation>{step.titleText ?? ''}</PokerNotation>,
           }),
-          reason: t('home.steps.reviewHand.reason'),
+          reason: t(step.marked ? 'home.steps.reviewHand.reason' : 'home.steps.reviewHand.reasonLatest'),
           cta: t('home.steps.reviewHand.cta'),
+        };
+      case 'revisit_due':
+        return {
+          title: t('home.steps.revisit.title', { count: step.dueCount ?? 0 }),
+          reason: t('home.steps.revisit.reason'),
+          cta: t('home.steps.revisit.cta'),
+        };
+      case 'check_hands':
+        return {
+          title: t('home.steps.checkHands.title', { count: step.handCount ?? 0 }),
+          reason: t('home.steps.checkHands.reason'),
+          cta: t('home.steps.checkHands.cta'),
         };
       case 'quick_drill':
       default:
@@ -422,7 +366,7 @@ export function HomeRoom({
             {prefs.showLamp && (
               <div className={styles.lampStage}>
                 <Lamp
-                  size={tallScreen ? 128 : 72}
+                  size={tallScreen ? 72 : 44}
                   mood={lampMood}
                   onWake={() => setLampWoken(true)}
                 />
@@ -442,185 +386,15 @@ export function HomeRoom({
             </div>
           </section>
 
-          <div className={styles.wingGrow}>
-          <Panel
-            tourAnchor="home-warmup"
-            fullHeight
-            label={t('home.warmup.heading')}
-            title={
-              <span className={styles.warmupSpotPill} dir="ltr">
-                <PokerNotation>{activeWarmup.spotLabel}</PokerNotation>
-              </span>
-            }
-          >
-            <div className={styles.warmupBody}>
-              <div
-                className={styles.spotFelt}
-                role="img"
-                aria-label={t('home.warmup.feltAria', {
-                  hero: activeWarmup.hero.join(' '),
-                  board: activeWarmup.board.join(' '),
-                })}
-              >
-                <div className={styles.spotCards} dir="ltr">
-                  {(['board', 'hero'] as const).map((row) => (
-                    <span key={row} className={styles.spotGroup}>
-                      <span className={styles.spotCardRow}>
-                        {activeWarmup[row].map((card) => (
-                          <PlayingCard key={card} card={card} size="large" />
-                        ))}
-                      </span>
-                      <span className={styles.spotCaption}>
-                        {t(row === 'hero' ? 'home.warmup.you' : 'home.warmup.board')}
-                      </span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-                  <div className={styles.warmupBtns}>
-                    {activeWarmup.options.map((opt, idx) => {
-                      const picked = warmupChoice === idx;
-                      const isBest = warmupChoice !== null && idx === activeWarmup.bestIdx;
-                      return (
-                        <button
-                          key={opt.label}
-                          type="button"
-                          className={
-                            isBest
-                              ? `${styles.warmupBtn} ${styles.warmupBtnBest}`
-                              : picked
-                                ? `${styles.warmupBtn} ${styles.warmupBtnPicked}`
-                                : styles.warmupBtn
-                          }
-                          onClick={() => setWarmupChoice(idx)}
-                        >
-                          <span>{getWarmupOptionLabel(opt.label)}</span>
-                          {warmupChoice !== null && (
-                            <span className={styles.warmupPct} dir="ltr">{`${opt.pct}%`}</span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {warmupChoice === null ? (
-                    <p className={styles.warmupVerdictText}>{t('home.warmup.prompt')}</p>
-                  ) : (
-                    <div className={styles.warmupVerdictRow}>
-                      <p className={styles.warmupVerdictText}>{getWarmupVerdict(activeWarmup.verdict)}</p>
-                      <div className={styles.warmupVerdictActions}>
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            setWarmupIdx((i) => (i + 1) % HOME_WARMUP_SPOTS.length);
-                            setWarmupChoice(null);
-                          }}
-                        >
-                          {t('home.warmup.next')}
-                        </Button>
-                        <Button variant="secondary" onClick={() => onOpenTraining('pokerdle')}>
-                          {t('home.warmup.pokerdle')}
-                        </Button>
-                        <Button variant="secondary" onClick={() => onOpenStrategy('postflopLab')}>
-                          {t('home.warmup.inspect')}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-            </div>
-          </Panel>
-          </div>
-
-          {(loading || weekly.hasAnyActivity) && (
-          <Panel loading={loading}>
-            <div className={styles.weekHeaderRow}>
-              <div className={styles.weekHeadLeft}>
-                <span className={styles.eyebrow}>{t('home.week.heading')}</span>
-                {momentum.totalXp > 0 && (
-                  <span className={styles.levelPill} dir="ltr">
-                    {`Lv.${formatNumber(momentum.level)}`}
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                className={styles.weekHeaderLink}
-                onClick={() => onOpenTraining('hub')}
-              >
-                <span>{t('home.week.openTraining')}</span>
-                <span aria-hidden="true">{arrow}</span>
-              </button>
-            </div>
-            <div className={styles.weekMetrics}>
-              <div className={styles.weekMetricItem}>
-                <b className={styles.weekMetricValue}>
-                  {formatNumber(weekly.sessionsCount, { maximumFractionDigits: 0 })}
-                </b>
-                <span className={styles.weekMetricLabel}>{t('home.week.sessions')}</span>
-              </div>
-              <div className={styles.weekMetricItem}>
-                <b className={styles.weekMetricValue}>
-                  {formatNumber(weekly.spotsCount, { maximumFractionDigits: 0 })}
-                </b>
-                <span className={styles.weekMetricLabel}>{t('home.week.spots')}</span>
-              </div>
-              <div className={styles.weekMetricItem}>
-                <b className={styles.weekMetricValue}>
-                  {formatNumber(weekly.handsRecordedCount, { maximumFractionDigits: 0 })}
-                </b>
-                <span className={styles.weekMetricLabel}>{t('home.week.hands')}</span>
-              </div>
-            </div>
-            {weekly.hasAnyActivity && (
-            <div className={styles.weekBars} role="list" aria-label={t('home.week.chartAria')}>
-              {weekly.days.map((day) => {
-                const dateObj = new Date(day.dateMs);
-                const shortDay = dayFormatter.format(dateObj);
-                const ariaDay = dayLongFormatter.format(dateObj);
-                return (
-                  <div
-                    key={day.dateKey}
-                    role="listitem"
-                    className={styles.weekDayCol}
-                    aria-label={t('home.week.dayAria', {
-                      day: ariaDay,
-                      spots: day.spotsCount,
-                      hands: day.handsCount,
-                    })}
-                  >
-                    <div className={styles.weekBarTrack} aria-hidden="true">
-                      {day.heightPct > 0 ? (
-                        <span
-                          className={styles.weekBarFill}
-                          style={{ transform: `scaleY(${day.heightPct / 100})` }}
-                        />
-                      ) : (
-                        <span className={styles.weekBarEmpty} />
-                      )}
-                    </div>
-                    <span className={styles.weekDayLabel}>{shortDay}</span>
-                  </div>
-                );
-              })}
-            </div>
-            )}
-            {!weekly.hasAnyActivity && (
-              <p className={styles.weekEmptyNote}>{t('home.week.empty')}</p>
-            )}
-          </Panel>
-          )}
-        </div>
-
-        <div className={styles.centerCol}>
-          <div className={styles.doors}>
-            {/* Door 1: Play now. Needs no recorded hands. */}
+              {/* Door 1: Play now. Needs no recorded hands. */}
             <Panel label={t('home.door.play.label')} title={t('home.door.play.title')} tourAnchor="home-play" fullHeight>
               <div className={styles.doorBody}>
-                <p className={styles.doorReason}>{t('home.door.play.reason')}</p>
+                <p className={cx(styles.doorReason, styles.playReason)}>{t('home.door.play.reason')}</p>
                 <button
                   type="button"
                   className={styles.heroFeltOval}
                   data-tour="home-felt"
-                  onClick={() => onOpenTraining('solver_table')}
+                  onClick={() => onOpenTraining('duel')}
                   onFocus={triggerCardFidget}
                   onMouseEnter={triggerCardFidget}
                   aria-label={t('home.door.play.feltAria')}
@@ -644,12 +418,12 @@ export function HomeRoom({
                 <div className={styles.doorActions}>
                   <Button
                     variant={handsHavePrimary ? 'secondary' : 'primary'}
-                    onClick={() => onOpenTraining('solver_table')}
+                    onClick={() => onOpenTraining('duel')}
                   >
                     {t('home.door.play.dealCta')}
                   </Button>
-                  <Button variant="secondary" onClick={() => onOpenTraining('duel')}>
-                    {t('training.hub.seat.duelTitle')}
+                  <Button variant="secondary" onClick={() => onOpenTraining('solver_table')}>
+                    {t('training.rail.solverTable')}
                   </Button>
                   <Button variant="secondary" onClick={() => onOpenTraining('sandbox')}>
                     {t('training.rail.sandbox')}
@@ -661,7 +435,17 @@ export function HomeRoom({
                 </button>
               </div>
             </Panel>
+        </div>
 
+        <div className={styles.stageCol}>
+          <DailySpot
+            onOpenPokerdle={() => onOpenTraining('pokerdle')}
+            onSolve={onSolveSpot}
+          />
+        </div>
+
+        <div className={styles.wingCol}>
+          <div className={styles.wingGrow}>
             {/* Door 2: Your hands. Record, review, drill. */}
             <Panel
               tourAnchor="home-hands"
@@ -669,7 +453,7 @@ export function HomeRoom({
               label={t('home.door.hands.label')}
               title={primaryStepContent ? primaryStepContent.title : t('home.firstVisit.title')}
             >
-              <div className={cx(styles.doorBody, styles.doorBodySpread)}>
+              <div className={cx(styles.doorBody, styles.doorBodyStack)}>
                 <div className={styles.doorHead}>
                 <p className={styles.doorReason}>
                   {primaryStepContent ? primaryStepContent.reason : t('home.door.hands.firstReason')}
@@ -704,7 +488,7 @@ export function HomeRoom({
                 </div>
                 </div>
 
-                {visitState === 'first_visit' && (
+                {(visitState === 'first_visit' || (moreSteps.length === 0 && recentHands.length === 0)) && (
                   <PanelSection label={t('home.door.hands.howHeading')}>
                     <ol className={styles.howList}>
                       {(['how1', 'how2', 'how3'] as const).map((id, index) => (
@@ -808,7 +592,7 @@ export function HomeRoom({
                   </PanelSection>
                 )}
 
-                {visitState !== 'first_visit' && spotMap.totalValidSpotsCount > 0 && (
+                {spotMap.totalValidSpotsCount > 0 && (
                   <div className={styles.handsExtra}>
                     <PanelSection label={t('home.door.hands.plan')}>
                       <div className={styles.planRow}>
@@ -826,14 +610,27 @@ export function HomeRoom({
                           <span>{`${t('home.door.hands.planOpen')} ${arrow}`}</span>
                         </button>
                       </div>
-                      <div className={styles.planTrack} aria-hidden="true">
-                        <span
-                          className={styles.planFill}
-                          style={{
-                            transform: `scaleX(${Math.min(1, spotMap.setSpotsCount / spotMap.totalValidSpotsCount)})`,
-                          }}
-                        />
-                      </div>
+                      <HeatGrid
+                        variant="leakMap"
+                        compact
+                        ariaLabel={t('home.door.hands.plan')}
+                        columnHeaders={spotMap.positions}
+                        rows={spotMap.rows.map((row) => ({
+                          id: row.rowId,
+                          label: t(`strategy.spotMap.row.${row.rowId}`),
+                          cells: row.cells.map((cell) => ({
+                            id: `${cell.rowId}:${cell.position}`,
+                            label: PLAN_MARK[cell.state],
+                            tone: PLAN_TONE[cell.state],
+                            disabled: cell.state === 'cannot_happen',
+                            ariaLabel: `${t(`strategy.spotMap.row.${cell.rowId}`)} ${cell.position}`,
+                          })),
+                        }))}
+                        onActivateCell={(picked) => {
+                          const cell = spotMap.rows.flatMap((r) => r.cells).find((c) => `${c.rowId}:${c.position}` === picked.id);
+                          if (cell) onOpenStrategy('builder', { rowId: cell.rowId, position: cell.position });
+                        }}
+                      />
                     </PanelSection>
                   </div>
                 )}
@@ -870,12 +667,92 @@ export function HomeRoom({
                   </div>
                 )}
 
-                <button type="button" className={styles.doorLink} onClick={() => onOpenReview()}>
+                <button type="button" className={cx(styles.doorLink, styles.doorFoot)} onClick={() => onOpenReview()}>
                   <span>{`${t('home.door.hands.all')} ${arrow}`}</span>
                 </button>
               </div>
             </Panel>
           </div>
+
+          {(loading || weekly.hasAnyActivity) && (
+          <Panel loading={loading}>
+            <div className={styles.weekHeaderRow}>
+              <div className={styles.weekHeadLeft}>
+                <span className={styles.eyebrow}>{t('home.week.heading')}</span>
+                {momentum.totalXp > 0 && (
+                  <span className={styles.levelPill} dir="ltr">
+                    {`Lv.${formatNumber(momentum.level)}`}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className={styles.weekHeaderLink}
+                onClick={() => onOpenTraining('hub')}
+              >
+                <span>{t('home.week.openTraining')}</span>
+                <span aria-hidden="true">{arrow}</span>
+              </button>
+            </div>
+            <div className={styles.weekMetrics}>
+              <div className={styles.weekMetricItem}>
+                <b className={styles.weekMetricValue}>
+                  {formatNumber(weekly.sessionsCount, { maximumFractionDigits: 0 })}
+                </b>
+                <span className={styles.weekMetricLabel}>{t('home.week.sessions')}</span>
+              </div>
+              <div className={styles.weekMetricItem}>
+                <b className={styles.weekMetricValue}>
+                  {formatNumber(weekly.spotsCount, { maximumFractionDigits: 0 })}
+                </b>
+                <span className={styles.weekMetricLabel}>{t('home.week.spots')}</span>
+              </div>
+              <div className={styles.weekMetricItem}>
+                <b className={styles.weekMetricValue}>
+                  {formatNumber(weekly.handsRecordedCount, { maximumFractionDigits: 0 })}
+                </b>
+                <span className={styles.weekMetricLabel}>{t('home.week.hands')}</span>
+              </div>
+            </div>
+            {weekly.hasAnyActivity && (
+            <div className={styles.weekBars} role="list" aria-label={t('home.week.chartAria')}>
+              {weekly.days.map((day) => {
+                const dateObj = new Date(day.dateMs);
+                const shortDay = dayFormatter.format(dateObj);
+                const ariaDay = dayLongFormatter.format(dateObj);
+                return (
+                  <div
+                    key={day.dateKey}
+                    role="listitem"
+                    className={styles.weekDayCol}
+                    aria-label={t('home.week.dayAria', {
+                      day: ariaDay,
+                      spots: day.spotsCount,
+                      hands: day.handsCount,
+                    })}
+                  >
+                    <div className={styles.weekBarTrack} aria-hidden="true">
+                      {day.heightPct > 0 ? (
+                        <span
+                          className={styles.weekBarFill}
+                          style={{ transform: `scaleY(${day.heightPct / 100})` }}
+                        />
+                      ) : (
+                        <span className={styles.weekBarEmpty} />
+                      )}
+                    </div>
+                    <span className={styles.weekDayLabel}>{shortDay}</span>
+                  </div>
+                );
+              })}
+            </div>
+            )}
+            {!weekly.hasAnyActivity && (
+              <p className={styles.weekEmptyNote}>{t('home.week.empty')}</p>
+            )}
+          </Panel>
+          )}
+        </div>
 
           <HomeModeTiles
             onOpenSolver={() => onOpenStrategy('postflopLab')}
@@ -884,7 +761,6 @@ export function HomeRoom({
             onOpenGauntlet={() => onOpenTraining('gauntlet')}
             onOpenRecorder={onOpenHandRecorder}
           />
-        </div>
       </div>
     </div>
   );

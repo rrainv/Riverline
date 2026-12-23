@@ -928,9 +928,9 @@
 
 /* Guided tours list: one quiet row per tour, the whole row starts it. */
 .guideList {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--sp-2);
 }
 
 .guideRow {

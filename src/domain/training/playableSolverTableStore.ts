@@ -34,6 +34,12 @@ export interface PlayableTableScenario {
   readonly bubbleFactor?: number;
 }
 
+/** What a river solve needs from a scenario. */
+export type RiverScenarioSpot = Pick<
+  PlayableTableScenario,
+  'id' | 'board' | 'oopClasses' | 'ipClasses' | 'potBb' | 'stackBb'
+>;
+
 export interface PlayableTableAnswer {
   readonly handIndex: number;
   readonly hand: SolverQuizHand;
@@ -135,8 +141,8 @@ function buildOpponentNodeLock(
   return { nodeId: facingNodeId, actionFrequencies: makeVec(0.08, 0.25, 0.67) };
 }
 
-function solveScenarioInspection(
-  scenario: PlayableTableScenario,
+export function solveScenarioInspection(
+  scenario: RiverScenarioSpot,
   opponent: PlayableTableOpponentId,
 ): SolvedNodeInspection {
   const oopMap = expandHandClassesToComboMap(scenario.oopClasses);

@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { StreetBaselineSection } from './StreetBaselineSection';
 
@@ -27,5 +27,23 @@ describe('the badge on a street baseline', () => {
     render(<StreetBaselineSection street="turn" state={state} handClass="AKo" onRun={() => {}} onCancel={() => {}} />, host);
     expect(host.textContent).not.toContain('Neural flop solve');
     expect(host.textContent).toContain('Exact solve, assumed ranges');
+  });
+});
+
+describe('while a street is solving', () => {
+  afterEach(() => {
+    delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  });
+
+  it('shows the share done and the time left reported by the desktop solver', async () => {
+    (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
+      invoke: async () => ({ fraction: 0.4, secondsLeft: 7.6 }),
+    };
+    const state: StreetBaselineState = { status: 'loading', phase: 'flop' };
+    render(<StreetBaselineSection street="turn" state={state} handClass="AKo" onRun={() => {}} onCancel={() => {}} />, host);
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('40'),
+    );
+    expect(host.textContent).toContain('Solving the flop… about 8 s left');
   });
 });

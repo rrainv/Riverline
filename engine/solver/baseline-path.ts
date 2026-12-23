@@ -83,7 +83,7 @@ export interface StreetActionOption {
   /** Street total in bb for bets, raises and all-ins; null for check, call and fold. */
   readonly amountBb: number | null;
   readonly freqPct: number;
-  /** Expected value of this action for the hand, in bb, when the solver reports it (turn and river). */
+  /** Expected value of this action for the hand, in bb, when the solver reports it. */
   readonly evBb?: number;
 }
 
@@ -91,10 +91,33 @@ export interface StreetBaselineVerdict {
   readonly options: readonly StreetActionOption[];
   readonly playedIndex: number;
   readonly playedPct: number;
-  /** Played action's EV minus the best action's EV (zero or negative), in bb, when EVs exist. */
+  /** What the played action gives up against the best one, in bb (zero or more), when EVs exist. */
   readonly evGapBb?: number;
   readonly band: BaselineBand;
   readonly sizeMatch: TreeWalkStep['sizeMatch'];
+}
+
+/** A difference below this is noise on any street. */
+const COST_FLOOR_BB = 0.1;
+const SOLVED_COST_FLOOR_POT_SHARE = 0.01;
+/**
+ * The flop network's action values are rough: against exact solves of ten flops they were off by 1.5%
+ * of the pot in the middle case and 11% in the worst tenth. Asking for this much cost and a rarely
+ * played action, 4% of the flagged actions were fine after all and 86% of the real errors were flagged.
+ */
+const FLOP_COST_FLOOR_POT_SHARE = 0.05;
+
+/** Whether what a decision gives up is larger than what the solve behind it can be off by. */
+export function costStandsOut(d: {
+  readonly street: 'flop' | 'turn' | 'river';
+  readonly band: BaselineBand;
+  readonly evGapBb?: number;
+  readonly potBb: number;
+}): boolean {
+  if (d.evGapBb === undefined) return false;
+  if (d.street === 'flop' && d.band !== 'far') return false;
+  const share = d.street === 'flop' ? FLOP_COST_FLOOR_POT_SHARE : SOLVED_COST_FLOOR_POT_SHARE;
+  return d.evGapBb >= Math.max(COST_FLOOR_BB, share * d.potBb);
 }
 
 /**
@@ -129,7 +152,7 @@ export function buildStreetBaselineVerdict(params: {
   const evs = options.map((o) => o.evBb).filter((v): v is number => v !== undefined);
   const playedEv = options[params.playedActionIndex]?.evBb;
   const evGapBb =
-    playedEv !== undefined && evs.length === options.length ? Math.min(0, playedEv - Math.max(...evs)) : undefined;
+    playedEv !== undefined && evs.length === options.length ? Math.max(0, Math.max(...evs) - playedEv) : undefined;
   const played = options[params.playedActionIndex];
   if (!played) return null;
   return {

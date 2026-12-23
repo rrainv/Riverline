@@ -61,10 +61,13 @@ describe('frequency-only verdicts', () => {
     expect(card(facts()).layer2Why).toBeNull();
   });
 
-  it('adds the EV difference only for a turn or river solve', () => {
+  it('puts a number on the difference only for a turn or river solve', () => {
     const solved = facts({ street: 'turn', evGapBb: 0.8 }, { source: 'street_solve' });
     expect(plain(card(solved).layer1Rule)).toContain("In the baseline's model that is worth about 0.8 bb less than its best option.");
     expect(plain(card(facts({ evGapBb: 0.8 })).layer1Rule)).not.toContain('worth about');
+    const flop = plain(card(facts({ street: 'flop', evGapBb: 0.8 }, { source: 'flop_model' })).layer1Rule);
+    expect(flop).toContain('clearly below its best option');
+    expect(flop).not.toContain('0.8');
   });
 
   it('says how sure it is, per source, in three languages with no mistake wording or dashes', () => {

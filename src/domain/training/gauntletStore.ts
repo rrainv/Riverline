@@ -182,7 +182,7 @@ export function buildGauntletRun(seed: number): readonly GauntletSpot[] {
     {
       index: 4,
       kind: 'river_catch',
-      tier: 'verified',
+      tier: 'estimated',
       handClass: 'QJs',
       board: riverSpot.board,
       promptKey: 'training.gauntlet.spot.riverPrompt',

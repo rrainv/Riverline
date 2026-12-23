@@ -40,7 +40,7 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  block-size: 64px;
+  block-size: clamp(56px, 8.4dvh, 64px);
   border-radius: var(--radius-s);
   border: 1px solid var(--line2);
   background: var(--well);
@@ -176,4 +176,24 @@
   margin: 0;
   font-size: var(--fs-small);
   color: var(--text2);
+}
+
+.play {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: var(--sp-7);
+  align-items: center;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-inline-size: 0;
+}
+
+@media (max-width: 900px) {
+  .play {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

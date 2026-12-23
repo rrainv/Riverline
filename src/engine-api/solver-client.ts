@@ -23,6 +23,8 @@ export interface SolverProgressSnapshot {
   readonly elapsedMs: number;
   readonly exploitabilityPctPot: number | null;
   readonly rootInspection: SolvedNodeInspection | null;
+  /** Only from the native solver, once it can tell. */
+  readonly secondsLeft?: number | null;
 }
 
 export interface SolverCompletionResult {
@@ -40,9 +42,16 @@ export interface SolverCompletionResult {
   readonly samplingMode?: RiverSamplingMode | 'custom_subset';
   readonly riverRunouts?: readonly TurnRiverRunoutImpact[];
   readonly usedNeuralLeaf?: boolean;
+  /** Which solve of a shared client this was; see `latestSolveId`. */
+  readonly solveId?: number;
 }
 
 export interface SolverClient {
+  /**
+   * The solve `inspectNode` and `getConditionedRiverSpot` answer for. A client keeps only its latest
+   * solve and rooms share one client, so compare it with the `solveId` you were given before asking.
+   */
+  latestSolveId?(): number;
   startFlopSolve(
     spec: FlopSubgameSpec,
     options?: {
@@ -311,10 +320,38 @@ function createWebSolverClient(): SolverClient {
 }
 
 let sharedSolverClient: SolverClient | null = null;
+let sharedSolvesRunning = 0;
+
+/** True while any caller has a solve running on the shared client. */
+export function isSharedSolverBusy(): boolean {
+  return sharedSolvesRunning > 0;
+}
+
+/** Counts solves in flight, so work done ahead of time never takes the solver from someone. */
+function countingSolves(client: SolverClient): SolverClient {
+  let latest = 0;
+  const counted = <A extends unknown[]>(run: (...args: A) => Promise<SolverCompletionResult>) =>
+    async (...args: A): Promise<SolverCompletionResult> => {
+      sharedSolvesRunning += 1;
+      const solveId = ++latest;
+      try {
+        return { ...(await run(...args)), solveId };
+      } finally {
+        sharedSolvesRunning -= 1;
+      }
+    };
+  return {
+    ...client,
+    latestSolveId: () => latest,
+    startFlopSolve: counted(client.startFlopSolve.bind(client)),
+    startRiverSolve: counted(client.startRiverSolve.bind(client)),
+    startTurnSolve: counted(client.startTurnSolve.bind(client)),
+  };
+}
 
 export function getSharedSolverClient(): SolverClient {
   if (!sharedSolverClient) {
-    sharedSolverClient = createSolverClient();
+    sharedSolverClient = countingSolves(createSolverClient());
   }
   return sharedSolverClient;
 }

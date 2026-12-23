@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { handLine, type PreflopPoolStyle } from '../../../engine-api';
+import { handLine, potOddsFacts, type PreflopPoolStyle } from '../../../engine-api';
 import { langSignal } from '../../../domain/appearance';
 import {
   createSandboxStore,
+  pendingSandboxPresetSignal,
   pendingSandboxSeedSignal,
   SANDBOX_PRESETS,
   type SandboxStreetId,
@@ -36,8 +37,16 @@ function localizedPoolLabel(pool: PreflopPoolStyle): string {
 export function SpotSandboxView() {
   const sandbox = useMemo(() => createSandboxStore(), []);
   const [notice, setNotice] = useState<string | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [equityDrawerOpen, setEquityDrawerOpen] = useState(false);
   const [cardPickerTarget, setCardPickerTarget] = useState<CardEditTarget | null>(null);
+
+  const pendingPreset = pendingSandboxPresetSignal.value;
+  useEffect(() => {
+    if (!pendingPreset) return;
+    sandbox.loadPreset(pendingPreset);
+    pendingSandboxPresetSignal.value = null;
+  }, [pendingPreset, sandbox]);
 
   const pendingSeed = pendingSandboxSeedSignal.value;
   useEffect(() => {
@@ -56,7 +65,6 @@ export function SpotSandboxView() {
   const heroStack = sandbox.heroRemainingStackBbSignal.value;
   const villainStack = sandbox.villainRemainingStackBbSignal.value;
   const poolStyle = sandbox.poolStyleSignal.value;
-  const gear = sandbox.stackGearSignal.value;
   const actions = sandbox.actionsSignal.value;
   const causal = sandbox.causalReportSignal.value;
   const simResult = sandbox.simResultSignal.value;
@@ -67,6 +75,19 @@ export function SpotSandboxView() {
 
   const lastHeroAct = [...actions].reverse().find((a) => a.actor === 'hero');
   const lastVillainAct = [...actions].reverse().find((a) => a.actor === 'villain');
+
+  // The plan holds preflop rules, so only a preflop fold or raise can become one.
+  const preflopAct = [...actions].reverse().find((a) => a.actor === 'hero' && a.street === 'preflop')?.label;
+  const planAction = preflopAct === 'Fold' ? 'fold' : preflopAct?.startsWith('Bet') ? 'raise' : null;
+  const streetClosed = !betting.over && !betting.canCheckOrBet && !betting.canCall && !betting.canStepVillain;
+  const nextStreet = ({ preflop: 'flop', flop: 'turn', turn: 'river', river: null } as const)[street];
+
+  const act = (kind: Parameters<typeof sandbox.submitHeroAction>[0], sound: Parameters<typeof playTableSound>[0]) => {
+    playTableSound(sound);
+    sandbox.submitHeroAction(kind);
+    // The opponent answers a bet or a check without being asked.
+    if (sandbox.bettingSignal.value.canStepVillain) sandbox.stepVillainBot();
+  };
 
   const tableSeats: TableSeat[] = [
     {
@@ -113,11 +134,10 @@ export function SpotSandboxView() {
     { value: 'tight_passive', label: t('settings.game.pool.tightPassive') },
   ];
 
-  const handlePinRule = async () => {
+  const handlePinRule = async (action: 'fold' | 'raise') => {
     const strategyStore = getSharedStrategyStore();
     await strategyStore.hydrate();
     const pos = sandbox.positionSignal.value === 'BB' ? 'BTN' : sandbox.positionSignal.value;
-    const action = lastHeroAct?.label === 'Fold' ? 'fold' : 'raise';
     await strategyStore.pinHandRule({
       rowId: 'first_in',
       position: pos,
@@ -145,188 +165,107 @@ export function SpotSandboxView() {
       : visibleBoard[cardPickerTarget.slot] ?? null
     : null;
 
-  const priceFacts = useMemo(() => {
-    if (!lastVillainAct || lastVillainAct.amountBb <= 0 || lastVillainAct.street !== street) {
-      return null;
-    }
-    const callBb = lastVillainAct.amountBb;
-    const req = Math.round((callBb / (potBb + callBb)) * 1000) / 10;
-    return {
-      requiredPct: req,
-      callLabel: `${formatNumber(callBb)} bb`,
-      potLabel: `${formatNumber(potBb)} bb`,
-    };
-  }, [lastVillainAct, potBb, street]);
+  const priceFacts = betting.canCall
+    ? {
+        requiredPct: Math.round(potOddsFacts(betting.toCallBb * 1000, potBb * 1000).requiredPercent * 10) / 10,
+        callLabel: `${formatNumber(betting.toCallBb)} bb`,
+        potLabel: `${formatNumber(potBb)} bb`,
+      }
+    : null;
 
   return (
     <div className={styles.sandbox}>
-      <Panel
-        label={t('training.sandbox.eyebrow')}
-        title={t('training.sandbox.title')}
-        tier={{ tier: causal.tier, detail: t('training.sandbox.badge') }}
-      >
-        <div className={styles.colStack}>
-          <div className={styles.barRow}>
-            {SANDBOX_PRESETS.map((p) => (
-              <ChipButton
-                key={p.id}
-                selected={sandbox.presetIdSignal.value === p.id}
-                onToggle={() => {
-                  sandbox.loadPreset(p.id);
+      <div className={styles.splitGrid}>
+        <Panel
+          title={t('training.sandbox.title')}
+          tier={{ tier: causal.tier, detail: t('training.sandbox.badge') }}
+        >
+          <div className={styles.colStack}>
+            <div className={styles.barRow}>
+              {SANDBOX_PRESETS.map((p) => (
+                <ChipButton
+                  key={p.id}
+                  selected={sandbox.presetIdSignal.value === p.id}
+                  onToggle={() => {
+                    sandbox.loadPreset(p.id);
+                    setNotice(null);
+                  }}
+                >
+                  {t(`training.sandbox.preset.${p.id}` as never)}
+                </ChipButton>
+              ))}
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  playTableSound('card');
+                  sandbox.randomizeSpot();
                   setNotice(null);
                 }}
               >
-                {t(`training.sandbox.preset.${p.id}` as never)}
-              </ChipButton>
-            ))}
-            <Button
-              variant="secondary"
-              onClick={() => {
-                playTableSound('card');
-                sandbox.randomizeSpot();
-              }}
-            >
-              {t('training.sandbox.randomize')}
-            </Button>
-          </div>
+                {t('training.sandbox.randomize')}
+              </Button>
+            </div>
 
-          <div className={styles.barRow}>
-            <SegmentedControl
-              ariaLabel={t('training.sandbox.rewindLabel')}
-              options={streetOptions}
-              value={street}
-              onChange={(val) => sandbox.rewindToStreet(val as SandboxStreetId)}
-            />
-            <SegmentedControl
-              ariaLabel={t('strategy.playbook.poolLabel')}
-              options={poolOptions}
-              value={poolStyle}
-              onChange={(val) => {
-                sandbox.poolStyleSignal.value = val as PreflopPoolStyle;
-              }}
-            />
-            <Chip>{t(`strategy.playbook.tab.${gear.id}` as never)}</Chip>
-            <ChipButton
-              selected={sandbox.askFirstModeSignal.value}
-              onToggle={() => {
-                sandbox.askFirstModeSignal.value = !sandbox.askFirstModeSignal.value;
-              }}
-            >
-              {sandbox.askFirstModeSignal.value
-                ? t('training.sandbox.askFirst')
-                : t('training.sandbox.showCoach')}
-            </ChipButton>
-          </div>
-        </div>
-      </Panel>
-
-      <div className={styles.splitGrid}>
-        <Panel
-          label={t('training.sandbox.badge')}
-          title={t('training.sandbox.potTitle', { pot: formatNumber(potBb) })}
-        >
-          <div className={styles.colStack}>
-            <FeltTable
-              mode="hand"
-              ariaLabel={t('training.sandbox.title')}
-              seats={tableSeats}
-              board={boardCards}
-              pot={potBb}
-              potUnit="bb"
-            />
-
-            <div className={styles.cardEditRow}>
-              <span className={styles.cardEditLabel}>{t('training.sandbox.editCardsLabel')}</span>
-              {([0, 1] as const).map((slot) => (
-                <ChipButton
-                  key={`hero-${slot}`}
-                  selected={cardPickerTarget?.kind === 'hero' && cardPickerTarget.slot === slot}
-                  onToggle={() => setCardPickerTarget({ kind: 'hero', slot })}
-                >
-                  <PokerNotation>{formatCardGlyph(heroCards[slot])}</PokerNotation>
-                </ChipButton>
-              ))}
-              {visibleBoard.map((card, idx) => (
-                <ChipButton
-                  key={`board-${idx}`}
-                  selected={cardPickerTarget?.kind === 'board' && cardPickerTarget.slot === idx}
-                  onToggle={() =>
-                    setCardPickerTarget({ kind: 'board', slot: idx as 0 | 1 | 2 | 3 | 4 })
-                  }
-                >
-                  <PokerNotation>{formatCardGlyph(card)}</PokerNotation>
-                </ChipButton>
-              ))}
+            <div className={styles.table}>
+              <FeltTable
+                mode="hand"
+                ariaLabel={t('training.sandbox.title')}
+                seats={tableSeats}
+                board={boardCards}
+                pot={potBb}
+                potUnit="bb"
+              />
             </div>
 
             <div className={styles.barRow}>
-              <Button
-                disabled={!betting.canCheckOrBet}
-                variant="secondary"
-                onClick={() => {
-                  playTableSound('check');
-                  sandbox.submitHeroAction('check');
-                }}
-              >
-                {t('training.sandbox.action.check')}
-              </Button>
-              <Button
-                disabled={!betting.canCheckOrBet}
-                variant="primary"
-                onClick={() => {
-                  playTableSound('chip');
-                  sandbox.submitHeroAction('bet_33');
-                }}
-              >
-                {t('training.sandbox.action.bet33')}
-              </Button>
-              <Button
-                disabled={!betting.canCheckOrBet}
-                variant="secondary"
-                onClick={() => {
-                  playTableSound('chip');
-                  sandbox.submitHeroAction('bet_75');
-                }}
-              >
-                {t('training.sandbox.action.bet75')}
-              </Button>
-              <Button
-                disabled={!betting.canCall}
-                variant="secondary"
-                onClick={() => {
-                  playTableSound('chip');
-                  sandbox.submitHeroAction('call');
-                }}
-              >
-                {t('training.sandbox.action.call')}
-              </Button>
-              <Button
-                disabled={!betting.canCall}
-                variant="secondary"
-                onClick={() => {
-                  playTableSound('fold');
-                  sandbox.submitHeroAction('fold');
-                }}
-              >
-                {t('training.sandbox.action.fold')}
-              </Button>
-              <Button variant="secondary" disabled={!betting.canStepVillain} onClick={() => sandbox.stepVillainBot()}>
-                {t('training.sandbox.stepBot')}
-              </Button>
-              <ChipButton
-                selected={revealVillain}
-                onToggle={() => {
-                  sandbox.revealVillainSignal.value = !revealVillain;
-                }}
-              >
-                {revealVillain
-                  ? t('training.sandbox.hideVillain')
-                  : t('training.sandbox.peekVillain')}
-              </ChipButton>
+              {betting.canCheckOrBet && (
+                <>
+                  <Button variant="secondary" onClick={() => act('check', 'check')}>
+                    {t('training.sandbox.action.check')}
+                  </Button>
+                  <Button variant="secondary" onClick={() => act('bet_33', 'chip')}>
+                    {t('training.sandbox.action.bet33')}
+                  </Button>
+                  <Button variant="secondary" onClick={() => act('bet_75', 'chip')}>
+                    {t('training.sandbox.action.bet75')}
+                  </Button>
+                </>
+              )}
+              {betting.canCall && (
+                <>
+                  <Button variant="secondary" onClick={() => act('fold', 'fold')}>
+                    {t('training.sandbox.action.fold')}
+                  </Button>
+                  <Button variant="secondary" onClick={() => act('call', 'chip')}>
+                    {t('training.sandbox.action.call')}
+                  </Button>
+                </>
+              )}
+              {betting.canCheckOrBet && betting.canStepVillain && (
+                <Button variant="secondary" onClick={() => sandbox.stepVillainBot()}>
+                  {t('training.sandbox.stepBot')}
+                </Button>
+              )}
+              {streetClosed && nextStreet && (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    playTableSound('card');
+                    sandbox.rewindToStreet(nextStreet);
+                  }}
+                >
+                  {t(`training.sandbox.deal.${nextStreet}`)}
+                </Button>
+              )}
+              {(betting.over || (streetClosed && !nextStreet)) && (
+                <Button variant="primary" onClick={() => sandbox.rewindToStart()}>
+                  {t('training.sandbox.playAgain')}
+                </Button>
+              )}
             </div>
 
             {actions.length > 0 && (
-              <div className={styles.actionLog}>
+              <div className={styles.barRow}>
                 {actions.map((a, i) => (
                   <Chip key={i}>
                     <PokerNotation>{`${t(`training.sandbox.street.${a.street}` as never)}: ${a.actor === 'hero' ? t('training.sandbox.actorHero') : t('training.sandbox.actorVillain')} ${a.label}`}</PokerNotation>
@@ -336,47 +275,71 @@ export function SpotSandboxView() {
             )}
 
             <div className={styles.barRow}>
-              <Button variant="secondary" onClick={() => void handlePinRule()}>
-                {t('training.sandbox.pinRule')}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  const firstBullet = causal.bullets[0];
-                  addPinnedNote({
-                    title: `${handClass} · ${sandbox.positionSignal.value} (${formatNumber(sandbox.stackBbSignal.value)} BB)`,
-                    body: firstBullet
-                      ? t(`training.sandbox.causal.${firstBullet.id}.headline` as never, firstBullet.params)
-                      : (boardHand ?? t('training.sandbox.causal.none')),
-                    sourceRoom: 'sandbox',
-                    handClass,
-                  });
-                  setNotice(t('pinboard.pinnedNotice'));
-                }}
-              >
-                {t('pinboard.pinBtn')}
-              </Button>
-              <Button variant="secondary" onClick={() => void handleSaveToReview()}>
-                {t('training.sandbox.saveReview')}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setEquityDrawerOpen((prev) => !prev);
-                }}
-              >
+              <SegmentedControl
+                ariaLabel={t('training.sandbox.rewindLabel')}
+                options={streetOptions}
+                value={street}
+                onChange={(val) => sandbox.rewindToStreet(val as SandboxStreetId)}
+              />
+              <ChipButton selected={setupOpen} onToggle={() => setSetupOpen(!setupOpen)}>
+                {t('training.sandbox.setup')}
+              </ChipButton>
+              <ChipButton selected={equityDrawerOpen} onToggle={() => setEquityDrawerOpen((prev) => !prev)}>
                 {t('training.sandbox.equityBtn')}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  sandbox.runMonteCarloSimulation(1_500);
+              </ChipButton>
+              <ChipButton
+                selected={revealVillain}
+                onToggle={() => {
+                  sandbox.revealVillainSignal.value = !revealVillain;
                 }}
               >
-                {t('training.sandbox.runSim')}
-              </Button>
+                {revealVillain ? t('training.sandbox.hideVillain') : t('training.sandbox.peekVillain')}
+              </ChipButton>
             </div>
-            {notice && <p className={styles.notice}>{notice}</p>}
+
+            {setupOpen && (
+              <>
+                <div className={styles.barRow}>
+                  <span className={styles.cardEditLabel}>{t('training.sandbox.editCardsLabel')}</span>
+                  {([0, 1] as const).map((slot) => (
+                    <ChipButton
+                      key={`hero-${slot}`}
+                      selected={cardPickerTarget?.kind === 'hero' && cardPickerTarget.slot === slot}
+                      onToggle={() => setCardPickerTarget({ kind: 'hero', slot })}
+                    >
+                      <PokerNotation>{formatCardGlyph(heroCards[slot])}</PokerNotation>
+                    </ChipButton>
+                  ))}
+                  {visibleBoard.map((card, idx) => (
+                    <ChipButton
+                      key={`board-${idx}`}
+                      selected={cardPickerTarget?.kind === 'board' && cardPickerTarget.slot === idx}
+                      onToggle={() => setCardPickerTarget({ kind: 'board', slot: idx as 0 | 1 | 2 | 3 | 4 })}
+                    >
+                      <PokerNotation>{formatCardGlyph(card)}</PokerNotation>
+                    </ChipButton>
+                  ))}
+                </div>
+                <div className={styles.barRow}>
+                  <SegmentedControl
+                    ariaLabel={t('strategy.playbook.poolLabel')}
+                    options={poolOptions}
+                    value={poolStyle}
+                    onChange={(val) => {
+                      sandbox.poolStyleSignal.value = val as PreflopPoolStyle;
+                    }}
+                  />
+                  <ChipButton
+                    selected={sandbox.askFirstModeSignal.value}
+                    onToggle={() => {
+                      sandbox.askFirstModeSignal.value = !sandbox.askFirstModeSignal.value;
+                    }}
+                  >
+                    {t('training.sandbox.askFirst')}
+                  </ChipButton>
+                </div>
+              </>
+            )}
           </div>
         </Panel>
 
@@ -421,14 +384,13 @@ export function SpotSandboxView() {
 
           {coachVisible && (
             <Panel
-              label={t('training.sandbox.simTitle')}
               title={
                 simResult
                   ? t('training.sandbox.simDisclaimer', {
                       trials: formatNumber(simResult.trials),
                       pool: localizedPoolLabel(poolStyle),
                     })
-                  : t('training.sandbox.runSim')
+                  : t('training.sandbox.simTitle')
               }
               tier={{ tier: 'estimated', detail: t('training.sandbox.simTierDetail') }}
             >
@@ -464,12 +426,50 @@ export function SpotSandboxView() {
                   </tbody>
                 </table>
               ) : (
-                <div className={styles.wellCard}>
+                <div className={styles.colStack}>
                   <p className={styles.wellSub}>{t('training.sandbox.simEmptyHint')}</p>
+                  <div className={styles.barRow}>
+                    <Button variant="secondary" onClick={() => sandbox.runMonteCarloSimulation(1_500)}>
+                      {t('training.sandbox.runSim')}
+                    </Button>
+                  </div>
                 </div>
               )}
             </Panel>
           )}
+
+          <Panel title={t('training.sandbox.keepTitle')}>
+            <div className={styles.colStack}>
+              <div className={styles.barRow}>
+                <Button variant="secondary" onClick={() => void handleSaveToReview()}>
+                  {t('training.sandbox.saveReview')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    const firstBullet = causal.bullets[0];
+                    addPinnedNote({
+                      title: `${handClass} · ${sandbox.positionSignal.value} (${formatNumber(sandbox.stackBbSignal.value)} BB)`,
+                      body: firstBullet
+                        ? t(`training.sandbox.causal.${firstBullet.id}.headline` as never, firstBullet.params)
+                        : (boardHand ?? t('training.sandbox.causal.none')),
+                      sourceRoom: 'sandbox',
+                      handClass,
+                    });
+                    setNotice(t('pinboard.pinnedNotice'));
+                  }}
+                >
+                  {t('pinboard.pinBtn')}
+                </Button>
+                {planAction && (
+                  <Button variant="secondary" onClick={() => void handlePinRule(planAction)}>
+                    {t('training.sandbox.pinRule')}
+                  </Button>
+                )}
+              </div>
+              {notice && <p className={styles.notice}>{notice}</p>}
+            </div>
+          </Panel>
         </div>
       </div>
       <CardPicker

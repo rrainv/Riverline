@@ -31,6 +31,7 @@ import { ShortcutSheet } from '../shortcut-sheet/ShortcutSheet';
 import { FloatingDock } from './FloatingDock';
 import { SideRail, type SideRailSectionItem } from './SideRail';
 import { TopBar } from './TopBar';
+import { onResize } from './onResize';
 import styles from './AppShell.module.css';
 
 function isEditableTarget(node: EventTarget | null): boolean {
@@ -301,8 +302,7 @@ export function AppShell({
     if (activeSectionId) markVisited(`${activeRoute}:${activeSectionId}`);
   }, [activeRoute, activeSectionId]);
   useEffect(() => {
-    window.addEventListener('resize', measureSubNavPill);
-    return () => window.removeEventListener('resize', measureSubNavPill);
+    return onResize(Object.values(subNavTabRefs.current), measureSubNavPill);
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- listener re-bound whenever the measured inputs change
   }, [activeRoute, activeSectionId, railCollapsed, focusMode, hasMultipleSections, lang]);
 

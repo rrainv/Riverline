@@ -83,6 +83,22 @@ export async function getNativeCapabilities(): Promise<NativeCapabilities | null
   }
 }
 
+/** How far the solve running in the desktop app has come. */
+export interface NativeSolveProgress {
+  readonly fraction: number;
+  readonly secondsLeft: number | null;
+}
+
+/** Null when no solve is running, or outside the desktop app. */
+export async function readNativeSolveProgress(): Promise<NativeSolveProgress | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    return await tauriInvoke<NativeSolveProgress | null>('native_solve_progress');
+  } catch {
+    return null;
+  }
+}
+
 export async function pickDesktopSyncFolder(): Promise<string | null> {
   if (!isTauriDesktop()) return null;
   return tauriInvoke<string | null>('pick_sync_folder');

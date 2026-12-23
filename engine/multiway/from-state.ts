@@ -53,7 +53,12 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
   const current = state.currentBetMilliBb;
   const streetMoney = state.players.reduce((sum, p) => sum + p.streetContributionMilliBb, 0);
   let potBb = bb(state.potMilliBb - streetMoney);
-  let raise: { readonly betBb: number; readonly bettorId: string } | null = null;
+  let raise: {
+    readonly betBb: number;
+    readonly bettorId: string;
+    /** Set when the raise hero faces is a re-raise. */
+    readonly again?: { readonly raiserIds: ReadonlySet<string>; readonly betRaiseByBb: number };
+  } | null = null;
   if (current > 0) {
     // Exactly one bet: everyone who put money in this street matched it (or is all-in for less).
     const raised =
@@ -63,12 +68,24 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
       );
     if (!others.some((p) => p.playerId === state.lastAggressorPlayerId)) return unsupported('raised');
     if (raised) {
-      // One bet and one raise can be read; a re-raise cannot.
+      // The history says who bet and who raised; without it a raised pot cannot be read.
       const aggression = (state.actionHistory ?? []).filter(
         (a) => a.street === state.street && a.currentBetAfterMilliBb > a.currentBetBeforeMilliBb,
       );
-      if (aggression.length !== 2) return unsupported('raised');
-      raise = { betBb: bb(aggression[0]!.currentBetAfterMilliBb), bettorId: aggression[0]!.playerId };
+      if (aggression.length < 2) return unsupported('raised');
+      const raisedBet = aggression[aggression.length - 2]!;
+      raise = {
+        betBb: bb(raisedBet.currentBetAfterMilliBb),
+        bettorId: aggression[0]!.playerId,
+        ...(aggression.length > 2
+          ? {
+              again: {
+                raiserIds: new Set(aggression.slice(1, -1).map((a) => a.playerId)),
+                betRaiseByBb: bb(raisedBet.currentBetAfterMilliBb - raisedBet.currentBetBeforeMilliBb),
+              },
+            }
+          : {}),
+      };
       // Chips from players who have since folded stay in the pot.
       const folded = state.players.filter((p) => p.folded || !p.dealtIn);
       potBb += bb(folded.reduce((sum, p) => sum + p.streetContributionMilliBb, 0));
@@ -88,7 +105,8 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
       ? { hasCalled: true }
       : {}),
     ...(raise ? { streetPutBb: bb(p.streetContributionMilliBb) } : {}),
-    ...(raise && p.playerId === raise.bettorId ? { hasBet: true } : {}),
+    ...(raise && p.playerId === raise.bettorId && p.playerId !== state.lastAggressorPlayerId ? { hasBet: true } : {}),
+    ...(raise?.again?.raiserIds.has(p.playerId) && p.playerId !== state.lastAggressorPlayerId ? { hasRaised: true } : {}),
   }));
   const base = {
     heroCards: args.heroCards,
@@ -117,6 +135,7 @@ function postflop(args: FromStateArgs, hero: PokerPlayerState, others: readonly 
           betBb: raise.betBb,
           raiserId: state.lastAggressorPlayerId!,
           heroPutBb: bb(hero.streetContributionMilliBb),
+          ...(raise.again ? { reraise: true, betRaiseByBb: raise.again.betRaiseByBb } : {}),
         },
       },
     };

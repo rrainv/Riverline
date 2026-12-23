@@ -68,7 +68,9 @@ export function formatCompiledShorthandError(
         max: formatNumber(error.maxBb ?? 0, { maximumFractionDigits: 1 }),
       });
     case 'board_timing':
-      return translate('recorder.shorthand.errBoardTiming');
+      return error.actorPosition
+        ? translate('recorder.shorthand.errStillToAct', { position: error.actorPosition })
+        : translate('recorder.shorthand.errBoardTiming');
     case 'board_count':
       return translate('recorder.shorthand.errBoardCount', {
         count: formatNumber(error.expectedCards ?? 0),
@@ -156,6 +158,26 @@ export function createInitialDealtHandState(
   return dealRes.data;
 }
 
+/** A bet of this share of the pot, no smaller than the least bet and no larger than the stack. */
+function betOfPot(
+  potMilliBb: number,
+  share: number,
+  legal: { readonly bet: { readonly minToMilliBb: number | null }; readonly allIn: { readonly amountToMilliBb: number | null } },
+): number {
+  const size = Math.max(Math.round((potMilliBb * share) / 100) * 100, legal.bet.minToMilliBb ?? 0);
+  return Math.min(size, legal.allIn.amountToMilliBb ?? size);
+}
+
+/** A raise to this many times the bet it raises, no smaller than the least raise and no larger than the stack. */
+function raiseOfTimes(
+  currentBetMilliBb: number,
+  times: number,
+  legal: { readonly raise: { readonly minToMilliBb: number | null }; readonly allIn: { readonly amountToMilliBb: number | null } },
+): number {
+  const size = Math.max(Math.round((currentBetMilliBb * times) / 100) * 100, legal.raise.minToMilliBb ?? 0);
+  return Math.min(size, legal.allIn.amountToMilliBb ?? size);
+}
+
 /**
  * Compiles validated shorthand tokens onto a dealt initial PokerState.
  * Shared single authority for Hand Recorder and Game Night quick hand capture.
@@ -185,12 +207,14 @@ export function compileShorthandTokensToState(
   const parsedSteps: RecordedStep[] = [];
   const recordedActions: RecordedActionMeta[] = [];
   let stagedCards: string[] = [];
+  const spoke = new Set<string>();
 
   const applyActionStep = (
     step: Extract<RecordedStep, { kind: 'action' }>,
     rawTok = '',
   ): ShorthandCompileError | null => {
     const actor = cur.players.find((p) => p.playerId === step.playerId);
+    spoke.add(step.playerId);
     const legalBefore = engine.sync.legalActions(cur);
     const nextRes = engine.sync.applyAction(cur, {
       schemaVersion: 'poker-action/v1',
@@ -256,6 +280,7 @@ export function compileShorthandTokensToState(
         failedToken: tok || stagedCards.join(' '),
         message: 'Board cards appeared while betting is still open',
         errorKind: 'board_timing',
+        actorPosition: cur.players.find((p) => p.playerId === cur.actingPlayerId)?.position,
       };
     }
     if (stagedCards.length !== cur.pendingChance.cardCount) {
@@ -289,10 +314,54 @@ export function compileShorthandTokensToState(
     return null;
   };
 
+  // Nobody says "the blinds fold" before the flop: whoever is still to speak when the board comes, folds.
+  const closePreflop = (tok: string): ShorthandCompileError | null => {
+    while (cur.phase === 'betting' && cur.street === 'preflop' && cur.actingPlayerId && !spoke.has(cur.actingPlayerId)) {
+      const legalRes = engine.sync.legalActions(cur);
+      if (!legalRes.ok) return null;
+      const err = applyActionStep(
+        {
+          kind: 'action',
+          playerId: legalRes.data.playerId,
+          type: legalRes.data.check.available ? 'check' : 'fold',
+          amountToMilliBb: null,
+          approximate: false,
+        },
+        tok,
+      );
+      if (err) return err;
+    }
+    return null;
+  };
+
+  // New cards with no bet to answer: whoever was not mentioned checked, there was nothing else to do.
+  const closeUnbetStreet = (tok: string): ShorthandCompileError | null => {
+    const street = cur.street;
+    while (cur.phase === 'betting' && cur.street === street && cur.actingPlayerId) {
+      const legalRes = engine.sync.legalActions(cur);
+      if (!legalRes.ok || !legalRes.data.check.available) return null;
+      const err = applyActionStep(
+        { kind: 'action', playerId: legalRes.data.playerId, type: 'check', amountToMilliBb: null, approximate: false },
+        tok,
+      );
+      if (err) return err;
+    }
+    return null;
+  };
+
   for (const tok of tokens) {
     const parsed = parseActionShorthandToken(tok);
     if (!parsed.ok) {
       return { ok: false, failedToken: tok, message: tok, errorKind: 'syntax' };
+    }
+
+    if ((parsed.kind === 'street_sep' || parsed.kind === 'board_cards') && spoke.size > 0) {
+      const err = closePreflop(tok);
+      if (err) return err;
+    }
+    if (parsed.kind === 'board_cards' && cur.street !== 'preflop' && stagedCards.length === 0) {
+      const err = closeUnbetStreet(tok);
+      if (err) return err;
     }
 
     if (parsed.kind === 'street_sep') {
@@ -323,7 +392,9 @@ export function compileShorthandTokensToState(
     }
 
     if (parsed.kind === 'position') {
-      const target = cur.players.find((p) => p.position === parsed.position);
+      const target = cur.players.find((p) =>
+        parsed.position === 'hero' ? p.playerId === 'hero' : p.position === parsed.position,
+      );
       if (!target) {
         return { ok: false, failedToken: tok, message: tok, errorKind: 'out_of_turn', actorPosition: parsed.position };
       }
@@ -413,24 +484,31 @@ export function compileShorthandTokensToState(
         approximate: false,
       };
     } else {
+      // A share of the pot is a remembered size, so it is rounded to a tenth and marked approximate.
+      const size =
+        parsed.kind === 'bet_share'
+          ? { kind: 'bet' as const, approximate: true, amountMilliBb: betOfPot(cur.potMilliBb, parsed.share, legal) }
+          : parsed.kind === 'raise_times'
+            ? { kind: 'raise' as const, approximate: false, amountMilliBb: raiseOfTimes(cur.currentBetMilliBb, parsed.times, legal) }
+            : parsed;
       const isAllInExact =
         legal.allIn.available &&
         legal.allIn.amountToMilliBb !== null &&
-        parsed.amountMilliBb === legal.allIn.amountToMilliBb;
+        size.amountMilliBb === legal.allIn.amountToMilliBb;
       step = isAllInExact
         ? {
             kind: 'action',
             playerId: legal.playerId,
             type: 'all_in',
             amountToMilliBb: null,
-            approximate: parsed.approximate,
+            approximate: size.approximate,
           }
         : {
             kind: 'action',
             playerId: legal.playerId,
-            type: parsed.kind,
-            amountToMilliBb: parsed.amountMilliBb,
-            approximate: parsed.approximate,
+            type: size.kind,
+            amountToMilliBb: size.amountMilliBb,
+            approximate: size.approximate,
           };
     }
 

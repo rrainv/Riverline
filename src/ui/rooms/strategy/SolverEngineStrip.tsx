@@ -7,17 +7,14 @@ import { type PostflopSolverModel } from './postflopSolverModel';
 
 /** Which solver engine is in use, and the way into the model settings. */
 export function SolverEngineStrip({ model }: { model: PostflopSolverModel }) {
-  const { subTab, nativeThreads, loadedOnnxPath, loadedOnnxMeta, rlmPanelOpen, setRlmPanelOpen, setModelBrowserOpen } = model;
+  const { nativeThreads, loadedOnnxPath, loadedOnnxMeta, rlmPanelOpen, setRlmPanelOpen, setModelBrowserOpen } = model;
   return (
-    <>
-      {subTab === 'workbench' && (
-      <div className={styles.solverTopStrip}>
-        <div className={styles.solverEngineStatus}>
+    <div className={styles.solverEngineStatus}>
           <span className={styles.engineDotLive} aria-hidden="true" />
           <span className={styles.engineStatusLabel} dir="ltr">
             {nativeThreads
-              ? `Rust Native · ${nativeThreads}T`
-              : loc('Web DCFR Core', 'Веб-ядро DCFR', 'ליבת DCFR ווב')}
+              ? loc(`Desktop engine · ${nativeThreads} threads`, `Движок приложения · потоков: ${nativeThreads}`, `מנוע שולחני · ${nativeThreads} תהליכונים`)
+              : loc('Browser engine', 'Движок в браузере', 'מנוע דפדפן')}
           </span>
           <span className={styles.engineSep} aria-hidden="true">·</span>
           <span
@@ -36,7 +33,7 @@ export function SolverEngineStrip({ model }: { model: PostflopSolverModel }) {
                     'Нейро-флоп: Без метаданных (dev)',
                     'פלופ נוירלי: ללא מטא-דאטה (dev)',
                   )
-              : loc('Neural Flop: Standby', 'Нейро-флоп: Ожидание', 'פלופ נוירלי: המתנה')}
+              : loc('Flop model: not loaded', 'Модель флопа: не загружена', 'מודל פלופ: לא נטען')}
           </span>
           <button
             type="button"
@@ -57,9 +54,5 @@ export function SolverEngineStrip({ model }: { model: PostflopSolverModel }) {
             </button>
           )}
         </div>
-
-      </div>
-      )}
-    </>
   );
 }

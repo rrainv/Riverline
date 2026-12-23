@@ -154,7 +154,8 @@ export function Tooltip({ content, children, defaultOpen = false }: TooltipProps
   return (
     <span
       className={styles.tooltipWrap}
-      onMouseEnter={() => setOpen(true)}
+      // Moving, not entering: a layout change under a resting mouse also counts as entering.
+      onMouseMove={() => setOpen(true)}
       onMouseLeave={() => {
         if (!defaultOpen) setOpen(false);
       }}

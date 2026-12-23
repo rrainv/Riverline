@@ -14,7 +14,7 @@
 
 .ladder {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--sp-4);
 }
 
@@ -112,4 +112,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-3);
+}
+
+@media (max-width: 900px) {
+  .ladder {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

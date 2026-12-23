@@ -55,7 +55,7 @@ function getConceptShapeBars(key: string): readonly ShapeBarSpec[] {
       ];
     case 'node_locking':
       return [
-        { label: loc('Value', 'Велью', 'ווליו'), pct: 88, tone: 'emerald' },
+        { label: loc('Value', 'Валью', 'ווליו'), pct: 88, tone: 'emerald' },
         { label: loc('Thin', 'Тонкое', 'דק'), pct: 55, tone: 'brass' },
         { label: loc('Catch', 'Блефкетч', 'קצ׳'), pct: 22, tone: 'coral' },
         { label: loc('Semi', 'Полублеф', 'סמי'), pct: 85, tone: 'coral' },
@@ -80,7 +80,7 @@ function getConceptShapeBars(key: string): readonly ShapeBarSpec[] {
     default:
       return [
         { label: loc('Nuts', 'Натсы', 'נאטס'), pct: 86, tone: 'emerald' },
-        { label: loc('Value', 'Велью', 'ווליו'), pct: 70, tone: 'emerald' },
+        { label: loc('Value', 'Валью', 'ווליו'), pct: 70, tone: 'emerald' },
         { label: loc('Showdn', 'ШДВ', 'SDV'), pct: 52, tone: 'brass' },
         { label: loc('Draws', 'Дро', 'דרוז'), pct: 62, tone: 'brass' },
         { label: loc('Bluffs', 'Блеф', 'בלוף'), pct: 34, tone: 'coral' },
@@ -760,7 +760,6 @@ export function LearnPathView({
             </Button>
           </div>
         </Panel>
-        <LearnGuidesPanel />
       </div>
 
       <div className={styles.detailColumn}>
@@ -1209,6 +1208,7 @@ export function LearnPathView({
             </div>
           </Panel>
         )}
+        <LearnGuidesPanel />
       </div>
     </div>
   );

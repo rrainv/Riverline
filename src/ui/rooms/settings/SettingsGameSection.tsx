@@ -194,7 +194,7 @@ export function SettingsGameSection() {
         <p className={styles.hint}>
           {loc(
             'Create reusable villain or hero range presets available across Solver, Review, and Equity.',
-            'Создавайте пресеты диапазонов оппонента или героя для Солвера, Разбора и Эквити.',
+            'Создавайте пресеты диапазонов оппонента или Hero для Солвера, Разбора и Эквити.',
             'צור תבניות טווח קבועות ליריב או לגיבור לשימוש בסולבר, בסקירה ובאקוויטי.',
           )}
         </p>

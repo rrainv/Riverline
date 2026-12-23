@@ -264,7 +264,7 @@ describe('ReviewRoom integration', () => {
         board: ['Qh', '7c', '2h'],
         players: [
           { label: 'BTN', rawInput: 'AhKh', isHero: true },
-          { label: 'BB', rawInput: 'TT+, AJs+, KQs, AQo+', isHero: false },
+          { label: 'BB', rawInput: store.decisionEvaluationSignal.value.villainRangeSpec?.canonical, isHero: false },
         ],
         potBeforeBetBb: 110,
         betToCallBb: 90,
@@ -591,7 +591,9 @@ describe('ReviewRoom integration', () => {
     expect(text).toContain('What were you thinking? (Assumption mirror)');
     expect(text).toContain('All reasons');
     expect(text).toContain('Watching · n = 1');
-    expect(text).toContain('Watching · n = 0');
+    // A reason no hand carries would filter to nothing, so it is not offered.
+    expect(text).not.toContain('n = 0');
+    expect(text).not.toContain('Stealing blinds');
     expect(host.querySelectorAll('article')).toHaveLength(2);
 
     // Filter by 'Value bet or raise'

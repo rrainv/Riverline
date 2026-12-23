@@ -1,19 +1,61 @@
-import {
-  runBatchSessionAudit,
-} from '../../../domain/review/batchAudit';
-import { loc, t } from '../../../i18n';
-import { PokerNotation } from '../../../i18n/PokerNotation';
+import { getSharedHandCheck, type HandFinding } from '../../../domain/review/handCheck';
+import { formatNumber, loc, t } from '../../../i18n';
 import { Button } from '../../kit/button/Button';
-import { Chip, TierBadge } from '../../kit/chip/Chip';
 import { Panel } from '../../kit/panel/Panel';
+import { ProgressBar } from '../../kit/progress-bar/ProgressBar';
+import { formatActionWord, formatStreetName } from './reviewFormatters';
+import { renderMiniCard } from './reviewRoomFormat';
 import { SavedLibraryView } from './SavedLibraryView';
 import styles from './ReviewRoom.module.css';
 
 import { type ReviewRoomState } from './useReviewRoom';
 
+const SHOWN_FINDINGS = 5;
+
+function findingText(finding: HandFinding): string {
+  const pct = formatNumber(Math.round(finding.playedPct));
+  if (finding.costBb === null) {
+    return loc(
+      `The baseline plays it your way ${pct}% of the time.`,
+      `База играет так в ${pct}% случаев.`,
+      `קו הבסיס משחק כך ב-${pct}% מהמקרים.`,
+    );
+  }
+  if (finding.street === 'flop') {
+    return loc(
+      `Worth clearly less than the baseline's best action. It plays it your way ${pct}% of the time.`,
+      `Заметно хуже лучшего действия базы. Она играет так в ${pct}% случаев.`,
+      `שווה בבירור פחות מהפעולה הטובה ביותר של קו הבסיס, שמשחק כך ב-${pct}% מהמקרים.`,
+    );
+  }
+  const cost = formatNumber(Math.round(finding.costBb * 10) / 10);
+  return loc(
+    `Gives up about ${cost} bb against the baseline's best action.`,
+    `Уступает лучшему действию базы около ${cost} bb.`,
+    `מוותר על כ-${cost} bb מול הפעולה הטובה ביותר של קו הבסיס.`,
+  );
+}
+
 /** The saved hands and spots. */
 export function SavedHandsTab({ model }: { model: ReviewRoomState }) {
-  const { store, onOpenInEquity, batchAuditReport, setBatchAuditReport } = model;
+  const { store, onOpenInEquity } = model;
+  const check = getSharedHandCheck();
+  const state = check.state.value;
+  const running = state.status === 'running';
+  const hands = store.savedHandsSignal.value;
+  const progressLabel = loc(
+    `Checking hand ${Math.min(state.done + 1, state.total)} of ${state.total}. You can leave this screen.`,
+    `Проверяется раздача ${Math.min(state.done + 1, state.total)} из ${state.total}. Можно перейти на другой экран.`,
+    `נבדקת יד ${Math.min(state.done + 1, state.total)} מתוך ${state.total}. אפשר לצאת מהמסך.`,
+  );
+
+  const open = (finding: HandFinding) => {
+    const record = hands.find((h) => h.objectId === finding.objectId);
+    if (!record) return;
+    store.openSavedHand(record);
+    store.selectDecision(finding.decisionIndex);
+  };
+
   return (
     <>
       <section className={styles.room} aria-label={t('savedLibrary.heading')}>
@@ -23,76 +65,78 @@ export function SavedHandsTab({ model }: { model: ReviewRoomState }) {
             <p className={styles.roomSubtitle}>{t('savedLibrary.subtitle')}</p>
           </div>
           <div className={styles.headerControls}>
-            <Button
-              variant="primary"
-              onClick={() => {
-                setBatchAuditReport(runBatchSessionAudit(store.savedHandsSignal.value));
-              }}
-            >
-              {loc('Audit session (Top-5 bleeds)', 'Аудит сессии (Топ-5 потерь)', 'סרוק סשן (5 דליפות מובילות)')}
-            </Button>
+            {!running && (
+              <Button variant="primary" disabled={hands.length === 0} onClick={() => void check.start(hands)}>
+                {loc('Find hands worth a look', 'Найти раздачи для разбора', 'מצא ידיים ששווה לבדוק')}
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => store.setActiveSideTab('review')}>
               {t('review.side.review')}
             </Button>
           </div>
         </header>
 
-        {batchAuditReport && (
+        {state.status !== 'idle' && (
           <Panel
-            label={loc('Batch Leak Detective', 'Пакетный поиск ликов', 'בלש דליפות מרוכז')}
-            title={loc(
-              `Scanned ${batchAuditReport.scannedCount} hands · ${batchAuditReport.flaggedCount} flagged`,
-              `Проверено раздач: ${batchAuditReport.scannedCount} · найдено: ${batchAuditReport.flaggedCount}`,
-              `נסרקו ${batchAuditReport.scannedCount} ידיים · סומנו ${batchAuditReport.flaggedCount}`,
-            )}
-            tier={{
-              tier: batchAuditReport.unavailableFlopCount > 0 ? 'estimated' : 'exact',
-              detail:
-                batchAuditReport.unavailableFlopCount > 0
-                  ? `${batchAuditReport.unavailableFlopCount} flop spots need review`
-                  : 'Exact pot & preflop rules',
-            }}
+            title={loc('Worth a look', 'Стоит разобрать', 'שווה מבט')}
+            tier={{ tier: 'estimated', detail: loc('against the baseline', 'в сравнении с базой', 'מול קו הבסיס') }}
           >
-            {batchAuditReport.topBleeds.length === 0 ? (
-              <p className={styles.honestyNote}>
-                {loc(
-                  'No major preflop folds or 5+ bb turn/river losses detected across your saved hands.',
-                  'Крупных фолдов на префлопе или потерь от 5+ bb на тёрне/ривере не обнаружено.',
-                  'לא נמצאו קיפולי פרימיום בפריפלופ או הפסדים של 5+ bb בטרן/ריבר.',
-                )}
-              </p>
-            ) : (
-              <div className={styles.thinkingStack}>
-                {batchAuditReport.topBleeds.map((bleed) => {
-                  const rec = store.savedHandsSignal.value.find((h) => h.objectId === bleed.objectId);
-                  return (
-                    <div key={bleed.objectId} className={styles.decisionActions}>
-                      <Chip>
-                        <PokerNotation>{bleed.heroCards}</PokerNotation>
-                      </Chip>
-                      <Chip>
-                        <PokerNotation>{bleed.board}</PokerNotation>
-                      </Chip>
-                      <TierBadge tier={bleed.tier} />
-                      <span className={styles.honestyNote}>
-                        <strong>{bleed.headline}</strong> · {bleed.detail}
+            <div className={styles.thinkingStack}>
+              {running && (
+                <>
+                  <div className={styles.decisionActions}>
+                    <span className={styles.honestyNote} role="status">{progressLabel}</span>
+                    <Button variant="secondary" onClick={() => check.stop()}>
+                      {loc('Stop', 'Остановить', 'עצור')}
+                    </Button>
+                  </div>
+                  <ProgressBar
+                    fraction={state.total > 0 ? state.done / state.total : null}
+                    label={loc('Hands checked', 'Проверено раздач', 'ידיים שנבדקו')}
+                  />
+                </>
+              )}
+              {state.findings.length > 0 && (
+                <ul className={styles.findings}>
+                  {state.findings.slice(0, SHOWN_FINDINGS).map((finding) => (
+                    <li key={finding.objectId}>
+                      <bdi dir="ltr" className={styles.findingCards}>
+                        {finding.heroCards.map((c) => renderMiniCard(c))}
+                        {finding.board.length > 0 && <span className={styles.findingBoard}>{finding.board.map((c) => renderMiniCard(c))}</span>}
+                      </bdi>
+                      <span>
+                        <strong>
+                          {formatStreetName(finding.street)}: {formatActionWord(finding.played)}
+                        </strong>{' '}
+                        {findingText(finding)}
                       </span>
-                      {rec && (
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            store.openSavedHand(rec);
-                            store.setActiveSideTab('review');
-                          }}
-                        >
-                          {loc('Review hand', 'Разобрать', 'סקור יד')}
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                      <Button variant="secondary" onClick={() => open(finding)}>
+                        {loc('Open the decision', 'Открыть решение', 'פתח את ההחלטה')}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!running && (
+                <p className={styles.honestyNote}>
+                  {state.findings.length === 0 && state.checkedDecisions > 0
+                    ? loc('Nothing stood out. ', 'Ничего заметного. ', 'שום דבר לא בלט. ')
+                    : ''}
+                  {loc(
+                    `Hands checked: ${state.done}. Decisions compared: ${state.checkedDecisions}. Not compared: ${state.uncheckedDecisions}.`,
+                    `Проверено раздач: ${state.done}. Решений сравнено: ${state.checkedDecisions}. Без сравнения: ${state.uncheckedDecisions}.`,
+                    `ידיים שנבדקו: ${state.done}. החלטות שהושוו: ${state.checkedDecisions}. ללא השוואה: ${state.uncheckedDecisions}.`,
+                  )}{' '}
+                  {state.needsDesktop
+                    ? loc(
+                        'Flop, turn and river decisions need the desktop app.',
+                        'Для решений на флопе, тёрне и ривере нужно приложение для компьютера.',
+                        'להחלטות בפלופ, בטרן ובריבר נדרשת אפליקציית שולחן העבודה.',
+                      )
+                    : ''}
+                </p>
+              )}
+            </div>
           </Panel>
         )}
 

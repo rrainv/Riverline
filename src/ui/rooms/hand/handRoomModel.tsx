@@ -13,7 +13,7 @@ import { navigateTo } from '../../../domain/shellState';
 import { formatCompiledShorthandError } from '../../../domain/hand/shorthandCompiler';
 import { validateActionShorthandToken } from '../../../domain/shorthand';
 import type { SavedHandRecord } from '../../../domain/storage';
-import { t } from '../../../i18n';
+import { formatNumber, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { type SegmentOption } from '../../kit/choice/Choice';
 import { type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
@@ -25,11 +25,10 @@ import {
 import { readDurationMs } from '../../kit/state';
 import { formatCategoryLabel } from '../equity/equityFormatters';
 
-import { buildLoggerCoach } from './handCoach';
 import { useHandMotion } from './useHandMotion';
 
 import { copyTextToClipboard, CardPickerTarget, HandRoomProps, RANKS_HIGH_TO_LOW, SCRIPT_STREETS, SEAT_EMBLEMS, STREET_BADGE_CODES, SUITS_LIST, ScriptStreet, formatActionWord, formatAmountWithUnit, formatCardGlyph, formatCompactActionCode, formatCostDetail, getStreetBoardSlice } from './handRoomFormat';
-export function useHandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpot }: HandRoomProps) {
+export function useHandRoom({ store, onReturnToNight, onOpenInEquity }: HandRoomProps) {
   const tablePreset = store.tablePresetSignal.value;
   const seatCount = store.seatCountSignal.value;
   const startingStackBb = store.startingStackBbSignal.value;
@@ -146,6 +145,7 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpo
     }
   }
 
+  const foldToSeatIds = store.foldToSeatIdsSignal.value;
   const tableSeats: TableSeat[] = state.players.map((p, idx) => {
     const isHero = p.playerId === 'hero';
     const isWinner = state.terminal.isTerminal && state.terminal.winnerPlayerIds.includes(p.playerId);
@@ -208,6 +208,12 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpo
           ? formatAmountWithUnit(p.streetContributionMilliBb, unit)
           : undefined,
       cards,
+      ...(foldToSeatIds.includes(p.playerId)
+        ? {
+            onPick: () => store.foldToSeat(p.playerId),
+            pickLabel: isHero ? t('recorder.actions.foldRemaining') : t('recorder.table.foldTo', { seat: p.position }),
+          }
+        : {}),
     };
   });
 
@@ -407,11 +413,6 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpo
     Boolean(heroCards[0] && heroCards[1]) &&
     [0, 3, 4, 5].includes(state.board.length);
 
-  const canDirectSolve =
-    Boolean(onSolveSpot) &&
-    (state.board.length === 4 || state.board.length === 5) &&
-    heroCards.length === 2;
-
   const blindLabel = store.blindPresetSignal.value;
   const anteShortLabel =
     anteMode === 'bb_ante_1'
@@ -473,26 +474,6 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpo
     navigateTo('review');
   };
 
-  const handleCheckGto = () => {
-    if (canDirectSolve && onSolveSpot) {
-      const potBb = Math.max(1, displayPotMilliBb / 1000);
-      const stackBb = Math.max(1, effectiveStackMilliBb / 1000);
-      const oopText = heroCards.join('');
-      const ipText = 'QQ+, AKs, AQs, KQs, JTs';
-      onSolveSpot({
-        sourceRoomLabel: t('rooms.hand.nav'),
-        board: [...state.board],
-        oopRangeText: oopText,
-        ipRangeText: ipText,
-        potBb,
-        effectiveStackBb: stackBb,
-        summaryLine: `Board ${state.board.join(' ')} · Pot ${potBb} bb · Stack ${stackBb} bb · ${oopText} vs ${ipText}`,
-      });
-      return;
-    }
-    void handleSaveAndReview();
-  };
-
   const handleQuickShorthandSubmit = () => {
     const raw = quickShorthand.trim();
     if (!raw) return;
@@ -519,19 +500,18 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpo
           return;
         }
       }
-      store.setInputMode('shorthand');
       return;
     }
     store.setShorthandTokens(snap.recordedActions.length > 0 ? [...snap.shorthandTokens] : []);
     store.setShorthandDraft(raw);
     if (store.applyShorthandLine()) {
       setQuickShorthand('');
-    } else {
-      store.setInputMode('shorthand');
     }
   };
 
-  const { loggerCoach, potText, sprText, actionCount } = buildLoggerCoach({ currentActor, displayPotMilliBb, effectiveSpr, effectiveStackMilliBb, heroPositionLabel, neededBoardCount, snap, state, unit, winnerLabels });
+  const potText = formatAmountWithUnit(displayPotMilliBb, unit);
+  const sprText = effectiveSpr !== null ? formatNumber(effectiveSpr, { maximumFractionDigits: 1 }) : null;
+  const actionCount = snap.recordedActions.length;
 
   const handleOpenInEquity = () => {
     if (!onOpenInEquity || !canOpenInEquity) return;
@@ -630,16 +610,13 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpo
     semanticShorthandError,
     winnerLabels,
     canOpenInEquity,
-    canDirectSolve,
     blindLabel,
     anteShortLabel,
     formatSummaryText,
     buildHandScriptText,
     handleCopyScript,
     handleSaveAndReview,
-    handleCheckGto,
     handleQuickShorthandSubmit,
-    loggerCoach,
     potText,
     sprText,
     actionCount,
@@ -677,7 +654,6 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity, onSolveSpo
     store,
     onReturnToNight,
     onOpenInEquity,
-    onSolveSpot,
   };
 }
 

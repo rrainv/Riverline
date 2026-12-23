@@ -64,7 +64,10 @@ export {
   type RiverTreeNode,
 } from './river-subgame';
 export {
+  buildSolvedNodeInspection,
+  findPathToNode,
   inspectRiverNode,
+  reachAlongPath,
 } from './tree-inspector';
 export {
   createTurnSolverSession,

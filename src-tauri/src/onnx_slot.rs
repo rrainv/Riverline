@@ -22,6 +22,11 @@ use riverline_solver::flop::{TurnCfvLeafOracle, TURN_CFV_INPUT_DIM, TURN_CFV_OUT
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+pub(crate) const NUM_COMBOS: usize = TURN_CFV_OUTPUT_DIM / 2;
+/// Most threads a two-part network uses; its matrix products are limited by memory, not cores.
+#[cfg(feature = "ort-runtime")]
+const SPLIT_THREADS: usize = 8;
+
 pub const RLM_MAGIC: &[u8; 4] = b"RLM1";
 pub const RLM2_MAGIC: &[u8; 4] = b"RLM2";
 pub const RLM_NONCE_LEN: usize = 12;
@@ -291,10 +296,51 @@ fn ort_environment() -> Result<&'static ort::environment::Environment, String> {
     Ok(ORT_ENV.get_or_init(|| env))
 }
 
+/// How many copies of the model to keep for side by side calls, and the threads each one uses.
+///
+/// Measured on a 22-thread laptop, one flop solve: 1 copy on 8 threads 26.5 s and 170 MB peak,
+/// 3 on 4 threads 20 s and 300 MB, 5 on 3 threads 18.5 s and 430 MB, 9 on 2 threads 17 s and
+/// 680 MB. The answers are identical in every case. Other machines are not measured.
+#[cfg(feature = "ort-runtime")]
+fn model_workers(cores: usize) -> (usize, usize) {
+    let workers = (cores / 4).clamp(1, 5);
+    let threads = if workers == 1 { cores.clamp(1, 8) } else { (cores / workers).clamp(1, 3) };
+    (workers, threads)
+}
+
+/// One ORT session over an in-memory graph.
+#[cfg(feature = "ort-runtime")]
+pub(crate) fn ort_session(
+    onnx_bytes: &[u8],
+    threads: usize,
+    shared: Option<&ort::session::builder::PrepackedWeights>,
+) -> Result<ort::session::Session, String> {
+    let mut builder = ort::session::Session::builder(ort_environment()?)
+        .map_err(|e| format!("Failed to create ORT session builder: {e}"))?
+        // All graph optimisations (fusions, constant folding, layout), one sequential
+        // inter-op lane so ORT's pools do not compete with the solver's own threads.
+        .with_optimization_level(ort::session::builder::GraphOptimizationLevel::All)
+        .map_err(|e| format!("Failed to configure ORT graph optimisation: {e}"))?
+        .with_parallel_execution(false)
+        .map_err(|e| format!("Failed to configure ORT execution mode: {e}"))?
+        .with_inter_threads(1)
+        .map_err(|e| format!("Failed to configure ORT threads: {e}"))?
+        .with_intra_threads(threads)
+        .map_err(|e| format!("Failed to configure ORT threads: {e}"))?;
+    if let Some(weights) = shared {
+        builder = builder.with_prepacked_weights(weights).map_err(|e| format!("Failed to share ORT weights: {e}"))?;
+    }
+    builder.commit_from_memory(onnx_bytes).map_err(|e| format!("Failed to load ONNX graph in ORT: {e}"))
+}
+
 #[cfg(feature = "ort-runtime")]
 pub struct TractTurnOracle {
     model_name: String,
-    session: std::sync::Mutex<ort::session::Session>,
+    /// One session per worker (see `model_workers`). A flop pass asks for about nine leaves at
+    /// once, and several side by side finish sooner than one after another on more threads.
+    sessions: Vec<std::sync::Mutex<ort::session::Session>>,
+    /// Set for a two-part network, which then answers instead of `sessions`.
+    split: Option<crate::split_oracle::SplitParts>,
     metadata: Option<ModelMetadata>,
     has_ood_output: bool,
 }
@@ -308,28 +354,18 @@ impl TractTurnOracle {
         model_name: String,
         metadata: Option<ModelMetadata>,
     ) -> Result<Self, String> {
-        let env = ort_environment()?;
-        let threads = std::thread::available_parallelism()
-            .map(|n| n.get().min(8))
-            .unwrap_or(4);
-        let session = ort::session::Session::builder(env)
-            .map_err(|e| format!("Failed to create ORT session builder: {e}"))?
-            // All graph optimisations (fusions, constant folding, layout), one sequential
-            // inter-op lane so ORT's pools do not compete with the solver's own threads.
-            .with_optimization_level(ort::session::builder::GraphOptimizationLevel::All)
-            .map_err(|e| format!("Failed to configure ORT graph optimisation: {e}"))?
-            .with_parallel_execution(false)
-            .map_err(|e| format!("Failed to configure ORT execution mode: {e}"))?
-            .with_inter_threads(1)
-            .map_err(|e| format!("Failed to configure ORT threads: {e}"))?
-            .with_intra_threads(threads)
-            .map_err(|e| format!("Failed to configure ORT threads: {e}"))?
-            .commit_from_memory(onnx_bytes)
-            .map_err(|e| format!("Failed to load ONNX graph in ORT: {e}"))?;
+        let (workers, threads) = model_workers(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4));
+        // Weights laid out for the kernels once and shared, so a copy costs less memory.
+        let shared = ort::session::builder::PrepackedWeights::new();
+        let mut sessions = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            sessions.push(std::sync::Mutex::new(ort_session(onnx_bytes, threads, Some(&shared))?));
+        }
 
         let mut oracle = Self {
             model_name,
-            session: std::sync::Mutex::new(session),
+            sessions,
+            split: None,
             metadata,
             has_ood_output: false,
         };
@@ -353,6 +389,28 @@ impl TractTurnOracle {
             }
         }
         Ok(oracle)
+    }
+
+    /// Loads a two-part network (see `split_oracle`) and checks it on two boards and three leaves.
+    fn from_split_bytes(
+        board: &[u8],
+        pass: &[u8],
+        model_name: String,
+        metadata: Option<ModelMetadata>,
+    ) -> Result<Self, String> {
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, SPLIT_THREADS);
+        let split = crate::split_oracle::SplitParts::from_onnx_bytes(board, pass, threads)?;
+        let mut probe = vec![0.0f32; 2 * TURN_CFV_INPUT_DIM];
+        for (row, cards) in [[0usize, 5, 14, 31], [3, 17, 40, 50]].iter().enumerate() {
+            for card in cards {
+                probe[row * TURN_CFV_INPUT_DIM + 2 * NUM_COMBOS + card] = 1.0;
+            }
+        }
+        let answers = split.eval(&[&probe, &probe, &probe], 2).map_err(|e| format!("Model self-test failed: {e}"))?;
+        if answers.iter().any(|a| a.cfvs.iter().any(|v| !v.is_finite())) {
+            return Err("Model self-test returned a non-finite value".to_string());
+        }
+        Ok(Self { model_name, sessions: Vec::new(), split: Some(split), metadata, has_ood_output: true })
     }
 
     pub fn from_path(path: &Path, hex_key: Option<&str>) -> Result<Self, String> {
@@ -379,6 +437,15 @@ impl TractTurnOracle {
                 .map_err(|e| format!("Failed to read ONNX model {}: {e}", path.display()))?;
             (b, read_sidecar_metadata(path)?)
         };
+        if metadata.as_ref().is_some_and(|m| m.arch == "split") {
+            if is_encrypted {
+                return Err("Two-part models are only supported as plain .onnx files.".to_string());
+            }
+            let pass_path = path.with_extension("pass.onnx");
+            let pass = std::fs::read(&pass_path)
+                .map_err(|e| format!("Failed to read ONNX model {}: {e}", pass_path.display()))?;
+            return Self::from_split_bytes(&bytes, &pass, name, metadata);
+        }
         Self::from_onnx_bytes(&bytes, name, metadata)
     }
 
@@ -395,6 +462,19 @@ impl TractTurnOracle {
     }
 
     fn run_batch(&self, features_flat: &[f32], batch_size: usize) -> Result<(Vec<f32>, Option<Vec<f32>>), String> {
+        self.run_batch_on(0, features_flat, batch_size)
+    }
+
+    fn run_batch_on(
+        &self,
+        worker: usize,
+        features_flat: &[f32],
+        batch_size: usize,
+    ) -> Result<(Vec<f32>, Option<Vec<f32>>), String> {
+        if let Some(split) = &self.split {
+            let mut answers = split.eval(&[features_flat], batch_size)?;
+            return answers.pop().map(|a| (a.cfvs, a.ood)).ok_or_else(|| "The model gave no answer".to_string());
+        }
         if features_flat.len() != batch_size * TURN_CFV_INPUT_DIM {
             return Err(format!(
                 "Invalid feature buffer length: expected {}, got {}",
@@ -408,8 +488,7 @@ impl TractTurnOracle {
         ))
         .map_err(|e| format!("Failed to build ORT input tensor: {e}"))?;
 
-        let mut sess = self
-            .session
+        let mut sess = self.sessions[worker]
             .lock()
             .map_err(|_| "ORT session mutex poisoned".to_string())?;
         let outputs = sess
@@ -445,6 +524,31 @@ impl TurnCfvLeafOracle for TractTurnOracle {
     fn eval_turn_batch_scored(&self, features_flat: &[f32], batch_size: usize) -> Result<OracleOutput, String> {
         let (cfvs, ood) = self.run_batch(features_flat, batch_size)?;
         Ok(OracleOutput { cfvs, ood })
+    }
+
+    fn eval_turn_batches_scored(&self, batches: &[Vec<f32>], batch_size: usize) -> Result<Vec<OracleOutput>, String> {
+        if let Some(split) = &self.split {
+            return split.eval(&batches.iter().map(Vec::as_slice).collect::<Vec<_>>(), batch_size);
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let done: Vec<std::sync::OnceLock<Result<OracleOutput, String>>> =
+            batches.iter().map(|_| std::sync::OnceLock::new()).collect();
+        std::thread::scope(|scope| {
+            for worker in 0..self.sessions.len().min(batches.len()) {
+                let (next, done) = (&next, &done);
+                scope.spawn(move || loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(batch) = batches.get(i) else { break };
+                    let _ = done[i].set(
+                        self.run_batch_on(worker, batch, batch_size)
+                            .map(|(cfvs, ood)| OracleOutput { cfvs, ood }),
+                    );
+                });
+            }
+        });
+        done.into_iter()
+            .map(|slot| slot.into_inner().unwrap_or_else(|| Err("A model worker stopped early".to_string())))
+            .collect()
     }
 }
 
@@ -639,8 +743,9 @@ mod tests {
     /// solver can use, this fails before a release is built.
     #[test]
     fn shipped_model_has_a_valid_manifest_for_the_golden_v2_flop() {
-        let onnx = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/models/C2_student_1536x6_int8.onnx");
+        let onnx = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/models/C3_split_1024x3_int8.onnx");
         assert!(onnx.is_file(), "shipped model missing: {}", onnx.display());
+        assert!(onnx.with_extension("pass.onnx").is_file(), "the shipped model needs both of its parts");
         let meta = read_sidecar_metadata(&onnx).unwrap().expect("shipped model has a manifest");
         assert_eq!(meta.abstraction, "golden_v2");
         assert_eq!(meta.feature_layout, "turn-v1-2711");

@@ -130,7 +130,7 @@ export const PILOT_SPOT_SPECS: readonly {
   {
     titleKey: 'strategy.solver.spot.dryKq724',
     provenanceId: 'dcfr-river-pilot-v1',
-    abstractionLabel: 'River · Bet 50% / 100% / All-in · Cap 1',
+    abstractionLabel: '50% / 100% / All-in',
     spec: {
       spotId: 'pilot-river-dry-kq724',
       board: ['Ks', 'Qd', '7c', '2h', '4s'],
@@ -158,7 +158,7 @@ export const PILOT_SPOT_SPECS: readonly {
   {
     titleKey: 'strategy.solver.spot.flushAt952',
     provenanceId: 'dcfr-river-pilot-v1',
-    abstractionLabel: 'River · Bet 50% / 100% / All-in · Cap 1',
+    abstractionLabel: '50% / 100% / All-in',
     spec: {
       spotId: 'pilot-river-flush-at952',
       board: ['As', 'Ts', '9s', '5h', '2d'],
@@ -180,7 +180,7 @@ export const SOLVED_PILOT_SPOTS: readonly SolvedSpotArtifact[] = Object.freeze([
     spotId: 'pilot-river-dry-kq724',
     titleKey: 'strategy.solver.spot.dryKq724',
     provenanceId: 'dcfr-river-pilot-v1',
-    abstractionLabel: 'River · Bet 50% / 100% / All-in · Cap 1',
+    abstractionLabel: '50% / 100% / All-in',
     board: ['Ks', 'Qd', '7c', '2h', '4s'] as const,
     potBb: 18,
     effectiveStackBb: 40,
@@ -241,7 +241,7 @@ export const SOLVED_PILOT_SPOTS: readonly SolvedSpotArtifact[] = Object.freeze([
     spotId: 'pilot-river-flush-at952',
     titleKey: 'strategy.solver.spot.flushAt952',
     provenanceId: 'dcfr-river-pilot-v1',
-    abstractionLabel: 'River · Bet 50% / 100% / All-in · Cap 1',
+    abstractionLabel: '50% / 100% / All-in',
     board: ['As', 'Ts', '9s', '5h', '2d'] as const,
     potBb: 22,
     effectiveStackBb: 45,

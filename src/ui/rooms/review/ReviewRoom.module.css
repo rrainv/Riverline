@@ -815,6 +815,34 @@
   gap: var(--sp-2);
 }
 
+.findings {
+  display: grid;
+  grid-template-columns: max-content minmax(0, max-content) max-content;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-body);
+}
+
+.findings > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.findingCards,
+.findingBoard {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.findingBoard {
+  margin-inline-start: var(--sp-2);
+}
+
 .chipGroup {
   display: flex;
   flex-wrap: wrap;
@@ -1378,4 +1406,56 @@
 :global([data-motion='reduced']) .savedItem:hover,
 :global([data-motion='reduced']) .myPlayRow:hover {
   transform: none;
+}
+
+/* The detail scrolls inside its own column, so the page does not (bug 74). */
+@media (min-width: 1080px) {
+  .inspectorCol {
+    max-block-size: calc(100dvh - 256px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .inspectorCol > * {
+    flex-shrink: 0;
+  }
+}
+
+/* Short laptop screens: one line per decision and two per street, so the table, the streets and
+   Back/Next fit without scrolling the page. */
+@media (min-width: 1080px) and (max-height: 840px) {
+  .column {
+    gap: var(--sp-2);
+  }
+
+  .decisionRow {
+    min-block-size: 30px;
+    padding-block: var(--sp-1);
+  }
+
+  .decisionText {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--sp-2);
+  }
+
+  .streetNode {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px var(--sp-2);
+    min-block-size: 0;
+    padding: var(--sp-1) var(--sp-3);
+  }
+
+  .streetNodeTop,
+  .streetPotMeter {
+    grid-column: 1 / -1;
+  }
+
+  /* The pot at the end of each street already shows how much it grew. */
+  .streetPotDelta {
+    display: none;
+  }
 }

@@ -39,6 +39,8 @@ export interface EquityRowProps {
   previousEquityPct?: number;
   /** Optional signed delta string (e.g. "+6.4%" or "-4.1%"), rendered next to equity %. */
   deltaPct?: number;
+  /** What the change is measured from: an earlier street, or the equity a call needed. */
+  deltaAgainst?: 'prior' | 'needed';
   /** Single honest "right now" fact (e.g. "Top pair · top kicker"). */
   rightNow?: ComponentChildren;
   density?: EquityRowDensity;
@@ -91,6 +93,7 @@ export function EquityRow({
   equityPct,
   previousEquityPct,
   deltaPct,
+  deltaAgainst = 'prior',
   rightNow,
   hideCards = false,
   density = 'roomy',
@@ -267,7 +270,7 @@ export function EquityRow({
                   : undefined
               }
             >
-              {t('kit.equity.deltaVsPrior', { delta: formattedDelta })}
+              {t(deltaAgainst === 'needed' ? 'kit.equity.deltaVsNeeded' : 'kit.equity.deltaVsPrior', { delta: formattedDelta })}
             </span>
           )}
         </div>

@@ -156,7 +156,8 @@
 }
 
 /* --text2 drops under 4.5:1 on the accent-tinted selection fill. */
-.kpiTileActive .kpiLabel {
+.kpiTileActive .kpiLabel,
+.kpiTileActive .kpiSub {
   color: var(--text);
 }
 
@@ -181,18 +182,6 @@
   font-size: var(--fs-caption);
   color: var(--text2);
   line-height: var(--lh-tight);
-}
-
-.inspectorBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius);
-  background: var(--panel-bg);
-  border: 1px solid var(--line);
 }
 
 .boardBand {
@@ -1138,4 +1127,29 @@
 .deadCardsRow,
 .outsActionCardsRow {
   direction: ltr;
+}
+
+/* The second column scrolls on its own, so the page does not (bug 74). */
+@media (min-width: 1080px) {
+  .mainGrid > :last-child {
+    max-block-size: calc(100dvh - 320px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .mainGrid > :last-child > * {
+    flex-shrink: 0;
+  }
+}
+
+@media (min-width: 1080px) and (max-height: 860px) {
+  .column {
+    gap: var(--sp-1);
+  }
+
+  .boardBand {
+    margin-block-end: 0;
+    padding-block-end: var(--sp-1);
+  }
 }

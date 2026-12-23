@@ -308,6 +308,8 @@ static SKIPPED_NONFINITE: AtomicUsize = AtomicUsize::new(0);
 /// Per-run generation settings. Defaults reproduce the original `golden_v1` datasets exactly.
 #[derive(Clone, Copy)]
 struct GenCfg {
+    /// 0 writes boards, ranges, pots and rake with zero values and no solve: seed spots for
+    /// `tools/train_turn_split.py`, whose labels come from a teacher network.
     iters: u32,
     /// Stop early once root exploitability (% pot) is at or below this; 0 disables adaptive stopping.
     target_expl: f64,
@@ -466,13 +468,11 @@ fn solve_single_turn_spot(
     let turn_nodes = build_street_tree(pot_bb, eff_stack_bb, bet_pcts, raise_pcts, raise_cap, true);
 
     // Build exact suit-isomorphic canonical river branches (collapses G-orbits with zero approximation)
-    let branches = build_canonical_river_branches(
-        board,
-        &turn_card0,
-        &turn_card1,
-        &oop_prior,
-        &ip_prior,
-    );
+    let branches = if cfg.iters == 0 {
+        Vec::new()
+    } else {
+        build_canonical_river_branches(board, &turn_card0, &turn_card1, &oop_prior, &ip_prior)
+    };
 
     // Build river subtree templates for every non-all-in turn showdown leaf
     let mut tmpl: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = vec![None; turn_nodes.len()];
@@ -518,7 +518,9 @@ fn solve_single_turn_spot(
             (cfg.iters, o, i, e)
         }
     };
-    let (iters_used, oop_ev_bb, ip_ev_bb, expl_bb) = if cfg.active_union {
+    let (iters_used, oop_ev_bb, ip_ev_bb, expl_bb) = if cfg.iters == 0 {
+        (0, vec![0.0; r_turn], vec![0.0; r_turn], 0.0)
+    } else if cfg.active_union {
         // Solve only the combos either player holds; value the rest by best response.
         let held: Vec<usize> = (0..r_turn).filter(|&i| oop_prior[i] > 0.0 || ip_prior[i] > 0.0).collect();
         let pick_u8 = |v: &[u8]| held.iter().map(|&i| v[i]).collect::<Vec<u8>>();

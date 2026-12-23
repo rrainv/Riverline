@@ -47,4 +47,17 @@ describe('sandbox turn order', () => {
     const put = actions.reduce((sum, a) => sum + a.amountBb, 0);
     expect(s.currentPotBbSignal.value).toBeCloseTo(10.5 + put, 1);
   });
+
+  it('ends the street when the last to act checks, and can start the spot over', () => {
+    const s = createSandboxStore();
+    s.loadPreset('pagum-top-pair-dry');
+    expect(s.positionSignal.value).toBe('BTN');
+    s.submitHeroAction('check');
+    expect(s.bettingSignal.value).toMatchObject({ canCheckOrBet: false, canStepVillain: false, over: false });
+    s.rewindToStreet('turn');
+    expect(s.bettingSignal.value.canCheckOrBet).toBe(true);
+    s.rewindToStart();
+    expect(s.streetSignal.value).toBe('flop');
+    expect(s.actionsSignal.value).toHaveLength(0);
+  });
 });

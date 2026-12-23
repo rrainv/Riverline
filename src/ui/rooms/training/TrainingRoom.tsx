@@ -1,4 +1,7 @@
 import type { TrainingStore } from '../../../domain/training';
+import { loc, t } from '../../../i18n';
+import { Button } from '../../kit/button/Button';
+import { Panel } from '../../kit/panel/Panel';
 import { HeadsUpDuelView } from './HeadsUpDuelView';
 import { BossRushView } from './BossRushView';
 import { GauntletView } from './GauntletView';
@@ -16,9 +19,10 @@ import styles from './TrainingRoom.module.css';
 export interface TrainingRoomProps {
   readonly store: TrainingStore;
   readonly onOpenReview?: () => void;
+  readonly onOpenPlan?: () => void;
 }
 
-export function TrainingRoom({ store, onOpenReview }: TrainingRoomProps) {
+export function TrainingRoom({ store, onOpenReview, onOpenPlan }: TrainingRoomProps) {
   const activeView = store.activeViewSignal.value;
 
   return (
@@ -44,7 +48,29 @@ export function TrainingRoom({ store, onOpenReview }: TrainingRoomProps) {
       ) : activeView === 'limp_lab' ? (
         <LimpLabView store={store} />
       ) : activeView === 'hand_reading' ? (
-        <HandReadingDrillView />
+        <HandReadingDrillView onOpenLimpLab={() => store.openLimpLab()} />
+      ) : activeView === 'leak_lab' && store.leakLabTargetsSignal.value.length === 0 ? (
+        <div className={`${styles.column} ${styles.screen} ${styles.screenNarrow}`}>
+          <Panel title={t('training.rail.leakLab')}>
+            <div className={styles.spotSummary}>
+              <p className={styles.promptText}>
+                {loc(
+                  'Leak lab drills the spots where your plan differs from the baseline. There are none yet: set a spot in your plan first.',
+                  'Лаборатория ликов тренирует споты, где ваш план расходится с базой. Пока таких нет: сначала задайте спот в плане.',
+                  'מעבדת הדליפות מתרגלת ספוטים שבהם התוכנית שלכם שונה מקו הבסיס. עדיין אין כאלה: קודם הגדירו ספוט בתוכנית.',
+                )}
+              </p>
+              <div className={styles.actionRow}>
+                <Button variant="primary" onClick={() => onOpenPlan?.()}>
+                  {loc('Open my plan', 'Открыть план', 'פתח את התוכנית')}
+                </Button>
+                <Button variant="secondary" onClick={() => store.openQuickDrill()}>
+                  {t('training.rail.drill')}
+                </Button>
+              </div>
+            </div>
+          </Panel>
+        </div>
       ) : activeView === 'leak_lab' ? (
         <QuickDrillView store={store} isLeakLab />
       ) : (

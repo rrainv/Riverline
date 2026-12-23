@@ -48,19 +48,19 @@ export function EquityRoom(props: EquityRoomProps) {
               heroEqPct === null
                 ? loc(
                     'Add a hero hand and villain range to see exact equity, clean outs, and which turn/river cards flip the pot.',
-                    'Добавьте руку героя и диапазон оппонента, чтобы увидеть точное эквити, чистые ауты и опасные ранауты.',
+                    'Добавьте руку Hero и диапазон оппонента, чтобы увидеть точное эквити, чистые ауты и опасные ранауты.',
                     'הוסף יד להירו וטווח ליריב כדי לראות אקוויטי מדויק, אאוטים נקיים וקלפי ראנאאוט מכריעים.',
                   )
                 : isAhead
                   ? loc(
                       `Hero is ahead at ${heroEqPct.toFixed(1)}% equity${winOutsCount > 0 ? ` with ${winOutsCount} clean outs` : ''}. Check the Runouts matrix on the right to spot scare cards that flip equity.`,
-                      `Герой впереди (${heroEqPct.toFixed(1)}% эквити)${winOutsCount > 0 ? ` и имеет ${winOutsCount} чистых аутов` : ''}. Проверьте матрицу ранаутов справа, чтобы видеть опасные карты.`,
+                      `Hero впереди (${heroEqPct.toFixed(1)}% эквити)${winOutsCount > 0 ? ` и имеет ${winOutsCount} чистых аутов` : ''}. Проверьте матрицу ранаутов справа, чтобы видеть опасные карты.`,
                       `הירו ביתרון עם ${heroEqPct.toFixed(1)}% אקוויטי${winOutsCount > 0 ? ` ו-${winOutsCount} אאוטים נקיים` : ''}. בדוק במטריצת הראנאאוטים אילו קלפים הופכים את המצב.`,
                     )
                   : isBehind
                     ? loc(
                         `Hero trails at ${heroEqPct.toFixed(1)}% equity${winOutsCount > 0 ? ` with ${winOutsCount} clean outs` : ''}. Use Pot Price & EV to check whether implied odds or fold equity justify continuing.`,
-                        `Герой позади (${heroEqPct.toFixed(1)}% эквити)${winOutsCount > 0 ? `, есть ${winOutsCount} чистых аутов` : ''}. Откройте «Цена банка и EV», чтобы проверить имплайды и фолд-эквити.`,
+                        `Hero позади (${heroEqPct.toFixed(1)}% эквити)${winOutsCount > 0 ? `, есть ${winOutsCount} чистых аутов` : ''}. Откройте «Цена банка и EV», чтобы проверить имплайды и фолд-эквити.`,
                         `הירו בפיגור עם ${heroEqPct.toFixed(1)}% אקוויטי${winOutsCount > 0 ? ` ו-${winOutsCount} אאוטים נקיים` : ''}. בדוק ב-Pot Price & EV האם מחיר הקופה מצדיק המשך.`,
                       )
                     : loc(
@@ -84,9 +84,9 @@ export function EquityRoom(props: EquityRoomProps) {
               {
                 label: loc('Next step', 'Следующий шаг', 'הצעד הבא'),
                 detail: loc(
-                  'Step through green/red cards in Runouts or send this exact board straight to the DCFR Solver.',
-                  'Пройдитесь по зелёным/красным картам в ранаутах или отправьте эту доску прямо в DCFR солвер.',
-                  'עבור על קלפים ירוקים/אדומים בראנאאוטים או שלח את הלוח ישירות לסולבר ה-DCFR.',
+                  'Step through green/red cards in Runouts or send this exact board straight to the solver.',
+                  'Пройдитесь по зелёным/красным картам в ранаутах или отправьте эту доску прямо в солвер.',
+                  'עבור על קלפים ירוקים/אדומים בראנאאוטים או שלח את הלוח ישירות לסולבר.',
                 ),
               },
             ];

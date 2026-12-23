@@ -22,6 +22,7 @@ import { Panel } from '../../kit/panel/Panel';
 import { cx } from '../../kit/state';
 import { formatCardGlyph } from '../equity/equityFormatters';
 import styles from './PokerdleView.module.css';
+import room from './TrainingRoom.module.css';
 
 const MAX_ATTEMPTS = 6;
 
@@ -135,14 +136,14 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
   };
 
   return (
-    <div className={styles.wrap}>
+    <div className={`${styles.wrap} ${room.screen}`}>
       <Panel
         label={
           isPractice
             ? loc('Endless Practice Mode', 'Бесконечная тренировка', 'מצב תרגול חופשי')
             : loc(`Daily Puzzle · ${todayKey}`, `Ежедневная загадка · ${todayKey}`, `חידה יומית · ${todayKey}`)
         }
-        title={loc('Pokerdle · 5-Card Deduction', 'Pokerdle · Угадай 5 карт', 'Pokerdle · ניחוש יד של 5 קלפים')}
+        title={loc('Pokerdle · 5-Card Deduction', 'Pokerdle · Угадайте 5 карт', 'Pokerdle · ניחוש יד של 5 קלפים')}
       >
         <div className={styles.wrap}>
           <div className={styles.topBar}>
@@ -176,7 +177,8 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
             </div>
           </div>
 
-          <div className={styles.board} dir="ltr" role="grid" aria-label="Pokerdle 6 by 5 board">
+          <div className={styles.play}>
+          <div className={styles.board} dir="ltr" role="grid" aria-label={loc('Your guesses', 'Ваши попытки', 'הניחושים שלך')}>
             {Array.from({ length: MAX_ATTEMPTS }).map((_, rIdx) => {
               const submitted = rows[rIdx];
               const isCurrent = !finished && rIdx === rows.length;
@@ -226,6 +228,7 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
             })}
           </div>
 
+          <div className={styles.side}>
           {finished ? (
             <div className={styles.resultBox}>
               <Lamp mood={won ? 'approving' : 'curious'} size={44} />
@@ -310,6 +313,8 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
               </div>
             </>
           )}
+          </div>
+          </div>
         </div>
       </Panel>
     </div>

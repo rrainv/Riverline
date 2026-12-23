@@ -61,7 +61,7 @@ describe('HandRoom integration', () => {
     // Switch to 'typed_error' -> renders TokenInput alert for 'oops'
     store.applyPreset('typed_error');
     await flush();
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Unrecognized action');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Not an action or a card');
 
     // Switch to 'done' -> renders settled terminal hand
     store.applyPreset('done');

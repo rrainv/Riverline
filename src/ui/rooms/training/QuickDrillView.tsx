@@ -7,11 +7,11 @@ import {
 } from '../../../domain/appearance';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
-  playersBehindForPosition,
   STRATEGY_STACK_DEPTHS,
   type StrategyStackDepthBb,
   type StrategyTableSize,
   type TrainingDrillTarget,
+  SPOT_COLLECTIONS,
 } from '../../../engine-api';
 import type { DrillConfidenceLevel, PostflopTextureFilter, TrainingStore } from '../../../domain/training';
 import { formatNumber, loc, t, tNodes } from '../../../i18n';
@@ -85,6 +85,7 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
   const topLeak = isLeakLab ? store.leakLabTargetsSignal.value[0] ?? null : null;
   const [equityOverlayOpen, setEquityOverlayOpen] = useState(false);
   const [quickConfirm, setQuickConfirm] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [confidence, setConfidence] = useState<DrillConfidenceLevel | undefined>(undefined);
 
   useEffect(() => {
@@ -372,7 +373,6 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
             })
     : '';
 
-  const behindCount = ex ? playersBehindForPosition(ex.tableSize, ex.heroPosition) : 0;
 
   const heroFoldedByAnswer = grade?.chosenActionType === 'fold';
 
@@ -420,6 +420,42 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
 
   return (
     <div className={styles.column}>
+      <div className={styles.filterGroup}>
+        <ChipButton selected={setupOpen} onToggle={() => setSetupOpen((v) => !v)}>
+          {loc('Setup and packs', 'Настройки и наборы', 'הגדרות וחבילות')}
+        </ChipButton>
+        <ChipButton
+          selected={equityOverlayOpen}
+          onToggle={() => setEquityOverlayOpen((prev) => !prev)}
+        >
+          {t('equityOverlay.trigger')} <Kbd>{shortcuts.inlineEquity}</Kbd>
+        </ChipButton>
+      </div>
+      {setupOpen && (
+        <>
+      {!isLeakLab && (
+        <div className={styles.filterGroup}>
+          {SPOT_COLLECTIONS.map((pack) => (
+            <ChipButton
+              key={pack.id}
+              selected={false}
+              onToggle={() => {
+                void store.startSpotCollection(pack.id);
+              }}
+            >
+              {t(`training.pack.${pack.id}`)}
+            </ChipButton>
+          ))}
+          <ChipButton
+            selected={false}
+            onToggle={() => {
+              void store.startPreGameWarmUp();
+            }}
+          >
+            {t('training.hub.warmUpBtn')}
+          </ChipButton>
+        </div>
+      )}
       <div className={styles.filterRow}>
         <div className={styles.filterGroup}>
           <SegmentedControl
@@ -482,12 +518,6 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
         >
           {t('training.drill.quickConfirm')}
         </ChipButton>
-        <ChipButton
-          selected={equityOverlayOpen}
-          onToggle={() => setEquityOverlayOpen((prev) => !prev)}
-        >
-          {t('equityOverlay.trigger')} <Kbd>{shortcuts.inlineEquity}</Kbd>
-        </ChipButton>
       </div>
 
       {filters.target !== 'postflop_texture' && (
@@ -504,6 +534,8 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
             </ChipButton>
           ))}
         </div>
+      )}
+        </>
       )}
 
       {isLeakLab && topLeak ? (
@@ -633,7 +665,7 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
       <div className={styles.mainGrid}>
         <div className={styles.column}>
           <Panel
-            label={isLeakLab ? t('training.rail.leakLab') : t('training.rail.drill')}
+            label={isLeakLab ? t('training.rail.leakLab') : undefined}
             title={
               ex ? (
                 ex.pokerState.board.length >= 3
@@ -665,16 +697,6 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
           >
             {ex ? (
               <div className={styles.spotSummary}>
-                <p className={styles.spotMeta}>
-                  <PokerNotation>{ex.heroPosition}</PokerNotation> ·{' '}
-                  <PokerNotation>{ex.handClass}</PokerNotation> ·{' '}
-                  {tNodes('training.drill.spotMeta', {
-                    table: <PokerNotation>{ex.tableSize}</PokerNotation>,
-                    stack: <PokerNotation>{ex.stackDepthBb}</PokerNotation>,
-                    position: <PokerNotation>{ex.heroPosition}</PokerNotation>,
-                    behind: <PokerNotation>{behindCount}</PokerNotation>,
-                  })}
-                </p>
                 {boardTextureTags.length > 0 && (
                   <div className={styles.duelBadges} aria-label={t('equity.texture.aria')}>
                     {boardTextureTags.map((tag) => (

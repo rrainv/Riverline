@@ -474,7 +474,7 @@ export function PushFoldIcmView() {
                 <table className={styles.bfTable}>
                   <thead>
                     <tr>
-                      <th>{loc('Hero vs', 'Герой \\ Опп', 'גיבור \\ יריב')}</th>
+                      <th>{loc('Hero vs', 'Hero \\ Опп', 'גיבור \\ יריב')}</th>
                       {result.seatLabels.map((lbl) => (
                         <th key={lbl}>{lbl}</th>
                       ))}
