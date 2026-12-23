@@ -9,7 +9,6 @@ import {
 } from '../../../domain/solver/solverModelPrefs';
 import {
   explainHandClassDecision,
-  preflopLadderBtnVsBbSummary,
   SOLVED_PILOT_SPOTS,
 } from '../../../engine-api';
 import { formatNumber, loc, t } from '../../../i18n';
@@ -27,7 +26,6 @@ import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { formatCardGlyph } from '../equity/equityFormatters';
 import styles from './StrategyRoom.module.css';
 import { type PostflopSolverViewProps, localizeSolverLabel, usePostflopSolver } from './postflopSolverModel';
-import { SolverEngineStrip } from './SolverEngineStrip';
 import { SolverModelPanel } from './SolverModelPanel';
 import { SolverConfigPanel } from './SolverConfigPanel';
 import { SolverNodePanel } from './SolverNodePanel';
@@ -41,8 +39,6 @@ export function PostflopSolverView(props: PostflopSolverViewProps) {
   const { solver, subTab, quizStore, board, deadCards, evSummary, inspection, activePilotSpot, solverTeacher, setSelectedSpotId, boardPickerSlot, setBoardPickerSlot, deadPickerOpen, setDeadPickerOpen, loadedOnnxPath, setLoadedOnnxPath, setLoadedOnnxMeta, setRlmPanelOpen, setHasSavedModelPref, modelBrowserOpen, setModelBrowserOpen } = model;
   return (
     <div className={styles.colStack}>
-      <SolverEngineStrip model={model} />
-
       <SolverModelPanel model={model} />
 
       {subTab === 'workbench' ? (
@@ -246,26 +242,6 @@ export function PostflopSolverView(props: PostflopSolverViewProps) {
                     <FactTile label={t('strategy.solver.oopEvLabel')} value={activePilotSpot.oopEvBb} decimals={2} unit="bb" instant />
                     <FactTile label={t('strategy.solver.ipEvLabel')} value={activePilotSpot.ipEvBb} decimals={2} unit="bb" instant />
                   </FactTileRow>
-                  {(() => {
-                    const eqr = preflopLadderBtnVsBbSummary(solver.rakePctSignal.value);
-                    if (!eqr) return null;
-                    return (
-                      <PanelSection label={<PokerTerm term="eqr">{t('strategy.solver.eqrHeading')}</PokerTerm>}>
-                        <p className={styles.panelDesc}>
-                          {eqr.format === 'cash' ? 'Six-max, 100 bb, 5% rake capped at 2.5 bb' : 'Six-max, 100 bb, no rake'}
-                        </p>
-                        <div className={styles.chipGroup}>
-                          <Chip>
-                            {t('strategy.solver.eqrSummary', {
-                              openPct: formatNumber(eqr.openPct),
-                              callPct: formatNumber(eqr.callPct),
-                              threeBetPct: formatNumber(eqr.threeBetPct),
-                            })}
-                          </Chip>
-                        </div>
-                      </PanelSection>
-                    );
-                  })()}
                   {(() => {
                     const hit = solver.getRangeHitComparison();
                     const potVal = Math.max(1, solver.potBbSignal.value);

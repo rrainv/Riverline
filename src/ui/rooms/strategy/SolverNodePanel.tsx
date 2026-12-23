@@ -50,52 +50,6 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                       </ChipButton>
                     ))}
                   </div>
-                  <div className={styles.chipGroup}>
-                    <Button
-                      variant="primary"
-                      onClick={() => {
-                        playTableSound('card');
-                        quizStore.startNodeQuiz({
-                          inspection,
-                          board,
-                          potBb: inspection.potBb || solver.potBbSignal.value,
-                          stackBb: solver.effectiveStackBbSignal.value,
-                          lineSummary: nodePath.map((s) => localizeSolverLabel(s.label)).join(' -> '),
-                        });
-                      }}
-                    >
-                      {t('strategy.solver.quiz.launchBtn')}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        playTableSound('card');
-                        void import('../../../domain/training').then((m) => {
-                          m.queueSandboxSpot({
-                            handClass: selectedHandClass ?? 'AKs',
-                            board: [...board],
-                            potBb: inspection.potBb || solver.potBbSignal.value,
-                            stackBb: solver.effectiveStackBbSignal.value,
-                            position: inspection.player === 0 ? 'BB' : 'BTN',
-                          });
-                          m.getSharedTrainingStore().setActiveView('sandbox');
-                          navigateTo('training');
-                        });
-                      }}
-                    >
-                      Play this spot
-                    </Button>
-                    <ChipButton
-                      selected={nodeLockOpen || nodeLocks.length > 0}
-                      onToggle={() => setNodeLockOpen((v) => !v)}
-                    >
-                      {nodeLocks.length > 0
-                        ? `Node Lock (${nodeLocks.length})`
-                        : nodeLockOpen
-                          ? 'Hide Node Lock'
-                          : 'Node Lock & Exploit'}
-                    </ChipButton>
-                  </div>
                 </div>
 
                 <PanelSection label={t('strategy.solver.actionsHeading')}>
@@ -136,152 +90,6 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                     ))}
                   </div>
                 </PanelSection>
-
-                {inspection && inspection.actions.length > 0 && (() => {
-                  const sortedActs = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
-                  const topAct = sortedActs[0]!;
-                  const potBbVal = solver.potBbSignal.value;
-                  const stackBbVal = solver.effectiveStackBbSignal.value;
-                  return (
-                    <PanelSection label={loc('Ask the Teacher', 'Спросить тренера', 'שאל את המאמן')}>
-                      <AskTeacherMenu
-                        facts={{
-                          street: street === 'flop' ? 'flop' : street === 'turn' ? 'turn' : 'river',
-                          heroHand: selectedHandClass ?? (inspection.player === 0 ? 'OOP range' : 'IP range'),
-                          potBb: potBbVal,
-                          spr: potBbVal > 0 ? stackBbVal / potBbVal : undefined,
-                          chosenAction: localizeSolverLabel(topAct.label),
-                          bestAction: localizeSolverLabel(topAct.label),
-                          measuredErrorBb: (evSummary?.exploitabilityPctPot ?? 0.5) * potBbVal * 0.01,
-                          tier: street === 'river' || street === 'turn' ? 'verified' : 'estimated',
-                          bestActionFreqPct: topAct.frequency * 100,
-                        }}
-                      />
-                    </PanelSection>
-                  );
-                })()}
-
-                {(nodeLockOpen || nodeLocks.length > 0) && (
-                  <PanelSection label={t('strategy.solver.exploit.heading')}>
-                  {exploitPreset !== 'gto' && (
-                    <p className={styles.panelDesc}>
-                      {exploitPreset === 'calling_station'
-                        ? loc(
-                            'Exploit note: against a calling station, cut pure bluffs and widen thin value bets because fold equity collapses.',
-                            'Эксплойт: против коллера уберите чистые блефы и расширьте тонкое велью, так как фолд-эквити падает.',
-                            'ניצול: מול קולינג סטיישן צמצם בלופים נקיים והרחב הימורי ערך דקים כי הפולד-אקוויטי נמוך.',
-                          )
-                        : exploitPreset === 'nit'
-                          ? loc(
-                              'Exploit note: against a tight player who over-folds, widen bluffs with key blockers and fold marginal bluff-catchers vs big bets.',
-                              'Эксплойт: против нита расширьте блефы с ключевыми блокерами и чаще фолдите средние блеф-кетчеры против крупных ставок.',
-                              'ניצול: מול שחקן הדוק הרחב בלופים עם בלוקרים מרכזיים וקפל יותר בלוף-קאצ׳רים גבוליים מול הימורים גדולים.',
-                            )
-                          : exploitPreset === 'maniac'
-                            ? loc(
-                                'Exploit note: against an overly aggressive opponent, trap more strong hands and call down wider with bluff-catchers.',
-                                'Эксплойт: против агрессивного оппонента чаще слоуплейте сильные руки и шире коллируйте с блеф-кетчерами.',
-                                'ניצול: מול יריב אגרסיבי מדי בצע יותר טראפינג עם ידיים חזקות והשווה רחב יותר עם בלוף-קאצ׳רים.',
-                              )
-                            : loc(
-                                'Exploit note: tuned for a typical recreational pool that under-bluffs rivers and over-calls flops.',
-                                'Эксплойт: подстройка под типичный рекреационный пул, который недоблефовывает ривер и перекалывает флоп.',
-                                'ניצול: מותאם לפול חובבני טיפוסי שנוטה להשוות יותר מדי בפלופ ולבלף פחות מדי בריבר.',
-                              )}
-                    </p>
-                  )}
-                  <div className={styles.chipGroup}>
-                    {(
-                      [
-                        ['gto', 'strategy.solver.exploit.gto'],
-                        ['realistic_rec', 'strategy.solver.exploit.realisticRec'],
-                        ['calling_station', 'strategy.solver.exploit.station'],
-                        ['nit', 'strategy.solver.exploit.nit'],
-                        ['maniac', 'strategy.solver.exploit.maniac'],
-                      ] as const
-                    ).map(([pid, key]) => (
-                      <ChipButton
-                        key={pid}
-                        selected={exploitPreset === pid}
-                        onToggle={() => void solver.applyExploitPreset(pid as SolverExploitPresetId)}
-                      >
-                        {t(key)}
-                      </ChipButton>
-                    ))}
-                    {nodeLocks.length > 0 && (
-                      <Button variant="secondary" onClick={() => void solver.clearNodeLocks()}>
-                        {t('strategy.solver.exploit.clear')}
-                      </Button>
-                    )}
-                    {nodeLocks.length > 0 && baselineGtoEv && evSummary && (
-                      <Chip>
-                        <PokerNotation>
-                          {t('strategy.solver.exploit.deltaEv', {
-                            delta: `${evSummary.oopEvBb - baselineGtoEv.oopEvBb >= 0 ? '+' : ''}${formatNumber(Math.round((evSummary.oopEvBb - baselineGtoEv.oopEvBb) * 100) / 100)}`,
-                          })}
-                        </PokerNotation>
-                      </Chip>
-                    )}
-                  </div>
-
-                  <div className={styles.chipGroup}>
-                    {(
-                      [
-                        ['all', 'strategy.solver.exploit.bucketAll'],
-                        ['strong', 'strategy.solver.exploit.bucketStrong'],
-                        ['medium', 'strategy.solver.exploit.bucketMedium'],
-                        ['weak', 'strategy.solver.exploit.bucketWeak'],
-                      ] as const
-                    ).map(([bid, key]) => (
-                      <ChipButton
-                        key={bid}
-                        selected={lockBucketScope === bid}
-                        onToggle={() => {
-                          solver.lockBucketScopeSignal.value = bid as SolverLockBucketScopeId;
-                        }}
-                      >
-                        {t(key)}
-                      </ChipButton>
-                    ))}
-                  </div>
-
-                  <div className={styles.rulesControls}>
-                    {inspection.actions.map((act, idx) => (
-                      <Stepper
-                        key={`lock-pct-${act.actionIndex}`}
-                        label={localizeSolverLabel(act.label)}
-                        ariaLabel={localizeSolverLabel(act.label)}
-                        value={customLockPcts[idx] ?? Math.round(act.frequency * 100)}
-                        onChange={(v) => {
-                          setCustomLockPcts((prev) => {
-                            const next = inspection.actions.map((a, i) => prev[i] ?? Math.round(a.frequency * 100));
-                            next[idx] = v;
-                            return next;
-                          });
-                        }}
-                        min={0}
-                        max={100}
-                        step={5}
-                        unit="%"
-                      />
-                    ))}
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        const raw = inspection.actions.map((a, i) => customLockPcts[i] ?? Math.round(a.frequency * 100));
-                        const total = raw.reduce((s, v) => s + Math.max(0, v), 0);
-                        const weights =
-                          total > 0
-                            ? raw.map((v) => Math.max(0, v) / total)
-                            : inspection.actions.map(() => 1 / Math.max(1, inspection.actions.length));
-                        void solver.setCustomNodeLock(inspection.nodeId, weights, lockBucketScope);
-                      }}
-                    >
-                      {t('strategy.solver.exploit.applyCustomBtn')}
-                    </Button>
-                  </div>
-                  </PanelSection>
-                )}
 
                 <PanelSection label={t('strategy.solver.matrixHeading')}>
                   <div className={styles.rulesBar}>
@@ -550,6 +358,199 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                     </div>
                   </PanelSection>
                 )}
+
+                <div className={styles.chipGroup}>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      playTableSound('card');
+                      quizStore.startNodeQuiz({
+                        inspection,
+                        board,
+                        potBb: inspection.potBb || solver.potBbSignal.value,
+                        stackBb: solver.effectiveStackBbSignal.value,
+                        lineSummary: nodePath.map((s) => localizeSolverLabel(s.label)).join(' -> '),
+                      });
+                    }}
+                  >
+                    {t('strategy.solver.quiz.launchBtn')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      playTableSound('card');
+                      void import('../../../domain/training').then((m) => {
+                        m.queueSandboxSpot({
+                          handClass: selectedHandClass ?? 'AKs',
+                          board: [...board],
+                          potBb: inspection.potBb || solver.potBbSignal.value,
+                          stackBb: solver.effectiveStackBbSignal.value,
+                          position: inspection.player === 0 ? 'BB' : 'BTN',
+                        });
+                        m.getSharedTrainingStore().setActiveView('sandbox');
+                        navigateTo('training');
+                      });
+                    }}
+                  >
+                    {loc('Play this spot', 'Сыграть этот спот', 'שחק את הספוט')}
+                  </Button>
+                  <ChipButton
+                    selected={nodeLockOpen || nodeLocks.length > 0}
+                    onToggle={() => setNodeLockOpen((v) => !v)}
+                  >
+                    {nodeLocks.length > 0
+                      ? loc(`Locked actions (${nodeLocks.length})`, `Закреплённые действия (${nodeLocks.length})`, `פעולות נעולות (${nodeLocks.length})`)
+                      : nodeLockOpen
+                        ? loc('Hide opponent mistakes', 'Скрыть ошибки соперника', 'הסתר טעויות יריב')
+                        : loc('Opponent mistakes', 'Ошибки соперника', 'טעויות יריב')}
+                  </ChipButton>
+                </div>
+
+                {(nodeLockOpen || nodeLocks.length > 0) && (
+                  <PanelSection label={t('strategy.solver.exploit.heading')}>
+                  {exploitPreset !== 'gto' && (
+                    <p className={styles.panelDesc}>
+                      {exploitPreset === 'calling_station'
+                        ? loc(
+                            'Exploit note: against a calling station, cut pure bluffs and widen thin value bets because fold equity collapses.',
+                            'Эксплойт: против коллера уберите чистые блефы и расширьте тонкое велью, так как фолд-эквити падает.',
+                            'ניצול: מול קולינג סטיישן צמצם בלופים נקיים והרחב הימורי ערך דקים כי הפולד-אקוויטי נמוך.',
+                          )
+                        : exploitPreset === 'nit'
+                          ? loc(
+                              'Exploit note: against a tight player who over-folds, widen bluffs with key blockers and fold marginal bluff-catchers vs big bets.',
+                              'Эксплойт: против нита расширьте блефы с ключевыми блокерами и чаще фолдите средние блеф-кетчеры против крупных ставок.',
+                              'ניצול: מול שחקן הדוק הרחב בלופים עם בלוקרים מרכזיים וקפל יותר בלוף-קאצ׳רים גבוליים מול הימורים גדולים.',
+                            )
+                          : exploitPreset === 'maniac'
+                            ? loc(
+                                'Exploit note: against an overly aggressive opponent, trap more strong hands and call down wider with bluff-catchers.',
+                                'Эксплойт: против агрессивного оппонента чаще слоуплейте сильные руки и шире коллируйте с блеф-кетчерами.',
+                                'ניצול: מול יריב אגרסיבי מדי בצע יותר טראפינג עם ידיים חזקות והשווה רחב יותר עם בלוף-קאצ׳רים.',
+                              )
+                            : loc(
+                                'Exploit note: tuned for a typical recreational pool that under-bluffs rivers and over-calls flops.',
+                                'Эксплойт: подстройка под типичный рекреационный пул, который недоблефовывает ривер и перекалывает флоп.',
+                                'ניצול: מותאם לפול חובבני טיפוסי שנוטה להשוות יותר מדי בפלופ ולבלף פחות מדי בריבר.',
+                              )}
+                    </p>
+                  )}
+                  <div className={styles.chipGroup}>
+                    {(
+                      [
+                        ['gto', 'strategy.solver.exploit.gto'],
+                        ['realistic_rec', 'strategy.solver.exploit.realisticRec'],
+                        ['calling_station', 'strategy.solver.exploit.station'],
+                        ['nit', 'strategy.solver.exploit.nit'],
+                        ['maniac', 'strategy.solver.exploit.maniac'],
+                      ] as const
+                    ).map(([pid, key]) => (
+                      <ChipButton
+                        key={pid}
+                        selected={exploitPreset === pid}
+                        onToggle={() => void solver.applyExploitPreset(pid as SolverExploitPresetId)}
+                      >
+                        {t(key)}
+                      </ChipButton>
+                    ))}
+                    {nodeLocks.length > 0 && (
+                      <Button variant="secondary" onClick={() => void solver.clearNodeLocks()}>
+                        {t('strategy.solver.exploit.clear')}
+                      </Button>
+                    )}
+                    {nodeLocks.length > 0 && baselineGtoEv && evSummary && (
+                      <Chip>
+                        <PokerNotation>
+                          {t('strategy.solver.exploit.deltaEv', {
+                            delta: `${evSummary.oopEvBb - baselineGtoEv.oopEvBb >= 0 ? '+' : ''}${formatNumber(Math.round((evSummary.oopEvBb - baselineGtoEv.oopEvBb) * 100) / 100)}`,
+                          })}
+                        </PokerNotation>
+                      </Chip>
+                    )}
+                  </div>
+
+                  <div className={styles.chipGroup}>
+                    {(
+                      [
+                        ['all', 'strategy.solver.exploit.bucketAll'],
+                        ['strong', 'strategy.solver.exploit.bucketStrong'],
+                        ['medium', 'strategy.solver.exploit.bucketMedium'],
+                        ['weak', 'strategy.solver.exploit.bucketWeak'],
+                      ] as const
+                    ).map(([bid, key]) => (
+                      <ChipButton
+                        key={bid}
+                        selected={lockBucketScope === bid}
+                        onToggle={() => {
+                          solver.lockBucketScopeSignal.value = bid as SolverLockBucketScopeId;
+                        }}
+                      >
+                        {t(key)}
+                      </ChipButton>
+                    ))}
+                  </div>
+
+                  <div className={styles.rulesControls}>
+                    {inspection.actions.map((act, idx) => (
+                      <Stepper
+                        key={`lock-pct-${act.actionIndex}`}
+                        label={localizeSolverLabel(act.label)}
+                        ariaLabel={localizeSolverLabel(act.label)}
+                        value={customLockPcts[idx] ?? Math.round(act.frequency * 100)}
+                        onChange={(v) => {
+                          setCustomLockPcts((prev) => {
+                            const next = inspection.actions.map((a, i) => prev[i] ?? Math.round(a.frequency * 100));
+                            next[idx] = v;
+                            return next;
+                          });
+                        }}
+                        min={0}
+                        max={100}
+                        step={5}
+                        unit="%"
+                      />
+                    ))}
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        const raw = inspection.actions.map((a, i) => customLockPcts[i] ?? Math.round(a.frequency * 100));
+                        const total = raw.reduce((s, v) => s + Math.max(0, v), 0);
+                        const weights =
+                          total > 0
+                            ? raw.map((v) => Math.max(0, v) / total)
+                            : inspection.actions.map(() => 1 / Math.max(1, inspection.actions.length));
+                        void solver.setCustomNodeLock(inspection.nodeId, weights, lockBucketScope);
+                      }}
+                    >
+                      {t('strategy.solver.exploit.applyCustomBtn')}
+                    </Button>
+                  </div>
+                  </PanelSection>
+                )}
+
+                {inspection && inspection.actions.length > 0 && (() => {
+                  const sortedActs = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
+                  const topAct = sortedActs[0]!;
+                  const potBbVal = solver.potBbSignal.value;
+                  const stackBbVal = solver.effectiveStackBbSignal.value;
+                  return (
+                    <PanelSection label={loc('Ask the Teacher', 'Спросить тренера', 'שאל את המאמן')}>
+                      <AskTeacherMenu
+                        facts={{
+                          street: street === 'flop' ? 'flop' : street === 'turn' ? 'turn' : 'river',
+                          heroHand: selectedHandClass ?? (inspection.player === 0 ? 'OOP range' : 'IP range'),
+                          potBb: potBbVal,
+                          spr: potBbVal > 0 ? stackBbVal / potBbVal : undefined,
+                          chosenAction: localizeSolverLabel(topAct.label),
+                          bestAction: localizeSolverLabel(topAct.label),
+                          measuredErrorBb: (evSummary?.exploitabilityPctPot ?? 0.5) * potBbVal * 0.01,
+                          tier: 'estimated',
+                          bestActionFreqPct: topAct.frequency * 100,
+                        }}
+                      />
+                    </PanelSection>
+                  );
+                })()}
 
                 {board.length === 4 && (
                   <PanelSection

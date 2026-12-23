@@ -75,7 +75,6 @@ export {
   type RiverIcmSolveResult,
   adjustFrequencyForPoolStyle,
   queryMultidimensionalPreflop,
-  preflopLadderBtnVsBbSummary,
   buildPreflopVerdict,
   judgePreflop,
   judgementLine,

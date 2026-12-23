@@ -12,6 +12,7 @@ import {
 import { langSignal } from '../../../domain/appearance';
 import { t } from '../../../i18n';
 import { RouteIcon } from '../icons/Icons';
+import { onResize } from './onResize';
 import styles from './FloatingDock.module.css';
 
 interface FloatingDockProps {
@@ -50,8 +51,7 @@ export function FloatingDock({ activeRoute, focusMode }: FloatingDockProps) {
   const lang = langSignal.value;
   useLayoutEffect(measureIndicator, [activeDockRoom, lang, focusMode, focusRevealed]);
   useEffect(() => {
-    window.addEventListener('resize', measureIndicator);
-    return () => window.removeEventListener('resize', measureIndicator);
+    return onResize(Object.values(itemRefs.current), measureIndicator);
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- listener re-bound whenever the measured inputs change
   }, [activeDockRoom, lang, focusMode, focusRevealed]);
 
