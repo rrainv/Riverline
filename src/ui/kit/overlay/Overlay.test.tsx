@@ -355,7 +355,7 @@ describe('CommandPalette', () => {
     await flush();
 
     const spotOption = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="option"]')).find(
-      (b) => b.textContent?.includes('Open DCFR Solver'),
+      (b) => b.textContent?.includes('Open in the solver'),
     );
     expect(spotOption).toBeTruthy();
     spotOption!.click();

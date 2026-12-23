@@ -122,9 +122,9 @@ export function WelcomeModal({ open, onFinish, onCustomizeTheme }: WelcomeModalP
             </h2>
             <p className={styles.desc}>
               {loc(
-                'Your offline poker studio: honest math, interactive drills, home-game nights, and a native Rust DCFR solver.',
-                'Ваша офлайн-студия покера: честная математика, тренажёры, домашние игры и нативный Rust DCFR-солвер.',
-                'סטודיו הפוקר האופליין שלך: מתמטיקה כנה, תרגולים, ערבי פוקר ביתיים וסולבר DCFR מקומי.',
+                'Your offline poker studio: honest math, interactive drills, home-game nights, and a solver that runs on your own machine.',
+                'Ваша офлайн-студия покера: честная математика, тренажёры, домашние игры и солвер, который считает на вашем компьютере.',
+                'סטודיו הפוקר האופליין שלך: מתמטיקה כנה, תרגולים, ערבי פוקר ביתיים וסולבר שרץ על המחשב שלך.',
               )}
             </p>
           </div>
@@ -232,7 +232,7 @@ export function WelcomeModal({ open, onFinish, onCustomizeTheme }: WelcomeModalP
                 {loc('Solver & equity', 'Солвер и эквити', 'סולבר ואקוויטי')}
               </span>
               <span className={styles.goalSub}>
-                {loc('Runout matrices, ranges & Rust DCFR', 'Ранауты, диапазоны и Rust DCFR', 'מטריצות ראנאאוטים ו-Rust DCFR')}
+                {loc('Solve any spot, card by card', 'Решение любого спота, карта за картой', 'פתרון כל ספוט, קלף אחר קלף')}
               </span>
             </button>
             <button

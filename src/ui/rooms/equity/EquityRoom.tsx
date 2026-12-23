@@ -84,9 +84,9 @@ export function EquityRoom(props: EquityRoomProps) {
               {
                 label: loc('Next step', 'Следующий шаг', 'הצעד הבא'),
                 detail: loc(
-                  'Step through green/red cards in Runouts or send this exact board straight to the DCFR Solver.',
-                  'Пройдитесь по зелёным/красным картам в ранаутах или отправьте эту доску прямо в DCFR солвер.',
-                  'עבור על קלפים ירוקים/אדומים בראנאאוטים או שלח את הלוח ישירות לסולבר ה-DCFR.',
+                  'Step through green/red cards in Runouts or send this exact board straight to the solver.',
+                  'Пройдитесь по зелёным/красным картам в ранаутах или отправьте эту доску прямо в солвер.',
+                  'עבור על קלפים ירוקים/אדומים בראנאאוטים או שלח את הלוח ישירות לסולבר.',
                 ),
               },
             ];

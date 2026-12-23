@@ -291,19 +291,12 @@
   }
 
   .felt {
-    padding-block: var(--sp-1);
+    padding-block: var(--sp-2);
     gap: var(--sp-1);
   }
 
   .answer {
     padding-block: var(--sp-1);
-  }
-
-  .question,
-  .source,
-  .locked,
-  .reveal .rangeName {
-    display: none;
   }
 
   .answerPct {

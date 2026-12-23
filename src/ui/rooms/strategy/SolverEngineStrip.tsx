@@ -17,7 +17,7 @@ export function SolverEngineStrip({ model }: { model: PostflopSolverModel }) {
           <span className={styles.engineStatusLabel} dir="ltr">
             {nativeThreads
               ? `Rust Native · ${nativeThreads}T`
-              : loc('Web DCFR Core', 'Веб-ядро DCFR', 'ליבת DCFR ווב')}
+              : loc('Browser engine', 'Движок в браузере', 'מנוע דפדפן')}
           </span>
           <span className={styles.engineSep} aria-hidden="true">·</span>
           <span

@@ -35,7 +35,7 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                 title={t('strategy.solver.explorerHeading')}
                 tier={{
                   tier: 'estimated',
-                  detail: evSummary?.abstractionLabel ?? 'River · DCFR',
+                  detail: evSummary?.abstractionLabel ?? 'River · solved',
                 }}
               >
                 <div className={styles.rulesBar}>

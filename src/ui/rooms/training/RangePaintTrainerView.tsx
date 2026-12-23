@@ -145,7 +145,7 @@ export const PAINT_SPOTS: readonly PaintSpotSpec[] = [
         'צבע את טווח הדחיפה מהכפתור ב-10 bb (BB-אנטה).',
       ),
     tier: 'verified',
-    tierDetail: 'Exact DCFR < 0.001 bb',
+    tierDetail: 'Solved to 0.001 bb',
     loadBaseline: () => loadPushFoldBaseline('BTN', 10),
   },
   {
@@ -158,7 +158,7 @@ export const PAINT_SPOTS: readonly PaintSpotSpec[] = [
         'צבע את טווח הדחיפה מהסמול בליינד ב-15 bb (BB-אנטה).',
       ),
     tier: 'verified',
-    tierDetail: 'Exact DCFR < 0.001 bb',
+    tierDetail: 'Solved to 0.001 bb',
     loadBaseline: () => loadPushFoldBaseline('SB', 15),
   },
 ];

@@ -341,7 +341,7 @@ export function PlayableSolverTableView() {
                 <Panel
                   fullHeight
                   title={t('training.solverTable.streetLedgerHeading')}
-                  label={loc('DCFR Coach', 'DCFR-тренер', 'מאמן DCFR')}
+                  label={loc('Your teacher', 'Ваш учитель', 'המורה שלך')}
                 >
                   {fh.history.length === 0 ? (
                     <p className={styles.planBody}>

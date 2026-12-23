@@ -117,9 +117,9 @@ export function ReviewStage({ model }: { model: ReviewedHand }) {
                       />
                     </svg>
                     {loc(
-                      'Solve this street in DCFR',
-                      'Решить этот стрит в DCFR',
-                      'פתור רחוב זה ב-DCFR',
+                      'Open in the solver',
+                      'Открыть в солвере',
+                      'פתח בסולבר',
                     )}
                   </Button>
                 </div>
