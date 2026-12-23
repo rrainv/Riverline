@@ -704,7 +704,6 @@ export interface MessageCatalogue {
   'review.replay.potOnly': string;
   'review.replay.decisionTab': string;
   'review.replay.noDecisions': string;
-  'review.replay.hiddenNotice': string;
   'review.replay.frameInit': string;
   'review.replay.frameDealHole': string;
   'review.replay.frameBoard': string;

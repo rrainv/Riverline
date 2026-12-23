@@ -21,7 +21,7 @@ import { type ReviewedHand } from './reviewedHand';
 
 /** The table, replay controls and the street timeline. */
 export function ReviewStage({ model }: { model: ReviewedHand }) {
-  const { store, onOpenInEquity, onDrillDecision, onPlayAgain, record, snap, frameIndex, frameMeta, pokerState, currentDecision, selectedDecisionIdx, evalData, allowCardMotion, shortcuts, unit, historyExpanded, setHistoryExpanded, equityOverlayOpen, setEquityOverlayOpen, retryEnabled, setRetryEnabled, opponentEye, setOpponentEye, historyGroups, activeMotion, feltSeats, feltBoard, showdownResultText, currentStreetSummary, currentPotText, hasAnyHiddenVillainNow, verdictGated, streetTimelineNodes, maxTimelinePotMilliBb, inflectionStreet, canSolveCurrentStreet, handleSolveCurrentStreet } = model;
+  const { store, onOpenInEquity, onDrillDecision, onPlayAgain, record, snap, frameIndex, frameMeta, pokerState, currentDecision, selectedDecisionIdx, evalData, allowCardMotion, shortcuts, unit, historyExpanded, setHistoryExpanded, equityOverlayOpen, setEquityOverlayOpen, retryEnabled, setRetryEnabled, opponentEye, setOpponentEye, historyGroups, activeMotion, feltSeats, feltBoard, showdownResultText, currentStreetSummary, currentPotText, verdictGated, streetTimelineNodes, maxTimelinePotMilliBb, inflectionStreet, canSolveCurrentStreet, handleSolveCurrentStreet } = model;
   return (
     <>
         <div className={styles.stageCol}>
@@ -282,10 +282,6 @@ export function ReviewStage({ model }: { model: ReviewedHand }) {
                 )}
               </div>
             </div>
-
-            {hasAnyHiddenVillainNow && (
-              <p className={styles.noticeBanner}>{t('review.replay.hiddenNotice')}</p>
-            )}
 
             {opponentEye && (
               <p className={styles.noticeBanner}>

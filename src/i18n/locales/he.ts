@@ -721,7 +721,6 @@ export const he: MessageCatalogue = {
   'review.replay.potOnly': 'קופה {pot}',
   'review.replay.decisionTab': 'החלטה {index}',
   'review.replay.noDecisions': 'ליד השמורה עדיין אין החלטות של הירו.',
-  'review.replay.hiddenNotice': 'קלפי היריבים נשארים הפוכים עד השואודאון כדי לא להדליף מידע עתידי.',
   'review.replay.frameInit': 'בליינדים הונחו',
   'review.replay.frameDealHole': 'קלפי הירו: {cards}',
   'review.replay.frameBoard': '{street}: {cards}',

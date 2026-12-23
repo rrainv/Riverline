@@ -712,7 +712,6 @@ export const en: MessageCatalogue = {
   'review.replay.potOnly': 'Pot {pot}',
   'review.replay.decisionTab': 'Decision {index}',
   'review.replay.noDecisions': 'This saved hand has no Hero decisions yet.',
-  'review.replay.hiddenNotice': 'Opponent cards stay face down before showdown to avoid hindsight leakage.',
   'review.replay.frameInit': 'Blinds posted, stacks set',
   'review.replay.frameDealHole': 'Hero dealt {cards}',
   'review.replay.frameBoard': 'Dealt {street}: {cards}',

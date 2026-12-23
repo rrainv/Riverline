@@ -292,12 +292,6 @@ export function deriveReviewedHand(model: ReviewRoomState) {
 
   const currentStreetSummary = snap.streetSummaries.find((s) => s.street === frameMeta.street);
   const currentPotText = formatAmount(frameMeta.potMilliBb / 1000, unit);
-  const hasAnyHiddenVillainNow = pokerState.players.some(
-    (p) =>
-      p.playerId !== record.payload.heroPlayerId &&
-      !p.folded &&
-      !Array.isArray(p.holeCards),
-  );
 
   // Decision panel tier & honesty copy
   const decisionTier: TierBadgeProps =
@@ -698,7 +692,6 @@ export function deriveReviewedHand(model: ReviewRoomState) {
     showdownResultText,
     currentStreetSummary,
     currentPotText,
-    hasAnyHiddenVillainNow,
     decisionTier,
     counterfactualOptions,
     rangeLabelText,

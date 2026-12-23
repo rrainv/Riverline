@@ -724,7 +724,6 @@ export const ru: MessageCatalogue = {
   'review.replay.potOnly': 'Банк {pot}',
   'review.replay.decisionTab': 'Решение {index}',
   'review.replay.noDecisions': 'В этой раздаче пока нет решений Hero.',
-  'review.replay.hiddenNotice': 'Карты соперников закрыты до шоудауна, чтобы не подглядывать в ответ.',
   'review.replay.frameInit': 'Блайнды поставлены',
   'review.replay.frameDealHole': 'Карты Hero: {cards}',
   'review.replay.frameBoard': '{street}: {cards}',

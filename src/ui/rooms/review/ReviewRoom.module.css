@@ -1421,3 +1421,41 @@
     flex-shrink: 0;
   }
 }
+
+/* Short laptop screens: one line per decision and two per street, so the table, the streets and
+   Back/Next fit without scrolling the page. */
+@media (min-width: 1080px) and (max-height: 840px) {
+  .column {
+    gap: var(--sp-2);
+  }
+
+  .decisionRow {
+    min-block-size: 30px;
+    padding-block: var(--sp-1);
+  }
+
+  .decisionText {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--sp-2);
+  }
+
+  .streetNode {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px var(--sp-2);
+    min-block-size: 0;
+    padding: var(--sp-1) var(--sp-3);
+  }
+
+  .streetNodeTop,
+  .streetPotMeter {
+    grid-column: 1 / -1;
+  }
+
+  /* The pot at the end of each street already shows how much it grew. */
+  .streetPotDelta {
+    display: none;
+  }
+}

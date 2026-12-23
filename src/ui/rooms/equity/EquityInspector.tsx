@@ -5,7 +5,6 @@ import { type HandCategory } from '../../../engine-api';
 import { formatNumber, formatPercent, loc, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Chip } from '../../kit/chip/Chip';
-import { SegmentedControl } from '../../kit/choice/Choice';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
 import { Panel } from '../../kit/panel/Panel';
@@ -15,36 +14,107 @@ import {
   formatCategoryLabel,
 } from './equityFormatters';
 import { RunoutExplorerPanel } from './RunoutExplorerPanel';
+import { cx } from '../../kit/state';
 import styles from './EquityRoom.module.css';
 import { type EquityRoomModel } from './equityRoomModel';
 
 /** Price and EV, runouts and outs for the current board. */
 export function EquityInspector({ model }: { model: EquityRoomModel }) {
-  const { equitySnap, potBeforeBetBb, betToCallBb, remainingStackBb, setPotBeforeBetBb, setBetToCallBb, setRemainingStackBb, heroComputed, heroEquityPct, effectiveCallBb, callFacts, mdfPct, priceComparison, blockerFacts, outsAnalysis, topBottomRunouts, equityHistogram, nonZeroRiverCategories, inspectorTab, setInspectorTab, impliedExtraBb, setImpliedExtraBb, foldEquityPct, setFoldEquityPct, store } = model;
+  const { effBoard, runoutSnap, equitySnap, potBeforeBetBb, betToCallBb, remainingStackBb, setPotBeforeBetBb, setBetToCallBb, setRemainingStackBb, heroComputed, heroEquityPct, effectiveCallBb, callFacts, mdfPct, priceComparison, blockerFacts, outsAnalysis, topBottomRunouts, equityHistogram, nonZeroRiverCategories, inspectorTab, setInspectorTab, impliedExtraBb, setImpliedExtraBb, foldEquityPct, setFoldEquityPct, store } = model;
   return (
     <>
           <div className={styles.column}>
-            <div className={styles.inspectorBar}>
-              <SegmentedControl<'runouts' | 'price_ev' | 'outs' | 'odds'>
-                ariaLabel={loc('Details', 'Подробности', 'פרטים')}
-                value={inspectorTab}
-                onChange={(v) => setInspectorTab(v)}
-                options={[
-                  { value: 'runouts', label: loc('Runouts', 'Ранауты', 'ראנאאוטים') },
-                  { value: 'price_ev', label: loc('Pot Price & EV', 'Цена банка и EV', 'מחיר קופה ו-EV') },
-                  {
-                    value: 'outs',
-                    label: outsAnalysis?.winningOuts
+            <div className={styles.kpiStrip} role="group" aria-label={loc('What to show', 'Что показать', 'מה להציג')}>
+              <button
+                type="button"
+                aria-pressed={inspectorTab === 'runouts'}
+                className={cx(styles.kpiTile, inspectorTab === 'runouts' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('runouts')}
+              >
+                <span className={styles.kpiLabel}>{loc('Runouts', 'Ранауты', 'ראנאאוטים')}</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {effBoard.length >= 3
+                      ? `${Object.keys(runoutSnap.rowsByCard).length} ${loc('cards', 'карт', 'קלפים')}`
+                      : loc('Preflop', 'Префлоп', 'פריפלופ')}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {effBoard.length >= 3
+                    ? loc('Next-card matrix', 'Матрица карт', 'מטריצת הקלף הבא')
+                    : loc('Deal flop to explore', 'Сдайте флоп', 'חלק פלופ לבדיקה')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={inspectorTab === 'price_ev'}
+                className={cx(styles.kpiTile, inspectorTab === 'price_ev' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('price_ev')}
+              >
+                <span className={styles.kpiLabel}>{loc('Pot Price & EV', 'Цена банка и EV', 'מחיר קופה ו-EV')}</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {callFacts ? `${loc('Need', 'Нужно', 'נדרש')} ${callFacts.callerPotOddsPercent.toFixed(1)}%` : '-'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {callFacts
+                    ? `SPR ${callFacts.spr.toFixed(1)} · ${loc('Call EV', 'EV колла', 'EV השוואה')}`
+                    : loc('Price & blockers', 'Цена и блокеры', 'מחיר ובלוקרים')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={inspectorTab === 'outs'}
+                className={cx(styles.kpiTile, inspectorTab === 'outs' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('outs')}
+              >
+                <span className={styles.kpiLabel}>{loc('Clean Outs', 'Чистые ауты', 'אאוטים נקיים')}</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {outsAnalysis?.winningOuts ? `${outsAnalysis.winningOuts.count} ${loc('outs', 'аутов', 'אאוטים')}` : '-'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {(() => {
+                    const pct = outsAnalysis?.winningOuts
+                      ? outsAnalysis.street === 'flop'
+                        ? outsAnalysis.winningOuts.byRiverPct
+                        : outsAnalysis.winningOuts.turnPct
+                      : null;
+                    return pct !== null
                       ? loc(
-                          `Outs (${outsAnalysis.winningOuts.count})`,
-                          `Ауты (${outsAnalysis.winningOuts.count})`,
-                          `אאוטים (${outsAnalysis.winningOuts.count})`,
+                          `${pct.toFixed(1)}% if every out wins`,
+                          `${pct.toFixed(1)}% если каждый аут выигрывает`,
+                          `${pct.toFixed(1)}% אם כל אאוט מנצח`,
                         )
-                      : loc('Outs & Threats', 'Ауты и угрозы', 'אאוטים ואיומים'),
-                  },
-                  { value: 'odds', label: loc('Hand Odds', 'Шансы руки', 'סיכויי יד') },
-                ]}
-              />
+                      : loc('Traps & threats', 'Ловушки и угрозы', 'מלכודות ואיומים');
+                  })()}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={inspectorTab === 'odds'}
+                className={cx(styles.kpiTile, inspectorTab === 'odds' && styles.kpiTileActive)}
+                onClick={() => setInspectorTab('odds')}
+              >
+                <span className={styles.kpiLabel}>{loc('River Odds', 'Шансы к риверу', 'סיכויי ריבר')}</span>
+                <span className={styles.kpiValue}>
+                  <PokerNotation>
+                    {nonZeroRiverCategories[0]
+                      ? `${formatPercent(nonZeroRiverCategories[0].share, 1)}`
+                      : '-'}
+                  </PokerNotation>
+                </span>
+                <span className={styles.kpiSub}>
+                  {nonZeroRiverCategories[0]
+                    ? formatCategoryLabel(nonZeroRiverCategories[0].category)
+                    : loc('Hand distribution', 'Распределение рук', 'התפלגות ידיים')}
+                </span>
+              </button>
             </div>
 
             {inspectorTab === 'odds' && (
