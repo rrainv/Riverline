@@ -52,9 +52,9 @@ class PassPart(nn.Module):
 
 
 def quantize(path: Path, layers: tuple[str, ...]) -> None:
-    """The named layers of one part to 8 bits. Twice as fast in both parts for no measurable accuracy (3.933%
-    against 3.934% of the pot on 96 exact spots): what these layers read is normalized, so the trouble 8 bits
-    give the flat network (`int8_quantize.py`) does not arise."""
+    """The named layers of one part to 8 bits. Twice as fast in both parts for about 0.03% of the pot (2.40 against
+    2.43% on 200 real flop questions, 1.74 against 1.77% on 96 made-up ones). The first layer of the pass part is not
+    among them: it reads values of very different sizes, and at 8 bits it alone costs ten times that."""
     import onnx
     from onnxruntime.quantization import QuantType, quantize_dynamic
 
@@ -127,9 +127,10 @@ def main() -> int:
 
     if a.int8:
         fp32 = got
-        # The first layer of the board part and the two that write the tables stay in 32 bits.
+        # In 32 bits stay the first layer of the board part, the two that write the tables, and the first of the pass
+        # part: at 8 bits that one alone costs 0.3% of the pot.
         quantize(out, ("/phi.2/", "/phi.4/", "/board_mlp.0/", "/board_mlp.2/", "/probe.", "/ctx_mlps.", "/upd_mlps."))
-        quantize(pass_path, ("/blocks.", "/in_proj/", "/coef/", "/skip/", "/familiar/"))
+        quantize(pass_path, ("/blocks.", "/coef/", "/skip/", "/familiar/"))
         run_board = ort.InferenceSession(str(out), providers=["CPUExecutionProvider"])
         enc = run_board.run(None, dict(zip(b_in, (t.numpy() for t in board_in))))
         run_pass = ort.InferenceSession(str(pass_path), providers=["CPUExecutionProvider"])
