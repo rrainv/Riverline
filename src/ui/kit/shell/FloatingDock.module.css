@@ -207,3 +207,27 @@
 :global([data-motion='reduced']) .revealHandle {
   transition: none;
 }
+
+/* A short laptop window: each icon sits beside its label instead of above it. */
+@media (max-height: 780px) {
+  .dockHost {
+    padding-block-end: var(--sp-2);
+  }
+
+  .dock {
+    padding: var(--sp-1) var(--sp-2);
+    border-radius: var(--radius-pill);
+  }
+
+  .navItem {
+    flex-direction: row;
+    gap: var(--sp-3);
+    height: 38px;
+    padding-inline: var(--sp-5);
+    border-radius: var(--radius-pill);
+  }
+
+  .navItem:hover {
+    transform: translateY(-2px) scale(1.04);
+  }
+}

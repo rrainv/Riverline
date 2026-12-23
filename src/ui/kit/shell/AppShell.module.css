@@ -595,3 +595,18 @@
     padding: var(--sp-3) var(--sp-4);
   }
 }
+
+/* A short laptop window: the bars shrink so the screen between them does not have to scroll. */
+@media (max-height: 780px) {
+  .shell {
+    grid-template-rows: 52px minmax(0, 1fr);
+  }
+
+  .workspace:not(.workspaceFocus) {
+    padding-block-end: 52px;
+  }
+
+  .subNavWrap {
+    margin-block-end: var(--sp-1);
+  }
+}

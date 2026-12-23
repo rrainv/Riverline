@@ -1,6 +1,6 @@
 //! Ship-gate Rust Flop Benchmark Harness (`flop.rs` + `ort` ONNX Runtime).
 //! Runs the EXACT desktop code path (`FlopNeuralSolverCore` + `TractTurnOracle` backed by `ort`)
-//! on the 10 `GOLDEN_FLOPS` specs (including short-SPR all-in flops, two-tone, monotone, rainbow,
+//! on the 18 `GOLDEN_FLOPS` specs (including short-SPR all-in flops, two-tone, monotone, rainbow,
 //! and paired textures) and writes the locked strategy file for `golden_flop --lock-strategy`.
 //!
 //! Ship-gate pass criteria (`docs/SOLVER_PLAN.md` (history: `docs/archive/solver/SOLVER_MASTER_PLAN_V2.md`), `docs/DECISIONS.md` AF-6):
@@ -40,6 +40,14 @@ const GOLDEN_FLOPS: &[GoldenFlopSpec] = &[
     GoldenFlopSpec { name: "paired_tt3r",      board: ["Ts", "Td", "3c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
     GoldenFlopSpec { name: "short_a72r_spr1",  board: ["As", "7d", "2c"], pot_bb: 18.0, eff_stack_bb: 18.0 },
     GoldenFlopSpec { name: "short_jt7tt_spr1", board: ["Js", "Ts", "7d"], pot_bb: 18.0, eff_stack_bb: 18.0 },
+    GoldenFlopSpec { name: "ace_ak5r",       board: ["Ad", "Kc", "5s"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "mono_c_j73",     board: ["Jc", "7c", "3c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "low_wet_654tt",  board: ["6s", "5s", "4h"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "paired_aa9tt",   board: ["As", "Ah", "9h"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "low_pair_442r",  board: ["4s", "4d", "2c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "trips_888",      board: ["8s", "8d", "8c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "deep_k72r_spr9", board: ["Kh", "7c", "2d"], pot_bb: 10.0, eff_stack_bb: 90.0 },
+    GoldenFlopSpec { name: "deep_qj9tt_spr9",board: ["Qc", "Jd", "9d"], pot_bb: 10.0, eff_stack_bb: 90.0 },
 ];
 
 fn parse_card(s: &str) -> u8 {
@@ -254,7 +262,7 @@ fn main() {
     }
 
     if model_path.is_empty() {
-        eprintln!("Usage: bench_flop_ort --model <path.onnx|.rlm> [--flop 0..9] [--iters 150] [--leaf-tol 0.0] [--abstraction golden_v1|golden_v2] [--disable-collapse] [--out strat.txt]");
+        eprintln!("Usage: bench_flop_ort --model <path.onnx|.rlm> [--flop 0..17] [--iters 150] [--leaf-tol 0.0] [--abstraction golden_v1|golden_v2] [--disable-collapse] [--out strat.txt]");
         std::process::exit(1);
     }
     let (bet_pcts, raise_pcts, raise_cap) = abstraction_params(&abstraction);

@@ -42,6 +42,14 @@ const GOLDEN_FLOPS: &[GoldenFlopSpec] = &[
     GoldenFlopSpec { name: "paired_tt3r",    board: ["Ts", "Td", "3c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
     GoldenFlopSpec { name: "short_a72r_spr1",board: ["As", "7d", "2c"], pot_bb: 18.0, eff_stack_bb: 18.0 },
     GoldenFlopSpec { name: "short_jt7tt_spr1",board: ["Js", "Ts", "7d"], pot_bb: 18.0, eff_stack_bb: 18.0 },
+    GoldenFlopSpec { name: "ace_ak5r",       board: ["Ad", "Kc", "5s"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "mono_c_j73",     board: ["Jc", "7c", "3c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "low_wet_654tt",  board: ["6s", "5s", "4h"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "paired_aa9tt",   board: ["As", "Ah", "9h"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "low_pair_442r",  board: ["4s", "4d", "2c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "trips_888",      board: ["8s", "8d", "8c"], pot_bb: 12.0, eff_stack_bb: 42.0 },
+    GoldenFlopSpec { name: "deep_k72r_spr9", board: ["Kh", "7c", "2d"], pot_bb: 10.0, eff_stack_bb: 90.0 },
+    GoldenFlopSpec { name: "deep_qj9tt_spr9",board: ["Qc", "Jd", "9d"], pot_bb: 10.0, eff_stack_bb: 90.0 },
 ];
 
 fn parse_card(s: &str) -> u8 {
