@@ -201,7 +201,7 @@ fn main() {
     let mut hex_key: Option<String> = None;
     let mut flop_idx: usize = 0;
     let mut iters: u32 = 150;
-    let mut leaf_tol: f64 = 0.0;
+    let mut leaf_tol = riverline_solver::flop::LEAF_REFRESH_TOLERANCE;
     let mut disable_collapse = false;
     let mut wide_pcts: Option<(f64, f64)> = None;
     let mut out_path: Option<String> = None;

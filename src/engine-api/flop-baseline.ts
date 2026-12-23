@@ -113,8 +113,8 @@ export interface FlopBaselineSolve {
   evsAt(nodeId: number): Promise<readonly (number | null)[] | null>;
 }
 
-/** Measured against exact solves of ten flops: docs/SOLVER_PLAN.md, flop passes. */
-export const FLOP_BASELINE_ITERATIONS = 60;
+/** Measured against exact solves of ten flops: docs/SOLVER_PLAN.md, "Asking the network less". */
+export const FLOP_BASELINE_ITERATIONS = 120;
 
 const COMBO_BY_ID = new Map(HOLDEM_COMBOS.map((combo) => [combo.id, combo] as const));
 const DECK_INDEX = new Map(HOLDEM_DECK.map((card, i) => [card, i] as const));
