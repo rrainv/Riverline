@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { build } from 'esbuild';
+import { rawTextPlugin } from './raw-text-plugin.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_PATH = path.join(ROOT_DIR, 'tools', 'data', 'preflop-equity-169x169.json');
@@ -130,6 +131,7 @@ if (!isMainThread) {
         loader: 'ts',
       },
       bundle: true,
+      plugins: [rawTextPlugin],
       format: 'esm',
       platform: 'node',
       outfile: tmpBundlePath,

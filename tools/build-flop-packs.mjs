@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { rawTextPlugin } from './raw-text-plugin.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_PATH = path.join(ROOT_DIR, 'public', 'assets', 'packs', 'canonical-12-flops-v1.json');
@@ -32,6 +33,7 @@ try {
       loader: 'ts',
     },
     bundle: true,
+    plugins: [rawTextPlugin],
     format: 'esm',
     platform: 'node',
     outfile: tmpBundlePath,

@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { rawTextPlugin } from './raw-text-plugin.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -21,7 +22,8 @@ const tmp = path.join(os.tmpdir(), `riverline-turn-parity-${process.pid}.mjs`);
 
 await build({
   stdin: { contents: `export * from './engine/solver/index.ts';`, resolveDir: ROOT_DIR, loader: 'ts' },
-  bundle: true, format: 'esm', platform: 'node', outfile: tmp, logLevel: 'silent',
+  bundle: true,
+  plugins: [rawTextPlugin], format: 'esm', platform: 'node', outfile: tmp, logLevel: 'silent',
 });
 const S = await import(pathToFileURL(tmp).href);
 

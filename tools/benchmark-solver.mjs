@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { build } from 'esbuild';
+import { rawTextPlugin } from './raw-text-plugin.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const jsonMode = process.argv.includes('--json');
@@ -58,6 +59,7 @@ try {
       loader: 'ts',
     },
     bundle: true,
+    plugins: [rawTextPlugin],
     format: 'esm',
     platform: 'node',
     outfile: tmpBundlePath,

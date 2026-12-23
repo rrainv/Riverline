@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { rawTextPlugin } from './raw-text-plugin.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sampleArg = process.argv.find((a) => a.startsWith('--samples='));
@@ -49,6 +50,7 @@ try {
       loader: 'ts',
     },
     bundle: true,
+    plugins: [rawTextPlugin],
     format: 'esm',
     platform: 'node',
     outfile: tmpBundlePath,
