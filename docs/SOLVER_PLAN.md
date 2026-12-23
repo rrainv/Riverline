@@ -107,18 +107,30 @@ Each one is measured before anything ships. "Worth it" means the gain clears the
 | E6 | First-iteration minus later-iteration time (all-in matrix build): 3.6 ms (115 combos), 10.2 ms (313-combo single-raised-pot union), 111.6 ms (all 1,176 combos), against about 10 s for a 100-iteration flop solve: 0.04–1.1%. | **Dropped.** Setup is far below the 10% bar. |
 | E7 | Not run: no v2 teacher exists yet (Colab step 3). | Open. |
 
-## 3d. Preflop realization, first measurement (2026-12-22)
+## 3d. Preflop: what a hand collects after the flop (2026-12-23, `AL-29`)
 
-The preflop tables weigh each player's equity by a realization assumption. It was checked against an exact three-street solve (`golden_flop`'s solver, one 66% bet or all-in, raise cap 1), 25 random flops (seed 7) per pot type, with ranges from the current tables.
+The first tables (v1) weighed equity by assumed factors and let a squeeze push every caller out. Version 2 solves pots with up to three players to a flop and shares each pot by equity plus a **measured** correction (`crates/riverline-solver/src/pot_share.rs`).
 
-| Pot | Caller realizes | Raiser realizes | Model assumed |
+**Measurement.** `src-tauri/examples/realization_check.rs` solves random flops with the app's own flop solver for six pot types (single raise at 30, 100 and 140 bb, a caller in position, two re-raised pots) and records what every hand class collected in both seats. Three rounds of 24, 40 and 72 flops with their own seeds are in `tools/pot_share_measurements/`; `tools/fit_pot_share.py` fits them and writes the tables.
+
+**What the first fit got wrong.** It had one figure per hand for every spot. On unseen flops the totals looked good, but small pairs calling from the big blind were 15% of the pot too low, so the solved big blind always re-raised 22 against a button open. A deeper look also ruled out the stack as the cause. Now each seat has its own table at a shallow and a deep stack; one player's gain is still the other's loss, so two-player pots are shared exactly (tested to 1e-6).
+
+| On flops the fit had not seen | Equity alone | One figure per hand | Per seat and depth (used) |
 |---|---|---|---|
-| Single raise (BTN opens, BB calls) | 0.774 (flops 0.63 to 0.92) | 1.165 | 0.88 / 1.06 |
-| 3-bet (SB 3-bets, BTN calls) | 0.954 (flops 0.75 to 1.08) | 1.029 | 1.11 / 0.89 |
+| Held hands off by, % of the pot (mean of the rounds) | 10.8 | 4.9 | 5.0 |
+| 22 to 55: error in one direction, all rounds pooled | not measured | 4.6 | 2.5 |
+| The same, calling from the big blind at 100 bb | not measured | 14.6 | 4.7 |
 
-Both fit one rule: acting last x1.181 and having raised last x1.274. The model has no second term. A temporary solver copy with both (6-max 100 bb, no rake): BTN continues against an SB 3-bet 62% (was 83%), BB folds to BTN 53% (was 36%) and to SB 45% (was 29%), SB against BTN only 3-bets or folds, HJ and BTN still never flat call (the squeeze rule, not realization).
+**Tables.** 150 trees (2, 3, 6 and 8 players; cash with and without rake, big-blind ante), 800 iterations, one `c7g.16xlarge` for about 12 minutes including the build. A look at a few hands of an outside reference (6-max 100 bb, 5% rake; read only, nothing fitted to it or stored) as a sanity check:
 
-Tables not rebuilt: the BB change may overshoot and there is no measured reference for it. Next, in order: (1) measure again with ranges from the patched solver until the two agree; (2) add a second bet size (33%); (3) add the raiser term and rebuild if BB defence holds; (4) treat the squeeze rule separately (bug 67).
+| Spot | Ours | Reference |
+|---|---|---|
+| BB against a BTN open: fold / call / raise | 56.9 / 27.0 / 16.1 | 53.7 / 32.7 / 13.6 |
+| BTN after an SB re-raise: folds | 61.4% of its opens | about 60% |
+| 22 in the BB against BTN | calls | calls |
+| T9s in the BB against BTN | re-raises | re-raises |
+
+Known limits: the big blind re-raises somewhat more and calls somewhat less than the reference; three-player pots use two-player corrections (an assumption); three-way equity ignores that two opponents never hold the same card, which loses up to 1.6% of such a pot; between solved depths of 15 and 30 bb, answers to a re-raise can be about 10 points off because the raise sizes change there.
 
 ## 3e. Speed measured cleanly (2026-12-22)
 

@@ -1,5 +1,7 @@
 # Step 2: Rust preflop solver (design, 2026-12-21)
 
+> Superseded in part on 2026-12-23 (`AL-29`): pots with callers and measured pot shares are in `docs/SOLVER_PLAN.md` 3d. The model below is version 1.
+
 **After this step the owner can:** open any preflop spot (open, facing an open, facing a 3-bet or 4-bet, with squeezes) at any stack depth on a dense ladder and get a solved mix for every hand, with the exploitability of the tree and how it was derived; Review and the Spot Map use these instead of formula-built anchors.
 
 ## What exists (read from the repo)
