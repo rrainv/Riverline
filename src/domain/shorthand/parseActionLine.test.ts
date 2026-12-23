@@ -124,6 +124,15 @@ describe('a hand written in plain words', () => {
     expect(read('co opens 2.5, hero 3bets to 8, co goes all in, hero calls')).toBe('co r2.5 hero r8 co allin hero c');
   });
 
+  it('reads the ways a raise is told without a size', () => {
+    expect(read('co raises all in, hero calls')).toBe('co allin hero c');
+    expect(read('co рейз олл-ин, hero колл')).toBe('co allin hero c');
+    expect(read('CO opens for 3x, I raise it to 9')).toBe('CO r3x hero r9');
+    expect(read('co min raises, hero min-raises')).toBe('co rmin hero rmin');
+    expect(read('co cbets half pot')).toBe('co b50%');
+    expect(read('flop Kh7c2d checks through turn 5s')).toBe('/ Kh7c2d x x / 5s');
+  });
+
   it('reads its own output back unchanged, as the word boxes do on every word', () => {
     let tokens: readonly string[] = [];
     for (const word of 'btn raises to 2.5 bb bb calls flop Qh7c2h bb checks'.split(' ')) {

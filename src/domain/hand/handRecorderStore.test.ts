@@ -362,6 +362,15 @@ describe('handRecorderStore', () => {
     expect(store.stepsSignal.value.at(-1)).toMatchObject({ type: 'bet', amountToMilliBb: 2800, approximate: true });
   });
 
+  it('works out a raise said as a multiple, or as the smallest one', () => {
+    const store = createHandRecorderStore();
+    store.setShorthandDraft('co raises 2.5x, hero raises 3x, co min raises');
+    expect(store.applyShorthandLine()).toBe(true);
+    const raises = store.stepsSignal.value.filter((s) => s.kind === 'action' && s.type === 'raise');
+    // 2.5 bb, then three times that, then up by the 5 bb of the last raise.
+    expect(raises.map((s) => (s.kind === 'action' ? s.amountToMilliBb : null))).toEqual([2500, 7500, 12500]);
+  });
+
   it('folds players nobody mentioned once the flop comes, but never one who already put chips in', () => {
     const store = createHandRecorderStore();
     store.setShorthandDraft('co opens 2.5, hero calls, flop Kh7c2d, co checks');

@@ -26,6 +26,7 @@ export type ParsedShorthandToken =
       readonly canonical: string;
     }
   | { readonly ok: true; readonly kind: 'bet_share'; readonly share: number; readonly canonical: string }
+  | { readonly ok: true; readonly kind: 'raise_times'; readonly times: number; readonly canonical: string }
   | { readonly ok: true; readonly kind: 'street_sep'; readonly canonical: '/' }
   | { readonly ok: true; readonly kind: 'position'; readonly position: string; readonly canonical: string }
   | { readonly ok: true; readonly kind: 'board_cards'; readonly cards: readonly string[]; readonly canonical: string };
@@ -115,6 +116,12 @@ export function parseActionShorthandToken(rawToken: string): ParsedShorthandToke
   const shareMatch = /^b(\d{1,3})%$/.exec(lower);
   if (shareMatch && Number(shareMatch[1]) > 0) {
     return { ok: true, kind: 'bet_share', share: Number(shareMatch[1]) / 100, canonical: lower };
+  }
+
+  // A raise told as a multiple of the bet it raises (r3x), or as the smallest one allowed (rmin).
+  const timesMatch = /^r(\d{1,2}(?:\.\d+)?)x$/.exec(lower);
+  if (lower === 'rmin' || (timesMatch && Number(timesMatch[1]) > 1)) {
+    return { ok: true, kind: 'raise_times', times: Number(timesMatch?.[1] ?? 0), canonical: lower };
   }
 
   // Bet or raise with optional ~ approximate marker: b12, r2.5, r~8, ~r8, b12~, etc.

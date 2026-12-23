@@ -166,6 +166,16 @@ function betOfPot(
   return Math.min(size, legal.allIn.amountToMilliBb ?? size);
 }
 
+/** A raise to this many times the bet it raises, no smaller than the least raise and no larger than the stack. */
+function raiseOfTimes(
+  currentBetMilliBb: number,
+  times: number,
+  legal: { readonly raise: { readonly minToMilliBb: number | null }; readonly allIn: { readonly amountToMilliBb: number | null } },
+): number {
+  const size = Math.max(Math.round((currentBetMilliBb * times) / 100) * 100, legal.raise.minToMilliBb ?? 0);
+  return Math.min(size, legal.allIn.amountToMilliBb ?? size);
+}
+
 /**
  * Compiles validated shorthand tokens onto a dealt initial PokerState.
  * Shared single authority for Hand Recorder and Game Night quick hand capture.
@@ -456,7 +466,9 @@ export function compileShorthandTokensToState(
       const size =
         parsed.kind === 'bet_share'
           ? { kind: 'bet' as const, approximate: true, amountMilliBb: betOfPot(cur.potMilliBb, parsed.share, legal) }
-          : parsed;
+          : parsed.kind === 'raise_times'
+            ? { kind: 'raise' as const, approximate: false, amountMilliBb: raiseOfTimes(cur.currentBetMilliBb, parsed.times, legal) }
+            : parsed;
       const isAllInExact =
         legal.allIn.available &&
         legal.allIn.amountToMilliBb !== null &&

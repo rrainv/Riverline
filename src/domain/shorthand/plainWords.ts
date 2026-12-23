@@ -1,7 +1,7 @@
 /** Words people write around the action, in the three languages. They carry nothing the hand needs. */
 const FILLER = new Set(
   (
-    'to the a an and then with on comes is goes go everyone everybody all_players preflop pre-flop ' +
+    'to the a an and then with on comes is goes go for it who everyone everybody all_players preflop pre-flop ' +
     'до на и потом затем все идёт идет префлоп ' +
     'ל על ואז ו כולם פריפלופ'
   ).split(' '),
@@ -25,7 +25,7 @@ const WORDS: Readonly<Record<string, string>> = Object.fromEntries(
 /** Words that need the number after them. */
 const SIZED: Readonly<Record<string, 'b' | 'r'>> = Object.fromEntries(
   Object.entries({
-    b: 'b bets bet leads бет ставит ставка ставят הימור מהמר מהמרת בט',
+    b: 'b bets bet leads c-bets c-bet cbets cbet донк конт-бет контбет бет ставит ставка ставят הימור מהמר מהמרת בט',
     r: 'r raises raised raise opens open reraises reraise re-raises re-raise 3bets 3bet 3-bets 3-bet 4bets 4bet 4-bets 4-bet рейз рейзит повышает ререйз 3бет 3-бет 4бет 4-бет опен открывает רייז מעלה העלאה 3בט 4בט',
   }).flatMap(([code, words]) => words.split(' ').map((w) => [w, code as 'b' | 'r'])),
 );
@@ -74,11 +74,30 @@ export function plainWordsToShorthand(rawWords: readonly string[]): string[] {
     const lower = word.toLowerCase();
     if (FILLER.has(lower)) continue;
 
+    if (/^min-?raises?$|^мин-?рейз$/.test(lower) || (lower === 'min' && SIZED[(words[i + 1] ?? '').toLowerCase()] === 'r')) {
+      out.push('rmin');
+      if (lower === 'min') i += 1;
+      continue;
+    }
+    // "checks through" between two players is a check from each.
+    if ((lower === 'through' || lower === 'around') && out.at(-1) === 'x') {
+      out.push('x');
+      continue;
+    }
+
     const verb = SIZED[lower];
     if (verb) {
       let next = i + 1;
       while (words[next] !== undefined && FILLER.has(words[next]!.toLowerCase())) next += 1;
       const said = (words[next] ?? '').toLowerCase();
+      // "raises all in" is all in; the verb adds nothing.
+      if (WORDS[said] === 'allin') continue;
+      const times = /^(\d{1,2}(?:[.,]\d+)?)[xх]$/.exec(said)?.[1];
+      if (verb === 'r' && times) {
+        out.push(`r${times.replace(',', '.')}x`);
+        i = next;
+        continue;
+      }
       const share = SHARES[said] ?? Number(/^(\d{1,3})%$/.exec(said)?.[1] ?? 0);
       if (verb === 'b' && share > 0) {
         out.push(`b${share}%`);
