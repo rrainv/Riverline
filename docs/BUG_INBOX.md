@@ -110,5 +110,5 @@ One line per bug. Fixed in batches, not as they appear. A bug that blocks the cu
 | 104 | 2026-12-24 (screen review) | Strategy | Leak map showed 0% for a position with nothing set; the ICM payout bar drew a slice for 4th place at 0%. | P2 | Fixed 2026-12-24 |
 | 105 | 2026-12-24 (screen review) | Nights | A cashed-out player still has a Cash out button, and the amount starts at 0 for everyone but the last player. | P3 | Open |
 | 106 | 2026-12-24 (screen review) | Review | Shows "SPR 4.5" while both stacks are 0; at 1366 wide, bet chips can cover the pot and a board card. | P2 | Open, not reproduced yet |
-| 107 | 2026-12-24 (screen review) | Solver, teacher | "Either play has nearly identical EV" on a hand where all-in loses 4.69 bb. | P2 | Open, not reproduced yet |
+| 107 | 2026-12-24 (screen review) | Solver, teacher | "Either play has nearly identical EV" on a hand where all-in loses 4.69 bb. | P2 | Fixed 2026-12-24, with a test: one suit being close marked the whole hand |
 | 108 | 2026-12-24 (code review) | Storage | A full disk during a write has no handler, and one failed read is kept as an empty history. | P2 | Open, from reading the code |

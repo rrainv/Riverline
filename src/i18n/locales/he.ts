@@ -2554,6 +2554,7 @@ export const he: MessageCatalogue = {
   'training.solverTable.streetLedgerHeading': 'יומן הפסדי EV לפי רחוב',
   'training.solverTable.dealNextFullHandBtn': 'חלק יד מלאה הבאה',
   'strategy.explainer.mixed_indifferent': '{hand} יושב על גבול האדישות ({pct}% {action}), כך שלשתי הפעולות יש EV כמעט זהה.',
+  'strategy.explainer.one_sided_close': '{hand}: {action} ב-{pct}% מהמקרים, אבל בחלק מהסדרות פעולה אחרת שווה כמעט אותו דבר.',
   'strategy.explainer.premium_value': '{hand} היא יד ערך מובילה מ-{pos} בעומק {stackBb} BB ומשחקת לבניית קופה מקסימלית.',
   'strategy.explainer.blocker_jam': '{hand} חוסם קולים של אס/מלך אצל היריב ב-{stackBb} BB ושומר על אקוויטי חי בהשוואה.',
   'strategy.explainer.suited_playability': '{hand} מממש אקוויטי בצורה נקייה מ-{pos} ב-{stackBb} BB בזכות חיבור לפלאש וסטרייט.',

@@ -2567,6 +2567,7 @@ export const ru: MessageCatalogue = {
   'training.solverTable.streetLedgerHeading': 'Потери EV по стритам',
   'training.solverTable.dealNextFullHandBtn': 'Следующая полная раздача',
   'strategy.explainer.mixed_indifferent': '{hand} находится на границе безразличия ({pct}% {action}), поэтому оба варианта имеют почти равное EV.',
+  'strategy.explainer.one_sided_close': '{hand}: {action} в {pct}% случаев, но для некоторых мастей другое действие почти не хуже.',
   'strategy.explainer.premium_value': '{hand} является премиум-валью рукой с {pos} на {stackBb} bb и играет на максимальный рост банка.',
   'strategy.explainer.blocker_jam': '{hand} блокирует коллы с тузом/королем при {stackBb} bb, сохраняя живое эквити при колле.',
   'strategy.explainer.suited_playability': '{hand} отлично реализует эквити с {pos} на {stackBb} bb за счет потенциала флеша и стрита.',

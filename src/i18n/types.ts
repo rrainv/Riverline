@@ -2499,6 +2499,7 @@ export interface MessageCatalogue {
   'training.solverTable.streetLedgerHeading': string;
   'training.solverTable.dealNextFullHandBtn': string;
   'strategy.explainer.mixed_indifferent': string;
+  'strategy.explainer.one_sided_close': string;
   'strategy.explainer.premium_value': string;
   'strategy.explainer.blocker_jam': string;
   'strategy.explainer.suited_playability': string;

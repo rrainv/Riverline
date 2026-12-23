@@ -2,6 +2,7 @@ import { deepFreeze } from '../freeze';
 
 export type HandExplainerReasonId =
   | 'mixed_indifferent'
+  | 'one_sided_close'
   | 'premium_value'
   | 'blocker_jam'
   | 'suited_playability'
@@ -41,6 +42,14 @@ export function explainHandClassDecision(input: HandExplainerInput): HandExplain
   const r2 = hc[1] ?? 'K';
   const suited = hc[2] === 's';
   const isPair = hc.length === 2;
+
+  // One action nearly always, yet some suits are close: not "either play", and maybe not every other action.
+  if (input.isCloseCall && pct >= 90) {
+    return deepFreeze({
+      reasonId: 'one_sided_close',
+      params: { hand: hc, pct, action: input.dominantAction },
+    });
+  }
 
   if (input.isCloseCall || (pct > 30 && pct < 68)) {
     return deepFreeze({

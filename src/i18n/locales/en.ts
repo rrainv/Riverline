@@ -2537,6 +2537,7 @@ export const en: MessageCatalogue = {
   'training.solverTable.streetLedgerHeading': '3-Street EV-loss ledger',
   'training.solverTable.dealNextFullHandBtn': 'Deal next full hand',
   'strategy.explainer.mixed_indifferent': '{hand} sits right on the indifference border ({pct}% {action}), so either play has nearly identical EV.',
+  'strategy.explainer.one_sided_close': '{hand} takes {action} {pct}% of the time, but for some suits another action is worth nearly as much.',
   'strategy.explainer.premium_value': '{hand} is a top-tier value hand from {pos} at {stackBb} BB and plays for maximum pot growth.',
   'strategy.explainer.blocker_jam': '{hand} blocks Villain continuing Ace/King combos at {stackBb} BB while keeping strong live equity when called.',
   'strategy.explainer.suited_playability': '{hand} realizes equity cleanly from {pos} with flush and straight connectivity at {stackBb} BB.',
