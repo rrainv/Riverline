@@ -34,6 +34,7 @@ import { type ReviewedHand } from './reviewedHand';
 export function ReviewInspector({ model }: { model: ReviewedHand }) {
   const { store, record, snap, frameIndex, frameMeta, pokerState, currentDecision, counterfactualMode, evalData, luck, activeNote, unit, inspectorTab, setInspectorTab, selectedPresetProfileId, setSelectedPresetProfileId, revealHindsightCards, setRevealHindsightCards, setTypesByHand, retryEnabled, setRetryChoiceByKey, curRevealedIds, isSettledNow, decisionTier, counterfactualOptions, rangeLabelText, neededPctText, decisionKey, preflopVerdict, runStreetBaseline, multiwaySpot, showMultiway, typesReplaceRange, cancelStreetBaselineRun, flopBaselineState, retryChoice, retryMasked, explained, verdictGated, teacherQuiet, easyMissed, visibleVillainCards, coachHeading, coachText, coachMood, luckTier, priorInvestedBb, decompScaleMax, notesCount } = model;
   const [showStory, setShowStory] = useState(false);
+  const [showProfiles, setShowProfiles] = useState(selectedPresetProfileId !== null);
   return (
     <>
         <div className={styles.inspectorCol}>
@@ -103,54 +104,6 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                   </p>
                 )}
 
-                {!typesReplaceRange && (
-                  <>
-                <div className={styles.counterfactualBar}>
-                  <span className={styles.microLabel}>
-                    <PokerTerm term="counterfactual_range">{t('review.decision.rangeAria')}</PokerTerm>
-                  </span>
-                  <SegmentedControl
-                    ariaLabel={t('review.decision.rangeAria')}
-                    options={counterfactualOptions}
-                    value={counterfactualMode}
-                    onChange={(next) => {
-                      setSelectedPresetProfileId(null);
-                      store.setCounterfactualRange(next);
-                    }}
-                  />
-                  {!isSettledNow && curRevealedIds.size === 0 && evalData.villainRevealedCards && (
-                    <ChipButton
-                      selected={revealHindsightCards}
-                      onToggle={() => setRevealHindsightCards((prev) => !prev)}
-                    >
-                      {revealHindsightCards
-                        ? loc('Hide villain cards', 'Скрыть карты оппонента', 'הסתר קלפי יריב')
-                        : loc('Reveal villain cards', 'Показать карты оппонента', 'חשוף קלפי יריב')}
-                    </ChipButton>
-                  )}
-                </div>
-                {counterfactualMode !== 'showed' && allVillainProfilesSignal.value.length > 0 && (
-                  <div className={styles.chipGroup}>
-                    {allVillainProfilesSignal.value.slice(0, 6).map((prof) => (
-                      <ChipButton
-                        key={prof.id}
-                        selected={selectedPresetProfileId === prof.id}
-                        onToggle={() => {
-                          setSelectedPresetProfileId((prev) => (prev === prof.id ? null : prof.id));
-                        }}
-                      >
-                        <PokerNotation>{prof.name}</PokerNotation>
-                      </ChipButton>
-                    ))}
-                  </div>
-                )}
-
-                {counterfactualMode !== 'showed' && (
-                  <p className={styles.noticeBanner}>
-                    {t('review.decision.assumptionNote', { range: rangeLabelText })}
-                  </p>
-                )}
-
                 {retryEnabled && currentDecision && decisionKey && (
                   <div className={styles.decisionActions}>
                     {retryMasked ? (
@@ -180,103 +133,6 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                       </p>
                     )}
                   </div>
-                )}
-
-                <EquityList
-                  ariaLabel={t('review.decision.barsAria')}
-                  rowKeys={[
-                    ...(evalData.requiredEquityPct !== null ? ['required-equity'] : []),
-                    ...(evalData.heroEquityPct !== null ? ['hero-decision-equity'] : []),
-                    ...(evalData.villainEquityPct !== null ? ['villain-decision-equity'] : []),
-                    ...(evalData.additionalVillains ?? []).map((v) => `villain-${v.playerId}`),
-                  ]}
-                >
-                  {evalData.requiredEquityPct !== null && (
-                    <EquityRow
-                      id="required-equity"
-                      density="dense"
-                      who={t('review.decision.neededRow')}
-                      whoMeta={<PokerTerm term="pot_odds">{t('review.decision.neededMeta')}</PokerTerm>}
-                      hideCards
-                      barTone="brass"
-                      equityPct={evalData.requiredEquityPct}
-                    />
-                  )}
-
-                  {evalData.heroEquityPct !== null && (
-                    <EquityRow
-                      id="hero-decision-equity"
-                      density="dense"
-                      who={t('review.decision.hadRow')}
-                      whoMeta={
-                        counterfactualMode === 'showed' && evalData.villainRevealedCards
-                          ? t('review.decision.hadExactMeta', {
-                              position: evalData.villainPositionLabel ?? '',
-                              cards: visibleVillainCards
-                                ? visibleVillainCards.join(' ')
-                                : loc('hidden', 'скрыты', 'מוסתר'),
-                            })
-                          : t('review.decision.hadRangeMeta', { range: rangeLabelText })
-                      }
-                      isHero
-                      cards={record.payload.heroCards.map((c) => ({ card: c, state: 'face' as const }))}
-                      barTone={evalData.isMathMistake ? 'over' : 'accent'}
-                      equityPct={evalData.heroEquityPct}
-                      deltaPct={evalData.deltaVsRequiredPct ?? undefined}
-                    />
-                  )}
-
-                  {evalData.villainEquityPct !== null && (
-                    <EquityRow
-                      id="villain-decision-equity"
-                      density="dense"
-                      who={t('review.decision.villainRow', {
-                        position: evalData.villainPositionLabel ?? '',
-                      })}
-                      cards={
-                        evalData.villainRevealedCards
-                          ? visibleVillainCards
-                            ? visibleVillainCards.map((c) => ({
-                                card: c,
-                                state: 'face' as const,
-                              }))
-                            : [{ state: 'back' as const }, { state: 'back' as const }]
-                          : undefined
-                      }
-                      rangeLabel={evalData.villainRangeSpec?.canonical}
-                      rangeMatrix={evalData.villainRangeSpec?.rangeMatrix}
-                      rangeComboLabel={
-                        evalData.villainRangeSpec
-                          ? t('review.decision.combosLabel', {
-                              count: evalData.villainRangeSpec.eligibleCombos,
-                            })
-                          : undefined
-                      }
-                      barTone="under"
-                      equityPct={evalData.villainEquityPct}
-                    />
-                  )}
-
-                  {(evalData.additionalVillains ?? []).map((v) => (
-                    <EquityRow
-                      key={v.playerId}
-                      id={`villain-${v.playerId}`}
-                      density="dense"
-                      who={t('review.decision.villainRow', { position: v.positionLabel })}
-                      whoMeta={v.revealedCards ? undefined : t('kit.equity.factUnknown')}
-                      cards={
-                        v.revealedCards
-                          ? isSettledNow || revealHindsightCards || curRevealedIds.has(v.playerId)
-                            ? v.revealedCards.map((c) => ({ card: c, state: 'face' as const }))
-                            : [{ state: 'back' as const }, { state: 'back' as const }]
-                          : undefined
-                      }
-                      barTone="under"
-                      equityPct={v.equityPct}
-                    />
-                  ))}
-                </EquityList>
-                  </>
                 )}
 
                 {preflopVerdict && (
@@ -366,6 +222,151 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                           }),
                     }}
                   />
+                )}
+
+                {!typesReplaceRange && (
+                  <>
+                <div className={styles.counterfactualBar}>
+                  <span className={styles.microLabel}>
+                    <PokerTerm term="counterfactual_range">{t('review.decision.rangeAria')}</PokerTerm>
+                  </span>
+                  <SegmentedControl
+                    ariaLabel={t('review.decision.rangeAria')}
+                    options={counterfactualOptions}
+                    value={counterfactualMode}
+                    onChange={(next) => {
+                      setSelectedPresetProfileId(null);
+                      store.setCounterfactualRange(next);
+                    }}
+                  />
+                  {counterfactualMode !== 'showed' && allVillainProfilesSignal.value.length > 0 && (
+                    <ChipButton selected={showProfiles} onToggle={() => setShowProfiles((v) => !v)}>
+                      {loc('Player types', 'Типы игроков', 'סוגי שחקנים')}
+                    </ChipButton>
+                  )}
+                  {!isSettledNow && curRevealedIds.size === 0 && evalData.villainRevealedCards && (
+                    <ChipButton
+                      selected={revealHindsightCards}
+                      onToggle={() => setRevealHindsightCards((prev) => !prev)}
+                    >
+                      {revealHindsightCards
+                        ? loc('Hide villain cards', 'Скрыть карты оппонента', 'הסתר קלפי יריב')
+                        : loc('Reveal villain cards', 'Показать карты оппонента', 'חשוף קלפי יריב')}
+                    </ChipButton>
+                  )}
+                </div>
+                {showProfiles && counterfactualMode !== 'showed' && (
+                  <div className={styles.chipGroup}>
+                    {allVillainProfilesSignal.value.slice(0, 6).map((prof) => (
+                      <ChipButton
+                        key={prof.id}
+                        selected={selectedPresetProfileId === prof.id}
+                        onToggle={() => {
+                          setSelectedPresetProfileId((prev) => (prev === prof.id ? null : prof.id));
+                        }}
+                      >
+                        <PokerNotation>{prof.name}</PokerNotation>
+                      </ChipButton>
+                    ))}
+                  </div>
+                )}
+
+                <EquityList
+                  ariaLabel={t('review.decision.barsAria')}
+                  rowKeys={[
+                    ...(evalData.requiredEquityPct !== null ? ['required-equity'] : []),
+                    ...(evalData.heroEquityPct !== null ? ['hero-decision-equity'] : []),
+                    ...(evalData.villainEquityPct !== null ? ['villain-decision-equity'] : []),
+                    ...(evalData.additionalVillains ?? []).map((v) => `villain-${v.playerId}`),
+                  ]}
+                >
+                  {evalData.requiredEquityPct !== null && (
+                    <EquityRow
+                      id="required-equity"
+                      density="dense"
+                      who={t('review.decision.neededRow')}
+                      whoMeta={<PokerTerm term="pot_odds">{t('review.decision.neededMeta')}</PokerTerm>}
+                      hideCards
+                      barTone="brass"
+                      equityPct={evalData.requiredEquityPct}
+                    />
+                  )}
+
+                  {evalData.heroEquityPct !== null && (
+                    <EquityRow
+                      id="hero-decision-equity"
+                      density="dense"
+                      who={t('review.decision.hadRow')}
+                      whoMeta={
+                        counterfactualMode === 'showed' && evalData.villainRevealedCards
+                          ? t('review.decision.hadExactMeta', {
+                              position: evalData.villainPositionLabel ?? '',
+                              cards: visibleVillainCards
+                                ? visibleVillainCards.join(' ')
+                                : loc('hidden', 'скрыты', 'מוסתר'),
+                            })
+                          : t('review.decision.hadRangeMeta', { range: rangeLabelText })
+                      }
+                      isHero
+                      cards={record.payload.heroCards.map((c) => ({ card: c, state: 'face' as const }))}
+                      barTone={evalData.isMathMistake ? 'over' : 'accent'}
+                      equityPct={evalData.heroEquityPct}
+                      deltaPct={evalData.deltaVsRequiredPct ?? undefined}
+                      deltaAgainst="needed"
+                    />
+                  )}
+
+                  {evalData.villainEquityPct !== null && (
+                    <EquityRow
+                      id="villain-decision-equity"
+                      density="dense"
+                      who={t('review.decision.villainRow', {
+                        position: evalData.villainPositionLabel ?? '',
+                      })}
+                      cards={
+                        evalData.villainRevealedCards
+                          ? visibleVillainCards
+                            ? visibleVillainCards.map((c) => ({
+                                card: c,
+                                state: 'face' as const,
+                              }))
+                            : [{ state: 'back' as const }, { state: 'back' as const }]
+                          : undefined
+                      }
+                      rangeLabel={evalData.villainRangeSpec?.canonical}
+                      rangeMatrix={evalData.villainRangeSpec?.rangeMatrix}
+                      rangeComboLabel={
+                        evalData.villainRangeSpec
+                          ? t('review.decision.combosLabel', {
+                              count: evalData.villainRangeSpec.eligibleCombos,
+                            })
+                          : undefined
+                      }
+                      barTone="under"
+                      equityPct={evalData.villainEquityPct}
+                    />
+                  )}
+
+                  {(evalData.additionalVillains ?? []).map((v) => (
+                    <EquityRow
+                      key={v.playerId}
+                      id={`villain-${v.playerId}`}
+                      density="dense"
+                      who={t('review.decision.villainRow', { position: v.positionLabel })}
+                      whoMeta={v.revealedCards ? undefined : t('kit.equity.factUnknown')}
+                      cards={
+                        v.revealedCards
+                          ? isSettledNow || revealHindsightCards || curRevealedIds.has(v.playerId)
+                            ? v.revealedCards.map((c) => ({ card: c, state: 'face' as const }))
+                            : [{ state: 'back' as const }, { state: 'back' as const }]
+                          : undefined
+                      }
+                      barTone="under"
+                      equityPct={v.equityPct}
+                    />
+                  ))}
+                </EquityList>
+                  </>
                 )}
 
                 {record.payload.heroCards.length === 2 && (

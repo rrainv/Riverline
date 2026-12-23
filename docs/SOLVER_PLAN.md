@@ -163,6 +163,27 @@ It was also checked against a second, independent solver (the open-source `postf
 
 The big turn bet of bug 76 is confirmed: with A♠K♦ the other solver also always bets 125% (worth 12.97 bb, against 12.86 for 75%, 12.64 for 33% and 12.50 for a check).
 
+### Turn bet sizes on twelve spots (2026-12-23)
+
+Ranges came from our own flop solves and the app's own code built each request; the outside solver answered the same trees. "Gives up" is what our mix loses against that solver's values, in percent of the pot, first player / second player.
+
+| Turn | Ours gives up | Its own mix | Our time |
+|---|---|---|---|
+| 3-bet pot, A72 then J, flop bet called | 0.046 / 0.083 | 0.039 / 0.042 | 1 s |
+| 3-bet pot, Q63 then K, flop bet called | 0.014 / 0.028 | 0.012 / 0.025 | 2 s |
+| BTN and BB, 876 then T, checked through | 0.041 / 0.018 | 0.023 / 0.016 | 23 s |
+| BTN and BB, 876 then 2, bigger flop bet called | 0.003 / 0.017 | 0.000 / 0.012 | 8 s |
+| BTN and BB, K94 then 7, checked through | 0.010 / 0.005 | 0.006 / 0.004 | 24 s |
+| BTN and BB, K94 then Q, flop bet called | 0.010 / 0.015 | 0.000 / 0.006 | 10 s |
+| BTN and BB, Q83 one suit then A, flop bet called | 0.002 / 0.021 | 0.000 / 0.016 | 13 s |
+| 20 bb, QT6 then 2, flop bet called | 0.025 / 0.037 | 0.011 / 0.027 | 3 s |
+| 40 bb, K72 then 7, flop bet called | 0.036 / 0.179 | 0.029 / 0.133 | 10 s |
+| SB and BB, AQJ then 4, checked through | 0.025 / 0.032 | 0.017 / 0.017 | 24 s |
+| SB and BB, AQJ then 3, flop bet called | 0.026 / 0.026 | 0.013 / 0.014 | 12 s |
+| UTG and BB, AK5 then 5, flop bet called | 0.029 / 0.013 | 0.019 / 0.010 | 8 s |
+
+No size is systematically too big or too small: where the mixes differ, the options are worth nearly the same. Checked at each player's first turn decision only (the second player after a check); the values include all later play.
+
 ### Flop passes (2026-12-23)
 
 Sixty passes weighted beta 0.5, gamma 5 replace 150 weighted 0 and 2. Scored on the ten exactly solved flops (`data/flop_verdicts/values_flop*.txt`, `tools/flop_verdicts.py`), as the value the mix gives up in percent of the pot:

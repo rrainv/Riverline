@@ -562,7 +562,7 @@ export const POKER_GLOSSARY: Readonly<Record<PokerTermId, PokerTermEntry>> = {
     ],
   },
   counterfactual_range: {
-    title: () => loc('Counterfactual Villain Range', 'Предполагаемый диапазон оппонента', 'טווח יריב משוער'),
+    title: () => loc('Assumed opponent range', 'Предполагаемый диапазон оппонента', 'טווח יריב משוער'),
     tabs: [
       {
         id: 'meaning',

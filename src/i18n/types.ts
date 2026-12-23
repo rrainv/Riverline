@@ -829,7 +829,6 @@ export interface MessageCatalogue {
   'review.decision.rangeTight': string;
   'review.decision.rangeStandard': string;
   'review.decision.rangeLoose': string;
-  'review.decision.assumptionNote': string;
   'review.decision.mistakeTitle': string;
   'review.decision.mistakeBody': string;
   'review.decision.goodCallBody': string;
@@ -837,6 +836,7 @@ export interface MessageCatalogue {
   'review.decision.exactOpenBody': string;
   'review.decision.sampledKnownBody': string;
   'review.decision.counterfactualBody': string;
+  'review.decision.counterfactualPrice': string;
   'review.decision.unavailableBody': string;
   'review.decision.thinkingHeading': string;
   'review.luck.heading': string;
@@ -2221,6 +2221,7 @@ export interface MessageCatalogue {
   'equity.outs.worstTurnsLabel': string;
   'equity.callStrip.estimatedEvNote': string;
   'kit.equity.deltaVsPrior': string;
+  'kit.equity.deltaVsNeeded': string;
   'strategy.rules.rakeBadge': string;
   'settings.game.preset.online_6max': string;
   'settings.game.preset.home_game_8max': string;

@@ -458,7 +458,7 @@ export function deriveReviewedHand(model: ReviewRoomState) {
           needed: neededPctText,
           had: heroHadPctText,
           cards: maskedVillainCardsText,
-        }).replace('record your thinking below', 'record your thinking in the Notes tab');
+        });
     coachMood = isGentleVoice ? 'curious' : 'stern';
   } else if (evalData.tier === 'estimated' && evalData.detailKey === 'showdown_sampled') {
     coachText = t('review.decision.sampledKnownBody', {
@@ -468,10 +468,12 @@ export function deriveReviewedHand(model: ReviewRoomState) {
     });
     coachMood = 'speaking';
   } else if (evalData.tier === 'estimated') {
-    coachText = t('review.decision.counterfactualBody', {
-      range: rangeLabelText,
-      had: heroHadPctText,
-    });
+    coachText = t(
+      evalData.requiredEquityPct === null
+        ? 'review.decision.counterfactualBody'
+        : 'review.decision.counterfactualPrice',
+      { range: rangeLabelText, had: heroHadPctText, needed: neededPctText },
+    );
     coachMood = 'speaking';
   } else if (evalData.tier === 'exact' && evalData.heroEquityPct !== null) {
     if (evalData.requiredEquityPct === null) {
