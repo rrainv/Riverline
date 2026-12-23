@@ -17,7 +17,7 @@
 //! - Card removal between two hands is exact (the 169x169 conditionals); between more than two
 //!   hands it is ignored.
 
-use crate::pot_share::PotShare;
+use crate::pot_share::{Corrections, PotShare};
 use crate::pushfold::{preflop_eq_table, HAND_CLASS_LABELS, NUM_CLASSES};
 use crate::threeway::{dot, Compressed, ThreeWayEquity};
 use std::sync::OnceLock;
@@ -587,27 +587,28 @@ impl Solver<'_> {
                     let model = cfg.share.as_ref().filter(|_| nd.behind > 0.0);
                     let players = opponents.len() + 1;
                     let even = 1.0 / players as f64;
-                    let seat_edge = |m: &PotShare, seat: usize| {
+                    let model = model.map(|m| m.at(nd.behind / pot));
+                    let own_of = |m: &Corrections, seat: usize| {
                         let place = 1 + opponents.iter().filter(|&&o| postflop_rank(n, o) < postflop_rank(n, seat)).count()
                             + usize::from(seat != trav && postflop_rank(n, trav) < postflop_rank(n, seat));
-                        m.seat_edge(place, players) + m.raiser_edge(nd.last_raiser.map(|r| usize::from(r) == seat), players)
+                        m.own(place, players, nd.last_raiser.map(|r| usize::from(r) == seat))
                     };
-                    let (scale, edge, own_seat) = model.map_or((0.0, 0.0, 0.0), |m| (m.scale(nd.behind / pot), m.edge, seat_edge(m, trav)));
+                    let (scale, edge) = model.as_ref().map_or((0.0, 0.0), |m| (m.scale, m.edge()));
                     // Weight of each opponent that a hand can meet, and the same times what their hands collect.
                     let mut met = Vec::with_capacity(opponents.len());
                     for &o in &opponents {
                         let (mut a, mut d) = ([0.0; NC], [0.0; NC]);
                         Self::pc_dot(&reach[o], &mut a);
-                        if let Some(m) = model {
+                        if let Some(m) = &model {
                             let mut worth = reach[o];
-                            for (w, extra) in worth.iter_mut().zip(m.hand) {
+                            for (w, extra) in worth.iter_mut().zip(own_of(m, o)) {
                                 *w *= extra;
                             }
                             Self::pc_dot(&worth, &mut d);
                         }
                         met.push((a, d));
                     }
-                    let own = |h: usize| model.map_or(0.0, |m| m.hand[h]) + own_seat;
+                    let own = model.as_ref().map_or([0.0; NC], |m| own_of(m, trav));
                     if let [first, second] = opponents[..] {
                         if scalar_w == 0.0 {
                             return out;
@@ -618,7 +619,7 @@ impl Solver<'_> {
                             let (a, b) = (met[0].0[i], met[1].0[i]);
                             let mass = a * b;
                             let theirs = 0.5 * (met[0].1[i] * b + a * met[1].1[i]);
-                            let share = equity[i] + scale * (edge * (equity[i] - even * mass) + own(i) * mass - theirs);
+                            let share = equity[i] + scale * (edge * (equity[i] - even * mass) + own[i] * mass - theirs);
                             out[i] = (pot_net * share - c_i * mass) * weight[i];
                         }
                         return out;
@@ -628,7 +629,7 @@ impl Solver<'_> {
                     let (mass, theirs) = &met[0];
                     for i in 0..NC {
                         let equity = dot(&won[i * NC..(i + 1) * NC], rj);
-                        let share = equity + scale * (edge * (equity - even * mass[i]) + own(i) * mass[i] - theirs[i]);
+                        let share = equity + scale * (edge * (equity - even * mass[i]) + own[i] * mass[i] - theirs[i]);
                         out[i] = (pot_net * share - c_i * mass[i]) * weight[i];
                     }
                 }
@@ -1139,20 +1140,34 @@ mod tests {
 
     #[test]
     fn every_pot_is_shared_out_in_full_whatever_the_seats_and_stacks() {
-        let cfg = PreflopConfig { n_players: 4, stack_bb: 60.0, share: Some(PotShare::measured()), three_way: true, iterations: 1, ..PreflopConfig::default() };
-        let mut b = Builder { cfg: &cfg, nodes: Vec::new() };
-        b.rec(initial_state(&cfg), "");
-        let s = Solver { cfg: &cfg, nodes: b.nodes, regret: Vec::new(), strat_sum: Vec::new(), avg: Vec::new() };
-        let table = preflop_eq_table();
-        let reach = s.root_reach();
+        // What the players of each pot win and lose together, as a share of it: `(live, history, loss)`.
+        let losses = |share: Option<PotShare>| -> Vec<(u32, String, f64)> {
+            let cfg = PreflopConfig { n_players: 4, stack_bb: 60.0, share, three_way: true, iterations: 1, ..PreflopConfig::default() };
+            let mut b = Builder { cfg: &cfg, nodes: Vec::new() };
+            b.rec(initial_state(&cfg), "");
+            let s = Solver { cfg: &cfg, nodes: b.nodes, regret: Vec::new(), strat_sum: Vec::new(), avg: Vec::new() };
+            let table = preflop_eq_table();
+            let reach = s.root_reach();
+            let showdowns = s.nodes.iter().enumerate().filter(|(_, nd)| nd.kind == Kind::Showdown);
+            showdowns
+                .map(|(id, nd)| {
+                    let total: f64 = (0..4).map(|p| s.terminal(id, p, &reach).iter().zip(&table.prior).map(|(v, w)| v * w).sum::<f64>()).sum();
+                    (nd.live.count_ones(), nd.history.clone(), total / nd.contrib[..4].iter().sum::<f64>())
+                })
+                .collect()
+        };
+        let (equity, measured) = (losses(None), losses(Some(PotShare::measured())));
         let (mut two, mut three) = (0, 0);
-        for (id, nd) in s.nodes.iter().enumerate().filter(|(_, nd)| nd.kind == Kind::Showdown) {
-            let live = nd.live.count_ones();
-            assert!(live <= 3, "{} players at '{}'", live, nd.history);
-            let total: f64 = (0..4).map(|p| s.terminal(id, p, &reach).iter().zip(&table.prior).map(|(v, w)| v * w).sum::<f64>()).sum();
-            let pot: f64 = nd.contrib[..4].iter().sum();
-            assert!(total.abs() < 0.02 * pot, "'{}' loses {total} of {pot}", nd.history);
-            if live == 2 { two += 1 } else { three += 1 }
+        for ((live, history, by_equity), (_, _, loss)) in equity.iter().zip(&measured) {
+            if *live == 2 {
+                assert!(loss.abs() < 1e-6, "'{history}' loses {loss}");
+                two += 1;
+            } else {
+                // Three-way equity does not know that the two opponents never hold the same card.
+                assert!(by_equity.abs() < 0.02, "'{history}' loses {by_equity}");
+                assert!((loss - by_equity).abs() < 0.005, "'{history}': the corrections lose {}", loss - by_equity);
+                three += 1;
+            }
         }
         assert!(two > 20 && three > 20, "{two} and {three} pots");
     }
