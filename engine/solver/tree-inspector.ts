@@ -123,6 +123,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       evGapSum: number;
       actionWeightedSum: Record<string, number>;
       actionEvWeightedSum: Record<string, number>;
+      evsKnown: boolean;
       anyCloseCall: boolean;
     }
   >();
@@ -177,6 +178,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       evGapSum: 0,
       actionWeightedSum: {},
       actionEvWeightedSum: {},
+      evsKnown: true,
       anyCloseCall: false,
     };
     agg.combos += 1;
@@ -185,6 +187,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
     agg.evWeightedSum += w * comboEv;
     agg.evGapSum += w * evGapBb;
     if (isCloseCall) agg.anyCloseCall = true;
+    if (!evKnown && w > 0) agg.evsKnown = false;
     for (let a = 0; a < numActions; a += 1) {
       const label = node.actions[a]!.label;
       agg.actionWeightedSum[label] = (agg.actionWeightedSum[label] ?? 0) + w * nodeAvg[a * R + i]!;
@@ -217,7 +220,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       handClass,
       combos: agg.combos,
       actionFrequencies: freqs,
-      actionEvsBb: classActionEvs,
+      ...(agg.evsKnown ? { actionEvsBb: classActionEvs } : {}),
       dominantActionLabel,
       evBb: agg.weightSum > 0 ? Math.round((agg.evWeightedSum / agg.weightSum) * 100) / 100 : 0,
       evGapBb,

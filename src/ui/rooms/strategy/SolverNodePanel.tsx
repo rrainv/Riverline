@@ -6,13 +6,8 @@ import {
   type SolverMatrixFilterId,
   type SolverMatrixViewModeId,
 } from '../../../domain/solver';
-import {
-  explainHandClassDecision,
-} from '../../../engine-api';
-import { addPinnedNote } from '../../../domain/notes/pinboardStore';
 import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
-import { AskTeacherMenu } from '../../kit/explanation-card/AskTeacherMenu';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
@@ -26,7 +21,7 @@ import { RANKS_DESC, localizeSolverLabel, type PostflopSolverModel } from './pos
 
 /** The solved tree, one node at a time. */
 export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
-  const { solver, quizStore, street, board, deadCards, evSummary, inspection, nodePath, selectedHandClass, matrixFilter, matrixViewMode, lockBucketScope, exploitPreset, nodeLocks, baselineGtoEv, canShowDiff, cellMap, gridRows, selectedCellCombos, selectedCellSummary, nodeLockOpen, setNodeLockOpen, customLockPcts, setCustomLockPcts, setMatrixMenu, matrixMenuFeedback, inRangeOnly, setInRangeOnly, hoveredHandClass, setHoveredHandClass } = model;
+  const { solver, quizStore, board, deadCards, evSummary, inspection, nodePath, selectedHandClass, matrixFilter, matrixViewMode, lockBucketScope, exploitPreset, nodeLocks, baselineGtoEv, canShowDiff, cellMap, gridRows, nodeLockOpen, setNodeLockOpen, customLockPcts, setCustomLockPcts, setMatrixMenu, matrixMenuFeedback, inRangeOnly, setInRangeOnly, hoveredHandClass, setHoveredHandClass } = model;
   if (!inspection) return null;
   return (
     <>
@@ -259,106 +254,6 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                   )}
                 </PanelSection>
 
-                {selectedCellSummary && (
-                  <PanelSection label={t('strategy.solver.comboInspectorHeading', { hand: selectedCellSummary.handClass })}>
-                    <div className={styles.chipGroup}>
-                      <Chip>
-                        <PokerNotation>{`EV ${selectedCellSummary.evBb} bb`}</PokerNotation>
-                      </Chip>
-                      {selectedCellSummary.isCloseCall && (
-                        <Chip>{t('strategy.solver.closeCallBadge')}</Chip>
-                      )}
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          const domFreq = Math.round(
-                            (selectedCellSummary.actionFrequencies[selectedCellSummary.dominantActionLabel] ?? 0.5) * 100,
-                          );
-                          const why = explainHandClassDecision({
-                            handClass: selectedCellSummary.handClass,
-                            position: inspection.player === 0 ? 'OOP' : 'IP',
-                            stackBb: solver.effectiveStackBbSignal.value,
-                            dominantAction: selectedCellSummary.dominantActionLabel,
-                            dominantPct: domFreq,
-                            isCloseCall: selectedCellSummary.isCloseCall,
-                            street: board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop',
-                          });
-                          addPinnedNote({
-                            title: `${selectedCellSummary.handClass} · ${board.join(' ')}`,
-                            body: t(`strategy.explainer.${why.reasonId}` as never, why.params),
-                            sourceRoom: 'solver',
-                            handClass: selectedCellSummary.handClass,
-                          });
-                        }}
-                      >
-                        {t('pinboard.pinBtn')}
-                      </Button>
-                    </div>
-                    {(() => {
-                      const domFreq = Math.round(
-                        (selectedCellSummary.actionFrequencies[selectedCellSummary.dominantActionLabel] ?? 0.5) * 100,
-                      );
-                      const why = explainHandClassDecision({
-                        handClass: selectedCellSummary.handClass,
-                        position: inspection.player === 0 ? 'OOP' : 'IP',
-                        stackBb: solver.effectiveStackBbSignal.value,
-                        dominantAction: selectedCellSummary.dominantActionLabel,
-                        dominantPct: domFreq,
-                        isCloseCall: selectedCellSummary.isCloseCall,
-                        street: board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop',
-                      });
-                      return (
-                        <p className={styles.panelDesc}>
-                          {t(`strategy.explainer.${why.reasonId}` as never, why.params)}
-                        </p>
-                      );
-                    })()}
-                    <div className={styles.colStack}>
-                      {(() => {
-                        const grouped = new Map<
-                          string,
-                          {
-                            readonly cardsList: string[];
-                            readonly evBb: number;
-                            readonly isCloseCall: boolean;
-                            readonly mixText: string;
-                          }
-                        >();
-                        for (const c of selectedCellCombos) {
-                          const mixText = Object.entries(c.actionFrequencies)
-                            .filter(([, f]) => f > 0.01)
-                            .map(
-                              ([lbl, f]) =>
-                                `${localizeSolverLabel(lbl)} ${formatNumber(Math.round(f * 100))}%`,
-                            )
-                            .join(' · ');
-                          const key = `${c.evBb.toFixed(2)}|${mixText}|${c.isCloseCall ? 1 : 0}`;
-                          const existing = grouped.get(key);
-                          const glyph = c.cards.map(formatCardGlyph).join('');
-                          if (existing) {
-                            existing.cardsList.push(glyph);
-                          } else {
-                            grouped.set(key, {
-                              cardsList: [glyph],
-                              evBb: c.evBb,
-                              isCloseCall: c.isCloseCall,
-                              mixText,
-                            });
-                          }
-                        }
-                        return [...grouped.entries()].map(([key, g]) => (
-                          <div key={key} className={styles.rulesBar}>
-                            <PokerNotation>
-                              {`${g.cardsList.join(' ')} · EV ${g.evBb}bb${g.isCloseCall ? ' (~)' : ''}`}
-                            </PokerNotation>
-                            {g.mixText}
-                          </div>
-                        ));
-                      })()}
-                    </div>
-                  </PanelSection>
-                )}
-
                 <div className={styles.chipGroup}>
                   <Button
                     variant="primary"
@@ -528,30 +423,6 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                   </PanelSection>
                 )}
 
-                {inspection && inspection.actions.length > 0 && (() => {
-                  const sortedActs = [...inspection.actions].sort((a, b) => b.frequency - a.frequency);
-                  const topAct = sortedActs[0]!;
-                  const potBbVal = solver.potBbSignal.value;
-                  const stackBbVal = solver.effectiveStackBbSignal.value;
-                  return (
-                    <PanelSection label={loc('Ask the Teacher', 'Спросить тренера', 'שאל את המאמן')}>
-                      <AskTeacherMenu
-                        facts={{
-                          street: street === 'flop' ? 'flop' : street === 'turn' ? 'turn' : 'river',
-                          heroHand: selectedHandClass ?? (inspection.player === 0 ? 'OOP range' : 'IP range'),
-                          potBb: potBbVal,
-                          spr: potBbVal > 0 ? stackBbVal / potBbVal : undefined,
-                          chosenAction: localizeSolverLabel(topAct.label),
-                          bestAction: localizeSolverLabel(topAct.label),
-                          measuredErrorBb: (evSummary?.exploitabilityPctPot ?? 0.5) * potBbVal * 0.01,
-                          tier: 'estimated',
-                          bestActionFreqPct: topAct.frequency * 100,
-                        }}
-                      />
-                    </PanelSection>
-                  );
-                })()}
-
                 {board.length === 4 && (
                   <PanelSection
                     label={loc(
@@ -564,7 +435,7 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                       {RANKS_DESC.flatMap((r) =>
                         (['s', 'h', 'd', 'c'] as const).map((s) => `${r}${s}`),
                       )
-                        .filter((c) => !deadCards.includes(c))
+                        .filter((c) => !deadCards.includes(c) && !board.includes(c))
                         .map((card) => (
                           <ChipButton
                             key={`ribbon-${card}`}
