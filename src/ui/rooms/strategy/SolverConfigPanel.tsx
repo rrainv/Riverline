@@ -43,7 +43,9 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                 title={t('strategy.solver.confirmHeading', { room: pendingConf.sourceRoomLabel })}
                 tier={{ tier: 'estimated', detail: t('strategy.solver.confirmTier') }}
               >
-                <p className={styles.panelDesc}>{pendingConf.summaryLine}</p>
+                <p className={styles.panelDesc}>
+                  <PokerNotation>{pendingConf.summaryLine}</PokerNotation>
+                </p>
                 <div className={styles.rulesControls}>
                   <Button variant="primary" onClick={() => void solver.confirmAndSolve()}>
                     {t('strategy.solver.confirmSolveBtn')}

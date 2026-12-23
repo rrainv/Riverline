@@ -1,3 +1,4 @@
+import type { ExternalSolverSpotInput } from '../../../domain/solver/solverStore';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
 import type {
@@ -39,6 +40,8 @@ export interface HomeRoomProps {
     view: 'playbook' | 'spotMap' | 'builder' | 'leakMap' | 'postflopLab',
     spot?: { readonly rowId: StrategySpotRowId; readonly position: string; readonly leakCellKey?: string },
   ) => void;
+  /** Opens the solver with this spot filled in. */
+  readonly onSolveSpot: (spot: ExternalSolverSpotInput) => void;
   readonly onOpenReview: (handObjectId?: string, filterTag?: SavedObjectTagId) => void;
   /** Opens the saved hands and starts comparing them with the baseline. */
   readonly onCheckHands: () => void;
@@ -162,6 +165,7 @@ export function HomeRoom({
   store,
   onOpenTraining,
   onOpenStrategy,
+  onSolveSpot,
   onOpenReview,
   onCheckHands,
   onOpenHandRecorder,
@@ -436,7 +440,7 @@ export function HomeRoom({
         <div className={styles.stageCol}>
           <DailySpot
             onOpenPokerdle={() => onOpenTraining('pokerdle')}
-            onInspect={() => onOpenStrategy('postflopLab')}
+            onSolve={onSolveSpot}
           />
         </div>
 

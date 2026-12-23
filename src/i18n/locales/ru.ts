@@ -2104,7 +2104,7 @@ export const ru: MessageCatalogue = {
   'strategy.solver.solveSpotBtn': 'Рассчитать спот',
   'strategy.solver.workbenchTab': 'Солвер',
   'strategy.solver.playbookTab': 'Плейбук и Пуш/Фолд',
-  'strategy.solver.confirmHeading': 'Подтвердить спот из {room}',
+  'strategy.solver.confirmHeading': 'Подтвердите спот: {room}',
   'strategy.solver.confirmTier': 'Проверьте параметры перед расчётом',
   'strategy.solver.confirmSolveBtn': 'Подтвердить и рассчитать',
   'strategy.solver.editFirstBtn': 'Сначала изменить',

@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
 import { buildDailySpot, type DailySpotOption } from '../../../domain/home/dailySpot';
+import type { ExternalSolverSpotInput } from '../../../domain/solver/solverStore';
 import { formatNumber, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { MixBar, type MixSegmentTone } from '../../kit/mix-bar/MixBar';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
+import { formatCardGlyph } from '../equity/equityFormatters';
 import styles from './DailySpot.module.css';
 
 type ActionId = 'check' | 'bet50' | 'bet100' | 'allin';
@@ -29,11 +31,11 @@ const bb = (value: number) => <PokerNotation>{`${formatNumber(value)} bb`}</Poke
 
 export interface DailySpotProps {
   readonly onOpenPokerdle: () => void;
-  readonly onInspect: () => void;
+  readonly onSolve: (spot: ExternalSolverSpotInput) => void;
 }
 
 /** Home's centre stage: one solved river spot a day, answered on the table itself. */
-export function DailySpot({ onOpenPokerdle, onInspect }: DailySpotProps) {
+export function DailySpot({ onOpenPokerdle, onSolve }: DailySpotProps) {
   const [opened] = useState(() => Date.now());
   const [day, setDay] = useState(() => Math.floor(opened / 86_400_000));
   const [choice, setChoice] = useState<string | null>(null);
@@ -186,7 +188,20 @@ export function DailySpot({ onOpenPokerdle, onInspect }: DailySpotProps) {
         <Button variant="secondary" onClick={onOpenPokerdle}>
           {t('home.warmup.pokerdle')}
         </Button>
-        <Button variant="secondary" onClick={onInspect}>
+        <Button
+          variant="secondary"
+          onClick={() =>
+            onSolve({
+              sourceRoomLabel: t('home.warmup.heading'),
+              board: scenario.board,
+              oopRangeText: scenario.oopClasses.join(', '),
+              ipRangeText: scenario.ipClasses.join(', '),
+              potBb: scenario.potBb,
+              effectiveStackBb: scenario.stackBb,
+              summaryLine: `${scenario.board.map(formatCardGlyph).join(' ')} · ${spot.cards.map(formatCardGlyph).join(' ')}`,
+            })
+          }
+        >
           {t('home.warmup.inspect')}
         </Button>
       </div>

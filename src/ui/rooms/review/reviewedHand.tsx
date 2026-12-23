@@ -651,7 +651,7 @@ export function deriveReviewedHand(model: ReviewRoomState) {
       ipRangeText: solverSpot.ipRangeText,
       potBb,
       effectiveStackBb,
-      summaryLine: `${formatStreetName(frameMeta.street)} ${board.join(' ')} · ${formatAmount(potBb, unit)} · ${formatAmount(effectiveStackBb, unit)} · ${record.payload.heroCards.join('')}`,
+      summaryLine: `${formatStreetName(frameMeta.street)} ${board.map(formatCardGlyph).join(' ')} · ${record.payload.heroCards.map(formatCardGlyph).join(' ')}`,
     });
   };
 

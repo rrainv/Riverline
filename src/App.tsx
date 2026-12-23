@@ -1097,6 +1097,11 @@ export function App() {
               }),
             );
           }}
+          onSolveSpot={(input) => {
+            void import('./domain/solver').then(({ getSharedSolverStore }) => getSharedSolverStore().loadExternalSpot(input));
+            navigateTo('strategy');
+            void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('postflopLab')));
+          }}
           onCheckHands={() => {
             navigateTo('review');
             void loadReviewStore().then(async (rev) => {

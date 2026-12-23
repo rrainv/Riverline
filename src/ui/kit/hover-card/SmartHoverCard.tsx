@@ -111,8 +111,11 @@ export function SmartHoverCard({ trigger, title, tabs, align = 'start' }: SmartH
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
-    if (!hovered) {
-      openTimerRef.current = window.setTimeout(() => setHovered(true), 120);
+    if (!hovered && !openTimerRef.current) {
+      openTimerRef.current = window.setTimeout(() => {
+        openTimerRef.current = null;
+        setHovered(true);
+      }, 120);
     }
   };
 
@@ -130,7 +133,8 @@ export function SmartHoverCard({ trigger, title, tabs, align = 'start' }: SmartH
     <span
       ref={wrapRef}
       className={styles.anchor}
-      onMouseEnter={handleEnter}
+      // Moving, not entering: a layout change under a resting mouse also counts as entering.
+      onMouseMove={handleEnter}
       onMouseLeave={handleLeave}
     >
       <span

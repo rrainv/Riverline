@@ -2074,7 +2074,7 @@ export const en: MessageCatalogue = {
   'strategy.solver.solveSpotBtn': 'Solve this spot',
   'strategy.solver.workbenchTab': 'Solver workbench',
   'strategy.solver.playbookTab': 'Playbook & Push/Fold',
-  'strategy.solver.confirmHeading': 'Confirm spot from {room}',
+  'strategy.solver.confirmHeading': 'Confirm the spot: {room}',
   'strategy.solver.confirmTier': 'Review setup before solving',
   'strategy.solver.confirmSolveBtn': 'Confirm & Solve',
   'strategy.solver.editFirstBtn': 'Edit setup first',

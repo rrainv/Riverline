@@ -2091,7 +2091,7 @@ export const he: MessageCatalogue = {
   'strategy.solver.solveSpotBtn': 'פתור ספוט זה',
   'strategy.solver.workbenchTab': 'סולבר',
   'strategy.solver.playbookTab': 'פלייבוק ודחיפה/קיפול',
-  'strategy.solver.confirmHeading': 'אישור ספוט מתוך {room}',
+  'strategy.solver.confirmHeading': 'אישור הספוט: {room}',
   'strategy.solver.confirmTier': 'בדוק הגדרות לפני פתרון',
   'strategy.solver.confirmSolveBtn': 'אשר ופתור',
   'strategy.solver.editFirstBtn': 'ערוך תחילה',
