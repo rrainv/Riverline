@@ -26,7 +26,7 @@ export function EquityInspector({ model }: { model: EquityRoomModel }) {
           <div className={styles.column}>
             <div className={styles.inspectorBar}>
               <SegmentedControl<'runouts' | 'price_ev' | 'outs' | 'odds'>
-                ariaLabel="Equity inspector"
+                ariaLabel={loc('Details', 'Подробности', 'פרטים')}
                 value={inspectorTab}
                 onChange={(v) => setInspectorTab(v)}
                 options={[

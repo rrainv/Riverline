@@ -13,7 +13,7 @@ export function SolverEngineStrip({ model }: { model: PostflopSolverModel }) {
           <span className={styles.engineDotLive} aria-hidden="true" />
           <span className={styles.engineStatusLabel} dir="ltr">
             {nativeThreads
-              ? `Rust Native · ${nativeThreads}T`
+              ? loc(`Desktop engine · ${nativeThreads} threads`, `Движок приложения · потоков: ${nativeThreads}`, `מנוע שולחני · ${nativeThreads} תהליכונים`)
               : loc('Browser engine', 'Движок в браузере', 'מנוע דפדפן')}
           </span>
           <span className={styles.engineSep} aria-hidden="true">·</span>

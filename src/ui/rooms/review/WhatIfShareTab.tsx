@@ -317,23 +317,23 @@ export function WhatIfShareTab({ active, store, record, snap, pokerState, curren
                         void exportSpotSnapshotPng({
                           title: loc('Hand Review Snapshot', 'Снимок разбора раздачи', 'צילום סקירת יד'),
                           subtitle: sharePositions
-                            ? `${ps.board.length > 0 ? ps.board.join(' ') : 'Preflop'} · Pot ${(ps.potMilliBb / 1000).toFixed(1)} bb`
-                            : `Pot ${(ps.potMilliBb / 1000).toFixed(1)} bb`,
+                            ? `${ps.board.length > 0 ? ps.board.join(' ') : loc('Preflop', 'Префлоп', 'פרה-פלופ')} · ${loc('Pot', 'Банк', 'קופה')} ${(ps.potMilliBb / 1000).toFixed(1)} bb`
+                            : `${loc('Pot', 'Банк', 'קופה')} ${(ps.potMilliBb / 1000).toFixed(1)} bb`,
                           tierLabel:
                             evalData.tier === 'exact'
-                              ? 'Exact'
+                              ? loc('Exact', 'Точно', 'מדויק')
                               : evalData.tier === 'estimated'
-                                ? 'Estimated'
-                                : 'Verified',
+                                ? loc('Estimated', 'Оценка', 'משוער')
+                                : loc('Verified', 'Проверено', 'מאומת'),
                           board: ps.board,
                           heroHand:
                             record.payload.heroCards.length === 2
                               ? record.payload.heroCards.join(' ')
                               : undefined,
-                          potLabel: `Pot ${(ps.potMilliBb / 1000).toFixed(1)} bb`,
+                          potLabel: `${loc('Pot', 'Банк', 'קופה')} ${(ps.potMilliBb / 1000).toFixed(1)} bb`,
                           caption:
                             evalData.heroEquityPct !== null
-                              ? `Hero equity ${evalData.heroEquityPct.toFixed(1)}%${evalData.requiredEquityPct !== null ? ` vs ${evalData.requiredEquityPct.toFixed(1)}% required` : ''}.`
+                              ? loc(`Equity ${evalData.heroEquityPct.toFixed(1)}%${evalData.requiredEquityPct !== null ? `, needed ${evalData.requiredEquityPct.toFixed(1)}%` : ''}.`, `Эквити ${evalData.heroEquityPct.toFixed(1)}%${evalData.requiredEquityPct !== null ? `, нужно ${evalData.requiredEquityPct.toFixed(1)}%` : ''}.`, `אקוויטי ${evalData.heroEquityPct.toFixed(1)}%${evalData.requiredEquityPct !== null ? `, נדרש ${evalData.requiredEquityPct.toFixed(1)}%` : ''}.`)
                               : loc('Saved hand review snapshot', 'Снимок разбора раздачи', 'צילום סקירת יד'),
                           hideAmounts: !shareAmounts,
                           fileName: `riverline-hand-${record.objectId.slice(0, 8)}.png`,

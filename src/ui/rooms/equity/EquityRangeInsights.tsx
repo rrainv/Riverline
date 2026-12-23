@@ -15,7 +15,7 @@ export function EquityRangeInsights({ model }: { model: EquityRoomModel }) {
   const { effBoard, players, runoutSnap, callFacts, outsAnalysis, rangeAdvantage, breakdownTarget, activeBucketWeights, rangeBreakdown, nonZeroRiverCategories, inspectorTab, setInspectorTab, store } = model;
   return (
     <>
-            <div className={styles.kpiStrip} role="group" aria-label="Quick insight switcher">
+            <div className={styles.kpiStrip} role="group" aria-label={loc('What to show', 'Что показать', 'מה להציג')}>
               <button
                 type="button"
                 className={cx(styles.kpiTile, inspectorTab === 'runouts' && styles.kpiTileActive)}

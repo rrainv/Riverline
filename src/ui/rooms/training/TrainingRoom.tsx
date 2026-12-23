@@ -19,9 +19,10 @@ import styles from './TrainingRoom.module.css';
 export interface TrainingRoomProps {
   readonly store: TrainingStore;
   readonly onOpenReview?: () => void;
+  readonly onOpenPlan?: () => void;
 }
 
-export function TrainingRoom({ store, onOpenReview }: TrainingRoomProps) {
+export function TrainingRoom({ store, onOpenReview, onOpenPlan }: TrainingRoomProps) {
   const activeView = store.activeViewSignal.value;
 
   return (
@@ -60,7 +61,10 @@ export function TrainingRoom({ store, onOpenReview }: TrainingRoomProps) {
                 )}
               </p>
               <div className={styles.actionRow}>
-                <Button variant="primary" onClick={() => store.openQuickDrill()}>
+                <Button variant="primary" onClick={() => onOpenPlan?.()}>
+                  {loc('Open my plan', 'Открыть план', 'פתח את התוכנית')}
+                </Button>
+                <Button variant="secondary" onClick={() => store.openQuickDrill()}>
                   {t('training.rail.drill')}
                 </Button>
               </div>

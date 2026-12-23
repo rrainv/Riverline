@@ -14,7 +14,7 @@ import {
   type StrategyStore,
 } from '../../../domain/strategy';
 import { navigateTo } from '../../../domain/shellState';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, t, loc } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
@@ -179,7 +179,7 @@ export function PlaybookView({ store }: PlaybookViewProps) {
             </Button>
           </div>
           <ChipButton selected={setupOpen} onToggle={() => setSetupOpen((v) => !v)}>
-            {setupOpen ? 'Hide setup' : `Setup · ${poolLabel(poolStyle)}`}
+            {loc(`Setup · ${poolLabel(poolStyle)}`, `Настройки · ${poolLabel(poolStyle)}`, `הגדרות · ${poolLabel(poolStyle)}`)}
           </ChipButton>
         </div>
 
@@ -500,7 +500,7 @@ export function PlaybookView({ store }: PlaybookViewProps) {
               </div>
 
               <SegmentedControl<'why' | 'pitfall' | 'pool'>
-                ariaLabel="Playbook notes"
+                ariaLabel={loc('Notes', 'Заметки', 'הערות')}
                 value={noteTab}
                 onChange={(v) => setNoteTab(v)}
                 options={[

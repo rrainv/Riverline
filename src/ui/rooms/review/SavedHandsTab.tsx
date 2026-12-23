@@ -49,8 +49,8 @@ export function SavedHandsTab({ model }: { model: ReviewRoomState }) {
               tier: batchAuditReport.unavailableFlopCount > 0 ? 'estimated' : 'exact',
               detail:
                 batchAuditReport.unavailableFlopCount > 0
-                  ? `${batchAuditReport.unavailableFlopCount} flop spots need review`
-                  : 'Exact pot & preflop rules',
+                  ? loc(`flop spots not checked: ${batchAuditReport.unavailableFlopCount}`, `спотов флопа не проверено: ${batchAuditReport.unavailableFlopCount}`, `ספוטים בפלופ שלא נבדקו: ${batchAuditReport.unavailableFlopCount}`)
+                  : loc('exact prices and preflop', 'точные цены и префлоп', 'מחירים מדויקים ופרה-פלופ'),
             }}
           >
             {batchAuditReport.topBleeds.length === 0 ? (

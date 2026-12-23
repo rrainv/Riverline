@@ -186,6 +186,7 @@ function bettingOf(
   street: SandboxStreetId,
   heroStackBb: number,
   villainStackBb: number,
+  heroActsLast: boolean,
 ): SandboxBetting {
   const closed = { canCheckOrBet: false, canCall: false, canStepVillain: false, toCallBb: 0 };
   if (actions.some((a) => a.label === 'Fold')) return { ...closed, over: true };
@@ -200,6 +201,8 @@ function bettingOf(
   if (!last) return { ...closed, canCheckOrBet: true, canStepVillain: true, over: false };
   const bothActed = here.some((a) => a.actor === 'hero') && here.some((a) => a.actor === 'villain');
   if (bothActed) return { ...closed, over: false };
+  // Acting before them from the last seat means they checked to you, so your check ends the street.
+  if (last.actor === 'hero' && heroActsLast) return { ...closed, over: false };
   return last.actor === 'hero'
     ? { ...closed, canStepVillain: true, over: false }
     : { ...closed, canCheckOrBet: true, over: false };
@@ -275,6 +278,7 @@ export function createSandboxStore() {
       streetSignal.value,
       heroRemainingStackBbSignal.value,
       villainRemainingStackBbSignal.value,
+      streetSignal.value !== 'preflop' && positionSignal.value === 'BTN',
     ),
   );
 
@@ -326,6 +330,14 @@ export function createSandboxStore() {
     actionsSignal.value = actionsSignal.value.filter(
       (a) => order.indexOf(a.street) <= targetIdx,
     );
+    simResultSignal.value = null;
+  }
+
+  /** Same spot, cards and opponent, played from its first decision again. */
+  function rewindToStart() {
+    streetSignal.value = actionsSignal.value[0]?.street ?? streetSignal.value;
+    actionsSignal.value = [];
+    userHasActedSignal.value = false;
     simResultSignal.value = null;
   }
 
@@ -865,6 +877,7 @@ export function createSandboxStore() {
     setHeroCard,
     setBoardCard,
     rewindToStreet,
+    rewindToStart,
     submitHeroAction,
     stepVillainBot,
     saveToReview,

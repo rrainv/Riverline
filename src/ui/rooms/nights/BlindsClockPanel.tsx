@@ -33,7 +33,7 @@ type PresetId = 'home_turbo' | 'home_standard' | 'deep_stack';
 function buildLevels(preset: PresetId): readonly BlindLevel[] {
   const mins = preset === 'home_turbo' ? 12 : preset === 'home_standard' ? 15 : 20;
   const lvl = (n: number) => loc(`Level ${n}`, `Уровень ${n}`, `רמה ${n}`);
-  const brk = () => loc('Break', 'Перерыв', 'הפסקה');
+  const brk = () => loc(loc('Break', 'Перерыв', 'הפסקה'), 'Перерыв', 'הפסקה');
   return [
     { id: 'l1', label: lvl(1), sb: 100, bb: 200, ante: 200, minutes: mins },
     { id: 'l2', label: lvl(2), sb: 150, bb: 300, ante: 300, minutes: mins },
@@ -123,10 +123,10 @@ export function BlindsClockPanel({ store }: { readonly store?: NightsStore } = {
     const acc = store?.activeAccountingSignal.value;
     const divisor = night?.session.currency.minorUnit === 2 ? 100 : 1;
     const payload = {
-      title: night?.session.title ?? 'Home Game Night',
+      title: night?.session.title ?? loc('Home game', 'Домашняя игра', 'משחק ביתי'),
       stakes: current.isBreak
-        ? 'Break'
-        : `Blinds ${current.sb}/${current.bb} (Ante ${current.ante}) · ${formatClock(secondsLeft)}`,
+        ? loc('Break', 'Перерыв', 'הפסקה')
+        : loc(`Blinds ${current.sb}/${current.bb} (ante ${current.ante}) · ${formatClock(secondsLeft)}`, `Блайнды ${current.sb}/${current.bb} (анте ${current.ante}) · ${formatClock(secondsLeft)}`, `בליינדים ${current.sb}/${current.bb} (אנטה ${current.ante}) · ${formatClock(secondsLeft)}`),
       status: night?.session.status ?? 'active',
       unit: night?.session.currency.code ?? 'chips',
       players: (acc?.participantResults ?? []).map((row) => ({

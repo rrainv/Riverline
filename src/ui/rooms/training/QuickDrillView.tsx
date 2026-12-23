@@ -7,7 +7,6 @@ import {
 } from '../../../domain/appearance';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
-  playersBehindForPosition,
   STRATEGY_STACK_DEPTHS,
   type StrategyStackDepthBb,
   type StrategyTableSize,
@@ -374,7 +373,6 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
             })
     : '';
 
-  const behindCount = ex ? playersBehindForPosition(ex.tableSize, ex.heroPosition) : 0;
 
   const heroFoldedByAnswer = grade?.chosenActionType === 'fold';
 
@@ -667,7 +665,7 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
       <div className={styles.mainGrid}>
         <div className={styles.column}>
           <Panel
-            label={isLeakLab ? t('training.rail.leakLab') : t('training.rail.drill')}
+            label={isLeakLab ? t('training.rail.leakLab') : undefined}
             title={
               ex ? (
                 ex.pokerState.board.length >= 3
@@ -699,16 +697,6 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
           >
             {ex ? (
               <div className={styles.spotSummary}>
-                <p className={styles.spotMeta}>
-                  <PokerNotation>{ex.heroPosition}</PokerNotation> ·{' '}
-                  <PokerNotation>{ex.handClass}</PokerNotation> ·{' '}
-                  {tNodes('training.drill.spotMeta', {
-                    table: <PokerNotation>{ex.tableSize}</PokerNotation>,
-                    stack: <PokerNotation>{ex.stackDepthBb}</PokerNotation>,
-                    position: <PokerNotation>{ex.heroPosition}</PokerNotation>,
-                    behind: <PokerNotation>{behindCount}</PokerNotation>,
-                  })}
-                </p>
                 {boardTextureTags.length > 0 && (
                   <div className={styles.duelBadges} aria-label={t('equity.texture.aria')}>
                     {boardTextureTags.map((tag) => (

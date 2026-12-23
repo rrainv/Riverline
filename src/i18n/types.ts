@@ -1059,7 +1059,6 @@ export interface MessageCatalogue {
   'training.drill.targetOpen': string;
   'training.drill.target3bet': string;
   'training.drill.leakBanner': string;
-  'training.drill.spotMeta': string;
   'training.drill.spotPromptRfi': string;
   'training.drill.spotPromptFacingOpen': string;
   'training.drill.spotPromptFacing3bet': string;
@@ -2293,12 +2292,16 @@ export interface MessageCatalogue {
   'strategy.pack.importedCount': string;
   'strategy.pack.exportedNotice': string;
   'training.rail.sandbox': string;
+  'training.sandbox.setup': string;
+  'training.sandbox.keepTitle': string;
+  'training.sandbox.playAgain': string;
+  'training.sandbox.deal.flop': string;
+  'training.sandbox.deal.turn': string;
+  'training.sandbox.deal.river': string;
   'training.sandbox.title': string;
-  'training.sandbox.eyebrow': string;
   'training.sandbox.badge': string;
   'training.sandbox.rewindLabel': string;
   'training.sandbox.askFirst': string;
-  'training.sandbox.showCoach': string;
   'training.sandbox.askPrompt': string;
   'training.sandbox.pinRule': string;
   'training.sandbox.pinnedNotice': string;
@@ -2385,7 +2388,6 @@ export interface MessageCatalogue {
   'training.sandbox.villainSeat': string;
   'training.sandbox.actorHero': string;
   'training.sandbox.actorVillain': string;
-  'training.sandbox.potTitle': string;
   'training.sandbox.action.check': string;
   'training.sandbox.action.bet33': string;
   'training.sandbox.action.bet75': string;

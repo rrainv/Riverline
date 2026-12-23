@@ -206,7 +206,7 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
                 setInstallingUpdate(false);
               });
             }}
-            title={`Install Riverline v${updateVersion} and restart`}
+            title={loc(`Install Riverline ${updateVersion} and restart`, `Установить Riverline ${updateVersion} и перезапустить`, `התקן את Riverline ${updateVersion} והפעל מחדש`)}
           >
             <span>
               {installingUpdate
@@ -423,11 +423,11 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
         </div>
 
         {isDesktop && (
-          <div className={styles.windowControls} role="group" aria-label="Window controls">
+          <div className={styles.windowControls} role="group" aria-label={loc('Window', 'Окно', 'חלון')}>
             <button
               type="button"
               className={styles.winBtn}
-              aria-label="Minimize window"
+              aria-label={loc('Minimize', 'Свернуть', 'מזער')}
               onClick={() => void desktopMinimizeWindow()}
             >
               &#x2013;
@@ -435,7 +435,7 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
             <button
               type="button"
               className={styles.winBtn}
-              aria-label="Maximize or restore window"
+              aria-label={loc('Maximize or restore', 'Развернуть или восстановить', 'הגדל או שחזר')}
               onClick={() => void desktopToggleMaximizeWindow()}
             >
               &#x25A1;
@@ -443,7 +443,7 @@ export function TopBar({ activeRoute, focusMode, activeSectionLabel, onSearchBut
             <button
               type="button"
               className={`${styles.winBtn} ${styles.winBtnClose}`}
-              aria-label="Close window"
+              aria-label={loc('Close', 'Закрыть', 'סגור')}
               onClick={() => void desktopCloseWindow()}
             >
               &#x00D7;

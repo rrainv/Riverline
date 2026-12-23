@@ -88,7 +88,7 @@ export function MultiwayPostflopView() {
           ok: false as const,
           error: loc(
             'Enter 2 cards for Hero (e.g. Ah Kh).',
-            'Введите 2 карты героя (например Ah Kh).',
+            'Введите 2 карты Hero (например Ah Kh).',
             'הזן 2 קלפים לגיבור (למשל Ah Kh).',
           ),
         };
@@ -161,7 +161,7 @@ export function MultiwayPostflopView() {
 
             <div className={styles.fieldGrid}>
               <label className={styles.field}>
-                <span className={styles.fieldLabel}>{loc('Hero hand', 'Рука героя', 'יד הגיבור')}</span>
+                <span className={styles.fieldLabel}>{loc('Hero hand', 'Рука Hero', 'יד הגיבור')}</span>
                 <input
                   type="text"
                   className={styles.input}
@@ -227,7 +227,7 @@ export function MultiwayPostflopView() {
 
             <div className={styles.field}>
               <span className={styles.fieldLabel}>
-                {loc('Prior callers before Hero', 'Коллеры до героя', 'משווים לפני הגיבור')}
+                {loc('Prior callers before Hero', 'Коллеры до Hero', 'משווים לפני הגיבור')}
               </span>
               <div className={styles.presetRow}>
                 {Array.from({ length: oppTexts.length }, (_, k) => (
@@ -269,7 +269,7 @@ export function MultiwayPostflopView() {
                     {`${loc('Fair share', 'Равная доля', 'חלק שווה')}: ${formatNumber(computed.res.fairSharePct, { maximumFractionDigits: 1 })}%`}
                   </Chip>
                   <Chip>
-                    {`${loc('Hero vs fair share', 'Герой к равной доле', 'גיבור מול חלק שווה')}: ${computed.res.equityVsFairSharePct >= 0 ? '+' : ''}${formatNumber(computed.res.equityVsFairSharePct, { maximumFractionDigits: 1 })}%`}
+                    {`${loc('Hero vs fair share', 'Hero к равной доле', 'גיבור מול חלק שווה')}: ${computed.res.equityVsFairSharePct >= 0 ? '+' : ''}${formatNumber(computed.res.equityVsFairSharePct, { maximumFractionDigits: 1 })}%`}
                   </Chip>
                 </div>
 
@@ -279,7 +279,7 @@ export function MultiwayPostflopView() {
                       <div className={styles.equityHead}>
                         <span>
                           {p.isHero
-                            ? `${loc('Hero', 'Герой', 'גיבור')} (${p.cards?.join(' ') ?? 'any'})`
+                            ? `${loc('Hero', 'Hero', 'גיבור')} (${p.cards?.join(' ') ?? 'any'})`
                             : `${loc('Opponent', 'Оппонент', 'יריב')} ${idx} (${p.cards?.join(' ') ?? loc('any', 'любые', 'כל יד')})`}
                         </span>
                         <strong>{`${formatNumber(p.equityPct, { maximumFractionDigits: 1 })}%`}</strong>

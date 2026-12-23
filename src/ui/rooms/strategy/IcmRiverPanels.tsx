@@ -75,7 +75,7 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
               <div className={styles.rulesControls}>
                 <Stepper
                   label={loc('First (OOP)', 'Первый (OOP)', 'ראשון (OOP)')}
-                  ariaLabel="OOP stack"
+                  ariaLabel={loc('Stack of the first to act', 'Стек первого', 'הסטאק של הראשון')}
                   value={icmStackOop}
                   onChange={setIcmStackOop}
                   min={5}
@@ -85,7 +85,7 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                 />
                 <Stepper
                   label={loc('Last (IP)', 'Последний (IP)', 'אחרון (IP)')}
-                  ariaLabel="IP stack"
+                  ariaLabel={loc('Stack of the last to act', 'Стек последнего', 'הסטאק של האחרון')}
                   value={icmStackIp}
                   onChange={setIcmStackIp}
                   min={5}
@@ -94,8 +94,8 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                   unit="bb"
                 />
                 <Stepper
-                  label="Pot"
-                  ariaLabel="ICM pot"
+                  label={loc('Pot', 'Банк', 'קופה')}
+                  ariaLabel={loc('Pot', 'Банк', 'קופה')}
                   value={icmPotBb}
                   onChange={setIcmPotBb}
                   min={2}
@@ -129,7 +129,7 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                     setIcmResult(res);
                   }}
                 >
-                  Solve Exact ICM
+                  {loc('Solve with prizes', 'Решить с призовыми', 'פתור עם הפרסים')}
                 </Button>
               </div>
 
@@ -159,7 +159,7 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                     <FactTile label={loc('First (OOP) $EV', 'Первый (OOP) $EV', 'ראשון (OOP) $EV')} value={icmResult.oopEvPrize} decimals={2} unit="$" instant />
                     <FactTile label={loc('Last (IP) $EV', 'Последний (IP) $EV', 'אחרון (IP) $EV')} value={icmResult.ipEvPrize} decimals={2} unit="$" instant />
                     <FactTile
-                      label="NashConv (% swing)"
+                      label={loc('Distance from perfect', 'Отклонение от идеала', 'מרחק ממושלם')}
                       value={icmResult.nashConvPctAllInSwing}
                       decimals={3}
                       unit="%"
@@ -188,12 +188,12 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                       {loc('Multiway Fixed-Response Best Response', 'Мультипот: Best Response (MDF)', 'מולטי-וויי: תגובת נגד ו-MDF')}
                     </PokerTerm>
                   }
-                  tier={{ tier: 'estimated', detail: 'One-street binomial BR (shared MDF)' }}
+                  tier={{ tier: 'estimated', detail: loc('one street, every defender alike', 'один стрит, все защищаются одинаково', 'רחוב אחד, כל המגינים זהים') }}
                 >
                   <div className={styles.rulesControls}>
                     <Stepper
-                      label="Players"
-                      ariaLabel="Players in pot"
+                      label={loc('Players in the pot', 'Игроков в банке', 'שחקנים בקופה')}
+                      ariaLabel={loc('Players in the pot', 'Игроков в банке', 'שחקנים בקופה')}
                       value={mwPlayers}
                       onChange={setMwPlayers}
                       min={2}
@@ -201,8 +201,8 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                       step={1}
                     />
                     <Stepper
-                      label="Pot"
-                      ariaLabel="Multiway pot"
+                      label={loc('Pot', 'Банк', 'קופה')}
+                      ariaLabel={loc('Pot', 'Банк', 'קופה')}
                       value={mwPotBb}
                       onChange={setMwPotBb}
                       min={2}
@@ -211,8 +211,8 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                       unit="bb"
                     />
                     <Stepper
-                      label="Bet"
-                      ariaLabel="Multiway bet"
+                      label={loc('Bet', 'Бет', 'בט')}
+                      ariaLabel={loc('Bet', 'Бет', 'בט')}
                       value={mwBetBb}
                       onChange={setMwBetBb}
                       min={1}
@@ -221,8 +221,8 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                       unit="bb"
                     />
                     <Stepper
-                      label="Eq vs all"
-                      ariaLabel="Hero equity vs all defenders"
+                      label={loc('Your equity if all call', 'Ваше эквити против всех', 'האקוויטי שלך מול כולם')}
+                      ariaLabel={loc('Your equity if all call', 'Ваше эквити против всех', 'האקוויטי שלך מול כולם')}
                       value={mwEqAll}
                       onChange={setMwEqAll}
                       min={5}
@@ -231,8 +231,8 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                       unit="%"
                     />
                     <Stepper
-                      label="Eq vs 1 caller"
-                      ariaLabel="Hero equity vs continuing defender"
+                      label={loc('Your equity against one caller', 'Ваше эквити против одного', 'האקוויטי שלך מול אחד')}
+                      ariaLabel={loc('Your equity against one caller', 'Ваше эквити против одного', 'האקוויטי שלך מול אחד')}
                       value={mwEqOne}
                       onChange={setMwEqOne}
                       min={5}
@@ -245,13 +245,13 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                     <Lamp size={28} mood={mw.recommendedAction === 'bet' ? 'approving' : 'thinking'} />
                     <p className={styles.solverCoachText}>
                       {mw.recommendedAction === 'bet'
-                        ? `Betting wins +${formatNumber(mw.evDeltaBb, { maximumFractionDigits: 2 })} bb over checking (${formatNumber(Math.round(mw.foldAllProb * 100))}% fold-all, ${formatNumber(Math.round(mw.sharedMdfPerDefender * 100))}% shared MDF/defender).`
-                        : `Checking beats betting by ${formatNumber(Math.abs(mw.evDeltaBb), { maximumFractionDigits: 2 })} bb (${formatNumber(Math.round(mw.foldAllProb * 100))}% fold-all against ${mwPlayers - 1} defenders).`}
+                        ? loc(`Betting is worth ${formatNumber(mw.evDeltaBb, { maximumFractionDigits: 2 })} bb more than checking. Everyone folds ${formatNumber(Math.round(mw.foldAllProb * 100))}% of the time.`, `Бет ценнее чека на ${formatNumber(mw.evDeltaBb, { maximumFractionDigits: 2 })} bb. Все пасуют в ${formatNumber(Math.round(mw.foldAllProb * 100))}% случаев.`, `הימור שווה ${formatNumber(mw.evDeltaBb, { maximumFractionDigits: 2 })} bb יותר מצ׳ק. כולם מקפלים ב-${formatNumber(Math.round(mw.foldAllProb * 100))}% מהמקרים.`)
+                        : loc(`Checking is worth ${formatNumber(Math.abs(mw.evDeltaBb), { maximumFractionDigits: 2 })} bb more than betting. Everyone folds only ${formatNumber(Math.round(mw.foldAllProb * 100))}% of the time.`, `Чек ценнее бета на ${formatNumber(Math.abs(mw.evDeltaBb), { maximumFractionDigits: 2 })} bb. Все пасуют лишь в ${formatNumber(Math.round(mw.foldAllProb * 100))}% случаев.`, `צ׳ק שווה ${formatNumber(Math.abs(mw.evDeltaBb), { maximumFractionDigits: 2 })} bb יותר מהימור. כולם מקפלים רק ב-${formatNumber(Math.round(mw.foldAllProb * 100))}% מהמקרים.`)}
                     </p>
                   </div>
                   <FactTileRow columns={3}>
-                    <FactTile label="EV(Bet)" value={mw.evBetBb} decimals={2} unit="bb" instant />
-                    <FactTile label="EV(Check)" value={mw.evCheckBb} decimals={2} unit="bb" instant />
+                    <FactTile label={loc('Value of betting', 'Ценность бета', 'ערך ההימור')} value={mw.evBetBb} decimals={2} unit="bb" instant />
+                    <FactTile label={loc('Value of checking', 'Ценность чека', 'ערך הצ׳ק')} value={mw.evCheckBb} decimals={2} unit="bb" instant />
                     <FactTile
                       label={<PokerTerm term="mdf">{loc('Shared MDF', 'Общий MDF', 'MDF משותף')}</PokerTerm>}
                       value={mw.sharedMdfPerDefender * 100}

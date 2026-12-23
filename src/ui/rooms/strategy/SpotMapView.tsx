@@ -4,7 +4,7 @@ import {
   STRATEGY_FAMILIES,
   type StrategySpotSummary,
 } from '../../../engine-api';
-import { t, tNodes } from '../../../i18n';
+import { t, tNodes, loc } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { STARTER_STRATEGY_PROFILES, type StrategyStore } from '../../../domain/strategy';
 import { Button } from '../../kit/button/Button';
@@ -393,7 +393,7 @@ export function SpotMapView({ store }: SpotMapViewProps) {
                     );
                     setPackInput('');
                   } else {
-                    setPackNotice(res.error ?? 'Import failed.');
+                    setPackNotice(res.error ?? loc('This could not be imported.', 'Импортировать не удалось.', 'לא ניתן לייבא.'));
                   }
                 }}
               >

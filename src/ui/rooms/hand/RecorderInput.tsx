@@ -350,7 +350,7 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                             const pl = state.players.find((p) => p.playerId === st.playerId);
                             const who =
                               st.playerId === heroId
-                                ? `${loc('Hero', 'Герой', 'גיבור')} (${pl?.position ?? heroPos})`
+                                ? `${loc('Hero', 'Hero', 'גיבור')} (${pl?.position ?? heroPos})`
                                 : (pl?.position ?? st.playerId);
                             const act =
                               st.type === 'fold'

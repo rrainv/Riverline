@@ -17,6 +17,12 @@ import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import styles from './SpotSandboxView.module.css';
 import room from './TrainingRoom.module.css';
 
+/** Two real cards for a hand class; a spot that names its cards keeps them. */
+function heroCardsFor(hand: string): readonly string[] {
+  if (hand.length === 4) return [hand.slice(0, 2), hand.slice(2)];
+  return hand.endsWith('s') ? [`${hand[0]}h`, `${hand[1]}h`] : [`${hand[0]}s`, `${hand[1]}c`];
+}
+
 export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) {
   const store = useMemo(() => createGauntletStore(1), []);
   const [challengeNotice, setChallengeNotice] = useState<string | null>(null);
@@ -69,7 +75,7 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
     );
     try {
       void navigator.clipboard?.writeText(code)?.catch(() => {});
-      setChallengeNotice(`Copied ${code}`);
+      setChallengeNotice(loc(`Copied ${code}`, `Скопировано: ${code}`, `הועתק: ${code}`));
       window.setTimeout(() => setChallengeNotice(null), 2600);
     } catch {
       setChallengeNotice(code);
@@ -79,7 +85,7 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
   const applyChallengeCode = () => {
     const parsed = decodeGauntletChallenge(joinDraft);
     if (!parsed) {
-      setChallengeNotice('Invalid code (expected RLG1:...)');
+      setChallengeNotice(loc('That code does not work. It starts with RLG1.', 'Код не подходит. Он начинается с RLG1.', 'הקוד לא תקין. הוא מתחיל ב-RLG1.'));
       return;
     }
     playTableSound('card');
@@ -88,8 +94,8 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
     setJoinDraft('');
     setChallengeNotice(
       parsed.challengerScore !== null
-        ? `Challenge loaded: beat ${parsed.challengerScore}/${parsed.totalSpots}`
-        : `Challenge #${parsed.seed} loaded`,
+        ? loc(`Your friend matched ${parsed.challengerScore} of ${parsed.totalSpots}`, `Результат друга: ${parsed.challengerScore} из ${parsed.totalSpots}`, `התוצאה של החבר: ${parsed.challengerScore} מתוך ${parsed.totalSpots}`)
+        : loc('Same five spots loaded', 'Загружены те же пять спотов', 'אותם חמישה ספוטים נטענו'),
     );
     window.setTimeout(() => setChallengeNotice(null), 3000);
   };
@@ -98,10 +104,10 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
     const friendVerdict =
       activeChallenge && activeChallenge.challengerScore !== null
         ? alignedCount > activeChallenge.challengerScore
-          ? `You beat the friend challenge (${alignedCount}/${spots.length} vs ${activeChallenge.challengerScore}/${spots.length})!`
+          ? loc(`You are ahead of your friend: ${alignedCount} to ${activeChallenge.challengerScore}.`, `Вы впереди друга: ${alignedCount} против ${activeChallenge.challengerScore}.`, `אתה מוביל על החבר: ${alignedCount} מול ${activeChallenge.challengerScore}.`)
           : alignedCount === activeChallenge.challengerScore
-            ? `Tied the friend challenge (${alignedCount}/${spots.length}).`
-            : `Friend still leads (${alignedCount}/${spots.length} vs ${activeChallenge.challengerScore}/${spots.length}).`
+            ? loc(`Level with your friend: ${alignedCount} each.`, `Ничья с другом: по ${alignedCount}.`, `תיקו עם החבר: ${alignedCount} לכל אחד.`)
+            : loc(`Your friend is ahead: ${activeChallenge.challengerScore} to ${alignedCount}.`, `Друг впереди: ${activeChallenge.challengerScore} против ${alignedCount}.`, `החבר מוביל: ${activeChallenge.challengerScore} מול ${alignedCount}.`)
         : null;
 
     return (
@@ -181,7 +187,7 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
                   copyChallengeCode(true);
                 }}
               >
-                {challengeNotice ?? 'Challenge a friend'}
+                {challengeNotice ?? loc('Challenge a friend', 'Вызвать друга', 'אתגר חבר')}
               </Button>
             </div>
           </div>
@@ -209,14 +215,11 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
                 {loc('← Back', '← Назад', 'חזרה →')}
               </Button>
             )}
-            <Chip>
-              <PokerNotation>{spot.handClass}</PokerNotation>
-            </Chip>
             {activeChallenge && (
               <Chip>
                 {activeChallenge.challengerScore !== null
-                  ? `Friend Challenge · Beat ${activeChallenge.challengerScore}/${activeChallenge.totalSpots}`
-                  : `Friend Challenge #${activeChallenge.seed}`}
+                  ? loc(`Friend: ${activeChallenge.challengerScore} of ${activeChallenge.totalSpots}`, `Друг: ${activeChallenge.challengerScore} из ${activeChallenge.totalSpots}`, `חבר: ${activeChallenge.challengerScore} מתוך ${activeChallenge.totalSpots}`)
+                  : loc('From a friend', 'От друга', 'מחבר')}
               </Chip>
             )}
             <Button
@@ -226,7 +229,7 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
                 copyChallengeCode(false);
               }}
             >
-              {challengeNotice ?? 'Share code'}
+              {challengeNotice ?? loc('Share code', 'Поделиться кодом', 'שתף קוד')}
             </Button>
             <Button
               variant="secondary"
@@ -235,21 +238,21 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
                 setJoinDraft('');
               }}
             >
-              {joinOpen ? 'Cancel' : 'Enter code'}
+              {joinOpen ? loc('Cancel', 'Отмена', 'ביטול') : loc('Enter code', 'Ввести код', 'הזן קוד')}
             </Button>
           </div>
 
           {joinOpen && (
             <div className={styles.barRow}>
               <TextField
-                ariaLabel="Friend gauntlet challenge code"
+                ariaLabel={loc('Code from a friend', 'Код от друга', 'קוד מחבר')}
                 value={joinDraft}
-                placeholder="Paste RLG1:42:4"
+                placeholder={loc('Paste the code', 'Вставьте код', 'הדבק את הקוד')}
                 ltrInput
                 onValueChange={setJoinDraft}
               />
               <Button variant="primary" onClick={applyChallengeCode}>
-                Play challenge
+                {loc('Play', 'Играть', 'שחק')}
               </Button>
             </div>
           )}
@@ -258,13 +261,15 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
             <FactTile label={loc('Spot', 'Спот', 'ספוט')} value={idx + 1} decimals={0} unit={`/ ${spots.length}`} instant />
             <FactTile label={loc('Matched', 'Совпало', 'תואם')} value={alignedCount} decimals={0} instant />
           </FactTileRow>
-          {spot.board.length > 0 && (
-            <div className={styles.barRow} dir="ltr">
-              {spot.board.map((card) => (
-                <PlayingCard key={card} card={card} size="small" />
-              ))}
-            </div>
-          )}
+          <div className={styles.barRow} dir="ltr">
+            {heroCardsFor(spot.handClass).map((card) => (
+              <PlayingCard key={card} card={card} size="small" />
+            ))}
+            {spot.board.length > 0 && <Chip>{loc('Board', 'Борд', 'בורד')}</Chip>}
+            {spot.board.map((card) => (
+              <PlayingCard key={card} card={card} size="small" />
+            ))}
+          </div>
           <p className={styles.wellBody}>{t(spot.promptKey as never, spot.promptParams)}</p>
 
           <div className={styles.barRow}>

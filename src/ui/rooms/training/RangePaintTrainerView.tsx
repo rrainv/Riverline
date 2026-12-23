@@ -25,7 +25,7 @@ interface PaintSpotSpec {
   readonly label: () => string;
   readonly prompt: () => string;
   readonly tier: 'verified' | 'estimated';
-  readonly tierDetail: string;
+  readonly tierDetail: () => string;
   readonly loadBaseline: () => ReadonlySet<string>;
 }
 
@@ -93,7 +93,7 @@ export const PAINT_SPOTS: readonly PaintSpotSpec[] = [
         'צבע את טווח הפתיחה שלך מהכפתור (6-מקס, 100 bb).',
       ),
     tier: 'estimated',
-    tierDetail: '6-max 100bb RFI baseline',
+    tierDetail: () => loc('6-max, 100 bb opening ranges', '6-max, 100 bb, диапазоны открытия', '6-max, 100 bb, טווחי פתיחה'),
     loadBaseline: () => loadRfiBaseline('BTN'),
   },
   {
@@ -106,7 +106,7 @@ export const PAINT_SPOTS: readonly PaintSpotSpec[] = [
         'צבע את טווח הפתיחה שלך מהקאטאוף (6-מקס, 100 bb).',
       ),
     tier: 'estimated',
-    tierDetail: '6-max 100bb RFI baseline',
+    tierDetail: () => loc('6-max, 100 bb opening ranges', '6-max, 100 bb, диапазоны открытия', '6-max, 100 bb, טווחי פתיחה'),
     loadBaseline: () => loadRfiBaseline('CO'),
   },
   {
@@ -119,7 +119,7 @@ export const PAINT_SPOTS: readonly PaintSpotSpec[] = [
         'צבע את טווח הפתיחה שלך מ-UTG (6-מקס, 100 bb).',
       ),
     tier: 'estimated',
-    tierDetail: '6-max 100bb RFI baseline',
+    tierDetail: () => loc('6-max, 100 bb opening ranges', '6-max, 100 bb, диапазоны открытия', '6-max, 100 bb, טווחי פתיחה'),
     loadBaseline: () => loadRfiBaseline('UTG'),
   },
   {
@@ -132,7 +132,7 @@ export const PAINT_SPOTS: readonly PaintSpotSpec[] = [
         'צבע את טווח הפתיחה שלך מהסמול בליינד (100 bb).',
       ),
     tier: 'estimated',
-    tierDetail: '6-max 100bb RFI baseline',
+    tierDetail: () => loc('6-max, 100 bb opening ranges', '6-max, 100 bb, диапазоны открытия', '6-max, 100 bb, טווחי פתיחה'),
     loadBaseline: () => loadRfiBaseline('SB'),
   },
   {
@@ -145,7 +145,7 @@ export const PAINT_SPOTS: readonly PaintSpotSpec[] = [
         'צבע את טווח הדחיפה מהכפתור ב-10 bb (BB-אנטה).',
       ),
     tier: 'verified',
-    tierDetail: 'Solved to 0.001 bb',
+    tierDetail: () => loc('solved to 0.001 bb', 'решено с точностью 0.001 bb', 'נפתר בדיוק של 0.001 bb'),
     loadBaseline: () => loadPushFoldBaseline('BTN', 10),
   },
   {
@@ -158,7 +158,7 @@ export const PAINT_SPOTS: readonly PaintSpotSpec[] = [
         'צבע את טווח הדחיפה מהסמול בליינד ב-15 bb (BB-אנטה).',
       ),
     tier: 'verified',
-    tierDetail: 'Solved to 0.001 bb',
+    tierDetail: () => loc('solved to 0.001 bb', 'решено с точностью 0.001 bb', 'נפתר בדיוק של 0.001 bb'),
     loadBaseline: () => loadPushFoldBaseline('SB', 15),
   },
 ];
@@ -305,7 +305,7 @@ export function RangePaintTrainerView({ onBack }: { readonly onBack?: () => void
       <Panel
         label={loc('Memory Drill · 13×13 Matrix', 'Тренировка памяти · Матрица 13×13', 'תרגול זיכרון · מטריצת 13×13')}
         title={loc('Paint-the-Matrix Range Trainer', 'Тренажёр рисования диапазонов', 'מאמן צביעת טווחים')}
-        tier={{ tier: spot.tier, detail: spot.tierDetail }}
+        tier={{ tier: spot.tier, detail: spot.tierDetail() }}
       >
         <div className={styles.wrap}>
           <div className={styles.layout}>

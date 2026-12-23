@@ -1342,6 +1342,10 @@ export function App() {
               return rev.refreshSavedLibrary();
             });
           }}
+          onOpenPlan={() => {
+            navigateTo('strategy');
+            void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('spotMap')));
+          }}
         />
       ) : route === 'nights' && nightsStore ? (
         <NightsRoom

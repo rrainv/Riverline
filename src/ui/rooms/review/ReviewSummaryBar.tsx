@@ -38,7 +38,7 @@ export function ReviewSummaryBar({ model }: { model: ReviewedHand }) {
           {pokerState.players.find((p) => p.playerId === record.payload.heroPlayerId)?.position && (
             <Chip>
               <PokerNotation>
-                {`${loc('Hero', 'Хиро', 'הירו')} ${pokerState.players.find((p) => p.playerId === record.payload.heroPlayerId)!.position}`}
+                {`${loc('Hero', 'Hero', 'הירו')} ${pokerState.players.find((p) => p.playerId === record.payload.heroPlayerId)!.position}`}
               </PokerNotation>
             </Chip>
           )}

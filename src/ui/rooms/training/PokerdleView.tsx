@@ -178,7 +178,7 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
           </div>
 
           <div className={styles.play}>
-          <div className={styles.board} dir="ltr" role="grid" aria-label="Pokerdle 6 by 5 board">
+          <div className={styles.board} dir="ltr" role="grid" aria-label={loc('Your guesses', 'Ваши попытки', 'הניחושים שלך')}>
             {Array.from({ length: MAX_ATTEMPTS }).map((_, rIdx) => {
               const submitted = rows[rIdx];
               const isCurrent = !finished && rIdx === rows.length;

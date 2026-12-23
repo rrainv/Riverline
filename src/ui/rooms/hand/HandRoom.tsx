@@ -32,7 +32,7 @@ export function HandRoom(props: HandRoomProps) {
 
           <div className={styles.deckBar}>
             <SegmentedControl<'record' | 'notes'>
-              ariaLabel="Hand recorder deck"
+              ariaLabel={loc('Record or notes', 'Запись или заметки', 'רישום או הערות')}
               value={rightDeckTab}
               onChange={(v) => setRightDeckTab(v)}
               options={[

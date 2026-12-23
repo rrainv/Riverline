@@ -1,14 +1,12 @@
 import type { TargetedEvent } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import {
-  getNativeCapabilities,
   isTauriDesktop,
   pickDesktopSyncFolder,
   readDesktopBackup,
   scanDesktopModelsFolder,
   writeDesktopBackup,
   type DetectedOnnxModel,
-  type NativeCapabilities,
 } from '../../../domain/desktop/desktopBridge';
 import { resetSharedEquityStore } from '../../../domain/equity';
 import { resetSharedHandRecorderStore } from '../../../domain/hand';
@@ -32,7 +30,7 @@ import {
 } from '../../../domain/storage';
 import { resetSharedStrategyStore } from '../../../domain/strategy';
 import { resetSharedTrainingStore } from '../../../domain/training';
-import { t } from '../../../i18n';
+import { t, loc } from '../../../i18n';
 import { Button } from '../../kit/button/Button';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { Dialog } from '../../kit/overlay/Overlay';
@@ -92,7 +90,6 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
       return '';
     }
   });
-  const [desktopCaps, setDesktopCaps] = useState<NativeCapabilities | null>(null);
   const [detectedModels, setDetectedModels] = useState<readonly DetectedOnnxModel[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const wipeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -138,13 +135,6 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
   }, [refreshCounts]);
 
   useEffect(() => {
-    if (!isDesktop) return;
-    void getNativeCapabilities().then((caps) => {
-      if (mountedRef.current) setDesktopCaps(caps);
-    });
-  }, [isDesktop]);
-
-  useEffect(() => {
     if (!isDesktop || !syncFolder) {
       setDetectedModels([]);
       return;
@@ -175,13 +165,13 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
       const bundle = await repo.exportBundle();
       const writtenPath = await writeDesktopBackup(syncFolder, JSON.stringify(bundle, null, 2));
       if (mountedRef.current) {
-        setBackupFeedback({ kind: 'ok', message: `Saved backup to ${writtenPath}` });
+        setBackupFeedback({ kind: 'ok', message: loc(`Backup saved to ${writtenPath}`, `Копия сохранена: ${writtenPath}`, `הגיבוי נשמר: ${writtenPath}`) });
       }
     } catch (err) {
       if (mountedRef.current) {
         setBackupFeedback({
           kind: 'error',
-          message: err instanceof Error ? err.message : 'Failed to write backup.',
+          message: err instanceof Error ? err.message : loc('The backup could not be saved.', 'Не удалось сохранить копию.', 'לא ניתן לשמור את הגיבוי.'),
         });
       }
     }
@@ -195,7 +185,7 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
         if (mountedRef.current) {
           setBackupFeedback({
             kind: 'error',
-            message: 'No riverline-backup.json found in the selected folder.',
+            message: loc('There is no riverline-backup.json in this folder.', 'В этой папке нет файла riverline-backup.json.', 'אין קובץ riverline-backup.json בתיקייה הזו.'),
           });
         }
         return;
@@ -213,13 +203,13 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
           }),
         });
       } else {
-        setBackupFeedback({ kind: 'error', message: 'Backup file format was not recognized.' });
+        setBackupFeedback({ kind: 'error', message: loc('This file is not a Riverline backup.', 'Это не резервная копия Riverline.', 'הקובץ אינו גיבוי של Riverline.') });
       }
     } catch (err) {
       if (mountedRef.current) {
         setBackupFeedback({
           kind: 'error',
-          message: err instanceof Error ? err.message : 'Failed to restore backup.',
+          message: err instanceof Error ? err.message : loc('The backup could not be restored.', 'Не удалось восстановить копию.', 'לא ניתן לשחזר את הגיבוי.'),
         });
       }
     }
@@ -420,41 +410,31 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
       {isDesktop && (
         <Panel
           as="div"
-          label="Native Desktop"
-          title="Synced Backup & ONNX Models Folder"
+          title={loc('Backup folder', 'Папка для копий', 'תיקיית גיבוי')}
         >
           <p className={styles.bodyText}>
-            {desktopCaps
-              ? `Native Rust solver active (${desktopCaps.cpuThreads} CPU threads). Pick a OneDrive, Google Drive, or local folder to sync backups and load trained TurnCfvMlp .onnx models.`
-              : 'Pick a local or cloud-synced folder to save backups and detect trained .onnx models.'}
+            {loc('Pick a folder for your backups. A folder that OneDrive or Google Drive already syncs keeps a copy off this computer.', 'Выберите папку для копий. Если её синхронизирует OneDrive или Google Drive, копия будет и вне этого компьютера.', 'בחר תיקייה לגיבויים. תיקייה שמסונכרנת עם OneDrive או Google Drive שומרת עותק מחוץ למחשב הזה.')}
           </p>
           {syncFolder && <p className={styles.bodyText}>{syncFolder}</p>}
           <div className={styles.chipRow}>
             <Button variant="secondary" onClick={() => void handlePickSyncFolder()}>
-              {syncFolder ? 'Change folder' : 'Choose sync folder'}
+              {syncFolder ? loc('Change folder', 'Сменить папку', 'שנה תיקייה') : loc('Choose a folder', 'Выбрать папку', 'בחר תיקייה')}
             </Button>
             {syncFolder && (
               <>
                 <Button variant="primary" onClick={() => void handleDesktopFolderBackup()}>
-                  Save backup to folder
+                  {loc('Save a backup', 'Сохранить копию', 'שמור גיבוי')}
                 </Button>
                 <Button variant="secondary" onClick={() => void handleDesktopFolderRestore()}>
-                  Restore from folder
+                  {loc('Restore', 'Восстановить', 'שחזר')}
                 </Button>
               </>
             )}
           </div>
-          {syncFolder && (
+          {detectedModels.length > 0 && (
             <p className={styles.bodyText}>
-              {detectedModels.length > 0
-                ? `Detected ONNX models: ${detectedModels
-                    .map((m) =>
-                      m.valWmaePct !== undefined
-                        ? `${m.fileName} (${m.valWmaePct.toFixed(2)}% pot)`
-                        : m.fileName,
-                    )
-                    .join(', ')}`
-                : 'No .onnx neural leaf models found in this folder yet.'}
+              {loc('Solver models in this folder:', 'Модели солвера в этой папке:', 'מודלי סולבר בתיקייה זו:')}{' '}
+              <bdi dir="ltr">{detectedModels.map((m) => m.fileName).join(', ')}</bdi>
             </p>
           )}
         </Panel>

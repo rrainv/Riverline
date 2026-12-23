@@ -346,7 +346,7 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                   </div>
                 <div className={styles.chipGroup}>
                   <SegmentedControl<'oop' | 'ip'>
-                    ariaLabel="Target range for preset"
+                    ariaLabel={loc('Which range', 'Какой диапазон', 'איזה טווח')}
                     value={rangePresetTarget}
                     onChange={(v) => setRangePresetTarget(v)}
                     options={[
@@ -383,9 +383,9 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                 {saveRangeOpen && (
                   <div className={styles.solverShareRow}>
                     <TextField
-                      ariaLabel="Custom range preset name"
+                      ariaLabel={loc('Name for this range', 'Название диапазона', 'שם לטווח')}
                       value={saveRangeName}
-                      placeholder={`Save ${rangePresetTarget.toUpperCase()} range as...`}
+                      placeholder={loc('Name for this range', 'Название диапазона', 'שם לטווח')}
                       onValueChange={setSaveRangeName}
                     />
                     <Button
@@ -447,8 +447,8 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                                 : 'bet') as 'raise' | 'bet' | 'check' | 'fold',
                         }));
                       void exportSpotSnapshotPng({
-                        title: `${inspection.player === 0 ? 'OOP' : 'IP'} Postflop Spot`,
-                        subtitle: `Pot ${solver.potBbSignal.value} bb · Stack ${solver.effectiveStackBbSignal.value} bb`,
+                        title: loc(`${inspection.player === 0 ? 'OOP' : 'IP'} to act`, `Ход: ${inspection.player === 0 ? 'OOP' : 'IP'}`, `תור: ${inspection.player === 0 ? 'OOP' : 'IP'}`),
+                        subtitle: loc(`Pot ${solver.potBbSignal.value} bb · Stack ${solver.effectiveStackBbSignal.value} bb`, `Банк ${solver.potBbSignal.value} bb · Стек ${solver.effectiveStackBbSignal.value} bb`, `קופה ${solver.potBbSignal.value} bb · סטאק ${solver.effectiveStackBbSignal.value} bb`),
                         tierLabel:
                           evSummary?.exploitabilityPctPot != null
                             ? `Estimated (${evSummary.exploitabilityPctPot.toFixed(2)}% pot)`
@@ -569,7 +569,7 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                         className={styles.solverSparkline}
                         viewBox={`0 0 ${w} ${h}`}
                         preserveAspectRatio="none"
-                        aria-label="Solver convergence curve"
+                        aria-label={loc('How close the solve is, over time', 'Точность решения по ходу счёта', 'דיוק הפתרון לאורך הזמן')}
                       >
                         <polyline
                           fill="none"
