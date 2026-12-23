@@ -172,4 +172,19 @@ describe('src/domain/shorthand single grammar parser', () => {
       errorCode: 'invalid_range',
     });
   });
+
+  it('takes exact hands inside a list, with weights, next to classes', () => {
+    const parsed = parsePlayerHandInput('QQ, AsKs, AsQs:50%, Kh Kd', { engine, deadCards: [] });
+    expect(parsed.ok).toBe(false);
+    const range = parsePlayerHandInput('QQ, AsKs, AsQs:50%', { engine, deadCards: [] });
+    if (!range.ok || range.kind !== 'range') throw new Error('expected a range');
+    expect(range.canonical).toBe('QQ, AsKs, AsQs:50%');
+    expect(range.eligibleCombos).toBe(8);
+    expect(range.weightedEligibleCombos).toBe(7.5);
+    expect(range.handClassWeights).toEqual({ QQ: 1, AKs: 0.25, AQs: 0.125 });
+    const blocked = parsePlayerHandInput('QQ, AsKs', { engine, deadCards: ['As'] });
+    expect(blocked.ok && blocked.kind === 'range' && blocked.eligibleCombos).toBe(6);
+    const lowered = parsePlayerHandInput('AKs, AsKs:50%', { engine, deadCards: [] });
+    expect(lowered.ok && lowered.kind === 'range' && lowered.weightedEligibleCombos).toBe(3.5);
+  });
 });

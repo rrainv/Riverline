@@ -27,7 +27,7 @@ import { localizeSolverLabel, type PostflopSolverModel } from './postflopSolverM
 
 const READY_SPOTS = [
   { street: 'flop', board: ['As', '7d', '2c'], oop: 'AA, AKs, AQs, KQs, 77, QJs, 98s', ip: 'AJo, ATo, KJs, QJs, JJ, TT, 87s', potBb: 6, stackBb: 45 },
-  { street: 'turn', board: ['Js', '9s', '5d', '2c'], oop: 'QQ, JJ, 99, AJs, KJs, QTs, AsKs, 87s', ip: 'AA, KK, TT, AJs, KQs, AsQs, Ts9s', potBb: 16, stackBb: 42 },
+  { street: 'turn', board: ['Js', '9s', '5d', '2c'], oop: 'QQ, JJ, 99, AJs, KJs, QTs, AsKs, 87s', ip: 'AA, KK, TT, AJs, KQs, AsQs, Th9h', potBb: 16, stackBb: 42 },
   { street: 'river', board: ['Ks', 'Qd', '7c', '2h', '4s'], oop: 'QQ, JJ, TT, AQo, KJs', ip: 'KK, AA, AKs, QJs, 98s', potBb: 18, stackBb: 40 },
   { street: 'river', board: ['As', 'Kc', '8d', '3h', '6s'], oop: 'AA, KK, AKs, AQs, KQs, QJs', ip: 'QQ, JJ, TT, AQs, AJs, KJs, T9s', potBb: 24, stackBb: 76 },
   { street: 'river', board: ['Qc', '8h', '4d', '4s', '2c'], oop: 'AQo, KQo, JJ, TT, 99', ip: 'QQ, 88, AQs, KQs, JTs, 76s, 65s', potBb: 20, stackBb: 30 },

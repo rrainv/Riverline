@@ -236,9 +236,13 @@ export function RunoutExplorerPanel({ store }: { store: EquityStore }) {
                   <PokerTerm term="runout_volatility">{t('equity.volatility.heading')}</PokerTerm>
                 </span>
                 <div className={styles.volatilityChips}>
-                  <Chip>{t('equity.volatility.upgrades', { count: upgrades })}</Chip>
+                  <Chip>
+                    <PokerNotation>{t('equity.volatility.upgrades', { count: upgrades })}</PokerNotation>
+                  </Chip>
                   <Chip>{t('equity.volatility.bricks', { count: bricks })}</Chip>
-                  <Chip>{t('equity.volatility.dangers', { count: dangers })}</Chip>
+                  <Chip>
+                    <PokerNotation>{t('equity.volatility.dangers', { count: dangers })}</PokerNotation>
+                  </Chip>
                 </div>
               </div>
             )}

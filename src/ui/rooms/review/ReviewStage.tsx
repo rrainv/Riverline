@@ -83,9 +83,9 @@ export function ReviewStage({ model }: { model: ReviewedHand }) {
                   })}
                 </span>
                 <span className={styles.stageMetaDivider} aria-hidden="true" />
-                <PokerNotation>
-                  {currentStreetSummary && currentStreetSummary.spr !== null ? (
-                    <PokerTerm term="spr">
+                {currentStreetSummary && currentStreetSummary.spr !== null ? (
+                  <PokerTerm term="spr">
+                    <PokerNotation>
                       {t('review.replay.potSpr', {
                         pot: currentPotText,
                         spr: formatNumber(currentStreetSummary.spr, {
@@ -93,11 +93,11 @@ export function ReviewStage({ model }: { model: ReviewedHand }) {
                           maximumFractionDigits: 1,
                         }),
                       })}
-                    </PokerTerm>
-                  ) : (
-                    t('review.replay.potOnly', { pot: currentPotText })
-                  )}
-                </PokerNotation>
+                    </PokerNotation>
+                  </PokerTerm>
+                ) : (
+                  <PokerNotation>{t('review.replay.potOnly', { pot: currentPotText })}</PokerNotation>
+                )}
               </div>
 
               {canSolveCurrentStreet && (

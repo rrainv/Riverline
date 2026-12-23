@@ -301,6 +301,7 @@ export {
   EQUITY_REQUEST_SCHEMA_VERSION,
   evaluateSevenCodesUnchecked,
   familyRaiseCombosFromProjection,
+  getHoldemComboById,
   getHoldemCombosForHandClass,
   getStrategyFamily,
   HAND_CATEGORIES,

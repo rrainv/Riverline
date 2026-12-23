@@ -1,5 +1,7 @@
 import {
+  getHoldemComboById,
   getHoldemCombosForHandClass,
+  holdemComboIdForCards,
   HOLDEM_DECK,
   PREFLOP_MATRIX_RANKS,
   type EngineClient,
@@ -319,6 +321,14 @@ function expandRangeClause(clause: string): {
   return null;
 }
 
+/** One exact hand inside a list, such as `AsKs` in "QQ, AsKs". */
+function comboClause(clause: string): readonly [string, string] | null {
+  if (clause.length !== 4) return null;
+  const a = tryParseCard(clause.slice(0, 2));
+  const b = tryParseCard(clause.slice(2, 4));
+  return a.ok && b.ok && a.card !== b.card ? [a.card, b.card] : null;
+}
+
 export function normalizeDeadCardSet(deadCards: readonly string[]): ReadonlySet<string> {
   return new Set(deadCards.filter((card) => HOLDEM_DECK.includes(card)));
 }
@@ -428,6 +438,8 @@ export function parsePlayerHandInput(
 
   const matchedClasses = new Set<string>();
   const handClassWeights: Record<string, number> = {};
+  /** Exact hands named on their own; they win over their hand class whatever the order. */
+  const comboWeights = new Map<string, { readonly handClass: string; readonly weight: number }>();
   const canonicalClauses: string[] = [];
   for (const clause of rawClauses) {
     const colonIdx = clause.lastIndexOf(':');
@@ -459,19 +471,24 @@ export function parsePlayerHandInput(
       }
     }
 
+    const weightSuffix = weight < 0.9999 ? `:${Math.round(weight * 100)}%` : '';
+    const combo = comboClause(baseClause);
+    if (combo) {
+      const { handClass } = getHoldemComboById(holdemComboIdForCards(combo));
+      comboWeights.set(holdemComboIdForCards(combo), { handClass, weight });
+      canonicalClauses.push(`${combo[0]}${combo[1]}${weightSuffix}`);
+      continue;
+    }
     const expanded = expandRangeClause(baseClause);
     if (!expanded || expanded.classes.length === 0) {
       return { ok: false, errorCode: 'invalid_range', detail: clause };
     }
-    const weightSuffix = weight < 0.9999 ? `:${Math.round(weight * 100)}%` : '';
     canonicalClauses.push(`${expanded.canonical}${weightSuffix}`);
     for (const hc of expanded.classes) {
       matchedClasses.add(hc);
       handClassWeights[hc] = weight;
     }
   }
-
-  const hasPartialWeights = Object.values(handClassWeights).some((w) => w < 0.9999);
 
   const buildResp = options.engine.sync.createWeightedRangeFromHandClasses({
     handClassWeights,
@@ -482,15 +499,34 @@ export function parsePlayerHandInput(
     return { ok: false, errorCode: 'invalid_syntax', detail: buildResp.error.message };
   }
 
-  const condResp = options.engine.sync.conditionRange(buildResp.data, [...deadSet]);
-  if (!condResp.ok) {
-    return { ok: false, errorCode: 'invalid_syntax', detail: condResp.error.message };
-  }
-
+  const weightedRange: HoldemWeightedRange =
+    comboWeights.size === 0
+      ? buildResp.data
+      : {
+          ...buildResp.data,
+          entries: buildResp.data.entries.map((entry) => {
+            const own = comboWeights.get(entry.comboId);
+            return own && entry.state === 'known' ? { ...entry, weight: own.weight } : entry;
+          }),
+        };
   let totalCombosBefore = 0;
   for (const hc of matchedClasses) {
     totalCombosBefore += getHoldemCombosForHandClass(hc).length;
   }
+  // A class known only by some of its hands counts by its average, so class views keep the right total.
+  for (const { handClass, weight } of comboWeights.values()) {
+    if (matchedClasses.has(handClass)) continue;
+    totalCombosBefore += 1;
+    handClassWeights[handClass] =
+      (handClassWeights[handClass] ?? 0) + weight / getHoldemCombosForHandClass(handClass).length;
+  }
+  for (const { handClass } of comboWeights.values()) matchedClasses.add(handClass);
+
+  const condResp = options.engine.sync.conditionRange(weightedRange, [...deadSet]);
+  if (!condResp.ok) {
+    return { ok: false, errorCode: 'invalid_syntax', detail: condResp.error.message };
+  }
+
   let eligibleCombos = 0;
   let weightedComboSum = 0;
   for (const entry of condResp.data.eligibleEntries) {
@@ -515,8 +551,8 @@ export function parsePlayerHandInput(
     clauses: canonicalClauses,
     handClasses: matchedClasses,
     handClassWeights,
-    hasPartialWeights,
-    weightedRange: buildResp.data,
+    hasPartialWeights: comboWeights.size > 0 || Object.values(handClassWeights).some((w) => w < 0.9999),
+    weightedRange,
     totalCombosBefore,
     eligibleCombos,
     weightedEligibleCombos,
