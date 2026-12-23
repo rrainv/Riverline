@@ -40,6 +40,8 @@ SPOTS_OBJECT="${SPOTS_OBJECT:-}"
 FIRST_SPOT="${FIRST_SPOT:-0}"
 # MODE=ladder solves the preflop tables instead (one tree per core).
 LADDER_ARGS="${LADDER_ARGS:-}"
+# MODE=gate scores flop strategies exactly. GATE_OBJECT is a .tgz of <network>/student_flop<n>.txt; the scores go to gate.txt.
+GATE_OBJECT="${GATE_OBJECT:-}"
 
 WORK_DIR="/opt/riverline"
 DATA_DIR="/opt/riverline_data/${NODE_ID}"
@@ -95,7 +97,7 @@ fi
 cd "${WORK_DIR}"
 echo "Git commit: $(git rev-parse --short HEAD)"
 export RUSTFLAGS="-C target-cpu=native"
-cargo build --release --manifest-path crates/riverline-solver/Cargo.toml --example datagen --example preflop_ladder
+cargo build --release --manifest-path crates/riverline-solver/Cargo.toml --example datagen --example preflop_ladder --example golden_flop
 BIN="${WORK_DIR}/crates/riverline-solver/target/release/examples/datagen"
 
 # 3. Pull any already-completed shards from S3 so interrupted Spot runs resume seamlessly
@@ -162,6 +164,15 @@ if [ "${MODE}" = "ladder" ]; then
   # shellcheck disable=SC2086
   "${WORK_DIR}/crates/riverline-solver/target/release/examples/preflop_ladder" \
     --out "${DATA_DIR}/preflop-ladder-v2.json" --cache-dir "${DATA_DIR}/cache" --threads "$(nproc)" ${LADDER_ARGS}
+elif [ "${MODE}" = "gate" ]; then
+  echo "=== Scoring flop strategies ==="
+  mkdir -p /opt/riverline_data/gate && cd /opt/riverline_data/gate
+  aws s3 cp --quiet "s3://${S3_BUCKET}/${GATE_OBJECT}" - | tar xz
+  export GOLDEN="${WORK_DIR}/crates/riverline-solver/target/release/examples/golden_flop" OUT="${DATA_DIR}/gate.txt"
+  # shellcheck disable=SC2016
+  ls -- */student_flop*.txt | xargs -P "$(($(nproc) / 8))" -I F bash -c '
+    n="${1##*flop}"; echo "$1 $("${GOLDEN}" --flop "${n%.txt}" --iters 80 --threads 8 --skip-baselines \
+      --abstraction golden_v2 --out-dir "/tmp/${1%%/*}" --lock-strategy "$1" 2>&1 | grep NEURAL)" >> "${OUT}"' _ F
 elif [ "${MODE}" = "bakeoff" ]; then
   BAKE_SPOTS="${BAKE_SPOTS:-2000}"
   echo "=== Running BAKEOFF (${BAKE_SPOTS} golden_v2 spots) ==="
