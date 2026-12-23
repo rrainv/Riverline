@@ -86,7 +86,7 @@ src/domain/    stores and types: hand, session, plan, evidence, settings, saved 
 src/ui/kit/    shared components (`*.tsx` + `*.module.css`, the only place visual patterns are defined)
 src/ui/rooms/  home, training, strategy, hand, equity, review, nights, learn, settings
 src/i18n/      message catalogues (en, ru, he), templates, Intl helpers
-tokens/        tokens.css, tokens.json (the single source of visual values)
+tokens/        tokens.css (the single source of visual values)
 tools/         audits, golden-number generator (`eqexact.py`), raw-values check
 docs/          STATE, DECISIONS, BUG_INBOX, IDEA_BANK, specs, handoff
 ```

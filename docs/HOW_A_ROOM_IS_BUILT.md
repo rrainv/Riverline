@@ -16,7 +16,7 @@ Dependencies strictly point one way (`rooms -> domain -> engine-api -> engine` a
 | **Shared Kit** | `src/ui/kit/` | All visual primitives, CSS Modules (`*.module.css`), and shared controls (`Panel`, `EquityRow`, `HeatGrid`, `CardPicker`, `TextField`, `Button`, `TierBadge`, `SegmentedControl`, `Dialog`). Zero poker calculations inside kit components beyond display. |
 | **Room UI** | `src/ui/rooms/<room>/` | Thin view components (`EquityRoom.tsx`, `RunoutExplorerPanel.tsx`, `SavedMatchupsView.tsx`, `equityFormatters.tsx`, `EquityRoom.module.css`) built exclusively from `src/ui/kit/`, `src/domain/`, and `src/i18n/`. |
 | **Messages & LTR** | `src/i18n/` | Typed message keys (`types.ts`), catalogues (`locales/{en,ru,he}.ts` using `t` / `tNodes` templates, never concatenation, no em/en dashes), `Intl` formatters, and `<PokerNotation>` (`<bdi dir="ltr">`). |
-| **Design tokens** | `tokens/tokens.css`, `tokens/tokens.json` | Single source of all colours, durations (`--dur-1..4`), easing curves, spacing, and typography across all 7 themes. |
+| **Design tokens** | `tokens/tokens.css` | Single source of all colours, durations (`--dur-1..4`), easing curves, spacing, and typography across all 7 themes. |
 
 ---
 
