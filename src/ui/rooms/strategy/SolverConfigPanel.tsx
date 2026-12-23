@@ -607,8 +607,10 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                   Math.round((rootPotBb - (evSummary.oopEvBb + evSummary.ipEvBb)) * 100) / 100,
                 );
                 const showRakeTile = solver.rakePctSignal.value > 0 && expectedRakeBb > 0.005;
-                const tileCount =
-                  2 + (showRakeTile ? 1 : 1) + (evSummary.riverCardsEvaluated ? 1 : 0);
+                const tileCount = evSummary.riverCardsEvaluated ? 4 : 3;
+                const bb = (value: number) => `${value.toFixed(2)} bb`;
+                const shares = `OOP ${bb(evSummary.oopEvBb)} + IP ${bb(evSummary.ipEvBb)}`;
+                const potIsShares = loc(`Pot ${bb(rootPotBb)} = ${shares}`, `Банк ${bb(rootPotBb)} = ${shares}`, `קופה ${bb(rootPotBb)} = ${shares}`);
                 return (
                   <FactTileRow columns={tileCount === 4 ? 4 : 3}>
                     <FactTile label={t('strategy.solver.oopEvLabel')} value={evSummary.oopEvBb} decimals={2} unit="bb" instant />
@@ -620,7 +622,7 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                         decimals={2}
                         unit="bb"
                         note={`${formatNumber(solver.rakePctSignal.value)}% · ${formatNumber(solver.rakeCapBbSignal.value)} bb`}
-                        derivation={`Pot ${rootPotBb.toFixed(2)} bb = OOP ${evSummary.oopEvBb.toFixed(2)} bb + IP ${evSummary.ipEvBb.toFixed(2)} bb + Rake ${expectedRakeBb.toFixed(2)} bb`}
+                        derivation={`${potIsShares} + ${loc('rake', 'рейк', 'רייק')} ${bb(expectedRakeBb)}`}
                         instant
                       />
                     ) : (
@@ -629,7 +631,7 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                         value={rootPotBb}
                         decimals={2}
                         unit="bb"
-                        derivation={`Pot ${rootPotBb.toFixed(2)} bb = OOP ${evSummary.oopEvBb.toFixed(2)} bb + IP ${evSummary.ipEvBb.toFixed(2)} bb`}
+                        derivation={potIsShares}
                         instant
                       />
                     )}
