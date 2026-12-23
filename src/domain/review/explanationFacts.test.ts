@@ -37,6 +37,14 @@ describe('explanation facts', () => {
     });
   });
 
+  it('names a cost only when it is larger than what the solve can be off by', () => {
+    expect(mixFromStreet({ ...ready, evGapBb: 0.05 })).not.toHaveProperty('evGapBb');
+    const flop = { ...ready, street: 'flop' as const, band: 'far' as const };
+    expect(mixFromStreet({ ...flop, evGapBb: 0.4 })).not.toHaveProperty('evGapBb');
+    expect(mixFromStreet({ ...flop, evGapBb: 0.5 })).toHaveProperty('evGapBb', 0.5);
+    expect(mixFromStreet({ ...flop, evGapBb: 3, band: 'differs' })).not.toHaveProperty('evGapBb');
+  });
+
   it('gives nothing when no baseline was solved', () => {
     expect(mixFromStreet({ status: 'idle' })).toBeNull();
     expect(mixFromStreet({ status: 'unavailable', reason: 'multiway' })).toBeNull();

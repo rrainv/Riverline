@@ -1,5 +1,5 @@
 import { signal, type ReadonlySignal } from '@preact/signals';
-import { getSharedEngineClient, isSharedSolverBusy, type EngineClient } from '../../engine-api';
+import { costStandsOut, getSharedEngineClient, isSharedSolverBusy, type EngineClient } from '../../engine-api';
 import { playTableSound } from '../audio/tableAudio';
 import type { SavedHandRecord } from '../storage';
 import type { RecordedActionMeta } from '../storage/types';
@@ -55,9 +55,6 @@ interface HandCheckOptions {
   readonly onLongRunDone?: () => void;
 }
 
-/** A difference smaller than this is within what the solves themselves are off by. */
-const COST_FLOOR_BB = 0.1;
-const COST_FLOOR_POT_SHARE = 0.01;
 /** One long session; the newest hands first. */
 const MOST_HANDS = 60;
 const RETRIES = 3;
@@ -158,7 +155,7 @@ export function createHandCheck(options: HandCheckOptions = {}): HandCheck {
       }
       checked += 1;
       const cost = verdict.evGapBb;
-      if (cost !== undefined && cost >= Math.max(COST_FLOOR_BB, COST_FLOOR_POT_SHARE * verdict.potBb)) {
+      if (cost !== undefined && costStandsOut(verdict)) {
         found.push({ ...base, street: verdict.street, playedPct: verdict.playedPct, costBb: cost });
       }
     }

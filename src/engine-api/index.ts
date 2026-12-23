@@ -43,6 +43,7 @@ export {
   realizeExplanationCard,
   realizeHandStory,
   bidiLtr,
+  costStandsOut,
   type BaselineActionFact,
   type BaselineMixFact,
   type DecisionFacts,

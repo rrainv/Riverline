@@ -21,6 +21,13 @@ function findingText(finding: HandFinding): string {
       `קו הבסיס משחק כך ב-${pct}% מהמקרים.`,
     );
   }
+  if (finding.street === 'flop') {
+    return loc(
+      `Worth clearly less than the baseline's best action. It plays it your way ${pct}% of the time.`,
+      `Заметно хуже лучшего действия базы. Она играет так в ${pct}% случаев.`,
+      `שווה בבירור פחות מהפעולה הטובה ביותר של קו הבסיס, שמשחק כך ב-${pct}% מהמקרים.`,
+    );
+  }
   const cost = formatNumber(Math.round(finding.costBb * 10) / 10);
   return loc(
     `Gives up about ${cost} bb against the baseline's best action.`,

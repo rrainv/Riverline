@@ -873,6 +873,10 @@ pub async fn solve_flop_neural_native(
                 seconds_left: (done >= 8).then(|| elapsed / done as f64 * (wanted - done) as f64),
             }));
         }
+        // A given-up solve is thrown away, so only a finished one is worth pricing.
+        if done >= wanted {
+            solver.evaluate_average(oracle.as_ref())?;
+        }
         let root_avg_strategy = solver.avg_strategy_for_node(0);
         let root_ev = solver.root_ev_bb();
         let oop_range_equity = solver.range_equity_oop();
@@ -940,6 +944,19 @@ pub fn inspect_native_flop_node(
             Ok(Some(core.avg_strategy_for_node(node_id)))
         }
     }
+}
+
+/// Value in bb of each action at a flop decision, action times hand; a hand with no value is null.
+#[tauri::command]
+pub fn inspect_native_flop_node_evs(
+    node_id: usize,
+    state: State<'_, NativeSolverState>,
+) -> Result<Option<Vec<f64>>, String> {
+    let guard = state
+        .active_flop
+        .lock()
+        .map_err(|_| "Native flop solver lock poisoned".to_string())?;
+    Ok(guard.as_ref().and_then(|core| core.action_values_for_node(node_id)).map(<[f64]>::to_vec))
 }
 
 #[derive(Debug, Deserialize)]

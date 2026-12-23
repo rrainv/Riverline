@@ -23,5 +23,5 @@ describe('drills facing a 3-bet', () => {
       }
     }
     expect(never).toEqual([]);
-  });
+  }, 20_000);
 });

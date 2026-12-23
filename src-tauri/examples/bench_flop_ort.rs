@@ -197,6 +197,7 @@ fn main() {
     let mut disable_collapse = false;
     let mut wide_pcts: Option<(f64, f64)> = None;
     let mut out_path: Option<String> = None;
+    let mut values_out: Option<String> = None;
     let mut abstraction = String::from("golden_v1");
 
     let mut i = 1;
@@ -238,6 +239,11 @@ fn main() {
             "--out" => {
                 i += 1;
                 out_path = Some(args[i].clone());
+            }
+            "--values-out" => {
+                // What each action is worth on the finished strategy, same layout as --out.
+                i += 1;
+                values_out = Some(args[i].clone());
             }
             other => {
                 eprintln!("Unknown flag: {other}");
@@ -337,6 +343,23 @@ fn main() {
         ood_rate,
         st.symmetry_fallbacks,
     );
+
+    if let Some(path) = values_out {
+        let t = Instant::now();
+        core.evaluate_average(&oracle).expect("evaluate_average failed");
+        println!("action values in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+        let mut w = BufWriter::new(File::create(&path).expect("create values file"));
+        for nid in 0..core.nodes.len() {
+            if let Some(values) = core.action_values_for_node(nid) {
+                write!(w, "{nid}").unwrap();
+                for v in values {
+                    write!(w, " {v:.5}").unwrap();
+                }
+                writeln!(w).unwrap();
+            }
+        }
+        println!("wrote action values -> {path}");
+    }
 
     if let Some(path) = out_path {
         if let Some(parent) = Path::new(&path).parent() {

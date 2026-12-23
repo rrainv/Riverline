@@ -42,7 +42,7 @@ export function streetSolveFromFlop(solve: FlopBaselineSolve): StreetSolve {
     neuralStats: solve.stats,
     async strategyAt(nodeId) {
       const node = solve.tree[nodeId];
-      const flat = await solve.strategyAt(nodeId);
+      const [flat, evs] = await Promise.all([solve.strategyAt(nodeId), solve.evsAt(nodeId)]);
       if (!node || node.terminal || !flat) return null;
       const na = node.actions.length;
       if (flat.length !== na * n) return null;
@@ -50,7 +50,12 @@ export function streetSolveFromFlop(solve: FlopBaselineSolve): StreetSolve {
       solve.comboIds.forEach((id, i) => {
         byCombo.set(id, Array.from({ length: na }, (_, a) => flat[a * n + i] ?? 0));
       });
-      return { byCombo };
+      if (!evs || evs.length !== flat.length) return { byCombo };
+      const evsByCombo = new Map<string, readonly (number | undefined)[]>();
+      solve.comboIds.forEach((id, i) => {
+        evsByCombo.set(id, Array.from({ length: na }, (_, a) => evs[a * n + i] ?? undefined));
+      });
+      return { byCombo, evsByCombo };
     },
   };
 }

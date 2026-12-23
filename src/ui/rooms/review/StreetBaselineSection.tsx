@@ -183,7 +183,8 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
   });
   const played = state.options[state.playedIndex]!;
   const worth = state.options.map((o) => o.evBb).filter((v): v is number => v !== undefined);
-  const best = worth.length === state.options.length ? Math.max(...worth) : null;
+  // The flop network's values are too rough to list one by one.
+  const best = street !== 'flop' && worth.length === state.options.length ? Math.max(...worth) : null;
   const stats = state.neuralStats;
   const coveragePct =
     stats && stats.oracleCalls > 0 ? Math.round((100 * stats.outOfBoxRefreshes) / stats.oracleCalls) : 0;

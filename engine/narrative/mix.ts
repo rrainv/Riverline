@@ -65,14 +65,22 @@ function comparison(f: DecisionFacts, m: BaselineMixFact, l: NarrativeLocale): s
       he: `קו הבסיס עושה זאת עם היד הזו ב-${pct(m.playedPct)} מהמקרים, ${band.he}. לרוב הוא בוחר ב${top} (${pct(m.topPct)}).`,
     });
   }
-  const solved = m.source === 'street_solve' && (f.street === 'turn' || f.street === 'river');
-  if (solved && f.evGapBb !== undefined && f.evGapBb >= 0.05) {
-    const gap = bb(f.evGapBb);
-    parts.push({
-      en: `In the baseline's model that is worth about ${gap} less than its best option.`,
-      ru: `В модели базовой стратегии это примерно на ${gap} меньше лучшего варианта.`,
-      he: `במודל של קו הבסיס זה שווה כ-${gap} פחות מהאפשרות הטובה ביותר.`,
-    });
+  // The caller passes a difference only when it is larger than what the solve can be off by.
+  if (f.evGapBb !== undefined && f.evGapBb > 0) {
+    if (m.source === 'street_solve') {
+      const gap = bb(f.evGapBb);
+      parts.push({
+        en: `In the baseline's model that is worth about ${gap} less than its best option.`,
+        ru: `В модели базовой стратегии это примерно на ${gap} меньше лучшего варианта.`,
+        he: `במודל של קו הבסיס זה שווה כ-${gap} פחות מהאפשרות הטובה ביותר.`,
+      });
+    } else if (m.source === 'flop_model') {
+      parts.push({
+        en: 'The flop model values it clearly below its best option; it is too rough to put a number on that.',
+        ru: 'Модель флопа оценивает это заметно ниже лучшего варианта; для точного числа она слишком груба.',
+        he: 'מודל הפלופ מעריך זאת כנמוך בבירור מהאפשרות הטובה ביותר; הוא גס מכדי לנקוב במספר.',
+      });
+    }
   }
   return parts.map((p) => p[l]).join(' ');
 }

@@ -64,11 +64,15 @@ export interface FlopNeuralBridge {
   solve(request: NativeFlopNeuralRequest): Promise<NativeFlopNeuralResponse>;
   /** Flat average strategy of one node, laid out as action times combo count. */
   inspect(nodeId: number): Promise<readonly number[] | null>;
+  /** Value in bb of each action, same layout; null for a hand that has none. */
+  inspectEvs?(nodeId: number): Promise<readonly (number | null)[] | null>;
 }
 
 export const tauriFlopNeuralBridge: FlopNeuralBridge = {
   solve: (request) => tauriInvoke<NativeFlopNeuralResponse>('solve_flop_neural_native', { request }),
   inspect: (nodeId) => tauriInvoke<readonly number[] | null>('inspect_native_flop_node', { nodeId }),
+  inspectEvs: (nodeId) =>
+    tauriInvoke<readonly (number | null)[] | null>('inspect_native_flop_node_evs', { nodeId }),
 };
 
 export interface FlopBaselineParams {
@@ -97,6 +101,8 @@ export interface FlopBaselineSolve {
   readonly comboIds: readonly string[];
   readonly stats: FlopBaselineStats;
   strategyAt(nodeId: number): Promise<readonly number[] | null>;
+  /** Value in bb of each action, same layout, counted from the start of the flop. */
+  evsAt(nodeId: number): Promise<readonly (number | null)[] | null>;
 }
 
 /** Measured against exact solves of ten flops: docs/SOLVER_PLAN.md, flop passes. */
@@ -184,6 +190,7 @@ export async function solveFlopBaseline(
       oracleRows: response.oracleRows,
     },
     strategyAt: (nodeId) => bridge.inspect(nodeId),
+    evsAt: async (nodeId) => (await bridge.inspectEvs?.(nodeId)) ?? null,
   };
 }
 

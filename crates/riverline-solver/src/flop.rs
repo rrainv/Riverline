@@ -240,6 +240,10 @@ pub struct FlopNeuralSolverCore {
     iteration: u32,
     leaf_cache: Vec<Option<LeafCacheEntry>>,
     leaf_tol: f64,
+    /// Set while `evaluate_average` runs: a pass then plays the average strategy and learns nothing.
+    averaging: bool,
+    /// Value in bb of each action (action times hand) at every decision, from `evaluate_average`.
+    action_values: Vec<Vec<f64>>,
     trained_box: Option<TrainedBox>,
     ood_threshold: Option<f32>,
     /// True when the oracle was trained on raked spots; then rake scalars are fed to it.
@@ -494,6 +498,8 @@ impl FlopNeuralSolverCore {
             iteration: 0,
             leaf_cache,
             leaf_tol: 0.0,
+            averaging: false,
+            action_values: Vec::new(),
             trained_box: None,
             ood_threshold: None,
             rake_supported: false,
@@ -868,8 +874,12 @@ impl FlopNeuralSolverCore {
         Ok(())
     }
 
-    /// Regret matching: the node's current strategy.
+    /// The strategy a pass plays at a node: regret matching, or the average strategy while evaluating.
     fn fill_sigma(&mut self, node_id: usize) {
+        if self.averaging {
+            self.sigma[node_id] = self.avg_strategy_for_node(node_id);
+            return;
+        }
         let r = self.r_flop;
         let na = self.nodes[node_id].action_next.len();
         let reg = &self.regrets[node_id];
@@ -1150,7 +1160,11 @@ impl FlopNeuralSolverCore {
                 for i in 0..r {
                     let ow = own_reach[i] * sig_copy[base + i];
                     next_own[i] = ow;
-                    self.cum_strat[node_id][base + i] += strat_weight * ow;
+                }
+                if !self.averaging {
+                    for i in 0..r {
+                        self.cum_strat[node_id][base + i] += strat_weight * next_own[i];
+                    }
                 }
                 let child_id = node.action_next[a];
                 if traverser == 0 {
@@ -1161,6 +1175,11 @@ impl FlopNeuralSolverCore {
                 for i in 0..r {
                     out_cfv[i] += sig_copy[base + i] * action_cfvs[a][i];
                 }
+            }
+            if self.averaging {
+                let opp_reach = if traverser == 0 { ip_reach } else { oop_reach };
+                self.action_values[node_id] = self.per_opponent_hand(&action_cfvs, opp_reach);
+                return Ok(());
             }
             let reg = &mut self.regrets[node_id];
             for a in 0..na {
@@ -1322,6 +1341,54 @@ impl FlopNeuralSolverCore {
         if den > 1e-12 { num / den } else { 0.5 }
     }
 
+    /// Counterfactual values divided by the weight of the opponent hands each hand can face, laid out
+    /// as action times hand. A hand that can face none has no value and reads NaN.
+    fn per_opponent_hand(&self, action_cfvs: &[Vec<f64>], opp_reach: &[f64]) -> Vec<f64> {
+        let mut card_sum = [0.0f64; 52];
+        let mut total = 0.0f64;
+        for (j, &x) in opp_reach.iter().enumerate() {
+            total += x;
+            card_sum[self.flop_card0[j] as usize] += x;
+            card_sum[self.flop_card1[j] as usize] += x;
+        }
+        let mut out = Vec::with_capacity(action_cfvs.len() * self.r_flop);
+        for cfv in action_cfvs {
+            out.extend(cfv.iter().enumerate().map(|(i, v)| {
+                let mass = total - card_sum[self.flop_card0[i] as usize] - card_sum[self.flop_card1[i] as usize]
+                    + opp_reach[i];
+                if mass > 1e-9 { v / mass } else { f64::NAN }
+            }));
+        }
+        out
+    }
+
+    /// Works out what every action is worth with both players on the finished average strategy.
+    /// Costs about one pass. Call it once the solve is done; `action_values_for_node` reads it.
+    pub fn evaluate_average(&mut self, oracle: &dyn TurnCfvLeafOracle) -> Result<(), String> {
+        let oop = self.oop_prior.clone();
+        let ip = self.ip_prior.clone();
+        let mut cfv = vec![0.0f64; self.r_flop];
+        let tolerance = std::mem::replace(&mut self.leaf_tol, 0.0);
+        self.averaging = true;
+        self.action_values = vec![Vec::new(); self.nodes.len()];
+        let result = (0..2u8).try_for_each(|player| {
+            self.refresh_leaves(player, &oop, &ip, oracle)?;
+            self.traverse(0, player, &oop, &ip, 1.0, 1.0, 0.0, &mut cfv)
+        });
+        self.averaging = false;
+        self.leaf_tol = tolerance;
+        if result.is_err() {
+            self.action_values = Vec::new();
+        }
+        result
+    }
+
+    /// Value in bb of each action at a decision (action times hand), counted from the start of the
+    /// flop, so a fold is worth minus what the player has put in. `None` before `evaluate_average`.
+    pub fn action_values_for_node(&self, node_id: usize) -> Option<&[f64]> {
+        self.action_values.get(node_id).filter(|v| !v.is_empty()).map(|v| v.as_slice())
+    }
+
     pub fn avg_strategy_for_node(&self, node_id: usize) -> Vec<f64> {
         let node = &self.nodes[node_id];
         let na = node.action_next.len();
@@ -1395,6 +1462,52 @@ mod tests {
             }
             assert!((sum - 1.0).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn action_values_follow_the_average_strategy_and_leave_it_alone() {
+        let board = [48u8, 28u8, 8u8];
+        let (mut fc0, mut fc1) = (Vec::new(), Vec::new());
+        for c0 in 36..52u8 {
+            for c1 in (c0 + 1)..52u8 {
+                if !board.contains(&c0) && !board.contains(&c1) {
+                    fc0.push(c0);
+                    fc1.push(c1);
+                }
+            }
+        }
+        let n = fc0.len();
+        let prior = vec![1.0 / (n as f64); n];
+        let nodes = build_street_tree(10.0, 50.0, &[0.66], &[1.0], 1, true);
+        let mut solver =
+            FlopNeuralSolverCore::new(board, 10.0, 50.0, 0.0, 0.0, fc0, fc1, prior.clone(), prior, nodes);
+        solver.step_iterations(20, &UniformZeroSumOracle).unwrap();
+        assert!(solver.action_values_for_node(0).is_none());
+        let before: Vec<_> = (0..solver.nodes.len()).map(|id| solver.avg_strategy_for_node(id)).collect();
+        solver.evaluate_average(&UniformZeroSumOracle).unwrap();
+        let after: Vec<_> = (0..solver.nodes.len()).map(|id| solver.avg_strategy_for_node(id)).collect();
+        assert_eq!(before, after);
+        let mut folds = 0;
+        for id in 0..solver.nodes.len() {
+            let node = solver.nodes[id].clone();
+            if node.is_terminal {
+                assert!(solver.action_values_for_node(id).is_none());
+                continue;
+            }
+            let values = solver.action_values_for_node(id).unwrap();
+            assert_eq!(values.len(), node.action_next.len() * n);
+            for (a, &child) in node.action_next.iter().enumerate() {
+                let c = &solver.nodes[child];
+                if c.is_terminal && c.terminal_reason == 0 {
+                    folds += 1;
+                    let paid = if node.player == 0 { node.invest0 } else { node.invest1 };
+                    for v in &values[a * n..(a + 1) * n] {
+                        assert!(v.is_nan() || (v + paid).abs() < 1e-9, "fold {v}, paid {paid}");
+                    }
+                }
+            }
+        }
+        assert!(folds > 0);
     }
 
     use std::sync::atomic::AtomicU64;

@@ -35,7 +35,7 @@ describe('judgeStreetDecision', () => {
     if (bet.status !== 'ready') return;
     expect(bet.verdict.playedPct).toBe(40);
     expect(bet.verdict.band).toBe('close');
-    expect(bet.verdict.evGapBb).toBeCloseTo(-0.2, 10);
+    expect(bet.verdict.evGapBb).toBeCloseTo(0.2, 10);
     const check = await judgeStreetDecision(solve, [{ type: 'check', actorIsOop: true }], 0, A);
     expect(check.status === 'ready' && check.verdict.evGapBb).toBe(0);
   });
