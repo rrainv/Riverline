@@ -68,7 +68,9 @@ export function formatCompiledShorthandError(
         max: formatNumber(error.maxBb ?? 0, { maximumFractionDigits: 1 }),
       });
     case 'board_timing':
-      return translate('recorder.shorthand.errBoardTiming');
+      return error.actorPosition
+        ? translate('recorder.shorthand.errStillToAct', { position: error.actorPosition })
+        : translate('recorder.shorthand.errBoardTiming');
     case 'board_count':
       return translate('recorder.shorthand.errBoardCount', {
         count: formatNumber(error.expectedCards ?? 0),
@@ -278,6 +280,7 @@ export function compileShorthandTokensToState(
         failedToken: tok || stagedCards.join(' '),
         message: 'Board cards appeared while betting is still open',
         errorKind: 'board_timing',
+        actorPosition: cur.players.find((p) => p.playerId === cur.actingPlayerId)?.position,
       };
     }
     if (stagedCards.length !== cur.pendingChance.cardCount) {
@@ -331,6 +334,21 @@ export function compileShorthandTokensToState(
     return null;
   };
 
+  // New cards with no bet to answer: whoever was not mentioned checked, there was nothing else to do.
+  const closeUnbetStreet = (tok: string): ShorthandCompileError | null => {
+    const street = cur.street;
+    while (cur.phase === 'betting' && cur.street === street && cur.actingPlayerId) {
+      const legalRes = engine.sync.legalActions(cur);
+      if (!legalRes.ok || !legalRes.data.check.available) return null;
+      const err = applyActionStep(
+        { kind: 'action', playerId: legalRes.data.playerId, type: 'check', amountToMilliBb: null, approximate: false },
+        tok,
+      );
+      if (err) return err;
+    }
+    return null;
+  };
+
   for (const tok of tokens) {
     const parsed = parseActionShorthandToken(tok);
     if (!parsed.ok) {
@@ -339,6 +357,10 @@ export function compileShorthandTokensToState(
 
     if ((parsed.kind === 'street_sep' || parsed.kind === 'board_cards') && spoke.size > 0) {
       const err = closePreflop(tok);
+      if (err) return err;
+    }
+    if (parsed.kind === 'board_cards' && cur.street !== 'preflop' && stagedCards.length === 0) {
+      const err = closeUnbetStreet(tok);
       if (err) return err;
     }
 

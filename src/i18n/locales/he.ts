@@ -672,6 +672,7 @@ export const he: MessageCatalogue = {
   'recorder.shorthand.errToken': 'לא מהלך ולא קלף.',
   'recorder.shorthand.errEmpty': 'הזן לפחות סימון מהלך אחד לפני ההחלה.',
   'recorder.shorthand.errBounds': 'הגודל בסימון {token} חורג מהטווח החוקי ({min} עד {max} bb).',
+  'recorder.shorthand.errStillToAct': 'כתבו מה {position} עושה לפני הקלפים הבאים.',
   'recorder.shorthand.errBoardTiming': 'אי אפשר לחלק קלפי לוח בזמן שההימורים עדיין פתוחים.',
   'recorder.shorthand.errBoardCount': 'נדרשים {count} קלפי לוח לרחוב זה.',
   'recorder.shorthand.errFolded': 'העמדה {position} כבר קיפלה מוקדם יותר ביד.',

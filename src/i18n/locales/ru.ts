@@ -675,6 +675,7 @@ export const ru: MessageCatalogue = {
   'recorder.shorthand.errToken': 'Не действие и не карта.',
   'recorder.shorthand.errEmpty': 'Введите хотя бы один токен действия.',
   'recorder.shorthand.errBounds': 'Размер в токене {token} вне допустимых границ ({min} - {max} bb).',
+  'recorder.shorthand.errStillToAct': 'Скажите, что делает {position}, прежде чем открыть следующие карты.',
   'recorder.shorthand.errBoardTiming': 'Нельзя сдавать карты борда, пока торги ещё не завершены.',
   'recorder.shorthand.errBoardCount': 'Для этого стрита ожидается карт борда: {count}.',
   'recorder.shorthand.errFolded': 'Позиция {position} уже сбросила карты ранее.',

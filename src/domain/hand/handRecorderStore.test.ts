@@ -371,6 +371,19 @@ describe('handRecorderStore', () => {
     expect(raises.map((s) => (s.kind === 'action' ? s.amountToMilliBb : null))).toEqual([2500, 7500, 12500]);
   });
 
+  it('fills in checks nobody said and names the player it is missing', () => {
+    const store = createHandRecorderStore();
+    store.setShorthandDraft('co opens 2.5, hero just calls. flop Kh7c2d co checks. turn 5s. river 9d');
+    expect(store.applyShorthandLine()).toBe(true);
+    expect(store.stepsSignal.value.filter((s) => s.kind === 'action' && s.type === 'check')).toHaveLength(4);
+    expect(store.handSnapshotSignal.value.pokerState.street).toBe('river');
+
+    const unsure = createHandRecorderStore();
+    unsure.setShorthandDraft('co raises 2.5, hero raises 8, sb raises 20, co calls. flop Kh7c2d');
+    expect(unsure.applyShorthandLine()).toBe(false);
+    expect(unsure.shorthandErrorDetailSignal.value).toMatchObject({ errorKind: 'board_timing', actorPosition: 'BTN' });
+  });
+
   it("takes hero's own cards from the sentence", () => {
     for (const line of ['hero has QsJs, co opens 2.5, hero calls', 'co opens 2.5, hero Qs Js calls', 'I have QsJs. co opens 2.5, hero calls', 'I have QsJs, co 2.5, I call', 'у меня QsJs, co рейз 2.5, я колл', 'יש לי QsJs, co מעלה 2.5, אני משווה']) {
       const store = createHandRecorderStore();

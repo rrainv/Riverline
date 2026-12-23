@@ -1,9 +1,9 @@
 /** Words people write around the action, in the three languages. They carry nothing the hand needs. */
 const FILLER = new Set(
   (
-    'to the a an and then with on comes is goes go for it who has have holds holding everyone everybody all_players preflop pre-flop ' +
-    'до на и с у потом затем все идёт идет префлоп ' +
-    'ל על עם יש ואז ו כולם פריפלופ'
+    'to the a an and then with on comes is goes go for it who has have holds holding just only everyone everybody all_players preflop pre-flop ' +
+    'до на и с у просто потом затем все идёт идет префлоп ' +
+    'ל על עם יש רק ואז ו כולם פריפלופ'
   ).split(' '),
 );
 
@@ -45,7 +45,7 @@ const AMOUNT = /^(?:ל-?)?(~?\d+(?:[.,]\d+)?~?)(?:bb|бб)?$/i;
 const SIZED_CODE = /^~?[br]~?\d/i;
 const ACTION_CODES = new Set(['f', 'x', 'k', 'c', 'ai', 'allin']);
 
-const SEATS = new Set('hero btn sb bb utg utg1 utg2 mp lj hj co'.split(' '));
+const SEATS = new Set('hero btn sb bb utg utg+1 lj hj co'.split(' '));
 const CARDS = /^(?:(?:10|[2-9tjqka])[shdc])+$/i;
 
 const isUnit = (word: string | undefined) => word !== undefined && /^(?:bb|бб)$/i.test(word);

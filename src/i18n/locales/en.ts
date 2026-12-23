@@ -663,6 +663,7 @@ export const en: MessageCatalogue = {
   'recorder.shorthand.errToken': 'Not an action or a card.',
   'recorder.shorthand.errEmpty': 'Enter at least one action token before applying.',
   'recorder.shorthand.errBounds': 'Size in {token} is outside the legal range ({min} to {max} bb).',
+  'recorder.shorthand.errStillToAct': 'Say what {position} does before the next cards.',
   'recorder.shorthand.errBoardTiming': 'Board cards cannot be dealt while betting is still open.',
   'recorder.shorthand.errBoardCount': 'Expected {count} board cards for this street.',
   'recorder.shorthand.errFolded': '{position} already folded earlier in this hand.',

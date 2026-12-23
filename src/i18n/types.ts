@@ -655,6 +655,7 @@ export interface MessageCatalogue {
   'recorder.shorthand.errToken': string;
   'recorder.shorthand.errEmpty': string;
   'recorder.shorthand.errBounds': string;
+  'recorder.shorthand.errStillToAct': string;
   'recorder.shorthand.errBoardTiming': string;
   'recorder.shorthand.errBoardCount': string;
   'recorder.shorthand.errFolded': string;
