@@ -992,7 +992,14 @@ fn main() {
     // `--lock-strategy` takes one path or several separated by commas (one exact solve scores all).
     let lock_paths: Vec<String> = lock_strategy_path.as_deref().map(|p| p.split(',').map(str::to_string).collect()).unwrap_or_default();
     for strat_path in &lock_paths {
-        let mlp_strat = load_locked_strategy_file(strat_path, exact.flop_nodes.len());
+        // `self` locks the exact solution's own strategy: what the score charges a perfect answer.
+        let mlp_strat = if strat_path == "self" {
+            (0..exact.flop_nodes.len())
+                .map(|id| (!exact.flop_nodes[id].is_terminal).then(|| exact.avg_flop_strategy(id)))
+                .collect()
+        } else {
+            load_locked_strategy_file(strat_path, exact.flop_nodes.len())
+        };
         let (mlp_oop_r, mlp_ip_r, mlp_mean_r) = score_locked_flop_regret(
             board, spec.pot_bb, spec.eff_stack_bb, &fc0, &fc1, &oop_p, &ip_p, &abstraction, eq_oop, eq_ip, &mlp_strat, iters, threads,
         );

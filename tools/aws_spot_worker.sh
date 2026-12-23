@@ -31,6 +31,12 @@ ITERS="${ITERS:-150}"
 TARGET_EXPL="${TARGET_EXPL:-0.35}"
 BRANCH="${BRANCH:-main}"
 AUTO_SHUTDOWN="${AUTO_SHUTDOWN:-1}"
+# Hard stop: the machine switches itself off after this long, whatever happened.
+MAX_HOURS="${MAX_HOURS:-12}"
+# Extra datagen flags, for example "--paired-flops".
+DATAGEN_ARGS="${DATAGEN_ARGS:-}"
+# MODE=ladder solves the preflop tables instead (one tree per core).
+LADDER_ARGS="${LADDER_ARGS:-}"
 
 WORK_DIR="/opt/riverline"
 DATA_DIR="/opt/riverline_data/${NODE_ID}"
@@ -39,6 +45,7 @@ LOG_FILE="${DATA_DIR}/worker.log"
 mkdir -p "${DATA_DIR}"
 exec > >(tee -a "${LOG_FILE}") 2>&1
 
+if [ "${AUTO_SHUTDOWN}" = "1" ]; then sudo shutdown -h "+$((MAX_HOURS * 60))" || true; fi
 echo "=== Riverline Wave 2 Spot Worker ==="
 echo "Date:        $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 echo "Mode:        ${MODE}"
@@ -85,7 +92,7 @@ fi
 cd "${WORK_DIR}"
 echo "Git commit: $(git rev-parse --short HEAD)"
 export RUSTFLAGS="-C target-cpu=native"
-cargo build --release --manifest-path crates/riverline-solver/Cargo.toml --example datagen
+cargo build --release --manifest-path crates/riverline-solver/Cargo.toml --example datagen --example preflop_ladder
 BIN="${WORK_DIR}/crates/riverline-solver/target/release/examples/datagen"
 
 # 3. Pull any already-completed shards from S3 so interrupted Spot runs resume seamlessly
@@ -140,7 +147,12 @@ trap cleanup EXIT
 
 # 5. Execute datagen
 T_START="$(date +%s)"
-if [ "${MODE}" = "bakeoff" ]; then
+if [ "${MODE}" = "ladder" ]; then
+  echo "=== Solving the preflop tables ==="
+  # shellcheck disable=SC2086
+  "${WORK_DIR}/crates/riverline-solver/target/release/examples/preflop_ladder" \
+    --out "${DATA_DIR}/preflop-ladder-v2.json" --cache-dir "${DATA_DIR}/cache" --threads "$(nproc)" ${LADDER_ARGS}
+elif [ "${MODE}" = "bakeoff" ]; then
   BAKE_SPOTS="${BAKE_SPOTS:-2000}"
   echo "=== Running BAKEOFF (${BAKE_SPOTS} golden_v2 spots) ==="
   "${BIN}" \
@@ -157,7 +169,8 @@ if [ "${MODE}" = "bakeoff" ]; then
     --stop-file "${STOP_FILE}" \
     --threads "$(nproc)"
 else
-  echo "=== Running BURST (${SPOTS} golden_v2 spots, shard=${SHARD_SIZE}) ==="
+  echo "=== Running BURST (${SPOTS} golden_v2 spots, shard=${SHARD_SIZE}) ${DATAGEN_ARGS} ==="
+  # shellcheck disable=SC2086
   "${BIN}" \
     --out "${DATA_DIR}/turn_v2_${NODE_ID}.rtsd" \
     --spots "${SPOTS}" \
@@ -171,6 +184,7 @@ else
     --seed-offset "${SEED_OFFSET}" \
     --sampler "${SAMPLER}" \
     --stop-file "${STOP_FILE}" \
+    ${DATAGEN_ARGS} \
     --threads "$(nproc)"
 fi
 T_END="$(date +%s)"
