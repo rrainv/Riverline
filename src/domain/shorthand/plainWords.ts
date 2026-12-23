@@ -30,6 +30,17 @@ const SIZED: Readonly<Record<string, 'b' | 'r'>> = Object.fromEntries(
   }).flatMap(([code, words]) => words.split(' ').map((w) => [w, code as 'b' | 'r'])),
 );
 
+/** Bets said as a share of the pot, in percent. */
+const SHARES: Readonly<Record<string, number>> = {
+  '1/4': 25, quarter: 25, четверть: 25, רבע: 25,
+  '1/3': 33, third: 33, треть: 33, שליש: 33,
+  '1/2': 50, half: 50, 'half-pot': 50, полбанка: 50, 'пол-банка': 50, половину: 50, חצי: 50,
+  '2/3': 67,
+  '3/4': 75,
+  pot: 100, банк: 100, קופה: 100,
+};
+const POT_WORDS = new Set(['pot', 'of', 'the', 'банка', 'от', 'קופה', 'מהקופה', 'הקופה']);
+
 const AMOUNT = /^(?:ל-?)?(~?\d+(?:[.,]\d+)?~?)(?:bb|бб)?$/i;
 const SIZED_CODE = /^~?[br]~?\d/i;
 const ACTION_CODES = new Set(['f', 'x', 'k', 'c', 'ai', 'allin']);
@@ -67,6 +78,14 @@ export function plainWordsToShorthand(rawWords: readonly string[]): string[] {
     if (verb) {
       let next = i + 1;
       while (words[next] !== undefined && FILLER.has(words[next]!.toLowerCase())) next += 1;
+      const said = (words[next] ?? '').toLowerCase();
+      const share = SHARES[said] ?? Number(/^(\d{1,3})%$/.exec(said)?.[1] ?? 0);
+      if (verb === 'b' && share > 0) {
+        out.push(`b${share}%`);
+        i = next;
+        while (words[i + 1] !== undefined && POT_WORDS.has(words[i + 1]!.toLowerCase())) i += 1;
+        continue;
+      }
       const amount = AMOUNT.exec(words[next] ?? '')?.[1];
       if (!amount) {
         out.push(word);

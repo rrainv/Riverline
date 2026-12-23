@@ -353,4 +353,12 @@ describe('handRecorderStore', () => {
     expect(store.applyShorthandLine()).toBe(true);
     expect(store.handSnapshotSignal.value.pokerState.board).toEqual(['Qh', '7c', '2h', '5d']);
   });
+
+  it('works out a bet said as a share of the pot and marks it approximate', () => {
+    const store = createHandRecorderStore();
+    store.setShorthandDraft('btn raises 2.5, bb calls, flop Qh7c2h, bb checks, btn bets half pot');
+    expect(store.applyShorthandLine()).toBe(true);
+    // Half of 5.5 bb is 2.75, recorded as 2.8.
+    expect(store.stepsSignal.value.at(-1)).toMatchObject({ type: 'bet', amountToMilliBb: 2800, approximate: true });
+  });
 });

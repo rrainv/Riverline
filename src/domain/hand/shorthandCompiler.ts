@@ -156,6 +156,16 @@ export function createInitialDealtHandState(
   return dealRes.data;
 }
 
+/** A bet of this share of the pot, no smaller than the least bet and no larger than the stack. */
+function betOfPot(
+  potMilliBb: number,
+  share: number,
+  legal: { readonly bet: { readonly minToMilliBb: number | null }; readonly allIn: { readonly amountToMilliBb: number | null } },
+): number {
+  const size = Math.max(Math.round((potMilliBb * share) / 100) * 100, legal.bet.minToMilliBb ?? 0);
+  return Math.min(size, legal.allIn.amountToMilliBb ?? size);
+}
+
 /**
  * Compiles validated shorthand tokens onto a dealt initial PokerState.
  * Shared single authority for Hand Recorder and Game Night quick hand capture.
@@ -415,24 +425,29 @@ export function compileShorthandTokensToState(
         approximate: false,
       };
     } else {
+      // A share of the pot is a remembered size, so it is rounded to a tenth and marked approximate.
+      const size =
+        parsed.kind === 'bet_share'
+          ? { kind: 'bet' as const, approximate: true, amountMilliBb: betOfPot(cur.potMilliBb, parsed.share, legal) }
+          : parsed;
       const isAllInExact =
         legal.allIn.available &&
         legal.allIn.amountToMilliBb !== null &&
-        parsed.amountMilliBb === legal.allIn.amountToMilliBb;
+        size.amountMilliBb === legal.allIn.amountToMilliBb;
       step = isAllInExact
         ? {
             kind: 'action',
             playerId: legal.playerId,
             type: 'all_in',
             amountToMilliBb: null,
-            approximate: parsed.approximate,
+            approximate: size.approximate,
           }
         : {
             kind: 'action',
             playerId: legal.playerId,
-            type: parsed.kind,
-            amountToMilliBb: parsed.amountMilliBb,
-            approximate: parsed.approximate,
+            type: size.kind,
+            amountToMilliBb: size.amountMilliBb,
+            approximate: size.approximate,
           };
     }
 

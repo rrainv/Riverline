@@ -25,6 +25,7 @@ export type ParsedShorthandToken =
       readonly approximate: boolean;
       readonly canonical: string;
     }
+  | { readonly ok: true; readonly kind: 'bet_share'; readonly share: number; readonly canonical: string }
   | { readonly ok: true; readonly kind: 'street_sep'; readonly canonical: '/' }
   | { readonly ok: true; readonly kind: 'position'; readonly position: string; readonly canonical: string }
   | { readonly ok: true; readonly kind: 'board_cards'; readonly cards: readonly string[]; readonly canonical: string };
@@ -111,6 +112,11 @@ export function parseActionShorthandToken(rawToken: string): ParsedShorthandToke
     return { ok: true, kind: 'all_in', canonical: 'allin' };
   }
 
+  const shareMatch = /^b(\d{1,3})%$/.exec(lower);
+  if (shareMatch && Number(shareMatch[1]) > 0) {
+    return { ok: true, kind: 'bet_share', share: Number(shareMatch[1]) / 100, canonical: lower };
+  }
+
   // Bet or raise with optional ~ approximate marker: b12, r2.5, r~8, ~r8, b12~, etc.
   const aggroMatch = /^(~?)([br])(~?)([+-]?\d*(?:\.\d+)?)(~?)$/i.exec(normalized);
   if (aggroMatch && aggroMatch[4]) {
@@ -193,5 +199,5 @@ export function validateActionShorthandToken(rawToken: string): {
 }
 
 export function tokenizeActionShorthandLine(rawLine: string): readonly string[] {
-  return plainWordsToShorthand(rawLine.replace(/\//g, ' / ').split(/\s+/));
+  return plainWordsToShorthand(rawLine.replace(/(?<![\w/])[1-3]\/[2-4](?![\w/])|\//g, (m) => (m === '/' ? ' / ' : m)).split(/\s+/));
 }

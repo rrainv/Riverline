@@ -113,6 +113,13 @@ describe('a hand written in plain words', () => {
     expect(read('btn raises 3 bb, sb folds')).toBe('btn r3 sb f');
   });
 
+  it('reads a bet said as a share of the pot', () => {
+    expect(read('bb checks, btn bets half pot, bb calls')).toBe('bb x btn b50% bb c');
+    expect(read('btn bets 2/3 of the pot / 5d btn bets pot')).toBe('btn b67% / 5d btn b100%');
+    expect(read('btn ставит 75% банка')).toBe('btn b75%');
+    expect(read('btn מהמר חצי קופה')).toBe('btn b50%');
+  });
+
   it('knows raises by name, all-in in two words, and who hero is', () => {
     expect(read('co opens 2.5, hero 3bets to 8, co goes all in, hero calls')).toBe('co r2.5 hero r8 co allin hero c');
   });
