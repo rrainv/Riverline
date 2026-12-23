@@ -94,3 +94,4 @@ One line per bug. Fixed in batches, not as they appear. A bug that blocks the cu
 | 88 | 2026-12-23 (desktop test, Hebrew) | Everywhere | Amounts next to a Hebrew word read as "bb 3 raise": the unit landed on the wrong side. | P2 | Fixed 2026-12-23 in `PokerNotation`; every room measured on screen |
 | 89 | 2026-12-23 (desktop test) | Home, daily spot | "Check in solver" opened the Solver on an unrelated spot: the daily spot was never handed over. | P1 | Fixed 2026-12-23 |
 | 90 | 2026-12-23 (desktop test) | Everywhere | A term's hover card opened by itself when the layout moved under a resting mouse, covering the result of a solve. | P2 | Fixed 2026-12-23: it opens on movement |
+| 91 | 2026-12-23 (code read) | Search, "solve BTN vs BB on Ks7d2c" | Every typed spot got the same invented ranges, and "CO vs BTN" put CO in position. | P1 | Fixed 2026-12-23: the seats' own preflop ranges for a single raised pot, said on the confirmation |

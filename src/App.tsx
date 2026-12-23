@@ -1000,23 +1000,9 @@ export function App() {
 
     navigateTo('strategy');
     if (intent.kind === 'solver_spot') {
-      const board = intent.board.slice(0, 5);
-      const potBb = intent.potBb && intent.potBb >= 1 ? intent.potBb : 10;
-      const effectiveStackBb = intent.stackBb && intent.stackBb >= 1 ? intent.stackBb : 50;
-      void import('./domain/solver').then(({ getSharedSolverStore }) => {
-        getSharedSolverStore().loadExternalSpot({
-          sourceRoomLabel:
-            intent.ipPos && intent.oopPos
-              ? `${intent.ipPos} vs ${intent.oopPos}`
-              : t('rooms.strategy.nav'),
-          board,
-          oopRangeText: 'QQ, JJ, TT, AQs, AJs, KQs, QJs, 98s',
-          ipRangeText: 'AA, KK, AKs, AQs, KQs, QJs, JTs, 98s',
-          potBb,
-          effectiveStackBb,
-          summaryLine: intent.rawQuery,
-        });
-      });
+      void import('./domain/solver').then(({ getSharedSolverStore, solverSpotFromQuery }) =>
+        getSharedSolverStore().loadExternalSpot(solverSpotFromQuery(intent)),
+      );
       void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('postflopLab')));
     } else if (intent.kind === 'pushfold_spot') {
       void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('pushFoldIcm')));

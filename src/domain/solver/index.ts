@@ -1,3 +1,4 @@
+export { solverSpotFromQuery } from './spotFromQuery';
 export {
   createSolverStore,
   getSharedSolverStore,

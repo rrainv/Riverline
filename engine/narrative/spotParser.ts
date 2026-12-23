@@ -1,4 +1,5 @@
 import { deepFreeze } from '../freeze';
+import { actsLaterAfterFlop } from '../personal-strategy/preflop-ranges';
 import type { ParsedSpotIntent } from './facts';
 
 const CARD_REGEX = /[2-9TJQKA][cdhs]/gi;
@@ -29,13 +30,16 @@ export function parseSpotFromText(rawQuery: string): ParsedSpotIntent | null {
       const posMatches = [...q.matchAll(/\b(UTG|LJ|HJ|CO|BTN|SB|BB)\b/gi)].map((m) =>
         m[1]!.toUpperCase(),
       );
+      // The later seat after the flop is in position, whichever way round they were typed.
+      const [first, second] = posMatches;
+      const firstIsIp = Boolean(first && second && actsLaterAfterFlop(first, second));
       const potMatch = q.match(/(?:pot|банк|קופה)\s*(\d{1,3}(?:\.\d+)?)\s*(?:bb|бб)?/i);
-      const stackMatch = q.match(/(\d{1,3}(?:\.\d+)?)\s*(?:bb|бб)(?!\s*(?:pot|банк|קופה))/i);
+      const stackMatch = q.match(/(\d{1,3}(?:\.\d+)?)\s*(?:bb|бб)(?!\s*(?:pot|банк|קופה)(?!\s*\d))/i);
       return deepFreeze({
         kind: 'solver_spot',
         board,
-        oopPos: posMatches[1] ?? posMatches[0],
-        ipPos: posMatches[1] ? posMatches[0] : undefined,
+        oopPos: firstIsIp ? second : first,
+        ipPos: firstIsIp ? first : second,
         potBb: potMatch ? Number(potMatch[1]) : undefined,
         stackBb: stackMatch ? Number(stackMatch[1]) : undefined,
         rawQuery: q,
