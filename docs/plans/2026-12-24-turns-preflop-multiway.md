@@ -24,5 +24,7 @@ Now: up to about 24 s. Mark: 2 to 4 s on the owner's PC on the worst boards of t
 ## 4. In the app, alongside
 Whole hands against the solver, every solve kept, tidier Home and Nights, "what if they never fold", a next-card map in place, three habits from recorded hands. First start asks what you play (`AL-33`).
 
+**Street by street (confirmed by the owner, 2026-12-24).** Enter a hand as it unfolds (cards, board, each action) and get the answer at every step, for practice hands, replays and hands that are over. It joins recording a hand and solving a spot. Not for use during a real game: no real-time assistance stays a hard no (`AGENTS.md` 13), and the screen says so.
+
 ## Out of scope
 Real-time assistance; accuracy contests; anything paid; changing who can see the repository before the update address has moved.
