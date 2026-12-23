@@ -80,10 +80,11 @@ export interface TurnSolverSession {
   getSummary(): TurnSolveResult;
   getRiverRunouts(): readonly TurnRiverRunoutImpact[];
   inspectNode(nodeId: number): SolvedNodeInspection;
+  /** Both arrays are laid out as action times hand; `actionEvs` is in bb. */
   inspectNodeWithExternalStrategy(
     nodeId: number,
     nodeAvg: Float64Array,
-    comboEvs?: Float64Array,
+    actionEvs: Float64Array,
   ): SolvedNodeInspection;
   /** `solved`: turn strategies by node from a solver elsewhere; without it this session's own are used. */
   getConditionedRiverSpot(
@@ -1247,7 +1248,7 @@ export function createTurnSolverSession(
   function inspectNodeWithExternalStrategy(
     nodeId: number,
     nodeAvg: Float64Array,
-    comboEvs?: Float64Array,
+    actionEvs: Float64Array,
   ): SolvedNodeInspection {
     const node = turnNodes[nodeId];
     if (!node || node.terminal) {
@@ -1257,13 +1258,6 @@ export function createTurnSolverSession(
     const ownPrior = actor === 0 ? oopPrior : ipPrior;
     const oppPrior = actor === 0 ? ipPrior : oopPrior;
     const oppReach = new Float64Array(oppPrior);
-    const actionCfvs: Float64Array[] = node.actions.map(() => {
-      const cfv = new Float64Array(R);
-      if (comboEvs && comboEvs.length === R) {
-        cfv.set(comboEvs);
-      }
-      return cfv;
-    });
     return buildSolvedNodeInspection({
       nodeId,
       node,
@@ -1278,7 +1272,7 @@ export function createTurnSolverSession(
       ownPrior,
       oppReach,
       nodeAvg,
-      actionCfvs,
+      actionEvsBb: node.actions.map((_, a) => actionEvs.slice(a * R, (a + 1) * R)),
     });
   }
 

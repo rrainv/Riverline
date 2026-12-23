@@ -182,6 +182,8 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
     cursor += option.freqPct;
   });
   const played = state.options[state.playedIndex]!;
+  const worth = state.options.map((o) => o.evBb).filter((v): v is number => v !== undefined);
+  const best = worth.length === state.options.length ? Math.max(...worth) : null;
   const stats = state.neuralStats;
   const coveragePct =
     stats && stats.oracleCalls > 0 ? Math.round((100 * stats.outOfBoxRefreshes) / stats.oracleCalls) : 0;
@@ -214,19 +216,29 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
           pct: formatNumber(Math.round(state.playedPct)),
         })}
       </p>
+      {best !== null && (
+        <div className={styles.worth}>
+          <span className={styles.note}>{t('review.baseline.street.worth')}</span>
+          <ul className={styles.worthList}>
+            {state.options.map((option, i) => {
+              const below = Math.round((best - (option.evBb ?? best)) * 100) / 100;
+              return (
+                <li key={option.label} className={i === state.playedIndex ? styles.worthPlayed : undefined}>
+                  <span>{actionLabel(option.kind, option.amountBb)}</span>
+                  <bdi dir="ltr">
+                    {below < 0.01 ? t('review.baseline.street.worthBest') : `-${formatNumber(below)} bb`}
+                  </bdi>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {state.sizeMatch && (
         <p className={styles.note}>
           {t('review.baseline.street.sizeNote', {
             observed: formatNumber(Math.round(state.sizeMatch.observedBb * 10) / 10),
             tree: formatNumber(Math.round(state.sizeMatch.treeBb * 10) / 10),
-          })}
-        </p>
-      )}
-      {state.evGapBb !== undefined && state.evGapBb < -0.05 && (
-        <p className={styles.note}>
-          {t('review.baseline.street.evGap', {
-            action: actionLabel(played.kind, played.amountBb),
-            gap: formatNumber(Math.round(-state.evGapBb * 10) / 10),
           })}
         </p>
       )}

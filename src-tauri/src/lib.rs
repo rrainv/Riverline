@@ -42,6 +42,7 @@ pub fn run() {
             solver_commands::inspect_native_river_node,
             solver_commands::solve_turn_native,
             solver_commands::inspect_native_turn_node,
+            solver_commands::inspect_native_turn_node_evs,
             solver_commands::load_turn_model_native,
             solver_commands::solve_flop_neural_native,
             solver_commands::inspect_native_flop_node,

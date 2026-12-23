@@ -190,6 +190,7 @@ describe('Dedicated SolverClient & Worker Runtime', () => {
     let resolveFirstInvoke!: (val: unknown) => void;
     let firstCall = true;
     const inspectCalls: number[] = [];
+    let turnHands = 0;
 
     const invoke = vi.fn((cmd: string, args?: Record<string, unknown>) => {
       if (cmd === 'solve_river_native') {
@@ -219,6 +220,7 @@ describe('Dedicated SolverClient & Worker Runtime', () => {
         );
       }
       if (cmd === 'solve_turn_native') {
+        turnHands = (args as { request: { turnCard0: number[] } }).request.turnCard0.length;
         return Promise.resolve({
           stopReason: 'converged',
           iteration: 20,
@@ -226,7 +228,7 @@ describe('Dedicated SolverClient & Worker Runtime', () => {
           oopEvBb: 9,
           ipEvBb: 9,
           exploitabilityPctPot: 0.2,
-          rootAvgStrategy: new Array(2 * 4).fill(0.5),
+          rootAvgStrategy: new Array(3 * turnHands).fill(1 / 3),
           rootOopComboEvs: new Array(4).fill(9),
           rootIpComboEvs: new Array(4).fill(9),
         });
@@ -234,7 +236,11 @@ describe('Dedicated SolverClient & Worker Runtime', () => {
       if (cmd === 'inspect_native_turn_node') {
         const nodeId = Number(args?.nodeId ?? 0);
         inspectCalls.push(nodeId);
-        return Promise.resolve(new Array(2 * 4).fill(0.5));
+        return Promise.resolve(new Array(3 * turnHands).fill(1 / 3));
+      }
+      if (cmd === 'inspect_native_turn_node_evs') {
+        // Checking is worth 3 bb, betting 1 bb and all-in -5 bb, for every hand but one, which has no value.
+        return Promise.resolve([3, 1, -5].flatMap((ev) => [null, ...new Array<number>(turnHands - 1).fill(ev)]));
       }
       return Promise.resolve(null);
     });
@@ -302,6 +308,11 @@ describe('Dedicated SolverClient & Worker Runtime', () => {
     const tChildA = await tauriClient.inspectNode(1);
     const tChildB = await tauriClient.inspectNode(1);
     expect(tChildA).not.toBeNull();
+    // Every action carries the solver's own value; a hand without one has none, never zero.
+    const hands = Object.values(tChildA!.combosByHandClass).flat();
+    const valued = hands.filter((h) => h.actionEvsBb);
+    expect(valued.length).toBeGreaterThanOrEqual(hands.length - 1);
+    expect(valued.map((h) => Object.values(h.actionEvsBb!))).toEqual(valued.map(() => [3, 1, -5]));
     expect(tChildB).toBe(tChildA);
     expect(inspectCalls.length).toBe(callsBeforeTurnInspect + 1);
 

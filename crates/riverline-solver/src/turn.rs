@@ -1471,7 +1471,7 @@ impl TurnSolverCore {
         }
     }
 
-    fn eval_avg_turn(&mut self, node_id: usize, traverser: u8, opp_reach: &[f64]) -> Vec<f64> {
+    fn eval_avg_turn(&self, node_id: usize, traverser: u8, opp_reach: &[f64]) -> Vec<f64> {
         let r = self.r_turn;
         let node = self.turn_nodes[node_id].clone();
         if node.is_terminal {
@@ -1510,65 +1510,73 @@ impl TurnSolverCore {
         sum
     }
 
-    /// Computes exact normalized per-combo root EVs (in bb) for ALL live turn combos — including
-    /// zero-reach combos — by dividing each combo's 2-street average-strategy CFV by its exact
-    /// weighted valid-river opponent reach mass.
-    pub fn compute_root_combo_evs(&mut self) -> (Vec<f64>, Vec<f64>) {
-        let oop_p = self.oop_prior.clone();
-        let ip_p = self.ip_prior.clone();
-        let oop_cfv = self.eval_avg_turn(0, 0, &ip_p);
-        let ip_cfv = self.eval_avg_turn(0, 1, &oop_p);
-
+    /// Opponent weight each hand can actually face, averaged over the rivers.
+    fn valid_opponent_mass(&self, opp_reach: &[f64]) -> Vec<f64> {
         let inv_w = 1.0 / self.total_river_weight;
-        let mut oop_valid_opp = vec![0.0f64; self.r_turn];
-        let mut ip_valid_opp = vec![0.0f64; self.r_turn];
-
+        let mut valid = vec![0.0f64; self.r_turn];
         for b in &self.branches {
-            let rb = b.card0.len();
             let ws = b.weight * inv_w;
-            let mut ip_card = [0.0f64; 52];
-            let mut oop_card = [0.0f64; 52];
-            let mut ip_tot = 0.0f64;
-            let mut oop_tot = 0.0f64;
-            for j in 0..rb {
-                let t = b.river_to_turn_idx[j];
-                let c0 = b.card0[j] as usize;
-                let c1 = b.card1[j] as usize;
-                let iw = ip_p[t];
-                if iw > 0.0 {
-                    ip_tot += iw;
-                    ip_card[c0] += iw;
-                    ip_card[c1] += iw;
-                }
-                let ow = oop_p[t];
-                if ow > 0.0 {
-                    oop_tot += ow;
-                    oop_card[c0] += ow;
-                    oop_card[c1] += ow;
-                }
+            let mut total = 0.0;
+            let mut by_card = [0.0f64; 52];
+            for i in 0..b.card0.len() {
+                let w = opp_reach[b.river_to_turn_idx[i]];
+                total += w;
+                by_card[b.card0[i] as usize] += w;
+                by_card[b.card1[i] as usize] += w;
             }
-            for i in 0..rb {
+            for i in 0..b.card0.len() {
                 let t = b.river_to_turn_idx[i];
-                let c0 = b.card0[i] as usize;
-                let c1 = b.card1[i] as usize;
-                let vo_ip = ip_tot - ip_card[c0] - ip_card[c1] + ip_p[t];
-                let vo_oop = oop_tot - oop_card[c0] - oop_card[c1] + oop_p[t];
-                oop_valid_opp[t] += vo_ip * ws;
-                ip_valid_opp[t] += vo_oop * ws;
+                let mass = total - by_card[b.card0[i] as usize] - by_card[b.card1[i] as usize] + opp_reach[t];
+                valid[t] += mass * ws;
                 for perm in &b.iso_perms {
-                    oop_valid_opp[perm[t]] += vo_ip * ws;
-                    ip_valid_opp[perm[t]] += vo_oop * ws;
+                    valid[perm[t]] += mass * ws;
                 }
             }
         }
+        valid
+    }
 
-        let mut oop_ev = vec![0.0f64; self.r_turn];
-        let mut ip_ev = vec![0.0f64; self.r_turn];
-        for i in 0..self.r_turn {
-            oop_ev[i] = if oop_valid_opp[i] > 1e-12 { oop_cfv[i] / oop_valid_opp[i] } else { 0.0 };
-            ip_ev[i] = if ip_valid_opp[i] > 1e-12 { ip_cfv[i] / ip_valid_opp[i] } else { 0.0 };
+    /// What the opponent of the player acting at `node_id` holds there, under the average strategy.
+    fn opponent_reach_at(&self, node_id: usize) -> Option<Vec<f64>> {
+        let player = self.turn_nodes.get(node_id)?.player;
+        let start = if player == 0 { &self.ip_prior } else { &self.oop_prior };
+        let mut stack = vec![(0usize, start.clone())];
+        while let Some((id, reach)) = stack.pop() {
+            if id == node_id {
+                return Some(reach);
+            }
+            let node = &self.turn_nodes[id];
+            if node.is_terminal {
+                continue;
+            }
+            let avg = (node.player != player).then(|| self.avg_turn_strategy_for_node(id));
+            for (a, &child) in node.action_next.iter().enumerate() {
+                let next = match &avg {
+                    Some(avg) => reach.iter().enumerate().map(|(i, x)| x * avg[a * self.r_turn + i]).collect(),
+                    None => reach.clone(),
+                };
+                stack.push((child, next));
+            }
         }
-        (oop_ev, ip_ev)
+        None
+    }
+
+    /// Value in bb of each action at a turn decision for every hand, laid out as action times hand,
+    /// with both players on the average strategy afterwards. A hand that can face no opponent hand
+    /// there has no value and reads NaN.
+    pub fn action_evs_for_node(&self, node_id: usize) -> Vec<f64> {
+        let Some(reach) = self.opponent_reach_at(node_id) else { return Vec::new() };
+        let node = &self.turn_nodes[node_id];
+        if node.is_terminal {
+            return Vec::new();
+        }
+        let valid = self.valid_opponent_mass(&reach);
+        let mut evs = Vec::with_capacity(node.action_next.len() * self.r_turn);
+        for &child in &node.action_next {
+            let cfv = self.eval_avg_turn(child, node.player, &reach);
+            evs.extend(cfv.iter().zip(&valid).map(|(v, m)| if *m > 1e-12 { v / m } else { f64::NAN }));
+        }
+        evs
     }
 }
 
@@ -2022,6 +2030,13 @@ mod iso_tests {
         assert!((expl_full - expl_iso).abs() < 1e-4, "expl mismatch: {expl_full} vs {expl_iso}");
         // Range EVs are zero-sum with no rake: together they split the pot.
         let report = core_full.compute_root_report();
+        // Each hand's action values, weighted by how often it takes them, are its value at the root.
+        let (evs, avg) = (core_full.action_evs_for_node(0), core_full.avg_turn_strategy_for_node(0));
+        let r = core_full.r_turn;
+        for i in (0..r).filter(|i| report.oop_combo_evs[*i] != 0.0) {
+            let mixed: f64 = (0..avg.len() / r).map(|a| avg[a * r + i] * evs[a * r + i]).sum();
+            assert!((mixed - report.oop_combo_evs[i]).abs() < 1e-3, "hand {i}: {mixed} vs {}", report.oop_combo_evs[i]);
+        }
         assert!(
             (report.oop_ev_bb + report.ip_ev_bb - 10.0).abs() < 1e-6,
             "range EVs must add up to the pot: {} + {}",

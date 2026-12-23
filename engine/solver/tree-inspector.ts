@@ -20,7 +20,10 @@ export interface BuildNodeInspectionParams {
   readonly ownPrior: Float64Array;
   readonly oppReach: Float64Array;
   readonly nodeAvg: Float64Array;
-  readonly actionCfvs: readonly Float64Array[];
+  /** Per action, each hand's value summed over the opponent hands it can face. */
+  readonly actionCfvs?: readonly Float64Array[];
+  /** Per action, each hand's value in bb, when a solver elsewhere already worked it out; NaN is unknown. */
+  readonly actionEvsBb?: readonly Float64Array[];
 }
 
 export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): SolvedNodeInspection {
@@ -110,13 +113,15 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       const freq = Math.round(nodeAvg[a * R + i]! * 1000) / 1000;
       actionFreqs[label] = freq;
       if (freq >= 0.2) mixedCount += 1;
-      const aEv = actionCfvs[a]![i]! / validOppByCombo[i]!;
+      const aEv = params.actionEvsBb ? params.actionEvsBb[a]![i]! : (actionCfvs?.[a]?.[i] ?? NaN) / validOppByCombo[i]!;
       actionEvs.push(aEv);
       actionEvsByLabel[label] = Math.round(aEv * 100) / 100;
       comboEv += nodeAvg[a * R + i]! * aEv;
     }
 
-    const sortedEvs = [...actionEvs].sort((x, y) => y - x);
+    const evKnown = actionEvs.every(Number.isFinite);
+    if (!evKnown) comboEv = 0;
+    const sortedEvs = (evKnown ? [...actionEvs] : []).sort((x, y) => y - x);
     const evGapBb =
       sortedEvs.length >= 2 ? Math.round((sortedEvs[0]! - sortedEvs[1]!) * 100) / 100 : 0;
     const isCloseCall = mixedCount >= 2 || (sortedEvs.length >= 2 && evGapBb <= closeEvThreshold);
@@ -127,7 +132,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       handClass: hc,
       weight: w,
       actionFrequencies: actionFreqs,
-      actionEvsBb: actionEvsByLabel,
+      ...(evKnown ? { actionEvsBb: actionEvsByLabel } : {}),
       evBb: Math.round(comboEv * 100) / 100,
       evGapBb,
       isCloseCall,
@@ -152,7 +157,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
     for (let a = 0; a < numActions; a += 1) {
       const label = node.actions[a]!.label;
       agg.actionWeightedSum[label] = (agg.actionWeightedSum[label] ?? 0) + w * nodeAvg[a * R + i]!;
-      agg.actionEvWeightedSum[label] = (agg.actionEvWeightedSum[label] ?? 0) + w * actionEvs[a]!;
+      agg.actionEvWeightedSum[label] = (agg.actionEvWeightedSum[label] ?? 0) + w * (evKnown ? actionEvs[a]! : 0);
     }
     classAgg.set(hc, agg);
   }

@@ -435,6 +435,23 @@ pub fn inspect_native_turn_node(
     }
 }
 
+/// Value in bb of each action at a turn decision, action times hand; a hand with no value is null.
+#[tauri::command]
+pub async fn inspect_native_turn_node_evs(
+    node_id: usize,
+    state: State<'_, NativeSolverState>,
+) -> Result<Option<Vec<f64>>, String> {
+    let core = state
+        .active_turn
+        .lock()
+        .map_err(|_| "Native solver state lock poisoned".to_string())?
+        .clone();
+    let Some(core) = core else { return Ok(None) };
+    tauri::async_runtime::spawn_blocking(move || Some(core.action_evs_for_node(node_id)))
+        .await
+        .map_err(|e| format!("Reading the turn solve failed: {e}"))
+}
+
 #[tauri::command]
 pub async fn solve_turn_native(
     app: tauri::AppHandle,

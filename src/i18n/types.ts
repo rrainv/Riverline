@@ -783,6 +783,8 @@ export interface MessageCatalogue {
   'review.baseline.street.loading.turn': string;
   'review.baseline.street.loading.river': string;
   'review.baseline.street.timeLeft': string;
+  'review.baseline.street.worth': string;
+  'review.baseline.street.worthBest': string;
   'review.baseline.street.elapsed': string;
   'review.baseline.street.cancel': string;
   'review.baseline.street.heading.flop': string;
@@ -792,7 +794,6 @@ export interface MessageCatalogue {
   'review.baseline.street.derivation.neural': string;
   'review.baseline.street.derivation.exact': string;
   'review.baseline.street.unavailable.no_street_frame': string;
-  'review.baseline.street.evGap': string;
   'review.baseline.street.leftRange.flop': string;
   'review.baseline.street.leftRange.turn': string;
   'review.baseline.street.spot': string;
