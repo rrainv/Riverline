@@ -167,6 +167,7 @@ class TurnShardDataset(Dataset):
         self.abstraction_id: int | None = None
         self.label_iters: int | None = None
         self.solver_version: int | None = None
+        self.shard_versions: List[int] = []
         total = 0
         for p in shard_paths:
             if not os.path.exists(p) or os.path.getsize(p) < HEADER_BYTES:
@@ -178,8 +179,11 @@ class TurnShardDataset(Dataset):
             if int(shard_iters) == 0 and not allow_unlabelled:
                 raise ValueError(f"{p} holds seed spots without solved values (datagen --iters 0)")
             sver = read_rtsd_solver_version(p)
+            self.shard_versions.append(sver)
             if self.solver_version is None:
                 self.solver_version = sver
+            elif {self.solver_version, sver} == {2, 3}:
+                self.solver_version = 3  # differ only on hands nobody holds; `known` leaves those out
             elif self.solver_version != sver:
                 raise ValueError(
                     f"Solver version mismatch: {p} has solver_version={sver}, expected {self.solver_version} "
@@ -281,6 +285,10 @@ class TurnShardDataset(Dataset):
                 return mm[real_idx - start]
         raise IndexError(idx)
 
+    def _version_of(self, idx: int) -> int:
+        real_idx = int(self.filtered_indices[idx]) if self.filtered_indices is not None else idx
+        return self.shard_versions[int(np.searchsorted(self.cum_sizes, real_idx, side="right")) - 1]
+
     def encode_record(self, rec, p_idx: int):
         perm_c = PERM_CARD[p_idx]
         perm_k = PERM_COMBO[p_idx]
@@ -335,6 +343,8 @@ class TurnShardDataset(Dataset):
         else:
             p_idx = g_perms[0]
         x, oop_r, ip_r, oop_y, ip_y, unblocked = self.encode_record(rec, p_idx)
+        # Hands whose values were really solved: version 3 skips the ones neither player holds.
+        known = unblocked * ((oop_r > 0) | (ip_r > 0)) if self._version_of(idx) == 3 else unblocked
         return (
             torch.from_numpy(x),
             torch.from_numpy(oop_r),
@@ -342,6 +352,7 @@ class TurnShardDataset(Dataset):
             torch.from_numpy(oop_y),
             torch.from_numpy(ip_y),
             torch.from_numpy(unblocked),
+            torch.from_numpy(known.astype(np.float32)),
         )
 
 
@@ -712,7 +723,7 @@ def fit_ood_detector(model, loader, val_ds, device, out_path: str, max_samples: 
     Returns (fitted detector, val distances, npz path)."""
     embs = []
     with torch.no_grad():
-        for x, oop_r, ip_r, _, _, unb in loader:
+        for x, oop_r, ip_r, _, _, unb, _ in loader:
             _, _, emb = model(x.to(device), oop_r.to(device), ip_r.to(device), unb.to(device), return_embedding=True)
             embs.append(emb.float().cpu().numpy())
             if sum(a.shape[0] for a in embs) >= max_samples:
@@ -810,6 +821,7 @@ def main():
         default="pot",
         help="Loss normalization: `pot` (legacy v1) or `pot_plus_stack` (scales by 1/(1+SPR) for deep v2 spots)",
     )
+    parser.add_argument("--init", type=str, default=None, help="Start from this checkpoint of the same shape instead of from nothing")
     parser.add_argument("--out", type=str, default="models/turn_mlp_v1.pt")
     if "--selftest" in sys.argv[1:]:
         # Runs without --train/--val so it can be checked before any data is in place.
@@ -849,6 +861,8 @@ def main():
     use_bf16 = bool(args.bf16 and device.type == "cuda" and torch.cuda.is_bf16_supported())
     amp_dtype = torch.bfloat16 if use_bf16 else torch.float16
     model = build_model(args.arch, args.width, args.blocks, args.zero_sum, args.ds_width, args.ds_rounds).to(device)
+    if args.init:
+        model.load_state_dict(torch.load(args.init, map_location=device, weights_only=True)["state_dict"])
     ema_model = copy.deepcopy(model).eval() if args.ema_decay > 0.0 else None
     n_params = sum(p.numel() for p in model.parameters())
     print(
@@ -877,19 +891,20 @@ def main():
         model.train()
         loss_sum = 0.0
         batches = 0
-        for x, oop_r, ip_r, oop_y, ip_y, unb in loader:
+        for x, oop_r, ip_r, oop_y, ip_y, unb, known in loader:
             x = x.to(device, non_blocking=True)
             oop_r = oop_r.to(device, non_blocking=True)
             ip_r = ip_r.to(device, non_blocking=True)
             oop_y = oop_y.to(device, non_blocking=True)
             ip_y = ip_y.to(device, non_blocking=True)
             unb = unb.to(device, non_blocking=True)
+            known = known.to(device, non_blocking=True)
 
             opt.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=(device.type == "cuda"), dtype=amp_dtype):
                 po, pi, rake_hat = model(x, oop_r, ip_r, unb, return_rake=True)
                 inv_scale = loss_inv_scale(x, args.loss_norm, args.loss_scale)
-                loss = compute_loss(po, pi, oop_r, ip_r, oop_y, ip_y, unb, inv_scale=inv_scale, uniform_weight=args.uniform_weight)
+                loss = compute_loss(po, pi, oop_r, ip_r, oop_y, ip_y, known, inv_scale=inv_scale, uniform_weight=args.uniform_weight)
                 if args.zero_sum == "valid_opp" and args.rake_loss > 0:
                     rake_true = model.rake_target(oop_y, ip_y, oop_r, ip_r)
                     loss = loss + args.rake_loss * rake_loss_term(rake_hat, rake_true, args.rake_loss_kind)
