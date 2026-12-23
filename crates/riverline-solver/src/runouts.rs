@@ -159,6 +159,39 @@ pub fn compute_next_card_runouts(
     }
 }
 
+/// `[1326, 52]`, row by row: the share of hands each hand beats on a turn board once that river falls.
+///
+/// Ties count half, over all 1,081 hands that miss the five board cards. A hand or river that collides
+/// with the board or with each other is 0. Hands are in `combo_idx_1326` order (both cards ascending).
+/// The two-part turn network takes this as input; `river_places` in `tools/train_turn_split.py` is the
+/// same table for training.
+pub fn river_places(board: [u8; 4]) -> Vec<f32> {
+    const COMBOS: usize = 1326;
+    let hands: Vec<(u8, u8)> = (0..52u8).flat_map(|a| (a + 1..52).map(move |b| (a, b))).collect();
+    let mut out = vec![0.0f32; COMBOS * 52];
+    let mut scores: Vec<(u64, usize)> = Vec::with_capacity(1081);
+    for river in (0..52u8).filter(|r| !board.contains(r)) {
+        scores.clear();
+        for (i, &(a, b)) in hands.iter().enumerate() {
+            if a != river && b != river && !board.contains(&a) && !board.contains(&b) {
+                let score = evaluate_seven_codes([board[0], board[1], board[2], board[3], river, a, b]);
+                scores.push((score, i));
+            }
+        }
+        scores.sort_unstable();
+        let total = 2.0 * scores.len() as f32;
+        let mut below = 0;
+        while below < scores.len() {
+            let upto = below + scores[below..].iter().take_while(|s| s.0 == scores[below].0).count();
+            for &(_, i) in &scores[below..upto] {
+                out[i * 52 + river as usize] = (below + upto) as f32 / total;
+            }
+            below = upto;
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,5 +225,25 @@ mod tests {
         assert!(compute_next_card_runouts([51, 50], &[[47, 46]], &[0, 17, 100], &[]).is_empty());
         assert!(compute_next_card_runouts([51, 50], &[[47, 46]], &[0, 17, 38], &[200]).is_empty());
         assert_eq!(eval_single_next_card([51, 50], &[[47, 46]], &[0, 17, 38, 31], 64, 0), 0.0);
+    }
+
+    #[test]
+    fn river_places_ranks_every_hand_once_the_river_falls() {
+        // Js Qs Ks As: whoever holds the ten of spades has the royal flush.
+        let board = [39, 43, 47, 51];
+        let places = river_places(board);
+        let hands: Vec<(u8, u8)> = (0..52u8).flat_map(|a| (a + 1..52).map(move |b| (a, b))).collect();
+        let place = |a: u8, b: u8, river: u8| places[hands.iter().position(|&h| h == (a, b)).unwrap() * 52 + river as usize];
+        // On a 2c river the 46 hands with the ten of spades tie for the top of 1,081.
+        assert!((place(4, 35, 0) - (2.0 * 1035.0 + 46.0) / 2162.0).abs() < 1e-6);
+        // Hands that hold the river or a board card, and rivers already on the board, cannot happen.
+        assert_eq!(place(0, 35, 0), 0.0);
+        assert_eq!(place(4, 51, 0), 0.0);
+        assert_eq!(place(4, 35, 51), 0.0);
+        for river in (0..52usize).filter(|r| !board.contains(&(*r as u8))) {
+            // Every pair of hands shares one point between them, so the average is a half.
+            let sum: f32 = (0..1326).map(|h| places[h * 52 + river]).sum();
+            assert!((sum - 540.5).abs() < 0.05, "river {river}: {sum}");
+        }
     }
 }

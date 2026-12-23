@@ -3239,6 +3239,7 @@ version = "0.3.3"
 dependencies = [
  "aes-gcm",
  "ort",
+ "rayon",
  "riverline-solver",
  "serde",
  "serde_json",

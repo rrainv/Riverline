@@ -208,15 +208,18 @@ class TurnSplitNet(TurnCfvBase):
         i = ip_r / ip_r.sum(2, keepdim=True).clamp_min(1e-8)
         keys, readout = keys.float(), readout.float()
         with torch.autocast(x.device.type, enabled=False):
-            po, pi = (torch.bmm(r.float(), keys).flatten(0, 1) for r in (o, i))
+            # Both players in one product: the board tables are larger than any cache, so read them once.
+            both = torch.bmm(torch.cat([o, i], dim=1).float(), keys)
+            po, pi = both[:, :L].flatten(0, 1), both[:, L:].flatten(0, 1)
         coef, bias, emb = self.context(
             po, pi, bctx[:, None].expand(-1, L, -1).flatten(0, 1), scal[:, :, : NUM_SCALARS - BOARD_SCALARS].flatten(0, 1)
         )
         K = keys.shape[2]
         c = coef.view(N, L, 2, K)
         with torch.autocast(x.device.type, enabled=False):
-            raw_o = torch.bmm(c[:, :, 0], readout.transpose(1, 2)).flatten(0, 1) + bias[:, :1]
-            raw_i = torch.bmm(c[:, :, 1], readout.transpose(1, 2)).flatten(0, 1) + bias[:, 1:]
+            raw = torch.bmm(torch.cat([c[:, :, 0], c[:, :, 1]], dim=1), readout.transpose(1, 2))
+            raw_o = raw[:, :L].flatten(0, 1) + bias[:, :1]
+            raw_i = raw[:, L:].flatten(0, 1) + bias[:, 1:]
         ub = unb[:, None].expand(-1, L, -1).flatten(0, 1)
         return (*self._project(raw_o, raw_i, x.flatten(0, 1), oop_r.flatten(0, 1), ip_r.flatten(0, 1), ub, emb), emb)
 

@@ -39,15 +39,37 @@ class PassPart(nn.Module):
         super().__init__()
         self.net = net
         self.register_buffer("mean", torch.from_numpy(mean))
-        self.register_buffer("precision", torch.from_numpy(precision))
+        self.familiar = nn.Linear(*precision.shape, bias=False)
+        self.familiar.weight = nn.Parameter(torch.from_numpy(precision))  # symmetric
 
     def forward(self, keys, readout, context, unblocked, x):
         oop, ip = x[:, :, :NUM_COMBOS], x[:, :, NUM_COMBOS : 2 * NUM_COMBOS]
         po, pi, _, emb = self.net.passes(keys, readout, context, unblocked, x, oop, ip)
         c = emb - self.mean
-        ood = torch.sqrt(torch.clamp(((c @ self.precision) * c).sum(1), min=0.0))
+        ood = torch.sqrt(torch.clamp((self.familiar(c) * c).sum(1), min=0.0))
         n, l = x.shape[0], x.shape[1]
         return torch.cat([po, pi], 1).view(n, l, 2 * NUM_COMBOS), ood.view(n, l)
+
+
+def quantize(path: Path, layers: tuple[str, ...]) -> None:
+    """The named layers of one part to 8 bits. Twice as fast in both parts for no measurable accuracy (3.933%
+    against 3.934% of the pot on 96 exact spots): what these layers read is normalized, so the trouble 8 bits
+    give the flat network (`int8_quantize.py`) does not arise."""
+    import onnx
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+
+    names = [n.name for n in onnx.load(str(path)).graph.node if n.op_type in ("MatMul", "Gemm") and any(x in n.name for x in layers)]
+    missing = [x for x in layers if not any(x in n for n in names)]
+    if missing:
+        raise SystemExit(f"No layer to quantize for {missing} in {path.name}")
+    # The quantizer first rewrites a Gemm as MatMul + Add named "<name>_MatMul".
+    names += [f"{n}_MatMul" for n in names]
+    small = path.with_suffix(".tmp")
+    quantize_dynamic(
+        str(path), str(small), weight_type=QuantType.QInt8, per_channel=True, nodes_to_quantize=names,
+        op_types_to_quantize=["MatMul", "Gemm"], extra_options={"MatMulConstBOnly": True},
+    )
+    small.replace(path)
 
 
 def main() -> int:
@@ -56,6 +78,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--validate-shard", default=None)
     ap.add_argument("--validate-n", type=int, default=320)
+    ap.add_argument("--int8", action="store_true", help="8-bit layers")
     a = ap.parse_args()
     ckpt, out = Path(a.ckpt), Path(a.out)
     saved = torch.load(ckpt, map_location="cpu", weights_only=True)
@@ -102,6 +125,16 @@ def main() -> int:
     for name, g, w in zip(p_out, got, want):
         print(f"parity {name}: largest difference {np.abs(g - w.numpy()).max():.2e} on a scale of {np.abs(w.numpy()).max():.2f}")
 
+    if a.int8:
+        fp32 = got
+        # The first layer of the board part and the two that write the tables stay in 32 bits.
+        quantize(out, ("/phi.2/", "/phi.4/", "/board_mlp.0/", "/board_mlp.2/", "/probe.", "/ctx_mlps.", "/upd_mlps."))
+        quantize(pass_path, ("/blocks.", "/in_proj/", "/coef/", "/skip/", "/familiar/"))
+        run_board = ort.InferenceSession(str(out), providers=["CPUExecutionProvider"])
+        enc = run_board.run(None, dict(zip(b_in, (t.numpy() for t in board_in))))
+        run_pass = ort.InferenceSession(str(pass_path), providers=["CPUExecutionProvider"])
+        got = run_pass.run(None, dict(zip(p_in, (*enc, x.numpy()))))
+        print(f"8-bit layers move an answer by {np.abs(got[0] - fp32[0]).mean():.2e} of the pot on average")
     report = None
     if a.validate_shard:
         vx, orr, irr, oy, iy, _ = encode_val_batch(TurnShardDataset([a.validate_shard], augment_g=False), a.validate_n)
@@ -111,7 +144,7 @@ def main() -> int:
             pl = river_places(torch.from_numpy(v[:, 2 * NUM_COMBOS : SCALAR_OFF]).topk(4, 1).indices).numpy()
             enc = run_board.run(None, dict(zip(b_in, (v[:, 2 * NUM_COMBOS : SCALAR_OFF], v[:, SCALAR_OFF + NUM_SCALARS - BOARD_SCALARS :], pl))))
             preds.append(run_pass.run(None, dict(zip(p_in, (*enc, v[:, None]))))[0][:, 0])
-        report = {"spots": len(vx), "fp32_w_mae_pct": weighted_mae_pct(np.concatenate(preds), orr, irr, oy, iy)}
+        report = {"spots": len(vx), "w_mae_pct": weighted_mae_pct(np.concatenate(preds), orr, irr, oy, iy)}
         print("exact held-out spots:", report)
 
     r = meta.get("trained_ranges") or {}
@@ -120,9 +153,9 @@ def main() -> int:
         "rakeFree": bool(meta["rake_free"]), "trainedRakePctMax": r["rake_pct_max"], "trainedRakeCapBbMax": r["rake_cap_bb_max"],
         "arch": "split", "trainedSprMin": r["spr_min"], "trainedSprMax": r["spr_max"],
         "trainedPotMin": r["pot_min"], "trainedPotMax": r["pot_max"], "trainSpots": int(meta["seed_spots"]),
-        "labelIters": int(meta["label_iters"] or 0), "valWMaePct": report and report["fp32_w_mae_pct"],
+        "labelIters": int(meta["label_iters"] or 0), "valWMaePct": report and report["w_mae_pct"],
         "oodThreshold": meta["ood_threshold"], "oodOutput": True, "zeroSum": "valid_opp", "exporter": "export_split_onnx 1",
-        "distilledFrom": meta["distilled_from"], "exportValidation": report, "solverVersion": meta["solver_version"],
+        "distilledFrom": meta["distilled_from"], "int8Variant": "split" if a.int8 else None, "exportValidation": report, "solverVersion": meta["solver_version"],
     }
     out.with_suffix(".manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"wrote {out} ({out.stat().st_size / 1e6:.1f} MB), {pass_path} ({pass_path.stat().st_size / 1e6:.1f} MB) and the manifest")

@@ -3,6 +3,8 @@ pub mod onnx_slot;
 pub mod request_guard;
 pub mod solve_progress;
 pub mod solver_commands;
+#[cfg(feature = "ort-runtime")]
+mod split_oracle;
 pub mod storage_commands;
 pub mod updater_commands;
 pub mod window_state;
