@@ -12,6 +12,7 @@ Status: decided with the owner on 2026-10-07 (manager chat). A guide for i18n wo
 4. **Hebrew RTL**: poker data (cards, ranges, amounts, abbreviations) renders as LTR islands; the 13×13 matrix is never mirrored.
 5. Native words may appear as **glosses** in the glossary and tooltips (e.g. «пас: сбросить карты»), never replacing the chosen term in UI.
 6. No em/en dashes in user-facing product sentences.
+7. **Russian speaks to the user as «вы»** (lowercase inside a sentence), never «ты». Units and names stay Latin: bb, Hero (`AL-18`).
 
 ## Actions
 
