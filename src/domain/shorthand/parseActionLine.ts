@@ -15,6 +15,8 @@ export type ActionShorthandErrorCode =
 
 export type ParsedShorthandToken =
   | { readonly ok: true; readonly kind: 'fold'; readonly canonical: 'f' }
+  | { readonly ok: true; readonly kind: 'fold_rest'; readonly canonical: 'f*' }
+  | { readonly ok: true; readonly kind: 'hero_seat'; readonly position: string; readonly canonical: string }
   | { readonly ok: true; readonly kind: 'check'; readonly canonical: 'x' }
   | { readonly ok: true; readonly kind: 'call'; readonly canonical: 'c' }
   | { readonly ok: true; readonly kind: 'all_in'; readonly canonical: 'allin' }
@@ -42,6 +44,7 @@ export type ParsedShorthandTokenResult = ParsedShorthandToken | ParsedShorthandT
 const POSITION_CANONICAL: Readonly<Record<string, string>> = {
   utg: 'UTG',
   'utg+1': 'UTG+1',
+  mp: 'MP',
   lj: 'LJ',
   hj: 'HJ',
   co: 'CO',
@@ -99,6 +102,14 @@ export function parseActionShorthandToken(rawToken: string): ParsedShorthandToke
   // The compiler knows which seat is hero's.
   if (lower === 'hero') {
     return { ok: true, kind: 'position', position: 'hero', canonical: 'hero' };
+  }
+  // Where hero sits, told in the sentence; and everyone still facing the bet folding.
+  const heroSeat = POSITION_CANONICAL[/^hero=(.+)$/.exec(lower)?.[1] ?? ''];
+  if (heroSeat) {
+    return { ok: true, kind: 'hero_seat', position: heroSeat, canonical: `hero=${heroSeat}` };
+  }
+  if (lower === 'f*') {
+    return { ok: true, kind: 'fold_rest', canonical: 'f*' };
   }
   if (lower === 'f' || lower === 'fold') {
     return { ok: true, kind: 'fold', canonical: 'f' };
@@ -206,5 +217,5 @@ export function validateActionShorthandToken(rawToken: string): {
 }
 
 export function tokenizeActionShorthandLine(rawLine: string): readonly string[] {
-  return plainWordsToShorthand(rawLine.replace(/(?<![\w/])[1-3]\/[2-4](?![\w/])|\//g, (m) => (m === '/' ? ' / ' : m)).split(/\s+/));
+  return plainWordsToShorthand(rawLine.replace(/(^|\s)w\/\s?/gi, '$1with ').replace(/(?<![\w/])[1-3]\/[2-4](?![\w/])|\//g, (m) => (m === '/' ? ' / ' : m)).split(/\s+/));
 }

@@ -7,6 +7,7 @@ import { formatNumber, type t as translateFn } from '../../i18n';
 import {
   parseActionShorthandToken,
   validateActionShorthandToken,
+  needsSize,
 } from '../shorthand';
 import type {
   EquityStreet,
@@ -31,6 +32,7 @@ export type ShorthandCompileErrorKind =
   | 'bounds'
   | 'illegal_action'
   | 'board_timing'
+  | 'card_in_hand'
   | 'board_count'
   | 'position_folded'
   | 'out_of_turn'
@@ -60,7 +62,14 @@ export function formatCompiledShorthandError(
     case 'empty':
       return translate('recorder.shorthand.errEmpty');
     case 'syntax':
+      if (/^\p{L}[\p{L}'’-]*$/u.test(token) && !needsSize(token) && !/^(?:10|[2-9tjqka]){2}[so]?$/i.test(token)) {
+        return translate('recorder.shorthand.errUnknownWord', { token });
+      }
+      if (needsSize(token)) return translate('recorder.shorthand.errNeedsSize', { token });
+      if (/^(?:10|[2-9tjqka]){2}[so]?$/i.test(token)) return translate('recorder.shorthand.errNeedsSuits', { token });
       return error.failedToken || translate('recorder.shorthand.errToken');
+    case 'card_in_hand':
+      return translate('recorder.shorthand.errCardInHand', { token });
     case 'bounds':
       return translate('recorder.shorthand.errBounds', {
         token,
@@ -178,6 +187,11 @@ function raiseOfTimes(
   return Math.min(size, legal.allIn.amountToMilliBb ?? size);
 }
 
+/** "MP" names one seat only at a six-handed table, the one before the cutoff. */
+export function seatLabelAt(position: string, seatCount: number): string {
+  return position === 'MP' && seatCount === 6 ? 'HJ' : position;
+}
+
 /**
  * Compiles validated shorthand tokens onto a dealt initial PokerState.
  * Shared single authority for Hand Recorder and Game Night quick hand capture.
@@ -292,6 +306,9 @@ export function compileShorthandTokensToState(
         expectedCards: cur.pendingChance.cardCount,
       };
     }
+    const mine = cur.players.find((p) => p.playerId === 'hero')?.holeCards;
+    const clash = Array.isArray(mine) ? stagedCards.find((card) => mine.includes(card)) : undefined;
+    if (clash) return { ok: false, failedToken: clash, message: clash, errorKind: 'card_in_hand' };
     const nextRes = engine.sync.applyChance(cur, {
       type: cur.pendingChance.type,
       cards: stagedCards,
@@ -349,7 +366,7 @@ export function compileShorthandTokensToState(
     return null;
   };
 
-  for (const tok of tokens) {
+  for (const [index, tok] of tokens.entries()) {
     const parsed = parseActionShorthandToken(tok);
     if (!parsed.ok) {
       return { ok: false, failedToken: tok, message: tok, errorKind: 'syntax' };
@@ -362,6 +379,11 @@ export function compileShorthandTokensToState(
     if (parsed.kind === 'board_cards' && cur.street !== 'preflop' && stagedCards.length === 0) {
       const err = closeUnbetStreet(tok);
       if (err) return err;
+    }
+
+    if (parsed.kind === 'hero_seat') {
+      if (cur.players.find((p) => p.playerId === 'hero')?.position === seatLabelAt(parsed.position, cur.players.length)) continue;
+      return { ok: false, failedToken: parsed.position, message: tok, errorKind: 'illegal_action' };
     }
 
     if (parsed.kind === 'street_sep') {
@@ -393,7 +415,7 @@ export function compileShorthandTokensToState(
 
     if (parsed.kind === 'position') {
       const target = cur.players.find((p) =>
-        parsed.position === 'hero' ? p.playerId === 'hero' : p.position === parsed.position,
+        parsed.position === 'hero' ? p.playerId === 'hero' : p.position === seatLabelAt(parsed.position, cur.players.length),
       );
       if (!target) {
         return { ok: false, failedToken: tok, message: tok, errorKind: 'out_of_turn', actorPosition: parsed.position };
@@ -463,6 +485,22 @@ export function compileShorthandTokensToState(
       return { ok: false, failedToken: tok, message: tok, errorKind: 'hand_closed' };
     }
 
+    if (parsed.kind === 'fold_rest') {
+      // "everyone else folds, co calls": the seat named next is not one of them.
+      const next = parseActionShorthandToken(tokens[index + 1] ?? '');
+      if (next.ok && next.kind === 'position') continue;
+      while (cur.phase === 'betting' && cur.actingPlayerId) {
+        const open = engine.sync.legalActions(cur);
+        if (!open.ok || open.data.check.available) break;
+        const err = applyActionStep(
+          { kind: 'action', playerId: open.data.playerId, type: 'fold', amountToMilliBb: null, approximate: false },
+          tok,
+        );
+        if (err) return err;
+      }
+      continue;
+    }
+
     const legalRes = engine.sync.legalActions(cur);
     if (!legalRes.ok) {
       return { ok: false, failedToken: tok, message: legalRes.error.message, errorKind: 'illegal_action' };
@@ -490,7 +528,9 @@ export function compileShorthandTokensToState(
           ? { kind: 'bet' as const, approximate: true, amountMilliBb: betOfPot(cur.potMilliBb, parsed.share, legal) }
           : parsed.kind === 'raise_times'
             ? { kind: 'raise' as const, approximate: false, amountMilliBb: raiseOfTimes(cur.currentBetMilliBb, parsed.times, legal) }
-            : parsed;
+            : parsed.kind === 'bet' && cur.street === 'preflop'
+              ? { ...parsed, kind: 'raise' as const }
+              : parsed;
       const isAllInExact =
         legal.allIn.available &&
         legal.allIn.amountToMilliBb !== null &&
