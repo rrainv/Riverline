@@ -660,7 +660,7 @@ export const en: MessageCatalogue = {
   'recorder.shorthand.helper': 'Tokens: f, x, c, allin, b12, r2.5, r~8, /, Qh7c2h. Commit each token with Space.',
   'recorder.shorthand.errAmount': 'Invalid size after b or r.',
   'recorder.shorthand.errCard': 'Unknown or duplicate card code.',
-  'recorder.shorthand.errToken': 'Unrecognized action or board token.',
+  'recorder.shorthand.errToken': 'Not an action or a card.',
   'recorder.shorthand.errEmpty': 'Enter at least one action token before applying.',
   'recorder.shorthand.errBounds': 'Size in {token} is outside the legal range ({min} to {max} bb).',
   'recorder.shorthand.errBoardTiming': 'Board cards cannot be dealt while betting is still open.',

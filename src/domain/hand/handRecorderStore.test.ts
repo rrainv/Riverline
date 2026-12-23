@@ -361,4 +361,16 @@ describe('handRecorderStore', () => {
     // Half of 5.5 bb is 2.75, recorded as 2.8.
     expect(store.stepsSignal.value.at(-1)).toMatchObject({ type: 'bet', amountToMilliBb: 2800, approximate: true });
   });
+
+  it('folds players nobody mentioned once the flop comes, but never one who already put chips in', () => {
+    const store = createHandRecorderStore();
+    store.setShorthandDraft('co opens 2.5, hero calls, flop Kh7c2d, co checks');
+    expect(store.applyShorthandLine()).toBe(true);
+    const { pokerState } = store.handSnapshotSignal.value;
+    expect(pokerState.players.filter((p) => !p.folded).map((p) => p.position).sort()).toEqual(['BTN', 'CO']);
+
+    store.setShorthandTokens([]);
+    store.setShorthandDraft('co opens 2.5, hero 3bets to 8, flop Kh7c2d');
+    expect(store.applyShorthandLine()).toBe(false);
+  });
 });

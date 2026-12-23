@@ -195,12 +195,14 @@ export function compileShorthandTokensToState(
   const parsedSteps: RecordedStep[] = [];
   const recordedActions: RecordedActionMeta[] = [];
   let stagedCards: string[] = [];
+  const spoke = new Set<string>();
 
   const applyActionStep = (
     step: Extract<RecordedStep, { kind: 'action' }>,
     rawTok = '',
   ): ShorthandCompileError | null => {
     const actor = cur.players.find((p) => p.playerId === step.playerId);
+    spoke.add(step.playerId);
     const legalBefore = engine.sync.legalActions(cur);
     const nextRes = engine.sync.applyAction(cur, {
       schemaVersion: 'poker-action/v1',
@@ -299,10 +301,35 @@ export function compileShorthandTokensToState(
     return null;
   };
 
+  // Nobody says "the blinds fold" before the flop: whoever is still to speak when the board comes, folds.
+  const closePreflop = (tok: string): ShorthandCompileError | null => {
+    while (cur.phase === 'betting' && cur.street === 'preflop' && cur.actingPlayerId && !spoke.has(cur.actingPlayerId)) {
+      const legalRes = engine.sync.legalActions(cur);
+      if (!legalRes.ok) return null;
+      const err = applyActionStep(
+        {
+          kind: 'action',
+          playerId: legalRes.data.playerId,
+          type: legalRes.data.check.available ? 'check' : 'fold',
+          amountToMilliBb: null,
+          approximate: false,
+        },
+        tok,
+      );
+      if (err) return err;
+    }
+    return null;
+  };
+
   for (const tok of tokens) {
     const parsed = parseActionShorthandToken(tok);
     if (!parsed.ok) {
       return { ok: false, failedToken: tok, message: tok, errorKind: 'syntax' };
+    }
+
+    if ((parsed.kind === 'street_sep' || parsed.kind === 'board_cards') && spoke.size > 0) {
+      const err = closePreflop(tok);
+      if (err) return err;
     }
 
     if (parsed.kind === 'street_sep') {

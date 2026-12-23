@@ -669,7 +669,7 @@ export const he: MessageCatalogue = {
   'recorder.shorthand.helper': 'סימנים: f, x, c, allin, b12, r2.5, r~8, /, Qh7c2h. רווח נועל אסימון.',
   'recorder.shorthand.errAmount': 'גודל לא תקין אחרי b או r.',
   'recorder.shorthand.errCard': 'קלף לא מוכר או כפול.',
-  'recorder.shorthand.errToken': 'סימון מהלך או בורד לא מוכר.',
+  'recorder.shorthand.errToken': 'לא מהלך ולא קלף.',
   'recorder.shorthand.errEmpty': 'הזן לפחות סימון מהלך אחד לפני ההחלה.',
   'recorder.shorthand.errBounds': 'הגודל בסימון {token} חורג מהטווח החוקי ({min} עד {max} bb).',
   'recorder.shorthand.errBoardTiming': 'אי אפשר לחלק קלפי לוח בזמן שההימורים עדיין פתוחים.',

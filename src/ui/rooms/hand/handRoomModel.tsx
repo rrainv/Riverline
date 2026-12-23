@@ -500,15 +500,12 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity }: HandRoom
           return;
         }
       }
-      store.setInputMode('shorthand');
       return;
     }
     store.setShorthandTokens(snap.recordedActions.length > 0 ? [...snap.shorthandTokens] : []);
     store.setShorthandDraft(raw);
     if (store.applyShorthandLine()) {
       setQuickShorthand('');
-    } else {
-      store.setInputMode('shorthand');
     }
   };
 

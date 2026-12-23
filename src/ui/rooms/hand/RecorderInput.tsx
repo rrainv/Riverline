@@ -245,7 +245,10 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                         dir="ltr"
                         className={styles.quickShorthandInput}
                         value={quickShorthand}
-                        onInput={(e) => setQuickShorthand(e.currentTarget.value)}
+                        onInput={(e) => {
+                          setQuickShorthand(e.currentTarget.value);
+                          store.setShorthandDraft('');
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
@@ -282,6 +285,14 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                         {loc('Paste', 'Вставить', 'הדבק')}
                       </Button>
                     </div>
+                  )}
+
+                  {inputMode === 'tap' && quickShorthand && store.shorthandErrorSignal.value && (
+                    <p className={styles.errorText} role="alert">
+                      <PokerNotation>
+                        {semanticShorthandError ?? `“${store.shorthandErrorSignal.value}”: ${t('recorder.shorthand.errToken')}`}
+                      </PokerNotation>
+                    </p>
                   )}
 
                   {inputMode === 'shorthand' && (

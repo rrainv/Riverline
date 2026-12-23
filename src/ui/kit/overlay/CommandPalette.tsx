@@ -399,7 +399,7 @@ export function CommandPalette({
                         aria-selected={isSelected}
                         className={cx(styles.resultBtn, isSelected && styles.resultBtnSelected)}
                         onClick={() => selectItem(item)}
-                        onMouseEnter={() => setSelectedIndex(idx)}
+                        onMouseMove={() => setSelectedIndex(idx)}
                         onFocus={() => setSelectedIndex(idx)}
                       >
                         <span className={styles.resultMain}>

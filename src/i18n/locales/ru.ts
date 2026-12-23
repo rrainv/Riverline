@@ -672,7 +672,7 @@ export const ru: MessageCatalogue = {
   'recorder.shorthand.helper': 'Токены: f, x, c, allin, b12, r2.5, r~8, /, Qh7c2h. Пробел фиксирует токен.',
   'recorder.shorthand.errAmount': 'Неверный размер после b или r.',
   'recorder.shorthand.errCard': 'Неизвестная или повторяющаяся карта.',
-  'recorder.shorthand.errToken': 'Нераспознанный токен действия или борда.',
+  'recorder.shorthand.errToken': 'Не действие и не карта.',
   'recorder.shorthand.errEmpty': 'Введите хотя бы один токен действия.',
   'recorder.shorthand.errBounds': 'Размер в токене {token} вне допустимых границ ({min} - {max} bb).',
   'recorder.shorthand.errBoardTiming': 'Нельзя сдавать карты борда, пока торги ещё не завершены.',
