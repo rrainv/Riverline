@@ -256,9 +256,9 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                           }
                         }}
                         placeholder={loc(
-                          'Tell the hand, then Enter: btn raises 2.5, bb calls',
-                          'Опишите раздачу и Enter: btn рейз 2.5, bb колл',
-                          'ספר את היד ואז Enter: btn מעלה 2.5, bb משווה',
+                          'Tell the hand: I have AsKd, co raises 2.5, I call',
+                          'Опишите раздачу: у меня AsKd, co рейз 2.5, я колл',
+                          'ספר את היד: יש לי AsKd, co מעלה 2.5, אני משווה',
                         )}
                         aria-label={loc(
                           'Fast shorthand quick entry',
