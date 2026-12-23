@@ -11,6 +11,7 @@ import {
   type PokerState,
 } from '../../engine-api';
 import {
+  plainWordsToShorthand,
   tokenizeActionShorthandLine,
 } from '../shorthand';
 import {
@@ -941,7 +942,7 @@ export function createHandRecorderStore(
   }
 
   function setShorthandTokens(tokens: readonly string[]): void {
-    shorthandTokensSignal.value = [...tokens];
+    shorthandTokensSignal.value = plainWordsToShorthand(tokens);
     shorthandErrorSignal.value = null;
     shorthandErrorDetailSignal.value = null;
   }

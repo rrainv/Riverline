@@ -344,4 +344,13 @@ describe('handRecorderStore', () => {
     expect(store.foldToSeatIdsSignal.value).toEqual(['seat-2']);
     engine.dispose();
   });
+
+  it('records a hand told in plain words', () => {
+    const store = createHandRecorderStore();
+    store.setShorthandDraft(
+      'btn raises to 2.5, bb calls. Flop: Qh7c2h bb checks, btn bets 4, bb calls, turn 5d, bb checks, btn checks',
+    );
+    expect(store.applyShorthandLine()).toBe(true);
+    expect(store.handSnapshotSignal.value.pokerState.board).toEqual(['Qh', '7c', '2h', '5d']);
+  });
 });

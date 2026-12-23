@@ -323,7 +323,9 @@ export function compileShorthandTokensToState(
     }
 
     if (parsed.kind === 'position') {
-      const target = cur.players.find((p) => p.position === parsed.position);
+      const target = cur.players.find((p) =>
+        parsed.position === 'hero' ? p.playerId === 'hero' : p.position === parsed.position,
+      );
       if (!target) {
         return { ok: false, failedToken: tok, message: tok, errorKind: 'out_of_turn', actorPosition: parsed.position };
       }

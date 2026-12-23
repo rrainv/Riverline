@@ -19,3 +19,4 @@ export {
   type ParsedShorthandTokenError,
   type ParsedShorthandTokenResult,
 } from './parseActionLine';
+export { plainWordsToShorthand } from './plainWords';

@@ -253,9 +253,9 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                           }
                         }}
                         placeholder={loc(
-                          'Type shorthand & press Enter (e.g. f f r2.5 c / Qh7c2h)…',
-                          'Введите шортхенд и Enter (напр. f f r2.5 c / Qh7c2h)…',
-                          'הקלד קיצור ולחץ Enter (למשל f f r2.5 c / Qh7c2h)…',
+                          'Tell the hand, then Enter: btn raises 2.5, bb calls',
+                          'Опишите раздачу и Enter: btn рейз 2.5, bb колл',
+                          'ספר את היד ואז Enter: btn מעלה 2.5, bb משווה',
                         )}
                         aria-label={loc(
                           'Fast shorthand quick entry',

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { plainWordsToShorthand } from './plainWords';
 import {
   parseActionShorthandToken,
   tokenizeActionShorthandLine,
@@ -92,5 +93,41 @@ describe('parseActionLine shorthand grammar', () => {
       '/',
       'Kd',
     ]);
+  });
+});
+
+describe('a hand written in plain words', () => {
+  const read = (line: string) => tokenizeActionShorthandLine(line).join(' ');
+
+  it('reads English, Russian and Hebrew sentences as the same shorthand', () => {
+    const want = 'btn r2.5 bb c / Qh7c2h bb x btn b4 bb f';
+    expect(read('btn raises to 2.5, bb calls. Flop: Qh7c2h bb checks, btn bets 4, bb folds.')).toBe(want);
+    expect(read('btn рейз до 2,5, bb колл. Флоп: Qh7c2h bb чек, btn ставит 4, bb фолд')).toBe(want);
+    expect(read('btn מעלה ל-2.5, bb משווה. פלופ: Qh7c2h bb צ׳ק, btn מהמר 4, bb פולד')).toBe(want);
+  });
+
+  it('tells the unit bb from the big blind', () => {
+    expect(read('btn raises 2.5 bb bb calls')).toBe('btn r2.5 bb c');
+    expect(read('btn raises 2.5bb bb calls')).toBe('btn r2.5 bb c');
+    expect(read('btn raises 2.5 bb calls')).toBe('btn r2.5 bb c');
+    expect(read('btn raises 3 bb, sb folds')).toBe('btn r3 sb f');
+  });
+
+  it('knows raises by name, all-in in two words, and who hero is', () => {
+    expect(read('co opens 2.5, hero 3bets to 8, co goes all in, hero calls')).toBe('co r2.5 hero r8 co allin hero c');
+  });
+
+  it('reads its own output back unchanged, as the word boxes do on every word', () => {
+    let tokens: readonly string[] = [];
+    for (const word of 'btn raises to 2.5 bb bb calls flop Qh7c2h bb checks'.split(' ')) {
+      tokens = plainWordsToShorthand([...tokens, word]);
+    }
+    expect(tokens.join(' ')).toBe('btn r2.5 bb c / Qh7c2h bb x');
+  });
+
+  it('leaves the short codes and anything it does not know as typed', () => {
+    expect(read('f f r2.5 r~8 f f c / Qh7c2h')).toBe('f f r2.5 r~8 f f c / Qh7c2h');
+    expect(read('btn r12 sb f bb c / Qh 7c 2h')).toBe('btn r12 sb f bb c / Qh 7c 2h');
+    expect(read('btn raises bb dances')).toBe('btn raises bb dances');
   });
 });

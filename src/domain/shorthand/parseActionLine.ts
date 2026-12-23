@@ -1,4 +1,5 @@
 import type { MessageKey } from '../../i18n/types';
+import { plainWordsToShorthand } from './plainWords';
 
 /**
  * Single action-line shorthand parser & validator shared by Hand Recorder (`TokenInput`)
@@ -92,6 +93,10 @@ export function parseActionShorthandToken(rawToken: string): ParsedShorthandToke
   const posCanonical = POSITION_CANONICAL[lower];
   if (posCanonical) {
     return { ok: true, kind: 'position', position: posCanonical, canonical: posCanonical };
+  }
+  // The compiler knows which seat is hero's.
+  if (lower === 'hero') {
+    return { ok: true, kind: 'position', position: 'hero', canonical: 'hero' };
   }
   if (lower === 'f' || lower === 'fold') {
     return { ok: true, kind: 'fold', canonical: 'f' };
@@ -188,9 +193,5 @@ export function validateActionShorthandToken(rawToken: string): {
 }
 
 export function tokenizeActionShorthandLine(rawLine: string): readonly string[] {
-  return rawLine
-    .replace(/\//g, ' / ')
-    .split(/\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  return plainWordsToShorthand(rawLine.replace(/\//g, ' / ').split(/\s+/));
 }
