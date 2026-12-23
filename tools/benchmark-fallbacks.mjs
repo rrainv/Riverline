@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { rawTextPlugin } from './raw-text-plugin.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const write = process.argv.includes('--write');
@@ -25,6 +26,7 @@ try {
       loader: 'ts',
     },
     bundle: true,
+    plugins: [rawTextPlugin],
     format: 'esm',
     platform: 'node',
     outfile: bundle,

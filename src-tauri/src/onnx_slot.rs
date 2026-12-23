@@ -743,7 +743,7 @@ mod tests {
     /// solver can use, this fails before a release is built.
     #[test]
     fn shipped_model_has_a_valid_manifest_for_the_golden_v2_flop() {
-        let onnx = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/models/C3_split_1024x3_int8.onnx");
+        let onnx = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/models/C4_split_1024x3_int8.onnx");
         assert!(onnx.is_file(), "shipped model missing: {}", onnx.display());
         assert!(onnx.with_extension("pass.onnx").is_file(), "the shipped model needs both of its parts");
         let meta = read_sidecar_metadata(&onnx).unwrap().expect("shipped model has a manifest");

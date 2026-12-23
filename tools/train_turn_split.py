@@ -14,6 +14,7 @@ spend its training on learning which hand beats which.
 
 Trained by distillation: a trained teacher labels fresh range and stack combinations on the GPU, so
 the solved shards only supply boards, pots, rake and seed ranges. `--val` is scored against exact labels.
+`--exact` adds solved situations with their own values to every step: the questions flop solves really ask.
 
     python tools/train_turn_split.py --teacher T.pt --train "in/*.rtsd" --val val.rtsd --out split.pt
 """
@@ -318,6 +319,31 @@ class GpuSpots:
         return oh, unb, x, out[0], out[1], self.places[self.kind[idx]].float()
 
 
+class ExactRows:
+    """Solved situations held on the GPU, each with the values the solver found."""
+
+    def __init__(self, paths, device):
+        ds = TurnShardDataset(paths, augment_g=True)
+        rows = torch.utils.data.DataLoader(ds, batch_size=512, num_workers=min(8, os.cpu_count() or 1))
+        cols = [[] for _ in range(7)]
+        for row in rows:
+            x, o, i, yo, yi, _, known = row
+            top = [r.amax(1, keepdim=True).clamp_min(1e-9) for r in (o, i)]
+            keep = (x[:, 2 * NUM_COMBOS :], (o / top[0]).half(), (i / top[1]).half(), yo, yi, known.bool(), x[:, 2 * NUM_COMBOS : SCALAR_OFF].topk(4, 1).indices.sort(1).values)
+            for c, v in zip(cols, keep):
+                c.append(v.to(device))
+        self.tail, self.oop, self.ip, self.yo, self.yi, self.known, boards = (torch.cat(c) for c in cols)
+        kinds, self.kind = boards.unique(dim=0, return_inverse=True)
+        self.places = torch.cat([river_places(k).half() for k in kinds.split(32)])
+        self.n, self.dev = len(ds), device
+
+    def batch(self, rows: int, gen):
+        k = torch.randint(0, self.n, (rows,), generator=gen, device=self.dev)
+        o, i = (r / r.sum(1, keepdim=True).clamp_min(1e-9) for r in (self.oop[k].float(), self.ip[k].float()))
+        tail = self.tail[k]
+        return tail[:, :52], torch.cat([o, i, tail], 1), o, i, self.yo[k], self.yi[k], self.known[k].float(), self.places[self.kind[k]].float()
+
+
 def make_strength(teacher, device):
     """A rough 0 to 1 order of hands on a board, read from the teacher at shallow stacks against a flat range."""
 
@@ -356,6 +382,10 @@ def main() -> int:
     ap.add_argument("--teacher", required=True)
     ap.add_argument("--train", nargs="+", required=True)
     ap.add_argument("--val", nargs="+", required=True)
+    ap.add_argument("--val2", nargs="+", default=None, help="A second exact set, scored apart")
+    ap.add_argument("--exact", nargs="+", default=None, help="Solved shards whose own values are trained on")
+    ap.add_argument("--exact-rows", type=int, default=192, help="Of those, how many in each step")
+    ap.add_argument("--init", default=None, help="Start from this split checkpoint; its sizes win")
     ap.add_argument("--app-ranges", default=None, help=".npz with `oop` and `ip` [M,1326]: half of every batch uses them")
     ap.add_argument("--steps", type=int, default=60000)
     ap.add_argument("--minutes", type=float, default=0, help="Fit the schedule into this much time instead of --steps")
@@ -386,10 +416,19 @@ def main() -> int:
     expand = lambda pats: sorted(p for q in pats for p in (glob.glob(q) or [q]))
     spots = GpuSpots(expand(a.train), device, a.app_ranges)
     val = TurnShardDataset(expand(a.val), augment_g=False)
-    model = TurnSplitNet(a.enc_width, a.rounds, a.keys, a.ctx_width, a.ctx_blocks).to(device)
+    val2 = TurnShardDataset(expand(a.val2), augment_g=False) if a.val2 else None
+    solved = ExactRows(expand(a.exact), device) if a.exact else None
+    start = torch.load(a.init, map_location=device, weights_only=True) if a.init else None
+    model = (TurnSplitNet(**start["split"]) if start else TurnSplitNet(a.enc_width, a.rounds, a.keys, a.ctx_width, a.ctx_blocks)).to(device)
+    if start:
+        model.load_state_dict(start["state_dict"], strict=False)
+        print("starts at", score_exact(model.eval(), val, device), score_exact(model, val2, device) if val2 else "", flush=True)
+        model.train()
     ema = {k: v.detach().clone() for k, v in model.state_dict().items()}
     print(f"split net {model.cfg}: {sum(p.numel() for p in model.parameters()):,} params | {spots.n:,} seed spots, SPR {spots.spr}", flush=True)
-    print("teacher against exact labels:", score_exact(teacher, val, device), flush=True)
+    print("teacher against exact labels:", score_exact(teacher, val, device), score_exact(teacher, val2, device) if val2 else "", flush=True)
+    if solved:
+        print(f"{solved.n:,} solved situations on {len(solved.places):,} boards", flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-3, betas=(0.9, 0.98))
     gen = torch.Generator(device=device).manual_seed(a.seed)
     held = torch.Generator(device=device).manual_seed(987)
@@ -440,6 +479,11 @@ def main() -> int:
         inv = x[:, :, SCALAR_OFF + 1].flatten(0, 1)[:, None].sqrt()
         loss = compute_loss(po, pi, o.flatten(0, 1), i.flatten(0, 1), to, ti, ub, inv_scale=inv, uniform_weight=a.uniform_weight)
         loss = loss + 0.1 * F.huber_loss(rk, tr, delta=0.15)
+        if solved:
+            soh, sx, so, si, yo, yi, known, spl = solved.batch(a.exact_rows, gen)
+            with amp():
+                qo, qi = model.forward_grouped(soh, sx[:, None], so[:, None], si[:, None], spl)[:2]
+            loss = loss + compute_loss(qo, qi, so, si, yo, yi, known, inv_scale=sx[:, SCALAR_OFF + 1 : SCALAR_OFF + 2].sqrt(), uniform_weight=a.uniform_weight)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -456,18 +500,20 @@ def main() -> int:
             model.load_state_dict(ema)
             model.eval()
             ev = score_exact(model, val, device)
+            ev2 = score_exact(model, val2, device) if val2 else None
             vt, by_depth = against_teacher()
             model.load_state_dict(live)
             vt_live = against_teacher()[0]
             rate = step * a.boards * a.per_board / (time.time() - t0)
             print(
                 f"step {step} {share * 100:.0f}% {(time.time() - t0) / 60:.1f}min {rate:.0f} rows/s loss {run / max(1, a.eval_every // 50):.5f} "
-                f"| exact labels {ev['mean']:.3f}% (worst tenth {ev['worst10']:.3f}%) | against teacher {vt:.3f}% (live weights {vt_live:.3f}%), by stack depth 0/1/4/10+ pots: {by_depth}",
+                f"| exact labels {ev['mean']:.3f}% (worst tenth {ev['worst10']:.3f}%){' | second set %.3f%% (%.3f%%)' % (ev2['mean'], ev2['worst10']) if ev2 else ''} | against teacher {vt:.3f}% (live weights {vt_live:.3f}%), by stack depth 0/1/4/10+ pots: {by_depth}",
                 flush=True,
             )
             run = 0.0
-            if ev["mean"] < best or share >= 1.0:
-                best = min(best, ev["mean"])
+            score = ev["mean"] + (ev2["mean"] if ev2 else 0.0)
+            if score < best or share >= 1.0:
+                best = min(best, score)
                 torch.save({"split": model.cfg, "state_dict": ema, "step": step, "exact": ev, "vs_teacher": vt}, a.out)
             model.train()
 

@@ -3,12 +3,13 @@
 //!   cargo run --release --manifest-path crates/riverline-solver/Cargo.toml --example preflop_solve -- \
 //!     --players 6 --stack 100 --iters 300
 
+use riverline_solver::pot_share::PotShare;
 use riverline_solver::preflop::{count_nodes, solve_preflop, PreflopConfig};
 use std::time::Instant;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let mut cfg = PreflopConfig { eqr_ip: 1.06, eqr_oop: 0.88, ..PreflopConfig::default() };
+    let mut cfg = PreflopConfig { share: Some(PotShare::measured()), ..PreflopConfig::default() };
     let mut nodes_only = false;
     let mut histories: Vec<String> = Vec::new();
     let mut i = 1;
@@ -19,7 +20,9 @@ fn main() {
             "--iters" => { i += 1; cfg.iterations = args[i].parse().unwrap(); }
             "--rake" => { i += 1; cfg.rake_pct = args[i].parse().unwrap(); cfg.rake_cap_bb = 3.0; }
             "--nodes-only" => { nodes_only = true; }
-            "--spread" => { i += 1; cfg.eqr_spread = args[i].parse().unwrap(); }
+            "--three-way" => { cfg.three_way = true; }
+            "--rake-cap" => { i += 1; cfg.rake_cap_bb = args[i].parse().unwrap(); }
+            "--equity-only" => { cfg.share = None; }
             "--history" => { i += 1; histories.push(args[i].clone()); }
             "--bb-ante" => { i += 1; cfg.bb_ante_bb = args[i].parse().unwrap(); }
             other => { eprintln!("unknown flag {other}"); std::process::exit(1); }
@@ -62,7 +65,7 @@ fn main() {
                     .actions
                     .iter()
                     .enumerate()
-                    .map(|(a, act)| format!("{act:?} {:.1}%", sol.action_pct(h, a).unwrap()))
+                    .map(|(a, act)| format!("{act:?} {:.1}%", sol.reached_action_pct(h, a).unwrap()))
                     .collect();
                 println!("seat {} at '{h}': {}", mix.player, line.join(" / "));
                 for class in ["AA", "KK", "AKs", "76s"] {

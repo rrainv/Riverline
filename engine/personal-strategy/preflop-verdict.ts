@@ -4,7 +4,7 @@ import {
   queryMultidimensionalPreflop,
   type MultidimensionalPreflopResult,
 } from './preflop-interpolator';
-import type { PreflopLadderFormat } from './preflop-ladder';
+import { LADDER_CALL_MARK, type PreflopLadderFormat } from './preflop-ladder';
 import type { PreflopHandActionMix, PreflopPoolStyle, PreflopSpotClass } from './preflop-pack';
 
 /** One recorded preflop action, in order. Blinds are not actions. */
@@ -49,7 +49,7 @@ export interface PreflopVerdictReady {
   readonly handClass: string;
   readonly stackBb: number;
   readonly limpersCount: number;
-  /** Players who called an open before hero acted. The baseline ignores them. */
+  /** Players who called an open before hero acted, when the baseline had to leave them out. */
   readonly callersIgnored: number;
   readonly mix: PreflopHandActionMix;
   readonly played: PreflopVerdictAction3;
@@ -99,12 +99,14 @@ export interface PreflopSpotClassification {
   /** The opener when the actor was not the opener; null otherwise. */
   readonly openerPosition: string | null;
   readonly limpersCount: number;
-  /** Players who called an open before the actor acted. The baseline ignores them. */
-  readonly callersIgnored: number;
+  /** Players who called an open before the actor acted. */
+  readonly callers: number;
   readonly openSizeBb: number | null;
   readonly threeBetSizeBb: number | null;
   /** Positions of every raise before the decision, in order. */
   readonly raisers: readonly string[];
+  /** Raisers and the callers between them, in order, callers marked with `*`. */
+  readonly line: readonly string[];
 }
 
 /**
@@ -125,7 +127,7 @@ export function classifyPreflopSpot(
 
   let spotClass: PreflopSpotClass;
   let limpersCount = 0;
-  let callersIgnored = 0;
+  let callers = 0;
 
   if (raiseCount === 0) {
     limpersCount = before.filter((a) => a.type === 'call').length;
@@ -134,9 +136,8 @@ export function classifyPreflopSpot(
   } else if (raiseCount === 1) {
     spotClass = 'preflop_facing_open';
     const openIndex = actions.indexOf(raisesBefore[0]!);
-    callersIgnored = before.filter((a, i) => a.type === 'call' && i > openIndex).length;
+    callers = before.filter((a, i) => a.type === 'call' && i > openIndex).length;
   } else if (raiseCount === 2) {
-    if (!actorIsOpener) return { unsupported: 'cold_three_bet' };
     spotClass = 'preflop_facing_3bet';
   } else if (raiseCount === 3) {
     const actorThreeBet = raisesBefore[1]?.positionLabel === decision.positionLabel;
@@ -153,10 +154,14 @@ export function classifyPreflopSpot(
     position: decision.positionLabel,
     openerPosition: actorIsOpener ? null : openerPosition,
     limpersCount,
-    callersIgnored,
+    callers,
     openSizeBb: openMilli != null ? openMilli / 1000 : null,
     threeBetSizeBb: threeBetMilli != null ? threeBetMilli / 1000 : null,
     raisers: raisesBefore.map((a) => a.positionLabel),
+    line: before
+      .slice(raisesBefore[0] ? before.indexOf(raisesBefore[0]) : before.length)
+      .filter((a) => a.type === 'call' || isRaise(a.type))
+      .map((a) => (a.type === 'call' ? `${a.positionLabel}${LADDER_CALL_MARK}` : a.positionLabel)),
   };
 }
 
@@ -180,6 +185,7 @@ export function queryPreflopSpot(
     poolStyle,
     format,
     raisers: spot.raisers,
+    line: spot.line,
   });
 }
 
@@ -209,6 +215,7 @@ export function buildPreflopVerdict(input: PreflopVerdictInput): PreflopVerdict 
   );
   const sized = classifyPreflopSpot(actions, input.decisionIndex) as PreflopSpotClassification;
   const result = queryPreflopSpot(sized, input.seatCount, input.stackBb, input.poolStyle, input.format);
+  if (!result.available && spot.spotClass === 'preflop_facing_3bet') return { status: 'unsupported', reason: 'cold_three_bet' };
   const mix = result.frequencies[handClass];
   if (!result.available || !mix) return { status: 'unsupported', reason: 'bad_input' };
   // A spot solved with a sized raise must not answer an all-in: it would advise raising a jam.
@@ -229,7 +236,7 @@ export function buildPreflopVerdict(input: PreflopVerdictInput): PreflopVerdict 
     handClass,
     stackBb: input.stackBb,
     limpersCount: spot.limpersCount,
-    callersIgnored: spot.callersIgnored,
+    callersIgnored: result.countsCallers ? 0 : spot.callers,
     mix,
     played,
     playedBaselinePct,

@@ -21,7 +21,8 @@ import {
   type StudyRepository,
 } from '../storage';
 import { createSaveOnce } from '../storage/saveOnce';
-import { formatShorthandForDuel, nextId, toRecordedActions } from './trainingHelpers';
+import { nextId } from '../nextId';
+import { formatShorthandForDuel, toRecordedActions } from './trainingHelpers';
 
 export type SandboxStreetId = 'preflop' | 'flop' | 'turn' | 'river';
 
@@ -105,7 +106,7 @@ export interface SandboxActionRecord {
 export const SANDBOX_PRESETS: readonly SandboxPresetSpec[] = Object.freeze([
   {
     id: 'pagum-top-pair-dry',
-    label: 'Pagum 45bb · Top Pair Dry Flop',
+    label: '45 bb · Top pair, dry flop',
     heroCards: ['Ah', 'Ks'],
     villainCards: ['Kc', 'Jd'],
     boardFull: ['Kd', '7c', '2s', '4h', '9d'],

@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { getSharedHandRecorderStore } from '../../../domain/hand';
 import type { ReviewStore } from '../../../domain/review';
+import { tokenizeActionShorthandLine } from '../../../domain/shorthand';
 import { loc, t } from '../../../i18n';
 import { exportSpotSnapshotPng } from '../../kit/snapshot-card/exportSpotPng';
 import { Button } from '../../kit/button/Button';
@@ -259,6 +260,7 @@ export function WhatIfShareTab({ active, store, record, snap, pokerState, curren
                             hc: record.payload.heroCards,
                             pos: record.payload.heroPositionLabel,
                             st: record.payload.startingStackBb,
+                            seats: record.payload.seatCount,
                             n: record.payload.handNote ?? '',
                           };
                           const code = `RLH1:${btoa(unescape(encodeURIComponent(JSON.stringify(compact))))}`;
@@ -378,20 +380,28 @@ export function WhatIfShareTab({ active, store, record, snap, pokerState, curren
                               hc?: [string, string];
                               pos?: string;
                               st?: number;
+                              seats?: number;
                               n?: string;
                             };
                             if (parsed.line) {
                               const handStore = getSharedHandRecorderStore();
                               handStore.resetHand();
-                              if (parsed.hc && parsed.hc.length === 2) {
-                                handStore.setHeroCard(0, parsed.hc[0]);
-                                handStore.setHeroCard(1, parsed.hc[1]);
+                              const read = handStore.importParsedHand({
+                                tokens: tokenizeActionShorthandLine(parsed.line),
+                                ...(parsed.seats === 6 || parsed.seats === 8 ? { seatCount: parsed.seats } : {}),
+                                ...(typeof parsed.st === 'number' && parsed.st > 0 ? { startingStackBb: parsed.st } : {}),
+                                ...(typeof parsed.pos === 'string' ? { heroPositionLabel: parsed.pos } : {}),
+                                ...(parsed.hc?.length === 2 ? { heroCards: parsed.hc } : {}),
+                              });
+                              if (!read) {
+                                setHandCodeMsg(
+                                  loc('Invalid hand code', 'Неверный код раздачи', 'קוד יד לא תקין'),
+                                );
+                                return;
                               }
                               if (parsed.n) {
                                 handStore.setHandNote(parsed.n);
                               }
-                              handStore.setShorthandDraft(parsed.line);
-                              handStore.applyShorthandLine();
                               void handStore.saveCurrentHand().then((saved) => {
                                 if (saved) {
                                   void store.openSavedHand(saved);

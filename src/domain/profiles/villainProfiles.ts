@@ -133,16 +133,20 @@ export function exportCustomVillainProfiles(): readonly {
   readonly id: string;
   readonly name: string;
   readonly rangeText: string;
+  readonly tendencyNote?: string;
+  readonly nightPlayerName?: string;
 }[] {
   return customVillainProfilesSignal.value.map((p) => ({
     id: p.id,
     name: p.name,
     rangeText: p.rangeText,
+    ...(p.tendencyNote ? { tendencyNote: p.tendencyNote } : {}),
+    ...(p.nightPlayerName ? { nightPlayerName: p.nightPlayerName } : {}),
   }));
 }
 
 export function importCustomVillainProfiles(
-  incoming: readonly { readonly id: string; readonly name: string; readonly rangeText: string }[],
+  incoming: ReturnType<typeof exportCustomVillainProfiles>,
 ): void {
   if (!Array.isArray(incoming) || incoming.length === 0) return;
   const merged = [...customVillainProfilesSignal.value];
@@ -152,6 +156,12 @@ export function importCustomVillainProfiles(
     const cleanRange = raw.rangeText.trim();
     if (!cleanName || !cleanRange) continue;
     const existingIdx = merged.findIndex((p) => p.name.toLowerCase() === cleanName.toLowerCase());
+    // Notes already here survive a backup made before notes were part of it.
+    const here = existingIdx >= 0 ? merged[existingIdx] : undefined;
+    const note =
+      (typeof raw.tendencyNote === 'string' ? raw.tendencyNote.trim().slice(0, 120) : '') || here?.tendencyNote;
+    const night =
+      (typeof raw.nightPlayerName === 'string' ? raw.nightPlayerName.trim().slice(0, 32) : '') || here?.nightPlayerName;
     const entry: VillainProfile = {
       id:
         typeof raw.id === 'string' && raw.id.trim().length > 0
@@ -160,6 +170,8 @@ export function importCustomVillainProfiles(
       name: cleanName,
       rangeText: cleanRange,
       builtIn: false,
+      ...(note ? { tendencyNote: note } : {}),
+      ...(night ? { nightPlayerName: night } : {}),
     };
     if (existingIdx >= 0) {
       merged[existingIdx] = entry;

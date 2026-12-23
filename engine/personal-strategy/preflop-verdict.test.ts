@@ -79,20 +79,32 @@ describe('buildPreflopVerdict', () => {
     expect(v.limpersCount).toBe(2);
   });
 
-  it('notes callers it ignores when facing an open with callers behind the opener', () => {
+  it('counts the callers of an open, and says so when there are more than a solved spot holds', () => {
     const actions = [raise('UTG', 3), call('HJ'), call('CO'), raise('BTN', 12)];
     const v = buildPreflopVerdict({ actions, decisionIndex: 3, seatCount: 6, stackBb: 100, heroCards: ['Ac', 'Ad'] });
     expect(v.status).toBe('ready');
     if (v.status !== 'ready') return;
     expect(v.spotClass).toBe('preflop_facing_open');
-    expect(v.callersIgnored).toBe(2);
+    expect(v.callersIgnored).toBe(0);
+    const crowd = [raise('UTG', 2.5), call('HJ'), call('CO'), call('BTN'), f('SB'), call('BB')];
+    const bb = buildPreflopVerdict({ actions: crowd, decisionIndex: 5, seatCount: 6, stackBb: 100, heroCards: ['Tc', '9c'] });
+    expect(bb.status === 'ready' && bb.callersIgnored).toBe(3);
   });
 
-  it('refuses spots the anchors do not model instead of guessing', () => {
-    const coldThreeBet = [raise('UTG', 3), raise('HJ', 10), call('CO')];
+  it('answers a player who never opened and faces a 3-bet, and the caller caught by a squeeze', () => {
+    const cold = [raise('UTG', 2.5), raise('HJ', 7.5), f('CO')];
+    const v = buildPreflopVerdict({ actions: cold, decisionIndex: 2, seatCount: 6, stackBb: 100, heroCards: ['7h', '2d'] });
+    expect(v.status === 'ready' && v.mix.fold).toBeGreaterThan(0.95);
+    const squeezed = [f('UTG'), f('HJ'), raise('CO', 2.5), call('BTN'), f('SB'), raise('BB', 12.5), f('CO'), f('BTN')];
+    const caller = buildPreflopVerdict({ actions: squeezed, decisionIndex: 7, seatCount: 6, stackBb: 100, heroCards: ['7h', '2d'] });
+    expect(caller.status === 'ready' && caller.mix.fold).toBeGreaterThan(0.9);
+  });
+
+  it('refuses spots nothing models instead of guessing', () => {
+    const coldFourBet = [raise('UTG', 2.5), raise('HJ', 7.5), raise('CO', 16.5), f('BTN')];
     expect(
-      buildPreflopVerdict({ actions: coldThreeBet, decisionIndex: 2, seatCount: 6, stackBb: 100, heroCards: ['Jh', 'Jd'] }),
-    ).toEqual({ status: 'unsupported', reason: 'cold_three_bet' });
+      buildPreflopVerdict({ actions: coldFourBet, decisionIndex: 3, seatCount: 6, stackBb: 100, heroCards: ['Jh', 'Jd'] }),
+    ).toEqual({ status: 'unsupported', reason: 'cold_four_bet' });
     expect(
       buildPreflopVerdict({ actions: [f('UTG')], decisionIndex: 5, seatCount: 6, stackBb: 100, heroCards: ['Jh', 'Jd'] }),
     ).toEqual({ status: 'unsupported', reason: 'bad_input' });

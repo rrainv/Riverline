@@ -59,15 +59,16 @@ describe('PreflopBaselineSection', () => {
       actions: [
         { positionLabel: 'UTG', type: 'raise', amountToMilliBb: 3000 },
         { positionLabel: 'HJ', type: 'raise', amountToMilliBb: 10000 },
-        { positionLabel: 'CO', type: 'call' },
+        { positionLabel: 'CO', type: 'raise', amountToMilliBb: 24000 },
+        { positionLabel: 'BTN', type: 'call' },
       ],
-      decisionIndex: 2,
+      decisionIndex: 3,
       seatCount: 6,
       stackBb: 100,
       heroCards: ['Jh', 'Jd'],
     });
     render(<PreflopBaselineSection verdict={verdict} />, host);
-    expect(host.textContent).toContain('No baseline for facing a 3-bet without having opened');
+    expect(host.textContent).toContain('No baseline for facing a 4-bet without having 3-bet. The price and equity facts still apply');
     expect(host.textContent).toContain('price and equity facts still apply');
   });
 

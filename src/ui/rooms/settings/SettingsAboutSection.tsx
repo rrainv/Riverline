@@ -19,6 +19,7 @@ import {
   openWelcomeSetup,
 } from '../../../domain/onboarding/onboardingPrefs';
 import styles from '../SettingsRoom.module.css';
+import thirdParty from './thirdParty.json';
 
 interface LicenceRow {
   readonly pkg: string;
@@ -28,66 +29,8 @@ interface LicenceRow {
 }
 
 const THIRD_PARTY_LICENCES: readonly LicenceRow[] = [
-  {
-    pkg: 'preact',
-    version: '10.29.8',
-    purpose: 'UI component runtime',
-    licence: 'MIT',
-  },
-  {
-    pkg: '@preact/signals',
-    version: '2.11.4',
-    purpose: 'Reactive signal state (with @preact/signals-core@1.14.5)',
-    licence: 'MIT',
-  },
-  {
-    pkg: '@fontsource-variable/inter',
-    version: '5.3.0',
-    purpose: 'Local Inter variable font files',
-    licence: 'OFL-1.1',
-  },
-  {
-    pkg: '@fontsource-variable/rubik',
-    version: '5.3.0',
-    purpose: 'Local Rubik variable font files',
-    licence: 'OFL-1.1',
-  },
-  {
-    pkg: 'vite',
-    version: '6.4.6',
-    purpose: 'Build tool and dev/preview server',
-    licence: 'MIT',
-  },
-  {
-    pkg: '@preact/preset-vite',
-    version: '2.10.6',
-    purpose: 'Preact JSX transform for Vite',
-    licence: 'MIT',
-  },
-  {
-    pkg: 'typescript',
-    version: '5.9.3',
-    purpose: 'Strict TypeScript type checker',
-    licence: 'Apache-2.0',
-  },
-  {
-    pkg: 'vitest',
-    version: '3.2.7',
-    purpose: 'Unit and behaviour test runner',
-    licence: 'MIT',
-  },
-  {
-    pkg: 'jsdom',
-    version: '26.1.0',
-    purpose: 'DOM, localStorage, and History/URL environment for Vitest',
-    licence: 'MIT',
-  },
-  {
-    pkg: 'playwright',
-    version: '1.65.1',
-    purpose: 'Headless Chromium runner for layout and theme audits',
-    licence: 'Apache-2.0',
-  },
+  // Written by `npm run licences`, from what is installed.
+  ...thirdParty,
   {
     pkg: 'Kenney Casino Audio (kenney.nl/assets/casino-audio)',
     version: '1.1',

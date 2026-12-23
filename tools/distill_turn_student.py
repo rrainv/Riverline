@@ -238,7 +238,7 @@ def main() -> int:
         t0 = time.time()
         student.train()
         loss_sum, batches = 0.0, 0
-        for x, oop_r, ip_r, oop_y, ip_y, unb in loader:
+        for x, oop_r, ip_r, oop_y, ip_y, unb, _ in loader:
             x, oop_r, ip_r = x.to(device), oop_r.to(device), ip_r.to(device)
             oop_y, ip_y, unb = oop_y.to(device), ip_y.to(device), unb.to(device)
             xs, os_, is_, ys_o, ys_i, us = [x], [oop_r], [ip_r], [oop_y], [ip_y], [unb]

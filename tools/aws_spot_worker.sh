@@ -31,6 +31,17 @@ ITERS="${ITERS:-150}"
 TARGET_EXPL="${TARGET_EXPL:-0.35}"
 BRANCH="${BRANCH:-main}"
 AUTO_SHUTDOWN="${AUTO_SHUTDOWN:-1}"
+# Hard stop: the machine switches itself off after this long, whatever happened.
+MAX_HOURS="${MAX_HOURS:-12}"
+# Extra datagen flags, for example "--paired-flops".
+DATAGEN_ARGS="${DATAGEN_ARGS:-}"
+# Situations to solve (`leaf_questions`, gzip), an object in the bucket: this machine solves SPOTS of them from FIRST_SPOT on.
+SPOTS_OBJECT="${SPOTS_OBJECT:-}"
+FIRST_SPOT="${FIRST_SPOT:-0}"
+# MODE=ladder solves the preflop tables instead (one tree per core).
+LADDER_ARGS="${LADDER_ARGS:-}"
+# MODE=gate scores flop strategies exactly. GATE_OBJECT is a .tgz of <network>/student_flop<n>.txt; the scores go to gate.txt.
+GATE_OBJECT="${GATE_OBJECT:-}"
 
 WORK_DIR="/opt/riverline"
 DATA_DIR="/opt/riverline_data/${NODE_ID}"
@@ -39,6 +50,7 @@ LOG_FILE="${DATA_DIR}/worker.log"
 mkdir -p "${DATA_DIR}"
 exec > >(tee -a "${LOG_FILE}") 2>&1
 
+if [ "${AUTO_SHUTDOWN}" = "1" ]; then sudo shutdown -h "+$((MAX_HOURS * 60))" || true; fi
 echo "=== Riverline Wave 2 Spot Worker ==="
 echo "Date:        $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 echo "Mode:        ${MODE}"
@@ -85,7 +97,7 @@ fi
 cd "${WORK_DIR}"
 echo "Git commit: $(git rev-parse --short HEAD)"
 export RUSTFLAGS="-C target-cpu=native"
-cargo build --release --manifest-path crates/riverline-solver/Cargo.toml --example datagen
+cargo build --release --manifest-path crates/riverline-solver/Cargo.toml --example datagen --example preflop_ladder --example golden_flop
 BIN="${WORK_DIR}/crates/riverline-solver/target/release/examples/datagen"
 
 # 3. Pull any already-completed shards from S3 so interrupted Spot runs resume seamlessly
@@ -93,6 +105,13 @@ aws s3 sync "s3://${S3_BUCKET}/golden_v2/${NODE_ID}/" "${DATA_DIR}/" --exclude "
 
 STOP_FILE="${DATA_DIR}/STOP"
 rm -f "${STOP_FILE}"
+
+if [ -n "${SPOTS_OBJECT}" ]; then
+  # Cut this machine's share out, so several can work on one file.
+  aws s3 cp --quiet "s3://${S3_BUCKET}/${SPOTS_OBJECT}" - | gunzip | tail -c +"$((FIRST_SPOT * 2664 + 1))" | head -c "$((SPOTS * 2664))" > /opt/riverline_data/spots.bin || true
+  test "$(stat -c %s /opt/riverline_data/spots.bin)" -eq "$((SPOTS * 2664))"
+  DATAGEN_ARGS="${DATAGEN_ARGS} --spots-file /opt/riverline_data/spots.bin"
+fi
 
 # 4. Background S3 uploader + EC2 Spot 2-minute interruption watcher
 sync_to_s3() {
@@ -140,7 +159,21 @@ trap cleanup EXIT
 
 # 5. Execute datagen
 T_START="$(date +%s)"
-if [ "${MODE}" = "bakeoff" ]; then
+if [ "${MODE}" = "ladder" ]; then
+  echo "=== Solving the preflop tables ==="
+  # shellcheck disable=SC2086
+  "${WORK_DIR}/crates/riverline-solver/target/release/examples/preflop_ladder" \
+    --out "${DATA_DIR}/preflop-ladder-v2.json" --cache-dir "${DATA_DIR}/cache" --threads "$(nproc)" ${LADDER_ARGS}
+elif [ "${MODE}" = "gate" ]; then
+  echo "=== Scoring flop strategies ==="
+  mkdir -p /opt/riverline_data/gate && cd /opt/riverline_data/gate
+  aws s3 cp --quiet "s3://${S3_BUCKET}/${GATE_OBJECT}" - | tar xz
+  export GOLDEN="${WORK_DIR}/crates/riverline-solver/target/release/examples/golden_flop" OUT="${DATA_DIR}/gate.txt"
+  # shellcheck disable=SC2016
+  ls -- */student_flop*.txt | xargs -P "$(($(nproc) / 8))" -I F bash -c '
+    n="${1##*flop}"; echo "$1 $("${GOLDEN}" --flop "${n%.txt}" --iters 80 --threads 8 --skip-baselines \
+      --abstraction golden_v2 --out-dir "/tmp/${1%%/*}" --lock-strategy "$1" 2>&1 | grep NEURAL)" >> "${OUT}"' _ F
+elif [ "${MODE}" = "bakeoff" ]; then
   BAKE_SPOTS="${BAKE_SPOTS:-2000}"
   echo "=== Running BAKEOFF (${BAKE_SPOTS} golden_v2 spots) ==="
   "${BIN}" \
@@ -157,7 +190,8 @@ if [ "${MODE}" = "bakeoff" ]; then
     --stop-file "${STOP_FILE}" \
     --threads "$(nproc)"
 else
-  echo "=== Running BURST (${SPOTS} golden_v2 spots, shard=${SHARD_SIZE}) ==="
+  echo "=== Running BURST (${SPOTS} golden_v2 spots, shard=${SHARD_SIZE}) ${DATAGEN_ARGS} ==="
+  # shellcheck disable=SC2086
   "${BIN}" \
     --out "${DATA_DIR}/turn_v2_${NODE_ID}.rtsd" \
     --spots "${SPOTS}" \
@@ -171,6 +205,7 @@ else
     --seed-offset "${SEED_OFFSET}" \
     --sampler "${SAMPLER}" \
     --stop-file "${STOP_FILE}" \
+    ${DATAGEN_ARGS} \
     --threads "$(nproc)"
 fi
 T_END="$(date +%s)"

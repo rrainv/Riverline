@@ -3,10 +3,12 @@
 
 pub mod eval;
 pub mod flop;
+pub mod pot_share;
 pub mod preflop;
 pub mod pushfold;
 pub mod river;
 pub mod runouts;
+pub mod threeway;
 pub mod turn;
 
 use river::{RiverNodeFlat, RiverSolverCore};

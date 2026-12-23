@@ -1,6 +1,6 @@
 {
   "name": "riverline",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "sideEffects": [
     "**/*.css",
@@ -19,6 +19,7 @@
     "golden": "node tools/verify-golden.mjs",
     "benchmark:solver": "node tools/benchmark-solver.mjs",
     "release:promote": "node tools/release-promote.mjs",
+    "licences": "node tools/licences.mjs",
     "check:raw": "node tools/check-no-raw-values.mjs",
     "check:copy": "node tools/check-copy.mjs",
     "audit:layout": "node tools/audit-layout.mjs",

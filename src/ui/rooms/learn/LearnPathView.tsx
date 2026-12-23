@@ -4,7 +4,7 @@ import { LEARN_CONCEPT_IDS, type LearnConceptId, type LearnTrainerMode } from '.
 import type { LearnConceptStatus, LearnStore } from '../../../domain/learn';
 import {
   EQUITY_INTUITION_BUCKETS,
-  EQUITY_INTUITION_SPOTS,
+  equityIntuitionSpots,
 } from '../../../domain/learn/equityIntuitionSpots';
 import {
   getFoundationBridge,
@@ -287,7 +287,7 @@ export function LearnPathView({
   const [equitySpotIdx, setEquitySpotIdx] = useState(0);
   const [equityChosenBucket, setEquityChosenBucket] = useState<number | null>(null);
   const [equityResults, setEquityResults] = useState<(boolean | null)[]>(() =>
-    Array.from({ length: EQUITY_INTUITION_SPOTS.length }, () => null),
+    Array.from({ length: equityIntuitionSpots().length }, () => null),
   );
   const [equitySessionCorrect, setEquitySessionCorrect] = useState(0);
   const [equitySessionTotal, setEquitySessionTotal] = useState(0);
@@ -299,7 +299,7 @@ export function LearnPathView({
   const recordSummary = store.trainerRecordSummarySignal.value;
 
   const equitySpot =
-    EQUITY_INTUITION_SPOTS[equitySpotIdx % EQUITY_INTUITION_SPOTS.length]!;
+    equityIntuitionSpots()[equitySpotIdx % equityIntuitionSpots().length]!;
 
   const tickets: OptionTicketItem[] = equityGuessActive
     ? EQUITY_INTUITION_BUCKETS.map((bucket) => {
@@ -401,7 +401,7 @@ export function LearnPathView({
   })();
 
   const isLastSpot = equityGuessActive
-    ? equitySpotIdx >= EQUITY_INTUITION_SPOTS.length - 1
+    ? equitySpotIdx >= equityIntuitionSpots().length - 1
     : trainerRound.spotIndex >= trainerRound.totalSpots - 1;
   const activeUiMode: LearnTrainerMode | 'equity_guess' = equityGuessActive
     ? 'equity_guess'
@@ -1121,12 +1121,12 @@ export function LearnPathView({
                             variant="secondary"
                             onClick={() => {
                               if (equityGuessActive) {
-                                const nextIdx = (equitySpotIdx + 1) % EQUITY_INTUITION_SPOTS.length;
+                                const nextIdx = (equitySpotIdx + 1) % equityIntuitionSpots().length;
                                 setEquitySpotIdx(nextIdx);
                                 setEquityChosenBucket(null);
                                 if (nextIdx === 0) {
                                   setEquityResults(
-                                    Array.from({ length: EQUITY_INTUITION_SPOTS.length }, () => null),
+                                    Array.from({ length: equityIntuitionSpots().length }, () => null),
                                   );
                                 }
                               } else {

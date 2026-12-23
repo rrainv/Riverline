@@ -168,11 +168,11 @@ import {
   computeCallCommitBb,
   formatShorthandForDuel,
   must,
-  nextId,
   roundTenth,
   seededShuffleDeck,
   toRecordedActions,
 } from './trainingHelpers';
+import { nextId } from '../nextId';
 export function createTrainingStore(options: TrainingStoreOptions = {}): TrainingStore {
   const engine = options.engine ?? getSharedEngineClient();
   const repository = options.repository ?? getDefaultStudyRepository();
@@ -631,6 +631,7 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
       shorthandLine: formatShorthandForDuel(finalState),
       savedKind: 'completed_hand',
       tags: ['study'],
+      excludedFromObservedPlay: true,
     };
 
     const handSummary: DuelCompletedHandSummary = {
@@ -1704,15 +1705,13 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
     async saveDuelHandsToReview() {
       const live = duelStateSignal.value;
       if (!live || live.completedHands.length === 0) return 0;
-      let count = 0;
-      for (const h of live.completedHands) {
+      const already = live.savedToReviewCount ?? 0;
+      const count = live.completedHands.length;
+      // Counted before writing, so a second click cannot save the same hands again.
+      duelStateSignal.value = { ...live, savedToReviewCount: count };
+      for (const h of live.completedHands.slice(already)) {
         await repository.saveHand(h.savedPayload);
-        count += 1;
       }
-      duelStateSignal.value = {
-        ...duelStateSignal.value!,
-        savedToReviewCount: count,
-      };
       return count;
     },
 
@@ -1894,15 +1893,13 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
     async saveOrbitHandsToReview() {
       const live = orbitStateSignal.value;
       if (!live || live.completedHands.length === 0) return 0;
-      let count = 0;
-      for (const h of live.completedHands) {
+      const already = live.savedToReviewCount ?? 0;
+      const count = live.completedHands.length;
+      // Counted before writing, so a second click cannot save the same hands again.
+      orbitStateSignal.value = { ...live, savedToReviewCount: count };
+      for (const h of live.completedHands.slice(already)) {
         await repository.saveHand(h.savedPayload);
-        count += 1;
       }
-      orbitStateSignal.value = {
-        ...orbitStateSignal.value!,
-        savedToReviewCount: count,
-      };
       return count;
     },
 

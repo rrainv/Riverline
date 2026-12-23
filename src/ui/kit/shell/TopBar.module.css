@@ -526,3 +526,9 @@
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
+
+@media (max-height: 780px) {
+  .topBar {
+    height: 52px;
+  }
+}

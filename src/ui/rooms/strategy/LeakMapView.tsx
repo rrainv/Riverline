@@ -59,11 +59,11 @@ export function LeakMapView({ store, onDrillSpot }: LeakMapViewProps) {
 
   const columnFooters: HeatGridColumnFooter[] = leakMap.columnFooters.map((f) => ({
     id: f.position,
-    valueLabel: `${f.userOpenPct}%`,
-    fillPercent: Math.min(100, f.userOpenPct * 1.6),
+    valueLabel: f.userOpenPct === null ? '—' : `${f.userOpenPct}%`,
+    fillPercent: Math.min(100, (f.userOpenPct ?? 0) * 1.6),
     baselinePercent:
       f.baselineOpenPct !== null ? Math.min(100, f.baselineOpenPct * 1.6) : undefined,
-    sampleLabel: String(f.openCombos),
+    sampleLabel: f.userOpenPct === null ? '—' : String(f.openCombos),
   }));
 
   const sampleHandsCount = leakMap.columnFooters.reduce((sum, f) => sum + f.sampleHands, 0);

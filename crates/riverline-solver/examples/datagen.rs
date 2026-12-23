@@ -80,6 +80,57 @@ fn sample_turn_board(rng: &mut SplitMix64) -> [u8; 4] {
     [deck[0], deck[1], deck[2], deck[3]]
 }
 
+/// A random turn on a given flop, to measure or teach one kind of board.
+fn sample_turn_on_flop(rng: &mut SplitMix64, flop: [u8; 3]) -> [u8; 4] {
+    loop {
+        let turn = rng.next_usize(52) as u8;
+        if !flop.contains(&turn) {
+            return [flop[0], flop[1], flop[2], turn];
+        }
+    }
+}
+
+/// Situations written by `leaf_questions` (what real flop solves asked), one 2,664-byte record each.
+static SPOTS_FILE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+const QUESTION_BYTES: usize = 4 + 8 + 2 * 1326;
+
+/// Board, pot, stack and both ranges (one byte per hand, cube root scale) of one written situation.
+fn question(spot_idx: usize) -> Option<([u8; 4], f64, f64, &'static [u8], &'static [u8])> {
+    let all = SPOTS_FILE.get()?;
+    let q = &all[(spot_idx % (all.len() / QUESTION_BYTES)) * QUESTION_BYTES..][..QUESTION_BYTES];
+    let number = |at: usize| f64::from(f32::from_le_bytes(q[at..at + 4].try_into().unwrap()));
+    Some(([q[0], q[1], q[2], q[3]], number(4), number(8), &q[12..12 + 1326], &q[12 + 1326..]))
+}
+
+/// A flop with a pair (85%) or three of a kind (15%), any ranks. Random boards almost never show
+/// these, and the first networks were weakest on them.
+fn sample_paired_flop(rng: &mut SplitMix64) -> [u8; 3] {
+    let rank = rng.next_usize(13);
+    let skip = rng.next_usize(4);
+    let suited = |suit: usize| (rank * 4 + suit) as u8;
+    let mut same = (0..4).filter(|&s| s != skip).map(suited);
+    let three = [same.next().unwrap(), same.next().unwrap(), same.next().unwrap()];
+    if rng.next_usize(100) < 15 {
+        return three;
+    }
+    let drop = rng.next_usize(3);
+    let other = (rank + 1 + rng.next_usize(12)) % 13;
+    [three[(drop + 1) % 3], three[(drop + 2) % 3], (other * 4 + rng.next_usize(4)) as u8]
+}
+
+/// Parses a flop such as `4s4d2c` into card codes (`rank * 4 + suit`, suits `cdhs`).
+fn parse_flop(text: &str) -> [u8; 3] {
+    let chars: Vec<char> = text.chars().collect();
+    assert!(chars.len() == 6, "--flop needs three cards, for example 4s4d2c");
+    let flop: [u8; 3] = std::array::from_fn(|i| {
+        let rank = "23456789TJQKA".find(chars[i * 2]).expect("invalid rank in --flop");
+        let suit = "cdhs".find(chars[i * 2 + 1]).expect("invalid suit in --flop");
+        (rank * 4 + suit) as u8
+    });
+    assert!(flop[0] != flop[1] && flop[0] != flop[2] && flop[1] != flop[2], "--flop repeats a card");
+    flop
+}
+
 /// Suit permutations (`perm[old_suit] = new_suit`) that map the turn board onto itself.
 fn board_stabilizer(board: [u8; 4]) -> Vec<[u8; 4]> {
     let mut sorted_board = board;
@@ -324,6 +375,10 @@ struct GenCfg {
     sampler: u32,
     /// Print one line per solved spot (index, iterations, exploitability, seconds).
     trace: bool,
+    /// Every board starts with this flop; None samples all four cards.
+    flop: Option<[u8; 3]>,
+    /// Every flop has a pair or three of a kind (`sample_paired_flop`).
+    paired_flops: bool,
     /// Solve only combos either player holds, then label the rest by best response (E1).
     active_union: bool,
 }
@@ -380,7 +435,16 @@ fn solve_single_turn_spot(
     abstraction_id: u32,
 ) -> SpotRecord {
     let mut rng = SplitMix64::new(base_seed ^ ((spot_idx as u64).wrapping_mul(0x9e3779b97f4a7c15)));
-    let board = sample_turn_board(&mut rng);
+    let asked = question(spot_idx);
+    let board = match cfg.flop {
+        _ if asked.is_some() => asked.unwrap().0,
+        Some(flop) => sample_turn_on_flop(&mut rng, flop),
+        None if cfg.paired_flops => {
+            let flop = sample_paired_flop(&mut rng);
+            sample_turn_on_flop(&mut rng, flop)
+        }
+        None => sample_turn_board(&mut rng),
+    };
     let mut blocked = [false; 52];
     for &b in &board {
         blocked[b as usize] = true;
@@ -408,6 +472,15 @@ fn solve_single_turn_spot(
     let bucket = spot_idx % 10;
     let range_kind: u8 = if bucket < 5 { 0 } else if bucket < 8 { 1 } else { 2 };
     let (oop_prior, ip_prior) = match range_kind {
+        _ if asked.is_some() => {
+            let (_, _, _, oop, ip) = asked.unwrap();
+            let weights = |range: &[u8]| -> Vec<f64> {
+                let w: Vec<f64> = turn_idx1326.iter().map(|&h| (f64::from(range[h as usize]) / 255.0).powi(3)).collect();
+                let sum: f64 = w.iter().sum();
+                w.iter().map(|v| v / sum).collect()
+            };
+            (weights(oop), weights(ip))
+        }
         0 => match bucket {
             // OOP check-called flop (capped) vs IP c-bettor (polarized/uncapped)
             0 | 1 => (
@@ -445,6 +518,7 @@ fn solve_single_turn_spot(
     // Rake comes from a separate RNG stream (rake mode 0 reproduces the original rake-free data).
     let joint = if cfg.sampler >= 3 { sample_stack_and_pot(&mut rng, &cfg) } else { None };
     let (pot_bb, eff_stack_bb) = match joint {
+        _ if asked.is_some() => (asked.unwrap().1, asked.unwrap().2),
         Some(v) => v,
         None => {
             let pot_bb = (cfg.pot_min + rng.next_f64() * (cfg.pot_max - cfg.pot_min)).round();
@@ -713,6 +787,8 @@ fn main() {
     let mut sampler: u32 = 2;
     let mut stop_file: Option<String> = None;
     let mut trace = false;
+    let mut flop: Option<[u8; 3]> = None;
+    let mut paired_flops = false;
     let mut active_union = false;
 
     let mut i = 1;
@@ -741,6 +817,14 @@ fn main() {
             }
             "--stop-file" => { i += 1; stop_file = Some(args[i].clone()); }
             "--trace" => { trace = true; }
+            "--flop" => { i += 1; flop = Some(parse_flop(&args[i])); }
+            "--spots-file" => {
+                i += 1;
+                let bytes = std::fs::read(&args[i]).expect("read --spots-file");
+                assert!(!bytes.is_empty() && bytes.len() % QUESTION_BYTES == 0, "--spots-file has a broken length");
+                SPOTS_FILE.set(bytes).expect("--spots-file given twice");
+            }
+            "--paired-flops" => { paired_flops = true; }
             "--active-union" => { active_union = true; }
             "--rake" => {
                 i += 1;
@@ -785,7 +869,7 @@ fn main() {
         SOLVER_VERSION.store(3, Ordering::Relaxed);
     }
     let sv = solver_version();
-    let cfg = GenCfg { iters, target_expl, spr_min, spr_max, pot_min, pot_max, rake_mode, sampler, trace, active_union };
+    let cfg = GenCfg { iters, target_expl, spr_min, spr_max, pot_min, pot_max, rake_mode, sampler, trace, flop, paired_flops, active_union };
     let stop_requested = || stop_file.as_deref().is_some_and(|p| Path::new(p).exists());
 
     if let Some(parent) = Path::new(&out_path).parent() {

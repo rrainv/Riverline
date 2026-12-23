@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Checks `engine/personal-strategy/data/preflop-ladder-v1.json` and reports (1) coverage, (2) the worst solved-tree
+ * Checks `engine/personal-strategy/data/preflop-ladder-v2.json` and reports (1) coverage, (2) the worst solved-tree
  * exploitability, (3) how each hand class sums, and (4) how much accuracy interpolating between
  * neighbouring stack depths would lose, per spot kind. (4) answers "where do we need more anchors".
  *
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const file = process.argv.find((a) => a.endsWith('.json')) ?? path.join(ROOT, 'engine/personal-strategy/data/preflop-ladder-v1.json');
+const file = process.argv.find((a) => a.endsWith('.json')) ?? path.join(ROOT, 'engine/personal-strategy/data/preflop-ladder-v2.json');
 const strict = process.argv.includes('--check');
 const MAX_EXPLOITABILITY_BB = 0.01;
 
@@ -23,19 +23,24 @@ const combos = classes.map((c) => (c.length === 2 ? 6 : c.endsWith('s') ? 4 : 12
 const totalCombos = combos.reduce((a, b) => a + b, 0);
 const problems = [];
 
-function decode(spot) {
-  const bytes = Buffer.from(spot.freq, 'base64');
-  const na = spot.actions.length;
-  if (bytes.length !== na * 169) problems.push(`${spot.kind} ${spot.history}: ${bytes.length} bytes for ${na} actions`);
-  for (let h = 0; h < 169; h += 1) {
-    let sum = 0;
-    for (let a = 0; a < na; a += 1) sum += bytes[a * 169 + h];
-    if (sum !== 255) {
-      problems.push(`${spot.kind} ${spot.history} class ${classes[h]} sums to ${sum}`);
-      break;
+const STEPS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/** Fold, call and raise shares of every class, in 255ths, from the packed runs. */
+function decode(name, packed) {
+  const out = new Float64Array(3 * 169);
+  let h = 0;
+  for (let at = 0; at < packed.length; at += 3) {
+    const [run, fold, call] = [0, 1, 2].map((k) => STEPS.indexOf(packed[at + k]));
+    if (run < 0 || fold < 0 || call < 0 || fold + call > 63) {
+      problems.push(`${name}: unreadable run at ${at}`);
+      return out;
+    }
+    for (let k = 0; k <= run; k += 1, h += 1) {
+      [fold, call, 63 - fold - call].forEach((v, a) => { out[a * 169 + h] = (v * 255) / 63; });
     }
   }
-  return bytes;
+  if (h !== 169) problems.push(`${name}: ${h} classes`);
+  return out;
 }
 
 const byKey = new Map();
@@ -46,12 +51,11 @@ for (const cfg of data.configs) {
   if (cfg.exploitabilityBb > MAX_EXPLOITABILITY_BB) {
     problems.push(`tree ${cfg.tableSize}p ${cfg.format} ${cfg.stackBb}bb exploitability ${cfg.exploitabilityBb} bb/hand`);
   }
-  for (const spot of cfg.spots) {
+  for (const [name, packed] of Object.entries(cfg.spots)) {
     spotCount += 1;
-    const bytes = decode(spot);
-    const key = `${cfg.tableSize}|${cfg.format}|${spot.kind}|${spot.position}|${spot.raisers.join('>')}`;
+    const key = `${cfg.tableSize}|${cfg.format}|${name}`;
     if (!byKey.has(key)) byKey.set(key, []);
-    byKey.get(key).push({ stack: cfg.stackBb, actions: spot.actions, bytes });
+    byKey.get(key).push({ stack: cfg.stackBb, actions: ['f', 'c', 'r'], bytes: decode(key, packed) });
   }
 }
 

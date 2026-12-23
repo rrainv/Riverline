@@ -488,24 +488,7 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                                 for (const chunk of batchChunks) {
                                   const parsed = parseHandHistoryText(chunk);
                                   if (!parsed.ok) continue;
-                                  if (parsed.seatCount !== undefined) {
-                                    store.setSeatCount(parsed.seatCount);
-                                  }
-                                  const latestState = store.handSnapshotSignal.value.pokerState;
-                                  if (parsed.heroPositionLabel) {
-                                    const targetPos = parsed.heroPositionLabel.toUpperCase();
-                                    const matchSeat = latestState.players.find(
-                                      (p) => p.position.toUpperCase() === targetPos,
-                                    );
-                                    if (matchSeat) store.setHeroSeatIndex(matchSeat.seat);
-                                  }
-                                  if (parsed.heroCards) {
-                                    store.setHeroCard(0, parsed.heroCards[0]);
-                                    store.setHeroCard(1, parsed.heroCards[1]);
-                                  }
-                                  store.setShorthandTokens([...parsed.tokens]);
-                                  store.setShorthandDraft('');
-                                  if (store.applyShorthandLine()) {
+                                  if (store.importParsedHand(parsed)) {
                                     await store.saveCurrentHand();
                                     imported += 1;
                                   }
@@ -531,39 +514,7 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                             setPasteError(parsed.message);
                             return;
                           }
-                          if (parsed.seatCount !== undefined) {
-                            store.setSeatCount(parsed.seatCount);
-                          }
-                          const latestState = store.handSnapshotSignal.value.pokerState;
-                          if (parsed.heroPositionLabel) {
-                            const targetPos = parsed.heroPositionLabel.toUpperCase();
-                            const matchSeat = latestState.players.find(
-                              (p) => p.position.toUpperCase() === targetPos,
-                            );
-                            if (matchSeat) {
-                              store.setHeroSeatIndex(matchSeat.seat);
-                            }
-                          }
-                          if (parsed.heroCards) {
-                            store.setHeroCard(0, parsed.heroCards[0]);
-                            store.setHeroCard(1, parsed.heroCards[1]);
-                          }
-                          store.setShorthandTokens([...parsed.tokens]);
-                          store.setShorthandDraft('');
-                          if (store.applyShorthandLine()) {
-                            if (parsed.revealedCardsByPosition) {
-                              const postState = store.handSnapshotSignal.value.pokerState;
-                              for (const [pos, cards] of Object.entries(parsed.revealedCardsByPosition)) {
-                                const seatPlayer = postState.players.find(
-                                  (p) =>
-                                    p.position.toUpperCase() === pos.toUpperCase() &&
-                                    p.seat !== store.heroSeatIndexSignal.value,
-                                );
-                                if (seatPlayer) {
-                                  store.revealOpponentHoleCards(seatPlayer.playerId, cards);
-                                }
-                              }
-                            }
+                          if (store.importParsedHand(parsed)) {
                             setPasteOpen(false);
                             setPasteError(null);
                           }

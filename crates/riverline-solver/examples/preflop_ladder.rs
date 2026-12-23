@@ -2,11 +2,12 @@
 //! every tree to one JSON file. Deterministic: same code and arguments give the same bytes.
 //!
 //!   cargo run --release --manifest-path crates/riverline-solver/Cargo.toml --example preflop_ladder -- \
-//!     --out engine/personal-strategy/data/preflop-ladder-v1.json --sizes 2,3,6,8 --threads 6
+//!     --out engine/personal-strategy/data/preflop-ladder-v2.json --sizes 2,3,6,8 --threads 6
 //!
 //! Optional: `--formats cash,cash_norake,tourney_bba`, `--depths 10,20,40,100`, `--iters 300`.
 
-use riverline_solver::preflop::{solve_preflop, PreflopConfig, SpotExport};
+use riverline_solver::pot_share::PotShare;
+use riverline_solver::preflop::{solve_preflop, PreflopConfig, SpotExport, CALL_MARK};
 use riverline_solver::pushfold::{default_seat_labels, HAND_CLASS_LABELS};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -20,26 +21,37 @@ struct Job {
     stack: f64,
 }
 
-fn base64(bytes: &[u8]) -> String {
+/// A spot's mix as text: runs of equal hands, three characters each (run length minus one, fold share,
+/// call share, all in 64 steps). Every raise size and the jam count as one raise, the rest.
+fn pack_mix(s: &SpotExport) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
-        out.push(T[(n >> 18) as usize & 63] as char);
-        out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    let n = HAND_CLASS_LABELS.len();
+    let share = |h: usize, wanted: &[&str]| -> u32 {
+        (0..s.actions.len()).filter(|&a| wanted.contains(&s.actions[a].as_str())).map(|a| u32::from(s.freq_u8[a * n + h])).sum()
+    };
+    let steps = |v: u32| (v * 63 + 127) / 255;
+    let mixes: Vec<(u32, u32)> = (0..n)
+        .map(|h| {
+            let fold = steps(share(h, &["f"]));
+            (fold, steps(share(h, &["c", "x"])).min(63 - fold))
+        })
+        .collect();
+    let mut out = String::new();
+    let mut start = 0;
+    while start < n {
+        let mut end = start + 1;
+        while end < n && end - start < 64 && mixes[end] == mixes[start] {
+            end += 1;
+        }
+        for v in [(end - start - 1) as u32, mixes[start].0, mixes[start].1] {
+            out.push(T[v as usize] as char);
+        }
+        start = end;
     }
     out
 }
 
-/// How strongly the hand itself changes realization (`hand_realization`). Chosen so the big blind's
-/// defence is not absurdly wide; an assumption, not a measurement.
-const REALIZATION_SPREAD: f64 = 2.0;
-
-/// Sizes and realization by depth. The realization constants are the ones of the older tables
-/// (`preflop-eqr.ts`); they are replaced by the closed-loop calibration (design step 2.4).
+/// Sizes by depth.
 fn ladder_config(job: &Job, iterations: u32) -> PreflopConfig {
     let deep = job.stack >= 60.0;
     let mid = job.stack >= 30.0;
@@ -59,9 +71,8 @@ fn ladder_config(job: &Job, iterations: u32) -> PreflopConfig {
         allow_limp: false,
         rake_pct: if job.format == "cash" { 0.05 } else { 0.0 },
         rake_cap_bb: if job.format == "cash" { 2.5 } else { 0.0 },
-        eqr_ip: if deep { 1.06 } else { 1.05 },
-        eqr_oop: if deep { 0.88 } else { 0.90 },
-        eqr_spread: REALIZATION_SPREAD,
+        share: Some(PotShare::measured()),
+        three_way: job.n > 2,
         iterations,
     }
 }
@@ -86,23 +97,20 @@ struct Out {
 fn fragment(o: &Out) -> String {
     let mut json = String::new();
     json.push_str(&format!(
-        "{{\"tableSize\":{},\"format\":\"{}\",\"stackBb\":{},\"rakePct\":{},\"rakeCapBb\":{},\"bbAnteBb\":{},\"openBb\":{},\"sbOpenBb\":{},\"huOpenBb\":{},\"threeBetIpMult\":{},\"threeBetOopMult\":{},\"fourBetMult\":{},\"eqrIp\":{},\"eqrOop\":{},\"eqrSpread\":{},\"iterations\":{},\"nodes\":{},\"exploitabilityBb\":{},\"spots\":[",
+        "{{\"tableSize\":{},\"format\":\"{}\",\"stackBb\":{},\"rakePct\":{},\"rakeCapBb\":{},\"bbAnteBb\":{},\"openBb\":{},\"sbOpenBb\":{},\"huOpenBb\":{},\"threeBetIpMult\":{},\"threeBetOopMult\":{},\"fourBetMult\":{},\"iterations\":{},\"nodes\":{},\"exploitabilityBb\":{},\"spots\":{{",
         o.job.n, o.job.format, num(o.job.stack), num(o.cfg.rake_pct), num(o.cfg.rake_cap_bb),
         num(o.cfg.bb_ante_bb), num(o.cfg.open_size_bb), num(o.cfg.sb_open_size_bb), num(o.cfg.hu_open_size_bb),
-        num(o.cfg.three_bet_ip), num(o.cfg.three_bet_oop), num(o.cfg.four_bet), num(o.cfg.eqr_ip), num(o.cfg.eqr_oop), num(o.cfg.eqr_spread),
+        num(o.cfg.three_bet_ip), num(o.cfg.three_bet_oop), num(o.cfg.four_bet),
         o.cfg.iterations, o.nodes, num(o.exploitability)
     ));
-    for (si, s) in o.spots.iter().enumerate() {
+    // Spots with callers are kept at every other depth; the app reads between the depths that have them.
+    let with_callers = [10.0, 15.0, 20.0, 30.0, 50.0, 100.0, 200.0].contains(&o.job.stack);
+    let kept = o.spots.iter().filter(|s| with_callers || !s.line.iter().any(|x| x.ends_with(CALL_MARK)));
+    for (si, s) in kept.enumerate() {
         if si > 0 { json.push(','); }
-        json.push_str(&format!(
-            "{{\"kind\":\"{}\",\"history\":\"{}\",\"seat\":{},\"position\":\"{}\",\"raisers\":[{}],\"actions\":[{}],\"freq\":\"{}\"}}",
-            s.kind, s.history, s.seat, s.position,
-            s.raisers.iter().map(|r| format!("\"{r}\"")).collect::<Vec<_>>().join(","),
-            s.actions.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(","),
-            base64(&s.freq_u8)
-        ));
+        json.push_str(&format!("\"{}|{}|{}\":\"{}\"", s.kind, s.position, s.line.join(">"), pack_mix(s)));
     }
-    json.push_str("]}");
+    json.push_str("}}");
     json
 }
 
@@ -113,7 +121,7 @@ fn num(v: f64) -> String {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let mut out_path = String::from("engine/personal-strategy/data/preflop-ladder-v1.json");
+    let mut out_path = String::from("engine/personal-strategy/data/preflop-ladder-v2.json");
     let mut sizes: Vec<usize> = vec![2, 3, 6, 8];
     let mut formats = vec!["cash".to_string(), "cash_norake".to_string(), "tourney_bba".to_string()];
     let mut depths: Vec<f64> = vec![10.0, 12.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 80.0, 100.0];
@@ -218,7 +226,7 @@ fn main() {
     results.sort_by_key(|(k, _)| *k);
 
     let mut json = String::new();
-    json.push_str("{\"schema\":\"riverline-preflop-ladder/v1\",\"solver\":\"riverline-solver preflop v1 (vector DCFR, heads-up flops only)\",");
+    json.push_str("{\"schema\":\"riverline-preflop-ladder/v2\",\"solver\":\"riverline-solver preflop v2 (vector DCFR, up to three players to a flop)\",");
     json.push_str("\"classOrder\":[");
     json.push_str(&HAND_CLASS_LABELS.iter().map(|l| format!("\"{l}\"")).collect::<Vec<_>>().join(","));
     json.push_str("],\"configs\":[");

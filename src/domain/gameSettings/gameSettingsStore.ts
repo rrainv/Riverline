@@ -94,7 +94,7 @@ export const GAME_SETTINGS_PRESETS: readonly CentralGameSettings[] = Object.free
   },
   {
     profileId: 'pagum_live_mtt',
-    name: 'Pagum Live MTT (BB ante · Loose-Passive)',
+    name: 'Live tournament · BB ante (loose, passive)',
     tableSize: 9,
     smallBlind: 0.5,
     bigBlind: 1,
@@ -154,6 +154,16 @@ export function normalizeGameSettings(raw: unknown): CentralGameSettings {
   };
 }
 
+function normalizePersisted(raw: unknown): PersistedGameSettingsPayload {
+  const parsed = (raw && typeof raw === 'object' ? raw : {}) as Partial<PersistedGameSettingsPayload>;
+  return {
+    active: normalizeGameSettings(parsed.active),
+    customProfiles: Array.isArray(parsed.customProfiles)
+      ? parsed.customProfiles.map((p) => normalizeGameSettings(p))
+      : [],
+  };
+}
+
 interface PersistedGameSettingsPayload {
   readonly active: CentralGameSettings;
   readonly customProfiles: readonly CentralGameSettings[];
@@ -166,12 +176,7 @@ function readPersisted(): PersistedGameSettingsPayload {
   try {
     const raw = window.localStorage.getItem(GAME_SETTINGS_STORAGE_KEY);
     if (!raw) return { active: DEFAULT_GAME_SETTINGS, customProfiles: [] };
-    const parsed = JSON.parse(raw) as Partial<PersistedGameSettingsPayload>;
-    const active = normalizeGameSettings(parsed.active);
-    const customProfiles = Array.isArray(parsed.customProfiles)
-      ? parsed.customProfiles.map((p) => normalizeGameSettings(p))
-      : [];
-    return { active, customProfiles };
+    return normalizePersisted(JSON.parse(raw));
   } catch {
     return { active: DEFAULT_GAME_SETTINGS, customProfiles: [] };
   }
@@ -234,6 +239,24 @@ export function saveCustomGameProfile(name: string): CentralGameSettings {
 export function deleteCustomGameProfile(profileId: string): void {
   savedGameProfilesSignal.value = savedGameProfilesSignal.value.filter((p) => p.profileId !== profileId);
   persistCurrent();
+}
+
+/** Restores a backup: its active game, and its saved games next to the ones already here. */
+export function importGameSettings(raw: unknown): void {
+  const { active, customProfiles } = normalizePersisted(raw);
+  const incoming = new Set(customProfiles.map((p) => p.profileId));
+  activeGameSettingsSignal.value = active;
+  savedGameProfilesSignal.value = [
+    ...customProfiles,
+    ...savedGameProfilesSignal.value.filter((p) => !incoming.has(p.profileId)),
+  ];
+  persistCurrent();
+}
+
+/** For "Delete all data": saved games go too. */
+export function clearGameSettings(): void {
+  savedGameProfilesSignal.value = [];
+  resetGameSettings();
 }
 
 export function resetGameSettings(): void {

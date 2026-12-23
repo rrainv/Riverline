@@ -1,3 +1,4 @@
+import { parseHandHistoryText } from './handHistoryParser';
 import { describe, expect, it } from 'vitest';
 import { createMemoryStudyBackend, createStudyRepository } from '../storage';
 import { createEngineClient } from '../../engine-api';
@@ -371,6 +372,48 @@ describe('handRecorderStore', () => {
     expect(raises.map((s) => (s.kind === 'action' ? s.amountToMilliBb : null))).toEqual([2500, 7500, 12500]);
   });
 
+  it('reads hands the way people tell them', () => {
+    const told: readonly (readonly [line: string, cards: string, seat: string, actions: string])[] = [
+      ["UTG opens to 2.5bb, folds to me on the button with AhKd, I 3bet to 8, blinds fold, UTG calls. Flop is Ks 7h 2d. UTG checks, I bet 6, UTG calls.", 'AhKd', 'BTN', 'UTG r2.5 BTN r8 UTG c UTG x BTN b6 UTG c'],
+      ["I'm in the BB with 8s7s. BTN raises 2.5x, SB folds, I call. Flop 9s6h2s, I check, he bets 3, I raise to 10, he calls", '8s7s', 'BB', 'BTN r2.5 BB c BB x BTN b3 BB r10 BTN c'],
+      ['Folded to me in the CO, I raise to 2.5 with KsTs. Button calls, blinds fold. Flop Tc7d4h, I bet 4, he calls.', 'KsTs', 'CO', 'CO r2.5 BTN c CO b4 BTN c'],
+      ['hero (CO) raises 2.5 w/ 9h9d, bb 3-bets 10, hero 4-bets 22, bb shoves, hero calls', '9h9d', 'CO', 'CO r2.5 BB r10 CO r22 BB ai CO c'],
+      ['Hero SB, 7h7s. BTN raises 2.5bb. Hero 3bets 11bb. BB folds. BTN folds.', '7h7s', 'SB', 'BTN r2.5 SB r11'],
+      ['CO raises to 2.5, I raise to 8 on the btn with AcAd, everyone else folds, CO calls', 'AcAd', 'BTN', 'CO r2.5 BTN r8 CO c'],
+      ['MP raises to 3, I flat on the BTN with TsTh, blinds fold', 'TsTh', 'BTN', 'HJ r3 BTN c'],
+      ['я открываю с катоффа 2.5 с AdJd, баттон 3бет 8, я пас', 'AdJd', 'CO', 'CO r2.5 BTN r8'],
+      ['Я в СБ с AsQh. Все пас до БТН, он рейзит 2.5. Я 3-бечу до 11. ББ пас, БТН колл.', 'AsQh', 'SB', 'BTN r2.5 SB r11 BTN c'],
+      ["CO פתח 2.5, אני בביג בליינד עם 9s8s, משווה. פלופ 7d6c2h, אני צ'ק, הוא מהמר 3, אני משווה", '9s8s', 'BB', 'CO r2.5 BB c BB x CO b3 BB c'],
+      ['כולם מקפלים אליי בכפתור, אני מעלה 2.5 עם KdJd, הביג בליינד משווה', 'KdJd', 'BTN', 'BTN r2.5 BB c'],
+    ];
+    const code: Record<string, string> = { check: 'x', call: 'c', bet: 'b', raise: 'r', all_in: 'ai' };
+    for (const [line, cards, seat, actions] of told) {
+      const store = createHandRecorderStore();
+      store.setShorthandDraft(line);
+      expect(store.applyShorthandLine(), line).toBe(true);
+      const seats = new Map(store.handSnapshotSignal.value.pokerState.players.map((p) => [p.playerId, p.position]));
+      expect(store.heroCardsSignal.value.join(''), line).toBe(cards);
+      expect(seats.get('hero'), line).toBe(seat);
+      const got = store.stepsSignal.value.flatMap((s) =>
+        s.kind === 'action' && s.type !== 'fold'
+          ? [`${seats.get(s.playerId)} ${code[s.type]}${s.amountToMilliBb && s.type !== 'all_in' ? s.amountToMilliBb / 1000 : ''}`]
+          : [],
+      );
+      expect(got.join(' '), line).toBe(actions);
+    }
+  });
+
+  it('refuses what it cannot be sure of and leaves the table alone', () => {
+    for (const line of ['hero is CO with JJ, hero raises 2.2', 'btn raises $5, bb calls', 'I raise from the co, bb dances', 'hero in the co has QsJs, co raises 2.5, bb calls, flop Qs7h2d']) {
+      const store = createHandRecorderStore();
+      const [cards, seat] = [store.heroCardsSignal.value, store.heroSeatIndexSignal.value];
+      store.setShorthandDraft(line);
+      expect(store.applyShorthandLine(), line).toBe(false);
+      expect([store.heroCardsSignal.value, store.heroSeatIndexSignal.value], line).toEqual([cards, seat]);
+      expect(store.stepsSignal.value).toHaveLength(0);
+    }
+  });
+
   it('fills in checks nobody said and names the player it is missing', () => {
     const store = createHandRecorderStore();
     store.setShorthandDraft('co opens 2.5, hero just calls. flop Kh7c2d co checks. turn 5s. river 9d');
@@ -409,5 +452,87 @@ describe('handRecorderStore', () => {
     store.setShorthandTokens([]);
     store.setShorthandDraft('co opens 2.5, hero 3bets to 8, flop Kh7c2d');
     expect(store.applyShorthandLine()).toBe(false);
+  });
+
+  function freshStore() {
+    const engine = createEngineClient({ mode: 'inline' });
+    return createHandRecorderStore({
+      engine,
+      repository: createStudyRepository(createMemoryStudyBackend()),
+      autoLoadSaved: false,
+    });
+  }
+
+  it('imports a pasted hand with its own cards and stacks', () => {
+    const store = freshStore();
+    const parsed = parseHandHistoryText(`PokerStars Hand #1: Hold'em No Limit ($0.50/$1.00 USD)
+Table 'A' 6-max Seat #1 is the button
+Seat 1: Hero ($40 in chips)
+Seat 2: Small ($100 in chips)
+Seat 3: Big ($62.50 in chips)
+Seat 4: Utg ($100 in chips)
+Seat 5: Hj ($100 in chips)
+Seat 6: Co ($100 in chips)
+*** HOLE CARDS ***
+Dealt to Hero [Kd Qh]
+Utg: folds
+Hj: folds
+Co: folds
+Hero: raises $39 to $40 and is all-in
+Small: folds
+Big: calls $39
+*** SUMMARY ***`);
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect(store.importParsedHand(parsed)).toBe(true);
+    // The default hand is AsKd: the king must move to the first slot, not be refused.
+    expect(store.heroCardsSignal.value).toEqual(['Kd', 'Qh']);
+    const state = store.handSnapshotSignal.value.pokerState;
+    expect(state.potMilliBb).toBe(80_500);
+    expect(state.players.find((p) => p.position === 'BB')?.startingStackMilliBb).toBe(62_500);
+  });
+
+  it('reopens a saved hand with its stacks and ante', async () => {
+    const store = freshStore();
+    store.setStartingStackBb(200);
+    store.setSeatStackOverrideBb(2, 160);
+    store.setAnteMode('bb_ante_1');
+    store.setShorthandDraft('f f f r150 f c');
+    expect(store.applyShorthandLine()).toBe(true);
+    const saved = await store.saveCurrentHand();
+    store.applyPreset('raise');
+    store.loadSavedHand(saved);
+    const again = store.handSnapshotSignal.value;
+    expect(again.pokerState.potMilliBb).toBe(saved.payload.pokerState.potMilliBb);
+    expect(again.recordedActions).toHaveLength(saved.payload.recordedActions.length);
+    expect(again.pokerState.players.map((p) => p.startingStackMilliBb)).toEqual(
+      saved.payload.pokerState.players.map((p) => p.startingStackMilliBb),
+    );
+  });
+
+  it('drops a note when its action is replaced, and keeps the others', () => {
+    const store = freshStore();
+    store.setShorthandDraft('f f f r2.5 f c / Qh7c2h / x b3 c');
+    store.applyShorthandLine();
+    store.selectNoteActionSeq(4);
+    store.setHeroCustomNote('open');
+    store.selectNoteActionSeq(8);
+    store.setHeroCustomNote('small bet');
+    store.setShorthandTokens(['f', 'f', 'f', 'r2.5', 'f', 'c', '/', 'Qh7c2h', '/', 'x', 'x']);
+    expect(store.applyShorthandLine()).toBe(true);
+    expect(store.heroNotesSignal.value.map((n) => n.customText)).toEqual(['open']);
+  });
+
+  it('keeps a simulated hand out of Observed Play when it is edited and saved again', async () => {
+    const store = freshStore();
+    store.setShorthandDraft('f f f r2.5 f f');
+    store.applyShorthandLine();
+    const real = await store.saveCurrentHand();
+    store.loadSavedHand({ ...real, payload: { ...real.payload, excludedFromObservedPlay: true } });
+    store.setHandNote('edited');
+    expect((await store.saveCurrentHand()).payload.excludedFromObservedPlay).toBe(true);
+    store.resetHand();
+    store.setShorthandDraft('f f f r2.5 f f');
+    store.applyShorthandLine();
+    expect((await store.saveCurrentHand()).payload.excludedFromObservedPlay).toBeUndefined();
   });
 });

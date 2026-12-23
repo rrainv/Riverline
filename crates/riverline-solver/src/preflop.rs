@@ -8,14 +8,19 @@
 //!   may only fold or raise. After a re-raise only the two raisers stay in; everyone else folds
 //!   without a decision (no cold 4-bets, no caller reply to a squeeze). Limps are off unless
 //!   `allow_limp` is set.
-//! - A pot that reaches a flop is shared between the two players in proportion to
-//!   `equity x realization`, normalized so the pot is conserved before rake. Realization depends on
-//!   position and, through `eqr_spread`, on the hand class.
+//! - With `three_way` set the limit is three players: a second caller is allowed, a caller answers a
+//!   squeeze, and a player behind a 3-bet may 4-bet or call cold. After a 4-bet only the players who
+//!   have raised stay in.
+//! - A pot that reaches a flop is shared by equity, corrected by what hands were measured to collect
+//!   after the flop (`pot_share`): seat, who raised last, the hand itself and the stack left behind.
+//!   The corrections cancel out between the players, so the pot is conserved before rake.
 //! - Card removal between two hands is exact (the 169x169 conditionals); between more than two
 //!   hands it is ignored.
 
+use crate::pot_share::{Corrections, PotShare};
 use crate::pushfold::{preflop_eq_table, HAND_CLASS_LABELS, NUM_CLASSES};
-use std::collections::HashMap;
+use crate::threeway::{dot, Compressed, ThreeWayEquity};
+use std::sync::OnceLock;
 
 pub const MAX_SEATS: usize = 9;
 const NC: usize = NUM_CLASSES;
@@ -49,12 +54,10 @@ pub struct PreflopConfig {
     pub allow_limp: bool,
     pub rake_pct: f64,
     pub rake_cap_bb: f64,
-    /// Equity realization of the player in position / out of position when stack is behind.
-    pub eqr_ip: f64,
-    pub eqr_oop: f64,
-    /// How strongly realization depends on the hand itself (see `hand_realization`); 0 gives every
-    /// hand the same share of its equity.
-    pub eqr_spread: f64,
+    /// What hands collect after the flop beyond their equity; `None` shares every pot by equity.
+    pub share: Option<PotShare>,
+    /// Up to three players may see a flop (see the module notes). Slower: needs three-way equity.
+    pub three_way: bool,
     pub iterations: u32,
 }
 
@@ -76,9 +79,8 @@ impl Default for PreflopConfig {
             allow_limp: false,
             rake_pct: 0.0,
             rake_cap_bb: 0.0,
-            eqr_ip: 1.0,
-            eqr_oop: 1.0,
-            eqr_spread: 0.0,
+            share: None,
+            three_way: false,
             iterations: 400,
         }
     }
@@ -126,8 +128,9 @@ struct Node {
     /// Everything each player has put in so far (blinds, antes, bets).
     contrib: [f64; MAX_SEATS],
     live: u16,
-    /// No stack left behind at a showdown: realization is 1.0.
-    closed_all_in: bool,
+    /// The smallest stack still behind at a showdown; none means the pot goes by equity.
+    behind: f64,
+    last_raiser: Option<u8>,
     history: String,
 }
 
@@ -141,6 +144,8 @@ struct St {
     raise_level: u8,
     last_raise_to: f64,
     last_raiser: Option<u8>,
+    /// Everyone who has raised so far.
+    raisers: u16,
     callers: u8,
     actor: u8,
 }
@@ -225,7 +230,8 @@ impl Builder<'_> {
             children: Vec::new(),
             contrib,
             live: st.live,
-            closed_all_in: stack_left <= 1e-9,
+            behind: if stack_left > 1e-9 { stack_left } else { 0.0 },
+            last_raiser: st.last_raiser,
             history: history.to_string(),
         });
         id
@@ -246,7 +252,7 @@ impl Builder<'_> {
         if to_call > 1e-9 {
             acts.push(Act::Fold);
             let limp = !facing_raise;
-            let call_ok = if limp { cfg.allow_limp } else { st.callers == 0 };
+            let call_ok = if limp { cfg.allow_limp } else { st.callers < if cfg.three_way { 2 } else { 1 } };
             if call_ok || cfg.jam_only && st.max_bet + 1e-9 >= cfg.stack_bb {
                 acts.push(Act::Call);
             }
@@ -316,7 +322,7 @@ impl Builder<'_> {
                 s.raise_level += 1;
                 s.acted = bit(p);
                 s.callers = 0;
-                narrow_to_the_raisers(&mut s, p);
+                self.narrow(&mut s, p);
                 s.last_raiser = Some(p as u8);
             }
             Act::AllIn => {
@@ -328,7 +334,7 @@ impl Builder<'_> {
                     s.raise_level += 1;
                     s.acted = bit(p);
                     s.callers = 0;
-                    narrow_to_the_raisers(&mut s, p);
+                    self.narrow(&mut s, p);
                     s.last_raiser = Some(p as u8);
                 } else {
                     s.acted |= bit(p);
@@ -337,6 +343,16 @@ impl Builder<'_> {
             }
         }
         s
+    }
+
+    /// Who stays in after `p` raises. Must run before `last_raiser` is updated to `p`.
+    fn narrow(&self, s: &mut St, p: usize) {
+        s.raisers |= bit(p);
+        if !self.cfg.three_way {
+            narrow_to_the_raisers(s, p);
+        } else if s.raise_level >= 3 {
+            s.live &= s.raisers;
+        }
     }
 
     fn rec(&mut self, st: St, history: &str) -> usize {
@@ -359,7 +375,8 @@ impl Builder<'_> {
             children: Vec::new(),
             contrib,
             live: st.live,
-            closed_all_in: false,
+            behind: 0.0,
+            last_raiser: st.last_raiser,
             history: history.to_string(),
         });
         let mut children = Vec::with_capacity(acts.len());
@@ -373,7 +390,7 @@ impl Builder<'_> {
     }
 }
 
-/// At most two players see a flop, and after a re-raise only the two raisers stay in: every other hand
+/// The two-player rule: at most two players see a flop, and after a re-raise only the two raisers stay in: every other hand
 /// folds without a decision (a cold 4-bet and a caller's reply to a squeeze are not modelled). Anything
 /// looser forces somebody to fold a hand they would call with, which bends the whole tree.
 /// Must run before `last_raiser` is updated to `p`.
@@ -388,6 +405,9 @@ fn narrow_to_the_raisers(s: &mut St, p: usize) {
 /// Strategy-sum weight below which a hand counts as never reaching a node (full reach sums to about a
 /// third of the iteration count).
 const UNREACHED_SUM: f64 = 0.5;
+
+/// Suffix on a caller's position in `SpotExport::line`.
+pub const CALL_MARK: char = '*';
 
 /// Suffix on a raiser's position in an exported spot when that raise was all in.
 pub const ALL_IN_MARK: char = '!';
@@ -407,80 +427,32 @@ fn initial_state(cfg: &PreflopConfig) -> St {
         raise_level: 0,
         last_raise_to: 1.0,
         last_raiser: None,
+        raisers: 0,
         callers: 0,
         actor: (n - 1) as u8,
     }
 }
 
-/// Realization pairs for the two-player showdown matrices.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Pair {
-    /// Row player in position, column player out of position.
-    IpOop,
-    OopIp,
-    /// No stack behind: all equity is realized.
-    Even,
+/// Boards sampled for the three-way equity table: the standard error of a pot share is about half a
+/// percent for one triple of hands and far less for a range.
+const THREE_WAY_DRAWS: usize = 12_000;
+
+/// Three-way equity. Building it takes seconds, so it is kept for the life of the program.
+fn three_way_equity() -> &'static Compressed {
+    static TABLE: OnceLock<Compressed> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let equity = ThreeWayEquity::sample(THREE_WAY_DRAWS, 5, 8);
+        Compressed::build(|i, j, k| equity.share(i, j, k))
+    })
 }
 
-/// Relative share of its equity a hand class can collect after the flop: suited and connected hands
-/// more, offsuit and gapped low hands less. These are this project's assumptions, not measurements.
-pub fn hand_realization(class: usize, spread: f64) -> f64 {
-    let label = HAND_CLASS_LABELS[class].as_bytes();
-    let rank = |c: u8| "23456789TJQKA".bytes().position(|r| r == c).unwrap_or(0) as i32;
-    let (high, low) = (rank(label[0]), rank(label[1]));
-    if high == low {
-        return 1.0;
-    }
-    let suited = label[2] == b's';
-    // Two cards of ten or higher make strong top pairs whatever their suits.
-    if low >= 8 {
-        return (1.0 + spread * if suited { 0.04 } else { -0.01 }).max(0.3);
-    }
-    let suited = if suited { 0.08 } else { -0.08 };
-    let gap = match high - low - 1 {
-        0 => 0.0,
-        1 => -0.02,
-        2 => -0.04,
-        _ => -0.08,
-    };
-    // Ace and king high make strong pairs; a nine or lower rarely does.
-    let top = match high {
-        12 => 0.04,
-        11 => 0.02,
-        h if h <= 7 => -0.04,
-        _ => 0.0,
-    };
-    (1.0 + spread * (suited + gap + top)).max(0.3)
-}
-
-struct Matrices {
-    /// `ms[pair][i * NC + j] = p_cond(i, j) * share(i, j)`.
-    ms: HashMap<Pair, Vec<f64>>,
-}
-
-fn build_matrices(cfg: &PreflopConfig) -> Matrices {
-    let t = preflop_eq_table();
-    let mut ms = HashMap::new();
-    for (pair, ri, rj) in [
-        (Pair::IpOop, cfg.eqr_ip, cfg.eqr_oop),
-        (Pair::OopIp, cfg.eqr_oop, cfg.eqr_ip),
-        (Pair::Even, 1.0, 1.0),
-    ] {
-        let mut m = vec![0.0; NC * NC];
-        for i in 0..NC {
-            for j in 0..NC {
-                let e = t.eq[i * NC + j];
-                // With no stack behind nothing is left to realize.
-                let spread = if pair == Pair::Even { 0.0 } else { cfg.eqr_spread };
-                let mine = ri * hand_realization(i, spread);
-                let theirs = rj * hand_realization(j, spread);
-                let share = e * mine / (e * mine + (1.0 - e) * theirs).max(1e-12);
-                m[i * NC + j] = t.p_cond[i * NC + j] * share;
-            }
-        }
-        ms.insert(pair, m);
-    }
-    Matrices { ms }
+/// Equity of hand `i` against `j` times the chance of meeting `j`.
+fn weighted_equity() -> &'static [f64] {
+    static TABLE: OnceLock<Vec<f64>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let t = preflop_eq_table();
+        t.eq.iter().zip(&t.p_cond).map(|(e, p)| e * p).collect()
+    })
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -506,7 +478,6 @@ pub struct PreflopSolution {
 struct Solver<'a> {
     cfg: &'a PreflopConfig,
     nodes: Vec<Node>,
-    mats: Matrices,
     regret: Vec<Vec<f32>>,
     strat_sum: Vec<Vec<f32>>,
     avg: Vec<Vec<f32>>,
@@ -556,12 +527,7 @@ impl Solver<'_> {
     fn pc_dot(reach_k: &[f64; NC], out: &mut [f64; NC]) {
         let t = preflop_eq_table();
         for i in 0..NC {
-            let row = &t.p_cond[i * NC..(i + 1) * NC];
-            let mut s = 0.0;
-            for j in 0..NC {
-                s += row[j] * reach_k[j];
-            }
-            out[i] = s;
+            out[i] = dot(&t.p_cond[i * NC..(i + 1) * NC], reach_k);
         }
     }
 
@@ -573,14 +539,18 @@ impl Solver<'_> {
         let c_i = nd.contrib[trav];
         let mut out = [0.0; NC];
         // Weight from every player other than the traverser (and the live opponent at a showdown).
-        let live_opp = match nd.kind {
-            Kind::Showdown if nd.live & bit(trav) != 0 => (0..n).find(|&j| j != trav && nd.live & bit(j) != 0),
-            _ => None,
+        // Opponents at a showdown, the one who acts first after the flop first.
+        let mut opponents: Vec<usize> = match nd.kind {
+            Kind::Showdown if nd.live & bit(trav) != 0 => {
+                (0..n).filter(|&j| j != trav && nd.live & bit(j) != 0).collect()
+            }
+            _ => Vec::new(),
         };
+        opponents.sort_by_key(|&j| postflop_rank(n, j));
         let mut scalar_w = 1.0;
         let mut per_h_w: Option<[f64; NC]> = None;
         for k in 0..n {
-            if k == trav || Some(k) == live_opp {
+            if k == trav || opponents.contains(&k) {
                 continue;
             }
             if n == 2 {
@@ -611,29 +581,56 @@ impl Solver<'_> {
                         out[h] = -c_i * weight[h];
                     }
                 } else {
-                    let j = live_opp.expect("two live players at a showdown");
                     let rake = if cfg.rake_pct > 0.0 { (cfg.rake_pct * pot).min(cfg.rake_cap_bb.max(0.0)) } else { 0.0 };
                     let pot_net = pot - rake;
-                    let pair = if nd.closed_all_in {
-                        Pair::Even
-                    } else if postflop_rank(n, trav) > postflop_rank(n, j) {
-                        Pair::IpOop
-                    } else {
-                        Pair::OopIp
+                    // What a hand collects beyond its equity: `scale * (edge * (equity - even) + own - theirs)`.
+                    let model = cfg.share.as_ref().filter(|_| nd.behind > 0.0);
+                    let players = opponents.len() + 1;
+                    let even = 1.0 / players as f64;
+                    let model = model.map(|m| m.at(nd.behind / pot));
+                    let own_of = |m: &Corrections, seat: usize| {
+                        let place = 1 + opponents.iter().filter(|&&o| postflop_rank(n, o) < postflop_rank(n, seat)).count()
+                            + usize::from(seat != trav && postflop_rank(n, trav) < postflop_rank(n, seat));
+                        m.own(place, players, nd.last_raiser.map(|r| usize::from(r) == seat))
                     };
-                    let m = &self.mats.ms[&pair];
-                    let t = preflop_eq_table();
-                    let rj = &reach[j];
-                    for i in 0..NC {
-                        let row_m = &m[i * NC..(i + 1) * NC];
-                        let row_p = &t.p_cond[i * NC..(i + 1) * NC];
-                        let mut a = 0.0;
-                        let mut b = 0.0;
-                        for jj in 0..NC {
-                            a += row_m[jj] * rj[jj];
-                            b += row_p[jj] * rj[jj];
+                    let (scale, edge) = model.as_ref().map_or((0.0, 0.0), |m| (m.scale, m.edge()));
+                    // Weight of each opponent that a hand can meet, and the same times what their hands collect.
+                    let mut met = Vec::with_capacity(opponents.len());
+                    for &o in &opponents {
+                        let (mut a, mut d) = ([0.0; NC], [0.0; NC]);
+                        Self::pc_dot(&reach[o], &mut a);
+                        if let Some(m) = &model {
+                            let mut worth = reach[o];
+                            for (w, extra) in worth.iter_mut().zip(own_of(m, o)) {
+                                *w *= extra;
+                            }
+                            Self::pc_dot(&worth, &mut d);
                         }
-                        out[i] = (pot_net * a - c_i * b) * weight[i];
+                        met.push((a, d));
+                    }
+                    let own = model.as_ref().map_or([0.0; NC], |m| own_of(m, trav));
+                    if let [first, second] = opponents[..] {
+                        if scalar_w == 0.0 {
+                            return out;
+                        }
+                        let table = three_way_equity();
+                        let equity = table.apply(&table.project(0, &reach[first]), &table.project(1, &reach[second]));
+                        for i in 0..NC {
+                            let (a, b) = (met[0].0[i], met[1].0[i]);
+                            let mass = a * b;
+                            let theirs = 0.5 * (met[0].1[i] * b + a * met[1].1[i]);
+                            let share = equity[i] + scale * (edge * (equity[i] - even * mass) + own[i] * mass - theirs);
+                            out[i] = (pot_net * share - c_i * mass) * weight[i];
+                        }
+                        return out;
+                    }
+                    let won = weighted_equity();
+                    let rj = &reach[opponents[0]];
+                    let (mass, theirs) = &met[0];
+                    for i in 0..NC {
+                        let equity = dot(&won[i * NC..(i + 1) * NC], rj);
+                        let share = equity + scale * (edge * (equity - even * mass[i]) + own[i] * mass[i] - theirs[i]);
+                        out[i] = (pot_net * share - c_i * mass[i]) * weight[i];
                     }
                 }
             }
@@ -653,6 +650,11 @@ impl Solver<'_> {
         for a in 0..na {
             for h in 0..NC {
                 reach[p][h] = saved[h] * sig[a * NC + h];
+            }
+            // Nothing an opponent never does can be worth anything to the player being updated.
+            if p != trav && reach[p].iter().all(|&w| w == 0.0) {
+                vals.push([0.0; NC]);
+                continue;
             }
             let child = self.nodes[node].children[a];
             vals.push(self.walk(child, trav, reach, mode, t));
@@ -700,7 +702,7 @@ impl Solver<'_> {
     fn discount(&mut self, t: f64) {
         let pos = t.powf(1.5) / (t.powf(1.5) + 1.0);
         let neg = 0.5;
-        let strat = (t / (t + 1.0)).powi(2);
+        let strat = (t / (t + 1.0)).powi(5);
         for node in 0..self.nodes.len() {
             if self.nodes[node].kind != Kind::Decision {
                 continue;
@@ -769,7 +771,7 @@ pub fn solve_preflop(cfg: &PreflopConfig) -> Result<PreflopSolution, String> {
         strat_sum.push(vec![0.0f32; len]);
         avg.push(vec![0.0f32; len]);
     }
-    let mut s = Solver { cfg, nodes, mats: build_matrices(cfg), regret, strat_sum, avg };
+    let mut s = Solver { cfg, nodes, regret, strat_sum, avg };
     for it in 1..=cfg.iterations {
         let t = it as f64;
         for trav in 0..n {
@@ -843,14 +845,33 @@ impl PreflopSolution {
         Some(100.0 * (0..NC).map(|h| t.prior[h] * mix.freq[a][h]).sum::<f64>())
     }
 
+    /// The same percentage of the hands the player actually holds here, given their own earlier actions.
+    pub fn reached_action_pct(&self, history: &str, a: usize) -> Option<f64> {
+        let mix = self.mix_at(history)?;
+        let t = preflop_eq_table();
+        let mut reach = t.prior;
+        let tokens: Vec<&str> = history.split('-').filter(|x| !x.is_empty()).collect();
+        for step in 0..tokens.len() {
+            let before = self.mix_at(&tokens[..step].join("-"))?;
+            if before.player == mix.player {
+                let taken = before.actions.iter().position(|x| x.token() == tokens[step])?;
+                for h in 0..NC {
+                    reach[h] *= before.freq[taken][h];
+                }
+            }
+        }
+        let all: f64 = reach.iter().sum();
+        Some(100.0 * (0..NC).map(|h| reach[h] * mix.freq[a][h]).sum::<f64>() / all.max(1e-12))
+    }
+
     pub fn class_label(h: usize) -> &'static str {
         HAND_CLASS_LABELS[h]
     }
 }
 
 /// One solved decision node in a form the app can store: the spots a player can name (first in,
-/// facing an open, and, for a 3-bet, a 4-bet or a 5-bet jam, the player who was just re-raised,
-/// with only folds in between).
+/// facing an open, and, for a 3-bet, a 4-bet or a 5-bet jam, the player who was just re-raised). In a
+/// three-way tree also the spots with one or two callers on the way, and everyone asked about a 3-bet.
 pub struct SpotExport {
     /// `rfi`, `facing_open`, `facing_3bet`, `facing_4bet` or `facing_5bet`.
     pub kind: &'static str,
@@ -859,6 +880,8 @@ pub struct SpotExport {
     pub position: String,
     /// Positions of the raisers so far, in order.
     pub raisers: Vec<String>,
+    /// Everyone who put chips in by choice so far, in order: raisers as above, callers with `*`.
+    pub line: Vec<String>,
     /// Action tokens: `f` fold, `x` check, `c` call, `r<size>` raise to, `j` jam.
     pub actions: Vec<String>,
     /// `actions.len() x 169` bytes, `255 * frequency`; each hand class sums to exactly 255.
@@ -919,18 +942,27 @@ impl PreflopSolution {
         if nd.kind != Kind::Decision {
             return;
         }
-        let only_folds_and_raises = path.iter().all(|(_, a)| matches!(a, Act::Fold | Act::Raise(_) | Act::AllIn));
-        if only_folds_and_raises && nd.acts.len() >= 2 {
-            let raises: Vec<(usize, bool)> = path
-                .iter()
-                .filter(|(_, a)| matches!(a, Act::Raise(_) | Act::AllIn))
-                .map(|(p, a)| (*p, matches!(a, Act::AllIn)))
-                .collect();
+        let raises: Vec<(usize, bool)> = path
+            .iter()
+            .filter(|(_, a)| matches!(a, Act::Raise(_) | Act::AllIn))
+            .map(|(p, a)| (*p, matches!(a, Act::AllIn)))
+            .collect();
+        let callers = path.iter().filter(|(_, a)| matches!(a, Act::Call)).count();
+        // Limped pots, and pots with more callers than a spot can name, stay out.
+        let first_in = path.iter().find(|(_, a)| !matches!(a, Act::Fold));
+        if callers > if self.config.three_way { 2 } else { 0 } || first_in.is_some_and(|(_, a)| matches!(a, Act::Call | Act::Check)) {
+            return;
+        }
+        if nd.acts.len() >= 2 {
             let raisers: Vec<usize> = raises.iter().map(|(p, _)| *p).collect();
-            // A cold player facing two or more raises is never asked about (the app refuses those
-            // spots), so only the player who was re-raised is exported for 3-bets and beyond.
-            let asked = raisers.len() < 2 || raisers[raisers.len() - 2] == nd.player as usize;
-            if raisers.len() < SPOT_KINDS.len() && asked {
+            // Facing two raises everybody still in is asked in a three-way tree. Otherwise only the
+            // player who was just re-raised is (the app refuses the other spots).
+            let re_raised = raisers.len() < 2 || raisers[raisers.len() - 2] == nd.player as usize;
+            let asked = re_raised || self.config.three_way && raisers.len() == 2;
+            // The deeper the raising, the rarer a caller on the way: those spots would fill the file.
+            let most = if self.config.n_players > 6 { [2, 2, 1, 0, 0] } else { [2, 2, 2, 1, 0] };
+            let common = callers <= most.get(raisers.len()).copied().unwrap_or(0);
+            if raisers.len() < SPOT_KINDS.len() && asked && common {
                 let mix = self.node_mix(id);
                 out.push(SpotExport {
                     kind: SPOT_KINDS[raisers.len()],
@@ -945,15 +977,24 @@ impl PreflopSolution {
                             if *all_in { format!("{label}{ALL_IN_MARK}") } else { label }
                         })
                         .collect(),
+                    line: path
+                        .iter()
+                        .filter_map(|(p, a)| {
+                            let label = labels.get(*p).cloned().unwrap_or_default();
+                            match a {
+                                Act::Raise(_) => Some(label),
+                                Act::AllIn => Some(format!("{label}{ALL_IN_MARK}")),
+                                Act::Call => Some(format!("{label}{CALL_MARK}")),
+                                Act::Fold | Act::Check => None,
+                            }
+                        })
+                        .collect(),
                     actions: nd.acts.iter().map(Act::token).collect(),
                     freq_u8: quantize(&mix),
                 });
             }
         }
         for (a, act) in nd.acts.iter().enumerate() {
-            if !matches!(act, Act::Fold | Act::Raise(_) | Act::AllIn) {
-                continue;
-            }
             path.push((nd.player as usize, *act));
             self.export_dfs(nd.children[a], labels, path, out);
             path.pop();
@@ -1042,7 +1083,7 @@ mod tests {
 
     #[test]
     fn six_max_hundred_big_blinds_opens_tighter_early_and_is_close_to_equilibrium() {
-        let cfg = PreflopConfig { n_players: 6, stack_bb: 100.0, eqr_ip: 1.06, eqr_oop: 0.88, iterations: 250, ..PreflopConfig::default() };
+        let cfg = PreflopConfig { n_players: 6, stack_bb: 100.0, share: Some(PotShare::measured()), iterations: 250, ..PreflopConfig::default() };
         let sol = solve_preflop(&cfg).unwrap();
         // Action index 1 is the raise at an unopened pot (0 = fold).
         let utg = sol.action_pct("", 1).unwrap();
@@ -1098,15 +1139,67 @@ mod tests {
     }
 
     #[test]
-    fn hand_dependent_realization_makes_the_big_blind_fold_more() {
-        assert!(hand_realization(class("72o"), 2.0) < hand_realization(class("T9s"), 2.0));
-        assert_eq!(hand_realization(class("88"), 2.0), 1.0);
-        assert_eq!(hand_realization(class("72o"), 0.0), 1.0);
-        let fold_pct = |eqr_spread: f64| {
-            let cfg = PreflopConfig { n_players: 2, stack_bb: 100.0, eqr_ip: 1.06, eqr_oop: 0.88, eqr_spread, hu_open_size_bb: 2.5, iterations: 300, ..PreflopConfig::default() };
-            let sol = solve_preflop(&cfg).unwrap();
-            sol.action_pct("r2.5", 0).unwrap()
+    fn every_pot_is_shared_out_in_full_whatever_the_seats_and_stacks() {
+        // What the players of each pot win and lose together, as a share of it: `(live, history, loss)`.
+        let losses = |share: Option<PotShare>| -> Vec<(u32, String, f64)> {
+            let cfg = PreflopConfig { n_players: 4, stack_bb: 60.0, share, three_way: true, iterations: 1, ..PreflopConfig::default() };
+            let mut b = Builder { cfg: &cfg, nodes: Vec::new() };
+            b.rec(initial_state(&cfg), "");
+            let s = Solver { cfg: &cfg, nodes: b.nodes, regret: Vec::new(), strat_sum: Vec::new(), avg: Vec::new() };
+            let table = preflop_eq_table();
+            let reach = s.root_reach();
+            let showdowns = s.nodes.iter().enumerate().filter(|(_, nd)| nd.kind == Kind::Showdown);
+            showdowns
+                .map(|(id, nd)| {
+                    let total: f64 = (0..4).map(|p| s.terminal(id, p, &reach).iter().zip(&table.prior).map(|(v, w)| v * w).sum::<f64>()).sum();
+                    (nd.live.count_ones(), nd.history.clone(), total / nd.contrib[..4].iter().sum::<f64>())
+                })
+                .collect()
         };
-        assert!(fold_pct(2.0) > fold_pct(0.0) + 5.0, "{} vs {}", fold_pct(2.0), fold_pct(0.0));
+        let (equity, measured) = (losses(None), losses(Some(PotShare::measured())));
+        let (mut two, mut three) = (0, 0);
+        for ((live, history, by_equity), (_, _, loss)) in equity.iter().zip(&measured) {
+            if *live == 2 {
+                assert!(loss.abs() < 1e-6, "'{history}' loses {loss}");
+                two += 1;
+            } else {
+                // Three-way equity does not know that the two opponents never hold the same card.
+                assert!(by_equity.abs() < 0.02, "'{history}' loses {by_equity}");
+                assert!((loss - by_equity).abs() < 0.005, "'{history}': the corrections lose {}", loss - by_equity);
+                three += 1;
+            }
+        }
+        assert!(two > 20 && three > 20, "{two} and {three} pots");
+    }
+
+    #[test]
+    fn three_way_trees_name_every_spot_once_and_let_a_caller_answer_a_squeeze() {
+        let cfg = PreflopConfig { n_players: 4, stack_bb: 100.0, share: Some(PotShare::measured()), three_way: true, iterations: 60, ..PreflopConfig::default() };
+        let sol = solve_preflop(&cfg).unwrap();
+        let labels: Vec<String> = ["CO", "BTN", "SB", "BB"].iter().map(|s| s.to_string()).collect();
+        let spots = sol.export_spots(&labels);
+        let mut seen = std::collections::HashSet::new();
+        for s in &spots {
+            assert!(seen.insert((s.kind, s.position.clone(), s.line.clone())), "twice: {} {} {:?}", s.kind, s.position, s.line);
+        }
+        let fold = |position: &str, line: &[&str], hand: &str| {
+            let spot = spots.iter().find(|s| s.position == position && s.line == line).unwrap_or_else(|| panic!("no {position} {line:?}"));
+            f64::from(spot.freq_u8[class(hand)]) / 255.0
+        };
+        assert!(fold("BTN", &["CO", "BTN*", "BB"], "72o") > 0.9);
+        assert!(fold("BTN", &["CO", "BTN*", "BB"], "AA") < 0.05);
+        assert!(fold("SB", &["CO", "BTN"], "72o") > 0.95);
+        assert!(fold("SB", &["CO", "BTN"], "AA") < 0.05);
+        assert!(fold("BB", &["CO", "BTN*"], "AA") < 0.05);
+    }
+
+    #[test]
+    fn what_hands_collect_after_the_flop_makes_the_big_blind_fold_more() {
+        let fold_pct = |share: Option<PotShare>| {
+            let cfg = PreflopConfig { n_players: 2, stack_bb: 100.0, share, hu_open_size_bb: 2.5, iterations: 300, ..PreflopConfig::default() };
+            solve_preflop(&cfg).unwrap().action_pct("r2.5", 0).unwrap()
+        };
+        let (measured, equity) = (fold_pct(Some(PotShare::measured())), fold_pct(None));
+        assert!(measured > equity + 5.0, "{measured} vs {equity}");
     }
 }

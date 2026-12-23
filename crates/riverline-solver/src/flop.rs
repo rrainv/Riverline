@@ -174,6 +174,10 @@ struct LeafCacheEntry {
     preds: Vec<f32>,
 }
 
+/// How far the ranges at a leaf may move, times the share of play that gets there, before the network
+/// is asked again. Chosen on ten exactly solved flops (`docs/SOLVER_PLAN.md`, "Asking the network less").
+pub const LEAF_REFRESH_TOLERANCE: f64 = 0.1;
+
 /// Relative L1 distance `sum|a-b| / sum(b)`; 0 when identical, `inf` when `b` has no mass.
 fn rel_l1(a: &[f64], b: &[f64]) -> f64 {
     let mut num = 0.0f64;
@@ -227,6 +231,8 @@ pub struct FlopNeuralSolverCore {
     unique_turn_indices: Vec<usize>,
     /// Non-identity symmetry generators mapping flop combo index `i -> sym_combo_maps[g][i]`.
     sym_combo_maps: Vec<Vec<usize>>,
+    /// Hands that are the same hand with the suits renamed, in groups of two or more.
+    sym_orbits: Vec<Vec<usize>>,
     /// Exact pairwise all-in equity matrix `[r_flop * r_flop]` over all C(45, 2) = 990 disjoint turn+river runouts.
     /// `0.0` for colliding pairs; `(wins + 0.5 * ties) / 990.0` for disjoint pairs. Built lazily on first all-in leaf.
     allin_eq_matrix: Option<Vec<f32>>,
@@ -357,6 +363,14 @@ impl FlopNeuralSolverCore {
             }
             sym_combo_maps.push(map);
         }
+        let sym_orbits: Vec<Vec<usize>> = (0..r_flop)
+            .filter_map(|i| {
+                let mut orbit: Vec<usize> = std::iter::once(i).chain(sym_combo_maps.iter().map(|m| m[i])).collect();
+                orbit.sort_unstable();
+                orbit.dedup();
+                (orbit.len() > 1 && orbit[0] == i).then_some(orbit)
+            })
+            .collect();
 
         // Map each turn card -> (orbit_rep_turn_card, perm_from_rep_to_turn)
         let mut rep_for_card = [255u8; 52];
@@ -489,6 +503,7 @@ impl FlopNeuralSolverCore {
             turn_caches,
             unique_turn_indices,
             sym_combo_maps,
+            sym_orbits,
             allin_eq_matrix: None,
             valid_mass: None,
             ev_window: Vec::new(),
@@ -497,7 +512,7 @@ impl FlopNeuralSolverCore {
             sigma,
             iteration: 0,
             leaf_cache,
-            leaf_tol: 0.0,
+            leaf_tol: LEAF_REFRESH_TOLERANCE,
             averaging: false,
             action_values: Vec::new(),
             trained_box: None,
@@ -507,9 +522,7 @@ impl FlopNeuralSolverCore {
         }
     }
 
-    /// Relative L1 reach change below which a cached leaf evaluation is reused instead of calling
-    /// the oracle again. `0.0` (default) reuses only on bit-identical inputs, so results match the
-    /// uncached solver exactly. Raise it only after validating exploitability against exact solves.
+    /// Replaces `LEAF_REFRESH_TOLERANCE`. `0.0` asks the network again whenever a range changed at all.
     pub fn set_leaf_refresh_tolerance(&mut self, tol: f64) {
         self.leaf_tol = if tol.is_finite() && tol > 0.0 { tol } else { 0.0 };
     }
@@ -546,8 +559,21 @@ impl FlopNeuralSolverCore {
             tc.live_canon_1326 = tc.own_canon_1326.clone();
         }
         self.sym_combo_maps.clear();
+        self.sym_orbits.clear();
         for slot in &mut self.leaf_cache {
             *slot = None;
+        }
+    }
+
+    /// Gives hands that differ only by suit names the same value. The network does not quite: without
+    /// this their strategies drift apart and the solve has to ask about every turn card. The result is
+    /// equal to the last bit, so nothing built on it can drift either.
+    fn level_suits(&self, values: &mut [f64]) {
+        for orbit in &self.sym_orbits {
+            let mean = orbit.iter().map(|&i| values[i]).sum::<f64>() / orbit.len() as f64;
+            for &i in orbit {
+                values[i] = mean;
+            }
         }
     }
 
@@ -908,8 +934,12 @@ impl FlopNeuralSolverCore {
     }
 
     fn leaf_is_current(&self, node_id: usize, oop_reach: &[f64], ip_reach: &[f64]) -> bool {
+        // How far the ranges have moved, counted by how often the pot gets here: a line that one hand
+        // in a hundred takes can move a lot before its value matters.
+        let share = |reach: &[f64], root: &[f64]| reach.iter().sum::<f64>() / root.iter().sum::<f64>().max(1e-300);
+        let weight = share(oop_reach, &self.oop_prior).max(share(ip_reach, &self.ip_prior));
         self.leaf_cache[node_id].as_ref().is_some_and(|e| {
-            rel_l1(oop_reach, &e.oop_snap) <= self.leaf_tol && rel_l1(ip_reach, &e.ip_snap) <= self.leaf_tol
+            weight * (rel_l1(oop_reach, &e.oop_snap) + rel_l1(ip_reach, &e.ip_snap)) <= self.leaf_tol
         })
     }
 
@@ -968,6 +998,9 @@ impl FlopNeuralSolverCore {
         {
             self.stats.symmetry_fallbacks += 1;
             self.disable_turn_collapse();
+            // That emptied the cache, so every leaf has to be asked for again.
+            stale.clear();
+            self.collect_stale_leaves(0, traverser, oop_reach, ip_reach, &mut stale);
         }
         let batches = map_each(&stale, |(id, oop, ip)| self.leaf_features(*id, oop, ip));
         let outputs = oracle.eval_turn_batches_scored(&batches, self.unique_turn_indices.len())?;
@@ -1133,15 +1166,19 @@ impl FlopNeuralSolverCore {
             if node.terminal_reason == 0 {
                 let opp = if traverser == 0 { ip_reach } else { oop_reach };
                 self.eval_fold_terminal(&node, traverser, opp, out_cfv);
+                self.level_suits(out_cfv);
                 return Ok(());
             }
             let rem_stack = (self.eff_stack_bb - node.invest0).max(0.0);
             if rem_stack <= 0.05 {
                 let opp = if traverser == 0 { ip_reach } else { oop_reach };
                 self.eval_all_in_leaf(&node, opp, out_cfv);
+                self.level_suits(out_cfv);
                 return Ok(());
             }
-            return self.eval_neural_turn_leaf(node_id, traverser, oop_reach, ip_reach, out_cfv);
+            self.eval_neural_turn_leaf(node_id, traverser, oop_reach, ip_reach, out_cfv)?;
+            self.level_suits(out_cfv);
+            return Ok(());
         }
 
         let r = self.r_flop;
@@ -1261,7 +1298,11 @@ impl FlopNeuralSolverCore {
             self.refresh_leaves(0, &oop_p, &ip_p, oracle)?;
             self.traverse(0, 0, &oop_p, &ip_p, pos_disc, neg_disc, strat_w, &mut cfv)?;
             let ev_oop = self.root_value(0, &cfv);
-            self.refresh_leaves(1, &oop_p, &ip_p, oracle)?;
+            // One answer covers both players, so the second player's turn reuses it, priced against
+            // the ranges as they are now. At zero tolerance every player asks afresh.
+            if self.leaf_tol == 0.0 {
+                self.refresh_leaves(1, &oop_p, &ip_p, oracle)?;
+            }
             self.traverse(0, 1, &oop_p, &ip_p, pos_disc, neg_disc, strat_w, &mut cfv)?;
             let ev_ip = self.root_value(1, &cfv);
             self.ev_window.push((ev_oop, ev_ip));
@@ -1565,6 +1606,7 @@ mod tests {
     #[test]
     fn leaf_cache_cuts_oracle_calls_and_keeps_strategy_close() {
         let (mut exact, n) = small_solver(0.0);
+        exact.set_leaf_refresh_tolerance(0.0);
         let o_exact = CountingOracle::new();
         exact.step_iterations(30, &o_exact).unwrap();
         let exact_calls = o_exact.calls.load(Ordering::Relaxed);
@@ -1572,7 +1614,6 @@ mod tests {
         assert_eq!(exact.stats.cache_hits + exact.stats.oracle_calls > 0, true);
 
         let (mut cached, _) = small_solver(0.0);
-        cached.set_leaf_refresh_tolerance(0.05);
         let o_cached = CountingOracle::new();
         cached.step_iterations(30, &o_cached).unwrap();
         let cached_calls = o_cached.calls.load(Ordering::Relaxed);
@@ -1587,16 +1628,6 @@ mod tests {
         }
         assert!(max_diff < 0.05, "strategy drifted by {max_diff}");
         assert_eq!(a.len(), exact.nodes[0].action_next.len() * n);
-    }
-
-    #[test]
-    fn zero_tolerance_matches_uncached_exactly() {
-        let (mut a, _) = small_solver(0.0);
-        let (mut b, _) = small_solver(0.0);
-        b.set_leaf_refresh_tolerance(0.0);
-        a.step_iterations(8, &CountingOracle::new()).unwrap();
-        b.step_iterations(8, &CountingOracle::new()).unwrap();
-        assert_eq!(a.avg_strategy_for_node(0), b.avg_strategy_for_node(0));
     }
 
     #[test]
@@ -1864,6 +1895,37 @@ mod tests {
     }
 
     #[test]
+    fn a_network_that_is_not_quite_even_between_suits_does_not_cost_the_shortcut() {
+        /// Values that depend on the hand's place in the input, as a trained network's rounding does.
+        struct Uneven;
+        impl TurnCfvLeafOracle for Uneven {
+            fn eval_turn_batch(&self, f: &[f32], batch_size: usize) -> Result<Vec<f32>, String> {
+                Ok((0..batch_size * TURN_CFV_OUTPUT_DIM)
+                    .map(|i| 0.5 + 0.01 * ((i % 97) as f32 / 97.0) + 0.1 * f[(i / TURN_CFV_OUTPUT_DIM) * TURN_CFV_INPUT_DIM + i % 1326])
+                    .collect())
+            }
+        }
+        let board = [9 * 4 + 3, 8 * 4 + 3, 5 * 4 + 1];
+        let (mut c0, mut c1) = (Vec::new(), Vec::new());
+        for a in (40..52u8).filter(|a| !board.contains(a)) {
+            for b in (a + 1..52u8).filter(|b| !board.contains(b)) {
+                c0.push(a);
+                c1.push(b);
+            }
+        }
+        let prior = vec![1.0 / c0.len() as f64; c0.len()];
+        let nodes = build_street_tree(10.0, 50.0, &[0.66], &[1.0], 1, true);
+        let mut core = FlopNeuralSolverCore::new(board, 10.0, 50.0, 0.0, 0.0, c0.clone(), c1.clone(), prior.clone(), prior, nodes);
+        core.step_iterations(30, &Uneven).unwrap();
+        assert_eq!(core.stats.symmetry_fallbacks, 0);
+        assert_eq!(core.unique_turn_count(), 36);
+        // Clubs and hearts are the same suit here: king and queen of either must play alike.
+        let mix = core.avg_strategy_for_node(0);
+        let at = |a: u8, b: u8| (0..c0.len()).find(|&i| c0[i] == a && c1[i] == b).unwrap();
+        assert_eq!(mix[at(40, 44)], mix[at(42, 46)]);
+    }
+
+    #[test]
     fn collapsed_solve_matches_uncollapsed_numerically() {
         // Two-tone flop with all-in leaf AND neural leaves: collapsed (36) must match uncollapsed (49) to < 1e-12
         // on a suit-equivariant oracle (UniformZeroSumOracle) now that F3 all-in leaf is exact & symmetric.
@@ -1941,6 +2003,7 @@ mod tests {
             let mut solver = FlopNeuralSolverCore::new(
                 board, 10.0, 50.0, 0.0, 0.0, fc0.clone(), fc1.clone(), prior.clone(), prior.clone(), nodes.clone(),
             );
+            solver.set_leaf_refresh_tolerance(0.0);
             solver.step_iterations(8, oracle).unwrap();
             (solver.avg_strategy_for_node(0), solver.stats.oracle_calls, solver.stats.cache_hits)
         };

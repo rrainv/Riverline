@@ -11,7 +11,7 @@ import {
   type PreflopPoolStyle,
   type PreflopSpotClass,
 } from './preflop-pack';
-import { lookupPreflopLadder, type PreflopLadderFormat, type PreflopLadderKind } from './preflop-ladder';
+import { LADDER_CALL_MARK, lookupPreflopLadder, type PreflopLadderFormat, type PreflopLadderKind } from './preflop-ladder';
 import { lookupPushFoldRow } from './pushfold-table';
 
 export interface MultidimensionalPreflopQuery {
@@ -31,6 +31,8 @@ export interface MultidimensionalPreflopQuery {
    * 3-bet or 4-bet spot; for a plain open it defaults to the opener.
    */
   readonly raisers?: readonly string[];
+  /** Raisers and callers of the raise in order, callers marked with `*`. Without it nobody called. */
+  readonly line?: readonly string[];
   /** Skip the solved trees and answer from the formula anchors. For measuring the formulas only. */
   readonly disableLadder?: boolean;
 }
@@ -44,6 +46,8 @@ export interface MultidimensionalPreflopResult {
   readonly source: 'ladder' | 'push_fold' | 'formula';
   /** The solved spot used is one where the last raise was all in, at this depth or close to it. */
   readonly answersAllIn?: boolean;
+  /** Callers in `line` were part of the solved spot, not left out. */
+  readonly countsCallers?: boolean;
   readonly playersBehind: number;
   readonly poolStyle: PreflopPoolStyle;
   readonly frequencies: Readonly<Record<string, PreflopHandActionMix>>;
@@ -121,6 +125,7 @@ function adjustForOpenSize(
   frequencies: Record<string, PreflopHandActionMix>,
   openBb: number,
   solvedOpenBb: number,
+  callers: number,
 ): void {
   const hands = [...PREFLOP_HAND_CLASSES].sort(
     (a, b) => PREFLOP_EQUITY_VS_RANDOM[b]! - PREFLOP_EQUITY_VS_RANDOM[a]!,
@@ -130,7 +135,7 @@ function adjustForOpenSize(
     (sum, hc) => sum + classCombos(hc) * (frequencies[hc]!.raise + frequencies[hc]!.call),
     0,
   );
-  const target = Math.min(total, (continuing * (1.5 + solvedOpenBb)) / (1.5 + openBb));
+  const target = Math.min(total, (continuing * (1.5 + (1 + callers) * solvedOpenBb)) / (1.5 + (1 + callers) * openBb));
   let missing = target - continuing;
   for (const hc of missing < 0 ? [...hands].reverse() : hands) {
     if (Math.abs(missing) < 1e-9) break;
@@ -153,18 +158,24 @@ function ladderResult(
   const tableSize = Math.round(query.tableSize);
   const raisers = query.raisers ?? (kind === 'facing_open' && query.openerPosition ? [query.openerPosition] : kind === 'rfi' ? [] : null);
   if (!raisers) return null;
-  const hit = lookupPreflopLadder({
+  const line = query.line ?? raisers;
+  const callers = line.filter((x) => x.endsWith(LADDER_CALL_MARK)).length;
+  const ask = (asked: readonly string[]) => lookupPreflopLadder({
     tableSize,
     format: query.format ?? 'cash_norake',
     stackBb: query.stackDepthBb,
     kind,
     position: ladderPosition(tableSize, query.position),
     raisers: raisers.map((r) => ladderPosition(tableSize, r)),
+    line: asked.map((r) => ladderPosition(tableSize, r)),
     lastRaiseAllIn: isAllInSize(
       kind === 'facing_open' ? query.openSizeBb : kind === 'facing_3bet' ? query.threeBetSizeBb : null,
       query.stackDepthBb,
     ),
   });
+  // More callers than a solved spot holds: the same spot without them, and the answer says so.
+  const withCallers = callers > 0 ? ask(line) : null;
+  const hit = withCallers ?? ask(raisers);
   if (!hit) return null;
   const poolFoldShift = poolStyle === 'loose_calling' ? -0.05 : poolStyle === 'tight_passive' ? 0.05 : 0;
   const frequencies: Record<string, PreflopHandActionMix> = {};
@@ -184,7 +195,7 @@ function ladderResult(
   const openBb = query.openSizeBb ?? solvedOpenBb;
   const priceAdjusted = kind === 'facing_open' && !hit.allIn && Math.abs(openBb - solvedOpenBb) > OPEN_SIZE_TOLERANCE_BB;
   if (priceAdjusted) {
-    adjustForOpenSize(frequencies, openBb, solvedOpenBb);
+    adjustForOpenSize(frequencies, openBb, solvedOpenBb, withCallers ? callers : 0);
     closeCallHandClasses.length = 0;
     for (const hc of PREFLOP_HAND_CLASSES) {
       const m = frequencies[hc]!;
@@ -205,6 +216,7 @@ function ladderResult(
     derivation: priceAdjusted ? 'price_adjusted' : hit.derivation,
     source: 'ladder',
     answersAllIn: hit.allIn && query.stackDepthBb <= hit.highStackBb * 1.1,
+    countsCallers: withCallers !== null,
     playersBehind,
     poolStyle,
     frequencies,
@@ -228,6 +240,21 @@ export function queryMultidimensionalPreflop(
   if (!query.disableLadder && !(Math.round(query.tableSize) === 2 && query.stackDepthBb <= 15)) {
     const solved = ladderResult(query, playersBehind, poolStyle);
     if (solved) return solved;
+  }
+  // The formulas only know the opener's side of a 3-bet: nobody else gets an answer from them.
+  const opener = query.raisers?.[0];
+  if (query.spotClass === 'preflop_facing_3bet' && opener !== undefined && opener !== query.position) {
+    return deepFreeze({
+      available: false,
+      tier: 'estimated',
+      qualifier: 'Estimated · no solved tree for this spot',
+      derivation: 'authored',
+      source: 'formula',
+      playersBehind,
+      poolStyle,
+      frequencies: {},
+      closeCallHandClasses: [],
+    });
   }
 
   // Short-stack Push/Fold regime (<= 15 bb)

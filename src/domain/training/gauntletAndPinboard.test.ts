@@ -58,6 +58,18 @@ describe('Slice 3C Hand Explainer, Pinboard & 5-Spot Mixed Gauntlet', () => {
         isCloseCall: true,
       }).reasonId,
     ).toBe('mixed_indifferent');
+
+    expect(
+      explainHandClassDecision({
+        handClass: '65s',
+        position: 'OOP',
+        stackBb: 40,
+        dominantAction: 'check',
+        dominantPct: 100,
+        isCloseCall: true,
+        street: 'river',
+      }).reasonId,
+    ).toBe('one_sided_close');
   });
 
   it('adds, deduplicates, and removes takeaways on the personal Pinboard', () => {

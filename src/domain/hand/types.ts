@@ -16,6 +16,17 @@ import type {
   ThinkingReasonId,
 } from '../storage';
 
+/** A hand read from text: a pasted history, a one-line note or a friend's code. */
+export interface ImportedHand {
+  readonly tokens: readonly string[];
+  readonly seatCount?: 6 | 8;
+  readonly startingStackBb?: number;
+  readonly stacksBbByPosition?: Readonly<Record<string, number>>;
+  readonly heroPositionLabel?: string;
+  readonly heroCards?: readonly [string, string];
+  readonly revealedCardsByPosition?: Readonly<Record<string, readonly [string, string]>>;
+}
+
 export type RecorderPresetId = 'raise' | 'flop_grid' | 'typed_error' | 'done';
 export type RecorderInputMode = 'tap' | 'shorthand';
 export type RecorderSideTab = 'record' | 'saved';
@@ -155,6 +166,10 @@ export interface HandRecorderStore {
   }): void;
   setHeroSeatIndex(seatIndex: number): void;
   setHeroCard(slotIndex: 0 | 1, card: string): void;
+  /** Both cards at once; one at a time refuses a card the other slot still holds. */
+  setHeroCards(cards: readonly [string, string]): void;
+  /** Puts a parsed hand on the table. False when its line cannot be read; nothing is recorded then. */
+  importParsedHand(parsed: ImportedHand): boolean;
   randomizeHeroCards(): void;
   setInputMode(mode: RecorderInputMode): void;
   setActiveSideTab(tab: RecorderSideTab): void;

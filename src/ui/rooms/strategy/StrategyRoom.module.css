@@ -952,10 +952,6 @@
   background: var(--accent);
 }
 
-.payoutBubble {
-  background: color-mix(in srgb, var(--over) 45%, var(--well));
-}
-
 .solverSeatActive {
   border-color: var(--accent);
   color: var(--accent-text);

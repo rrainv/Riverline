@@ -53,6 +53,7 @@ describe('the teacher judge, before the flop', () => {
     const cold: PreflopVerdictAction[] = [
       { positionLabel: 'UTG', type: 'raise' },
       { positionLabel: 'HJ', type: 'raise' },
+      { positionLabel: 'CO', type: 'raise' },
       { positionLabel: 'BTN', type: 'fold' },
     ];
     expect(judge(cold, ['7s', '2h'], 6)).toBeNull();

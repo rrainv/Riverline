@@ -1,32 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import ladderJson from './data/preflop-ladder-v1.json';
+import ladderJson from './data/preflop-ladder-v2.json';
 import { PREFLOP_HAND_CLASSES } from '../hand-class';
 import {
   hasPreflopLadder,
   lookupPreflopLadder,
   preflopLadderDepthRange,
-  PREFLOP_LADDER_WORST_EXPLOITABILITY_BB,
+  preflopLadderWorstExploitabilityBb,
 } from './preflop-ladder';
 import { queryMultidimensionalPreflop } from './preflop-interpolator';
 
-interface RawSpot { kind: string; position: string; raisers: string[]; actions: string[]; freq: string }
-interface RawConfig { tableSize: number; format: string; stackBb: number; spots: RawSpot[] }
+interface RawConfig { tableSize: number; format: string; stackBb: number; spots: Record<string, string> }
 const configs = (ladderJson as unknown as { configs: RawConfig[]; classOrder: string[] }).configs;
 const classOrder = (ladderJson as unknown as { classOrder: string[] }).classOrder;
+const STEPS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-function rawMix(tableSize: number, format: string, stack: number, kind: string, position: string, raisers: string[], cls: string) {
+function rawMix(tableSize: number, format: string, stack: number, kind: string, position: string, line: string[], cls: string) {
   const cfg = configs.find((c) => c.tableSize === tableSize && c.format === format && c.stackBb === stack)!;
-  const spot = cfg.spots.find((s) => s.kind === kind && s.position === position && s.raisers.join('>') === raisers.join('>'))!;
-  const bytes = Uint8Array.from(atob(spot.freq), (c) => c.charCodeAt(0));
-  const h = classOrder.indexOf(cls);
-  const out = { fold: 0, call: 0, raise: 0 };
-  spot.actions.forEach((tok, a) => {
-    const v = bytes[a * classOrder.length + h]! / 255;
-    if (tok === 'f') out.fold += v;
-    else if (tok === 'c' || tok === 'x') out.call += v;
-    else out.raise += v;
-  });
-  return out;
+  const packed = cfg.spots[`${kind}|${position}|${line.join('>')}`]!;
+  let left = classOrder.indexOf(cls);
+  for (let at = 0; at < packed.length; at += 3) {
+    left -= STEPS.indexOf(packed[at]!) + 1;
+    if (left >= 0) continue;
+    const fold = STEPS.indexOf(packed[at + 1]!) / 63;
+    const call = STEPS.indexOf(packed[at + 2]!) / 63;
+    return { fold, call, raise: 1 - fold - call };
+  }
+  throw new Error(`no ${cls}`);
 }
 
 describe('preflop ladder', () => {
@@ -41,7 +40,7 @@ describe('preflop ladder', () => {
   });
 
   it('every solved tree is nearly unexploitable', () => {
-    expect(PREFLOP_LADDER_WORST_EXPLOITABILITY_BB).toBeLessThan(0.01);
+    expect(preflopLadderWorstExploitabilityBb()).toBeLessThan(0.01);
   });
 
   it('returns the stored numbers at a solved depth', () => {
@@ -135,6 +134,34 @@ describe('queryMultidimensionalPreflop with the ladder', () => {
       raisers: ['BTN', 'BB'],
     });
     expect(r.derivation).toBe('solved');
+  });
+});
+
+describe('pots with more than two players', () => {
+  const ask = (kind: 'facing_open' | 'facing_3bet', position: string, raisers: string[], line: string[]) =>
+    lookupPreflopLadder({ tableSize: 6, format: 'cash_norake', stackBb: 100, kind, position, raisers, line })!.frequencies;
+  const share = (m: Record<string, { raise: number; call: number; fold: number }>, action: 'raise' | 'call' | 'fold') =>
+    PREFLOP_HAND_CLASSES.reduce((sum, c) => sum + (c.length === 2 ? 6 : c.endsWith('s') ? 4 : 12) * m[c]![action], 0) / 1326;
+
+  it('answers an open that somebody already called as its own question', () => {
+    const alone = ask('facing_open', 'BB', ['CO'], ['CO']);
+    const called = ask('facing_open', 'BB', ['CO'], ['CO', 'BTN*']);
+    expect(called.AA!.raise).toBeGreaterThan(0.95);
+    expect(called['72o']!.fold).toBeGreaterThan(0.95);
+    expect(share(called, 'fold')).not.toBeCloseTo(share(alone, 'fold'), 2);
+  });
+
+  it('gives a player who never opened an answer to a 3-bet, and it is a tight one', () => {
+    const cold = ask('facing_3bet', 'CO', ['UTG', 'HJ'], ['UTG', 'HJ']);
+    expect(cold.AA!.fold).toBeLessThan(0.05);
+    expect(cold.QJo!.fold).toBeGreaterThan(0.95);
+    expect(share(cold, 'fold')).toBeGreaterThan(0.9);
+  });
+
+  it('lets the caller of an open answer a squeeze', () => {
+    const caller = ask('facing_3bet', 'BTN', ['CO', 'BB'], ['CO', 'BTN*', 'BB']);
+    expect(caller['72o']!.fold).toBeGreaterThan(0.9);
+    expect(caller.AA!.fold).toBeLessThan(0.05);
   });
 });
 

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { initAppearance, updateAppearance } from '../../../domain/appearance';
 import { ensureLocaleLoaded } from '../../../i18n';
 import { createLearnStore } from '../../../domain/learn';
-import { bucketForEquity, EQUITY_INTUITION_SPOTS } from '../../../domain/learn/equityIntuitionSpots';
+import { bucketForEquity, equityIntuitionSpots } from '../../../domain/learn/equityIntuitionSpots';
 import { createMemoryStudyBackend, createStudyRepository } from '../../../domain/storage';
 import { createEngineClient, EQUITY_REQUEST_SCHEMA_VERSION } from '../../../engine-api';
 import { LearnRoom } from './LearnRoom';
@@ -91,7 +91,7 @@ describe('LearnRoom', () => {
 
   it('grades Equity estimate trainer spots and matches exact engine enumeration', async () => {
     const engine = createEngineClient({ mode: 'inline' });
-    for (const spot of EQUITY_INTUITION_SPOTS) {
+    for (const spot of equityIntuitionSpots()) {
       const res = await engine.async.calculateEquity({
         schemaVersion: EQUITY_REQUEST_SCHEMA_VERSION,
         board: [...spot.board],

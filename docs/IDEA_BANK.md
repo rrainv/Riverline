@@ -171,3 +171,10 @@ All PROPOSAL. Items already tracked above (`#36`, `#49`, `#63`, `#65`, `#83`, `#
 | 99 | **Imported night-pack hands and Observed Play:** a friend's pack brings their hands; decide whether imported hands count toward the importer's own frequency statistics or are flagged as someone else's. | Wave AC hands-on test | M2 | OWNER QUESTION |
 | 100 | **XP, stickers and achievements tied to real study** (from A2.12/B17, moved here by `AK-3`): rewards only for real work (hands recorded and reviewed, drills on your own leaks), never streaks or engagement theatre. | Decisions review 2026-12-20 | Later | Idea |
 | 101 | **Two-minute diagnostic after the Lamp tour** (from A2.14, `AK-4`): a few spots that seed the first drills and Home offers. | Decisions review 2026-12-20 | Post-beta | Idea |
+| 102 | **Replay my hand from here:** pick a decision in Review and play on against the solver with the same cards, stacks and ranges. | Reviews 2026-12-24 | M, after whole-hand play | PROPOSAL |
+| 103 | **Keep every solve:** solved spots reopen instantly and can be searched by board. Needs a storage decision. | Reviews 2026-12-24 | M | PROPOSAL |
+| 104 | **What does simple cost?** Solve with all sizes, then with one, and show the difference in bb. | Reviews 2026-12-24 | S turn and river, L flop | PROPOSAL |
+| 105 | **Report a doubtful answer:** one key saves the spot, the answer and the model version to a file; nothing is sent. | Reviews 2026-12-24 | S | PROPOSAL |
+| 106 | **Nights around a table:** players sit around the felt, click a seat to rebuy or cash out, what is left is the pot. | Reviews 2026-12-24 | L | PROPOSAL |
+| 107 | **Home and Nights without hollow columns:** panels as tall as their content; each night total said once. | Reviews 2026-12-24 | M | PROPOSAL |
+| 108 | **Before friends install:** a public host for releases only, licence notices of ONNX Runtime, Tauri and the Rust crates in the installer, a one-page guide. | Reviews 2026-12-24 | M | PROPOSAL |

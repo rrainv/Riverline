@@ -75,8 +75,8 @@ interface SeatSlot {
 }
 
 const SLOTS_HEADSUP: SeatSlot[] = [
-  { x: 50, y: 81, betX: 35, betY: 66, tagAbove: false, cardsSide: 'right' },
-  { x: 50, y: 17, betX: 38, betY: 32, tagAbove: true, cardsSide: 'right' },
+  { x: 50, y: 81, betX: 25, betY: 66, tagAbove: false, cardsSide: 'right' },
+  { x: 50, y: 17, betX: 30, betY: 32, tagAbove: true, cardsSide: 'right' },
 ];
 
 const SLOTS_SIX: SeatSlot[] = [

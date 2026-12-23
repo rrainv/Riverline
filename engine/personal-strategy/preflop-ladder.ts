@@ -1,4 +1,4 @@
-import ladderJson from './data/preflop-ladder-v1.json';
+import ladderText from './data/preflop-ladder-v2.json?raw';
 import { PREFLOP_HAND_CLASSES } from '../hand-class';
 import type { PreflopHandActionMix } from './preflop-pack';
 
@@ -8,21 +8,20 @@ import type { PreflopHandActionMix } from './preflop-pack';
  * mix for each hand class at every spot a player can name. This module reads them, interpolates
  * between the two nearest solved depths and returns the app's three-way mix.
  *
- * Version 1 limits (they are the solver's): at most two players see a flop, no limps, equal
- * stacks, realization constants not yet calibrated. Everything is Estimated.
+ * Limits (they are the solver's): at most three players see a flop, no limps, equal stacks, and what a
+ * hand collects after the flop is a measured average, not a solve. Everything is Estimated.
  */
 
 export type PreflopLadderFormat = 'cash' | 'cash_norake' | 'tourney_bba';
 export type PreflopLadderKind = 'rfi' | 'facing_open' | 'facing_3bet' | 'facing_4bet' | 'facing_5bet';
 
+/** One stored spot: its key, `kind|position|line`, taken apart. */
 interface RawSpot {
-  readonly kind: PreflopLadderKind;
-  readonly history: string;
-  readonly seat: number;
-  readonly position: string;
-  readonly raisers: readonly string[];
-  readonly actions: readonly string[];
-  readonly freq: string;
+  readonly key: string;
+  /** Everyone who put chips in by choice so far: raisers (`!` when all in) and callers (`*`). */
+  readonly line: readonly string[];
+  /** Runs of equal hands, three characters each: run length minus one, fold and call in 63rds. */
+  readonly packed: string;
 }
 
 interface RawConfig {
@@ -31,11 +30,9 @@ interface RawConfig {
   readonly stackBb: number;
   readonly openBb: number;
   readonly sbOpenBb?: number;
-  readonly eqrIp: number;
-  readonly eqrOop: number;
   readonly nodes: number;
   readonly exploitabilityBb: number;
-  readonly spots: readonly RawSpot[];
+  readonly spots: Readonly<Record<string, string>>;
 }
 
 interface RawLadder {
@@ -43,8 +40,6 @@ interface RawLadder {
   readonly classOrder: readonly string[];
   readonly configs: readonly RawConfig[];
 }
-
-const LADDER = ladderJson as unknown as RawLadder;
 
 /** `[fold, call or check, raise]` per hand class, each `0..1` and summing to 1. */
 type ThreeWay = Float64Array;
@@ -61,59 +56,59 @@ interface LadderEntry {
   readonly byName: Map<string, RawSpot[]>;
 }
 
-const CLASS_INDEX = new Map(LADDER.classOrder.map((label, i) => [label, i] as const));
-/** Position of each ladder class in the app's class order. */
-const TARGET_INDEX = LADDER.classOrder.map((label) => PREFLOP_HAND_CLASSES.indexOf(label));
-
-const entries = new Map<string, LadderEntry[]>();
-for (const config of LADDER.configs) {
-  const key = `${config.tableSize}|${config.format}`;
-  const list = entries.get(key) ?? [];
-  list.push({
-    config,
-    decoded: new Map(),
-    byName: config.spots.reduce((map, s) => {
-      const name = spotKey(s.kind, s.position, s.raisers.map((r) => r.replace('!', '')));
-      map.set(name, [...(map.get(name) ?? []), s]);
-      return map;
-    }, new Map<string, RawSpot[]>()),
-  });
-  entries.set(key, list);
+interface LoadedLadder {
+  readonly raw: RawLadder;
+  /** Position of each ladder class in the app's class order. */
+  readonly targetIndex: readonly number[];
+  /** Trees by `tableSize|format`, shallowest first. */
+  readonly entries: ReadonlyMap<string, readonly LadderEntry[]>;
 }
-for (const list of entries.values()) list.sort((a, b) => a.config.stackBb - b.config.stackBb);
 
-function spotKey(kind: string, position: string, raisers: readonly string[]): string {
-  return `${kind}|${position}|${raisers.join('>')}`;
+let loaded: LoadedLadder | null = null;
+
+/** The file is several megabytes: it stays text until the first question, so opening the app does not pay for it. */
+function ladder(): LoadedLadder {
+  if (loaded) return loaded;
+  const raw = JSON.parse(ladderText) as RawLadder;
+  const entries = new Map<string, LadderEntry[]>();
+  for (const config of raw.configs) {
+    const key = `${config.tableSize}|${config.format}`;
+    const byName = new Map<string, RawSpot[]>();
+    for (const [spotName, packed] of Object.entries(config.spots)) {
+      const line = spotName.slice(spotName.lastIndexOf('|') + 1);
+      const spot: RawSpot = { key: spotName, line: line ? line.split('>') : [], packed };
+      const name = spotName.replaceAll(ALL_IN_MARK, '');
+      const same = byName.get(name);
+      if (same) same.push(spot);
+      else byName.set(name, [spot]);
+    }
+    const list = entries.get(key) ?? [];
+    list.push({ config, decoded: new Map(), byName });
+    entries.set(key, list);
+  }
+  for (const list of entries.values()) list.sort((a, b) => a.config.stackBb - b.config.stackBb);
+  loaded = {
+    raw,
+    targetIndex: raw.classOrder.map((label) => PREFLOP_HAND_CLASSES.indexOf(label)),
+    entries,
+  };
+  return loaded;
+}
+
+function spotKey(kind: string, position: string, line: readonly string[]): string {
+  return `${kind}|${position}|${line.join('>')}`;
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const B64_INDEX = new Map([...B64].map((c, i) => [c, i] as const));
-
-/** Standard base64 with `=` padding (the engine has no DOM `atob`). */
-function base64ToBytes(b64: string): Uint8Array {
-  const clean = b64.replace(/=+$/, '');
-  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
-  let bits = 0;
-  let acc = 0;
-  let o = 0;
-  for (const ch of clean) {
-    const v = B64_INDEX.get(ch);
-    if (v === undefined) throw new RangeError('Invalid base64 in the preflop ladder.');
-    acc = (acc << 6) | v;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out[o] = (acc >> bits) & 0xff;
-      o += 1;
-    }
-  }
-  return out;
-}
+const SHARE_STEPS = 63;
 
 const ALL_IN_MARK = '!';
+/** Marks a caller in a spot's line. */
+export const LADDER_CALL_MARK = '*';
 
 function isLastAllIn(raw: RawSpot): boolean {
-  return raw.raisers[raw.raisers.length - 1]?.endsWith(ALL_IN_MARK) ?? false;
+  return raw.line.filter((x) => !x.endsWith(LADDER_CALL_MARK)).at(-1)?.endsWith(ALL_IN_MARK) ?? false;
 }
 
 /**
@@ -123,7 +118,7 @@ function isLastAllIn(raw: RawSpot): boolean {
 function pickSpot(entry: LadderEntry, key: string, lastAllIn: boolean): RawSpot | null {
   const candidates = entry.byName.get(key);
   if (!candidates) return null;
-  const allIns = (s: RawSpot) => s.raisers.filter((r) => r.endsWith(ALL_IN_MARK)).length;
+  const allIns = (s: RawSpot) => s.line.filter((r) => r.endsWith(ALL_IN_MARK)).length;
   return [...candidates].sort(
     (x, y) =>
       Number(isLastAllIn(x) !== lastAllIn) - Number(isLastAllIn(y) !== lastAllIn) || allIns(x) - allIns(y),
@@ -131,20 +126,23 @@ function pickSpot(entry: LadderEntry, key: string, lastAllIn: boolean): RawSpot 
 }
 
 function decode(entry: LadderEntry, raw: RawSpot): DecodedSpot {
-  const key = spotKey(raw.kind, raw.position, raw.raisers);
+  const key = raw.key;
   const cached = entry.decoded.get(key);
   if (cached) return cached;
-  const bytes = base64ToBytes(raw.freq);
-  const na = raw.actions.length;
   const three = new Float64Array(PREFLOP_HAND_CLASSES.length * 3);
-  const nc = LADDER.classOrder.length;
-  for (let a = 0; a < na; a += 1) {
-    const token = raw.actions[a]!;
-    const slot = token === 'f' ? 0 : token === 'c' || token === 'x' ? 1 : 2;
-    for (let h = 0; h < nc; h += 1) {
-      const target = TARGET_INDEX[h]!;
-      if (target < 0) continue;
-      three[target * 3 + slot]! += bytes[a * nc + h]! / 255;
+  const { targetIndex } = ladder();
+  let h = 0;
+  for (let at = 0; at < raw.packed.length; at += 3) {
+    const [run, fold, call] = [0, 1, 2].map((k) => B64_INDEX.get(raw.packed[at + k]!));
+    if (run === undefined || fold === undefined || call === undefined) {
+      throw new RangeError('Unreadable mix in the preflop ladder.');
+    }
+    for (let k = 0; k <= run; k += 1, h += 1) {
+      const target = targetIndex[h];
+      if (target === undefined || target < 0) continue;
+      three[target * 3] = fold / SHARE_STEPS;
+      three[target * 3 + 1] = call / SHARE_STEPS;
+      three[target * 3 + 2] = (SHARE_STEPS - fold - call) / SHARE_STEPS;
     }
   }
   const spot = { three };
@@ -160,6 +158,8 @@ export interface PreflopLadderQuery {
   readonly position: string;
   /** Positions of the raisers so far, in order (none for first in). */
   readonly raisers: readonly string[];
+  /** Raisers and callers together, in order, callers marked with `*`; the raisers alone unless given. */
+  readonly line?: readonly string[];
   /** The last raise was all in. */
   readonly lastRaiseAllIn?: boolean;
 }
@@ -179,7 +179,7 @@ export interface PreflopLadderResult {
 
 /** True when the ladder holds trees for this table size and format. */
 export function hasPreflopLadder(tableSize: number, format: PreflopLadderFormat): boolean {
-  return (entries.get(`${tableSize}|${format}`)?.length ?? 0) > 0;
+  return (ladder().entries.get(`${tableSize}|${format}`)?.length ?? 0) > 0;
 }
 
 /** Solved depth range for a table size and format, or null. */
@@ -187,7 +187,7 @@ export function preflopLadderDepthRange(
   tableSize: number,
   format: PreflopLadderFormat,
 ): { readonly min: number; readonly max: number } | null {
-  const list = entries.get(`${tableSize}|${format}`);
+  const list = ladder().entries.get(`${tableSize}|${format}`);
   if (!list || list.length === 0) return null;
   return { min: list[0]!.config.stackBb, max: list[list.length - 1]!.config.stackBb };
 }
@@ -198,9 +198,9 @@ export function preflopLadderDepthRange(
  * the spot (so the caller can fall back and say so).
  */
 export function lookupPreflopLadder(q: PreflopLadderQuery): PreflopLadderResult | null {
-  const list = entries.get(`${q.tableSize}|${q.format}`);
+  const list = ladder().entries.get(`${q.tableSize}|${q.format}`);
   if (!list) return null;
-  const key = spotKey(q.kind, q.position, q.raisers);
+  const key = spotKey(q.kind, q.position, q.line ?? q.raisers);
   const named = list.map((e) => ({ entry: e, raw: pickSpot(e, key, q.lastRaiseAllIn === true) }));
   const found = named.flatMap((n) => (n.raw ? [{ entry: n.entry, raw: n.raw }] : []));
   if (found.length === 0) return null;
@@ -265,28 +265,13 @@ export function lookupPreflopLadder(q: PreflopLadderQuery): PreflopLadderResult 
   };
 }
 
-/** Realization constants and size of the tree nearest to a depth, for the postflop view. */
-export function preflopLadderRealization(
-  tableSize: number,
-  format: PreflopLadderFormat,
-  stackBb: number,
-): { readonly eqrIp: number; readonly eqrOop: number; readonly stackBb: number } | null {
-  const list = entries.get(`${tableSize}|${format}`);
-  if (!list || list.length === 0) return null;
-  let best = list[0]!;
-  for (const e of list) {
-    if (Math.abs(e.config.stackBb - stackBb) < Math.abs(best.config.stackBb - stackBb)) best = e;
-  }
-  return { eqrIp: best.config.eqrIp, eqrOop: best.config.eqrOop, stackBb: best.config.stackBb };
-}
-
 /** Largest exploitability of any solved tree in the ladder, bb per hand. */
-export const PREFLOP_LADDER_WORST_EXPLOITABILITY_BB = LADDER.configs.reduce(
-  (m, c) => Math.max(m, c.exploitabilityBb),
-  0,
-);
+export function preflopLadderWorstExploitabilityBb(): number {
+  return ladder().raw.configs.reduce((m, c) => Math.max(m, c.exploitabilityBb), 0);
+}
 
 /** Index of a class label in the ladder's own order (the solver's), for tests. */
 export function ladderClassIndex(label: string): number | undefined {
-  return CLASS_INDEX.get(label);
+  const i = ladder().raw.classOrder.indexOf(label);
+  return i < 0 ? undefined : i;
 }

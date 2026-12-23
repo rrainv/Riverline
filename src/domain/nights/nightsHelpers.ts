@@ -30,13 +30,6 @@ export function defaultStackBbForNight(night: NightSessionRecord | null): Nights
   return night?.session.currency.unitPreset === 'ils' ? 50 : 100;
 }
 
-let seqCounter = 0;
-
-export function nextId(prefix: string): string {
-  seqCounter += 1;
-  return `${prefix}-${seqCounter}`;
-}
-
 export function buildPresetFixture(preset: NightsPresetId): {
   readonly sessions: readonly NightSessionRecord[];
   readonly handsById: Readonly<Record<string, SavedHandRecord>>;

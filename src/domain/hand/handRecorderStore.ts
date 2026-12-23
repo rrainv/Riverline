@@ -17,6 +17,7 @@ import {
 } from '../shorthand';
 import {
   compileShorthandTokensToState,
+  seatLabelAt,
   type ShorthandCompileError,
 } from './shorthandCompiler';
 import { activeGameSettingsSignal } from '../gameSettings';
@@ -33,6 +34,7 @@ import {
 } from '../storage';
 import { createSaveOnce } from '../storage/saveOnce';
 import type {
+  ImportedHand,
   AvailableSeatPosition,
   HandRecorderStore,
   RecordedStep,
@@ -131,27 +133,52 @@ export interface CreateHandRecorderStoreOptions {
   readonly initialPreset?: RecorderPresetId;
 }
 
-/** Hero's own two cards told before the flop ("hero AsKd raises 2.5"), taken out of the line. */
-function takeHeroCards(tokens: readonly string[]): {
+/**
+ * What the line says about hero, taken out of it: two own cards told before the flop ("hero has AsKd",
+ * "I call with KhQh") and the seat ("on the button"). Cards after another seat's name are not hero's.
+ */
+function takeHeroFacts(tokens: readonly string[]): {
   readonly tokens: readonly string[];
   readonly heroCards: readonly [string, string] | null;
+  readonly position: string | null;
 } {
-  const none = { tokens, heroCards: null };
-  const at = tokens.indexOf('hero') + 1;
-  if (at === 0 || tokens.slice(0, at).includes('/')) return none;
-  const cardsOf = (token: string | undefined) => {
-    const parsed = token === undefined ? null : parseActionShorthandToken(token);
-    return parsed?.ok && parsed.kind === 'board_cards' ? parsed.cards : [];
+  const kinds = tokens.map((token) => {
+    const parsed = parseActionShorthandToken(token);
+    return parsed.ok ? parsed : null;
+  });
+  const seat = kinds.find((k) => k?.kind === 'hero_seat');
+  const flopAt = tokens.indexOf('/');
+  const preflopEnd = flopAt < 0 ? tokens.length : flopAt;
+  const drop = new Set<number>(kinds.flatMap((k, i) => (k?.kind === 'hero_seat' ? [i] : [])));
+  let heroCards: readonly [string, string] | null = null;
+  let speaker = 'hero';
+  for (let i = 0; i < preflopEnd && !heroCards; i += 1) {
+    const kind = kinds[i];
+    if (kind?.kind === 'position') speaker = kind.position;
+    if (kind?.kind !== 'board_cards') continue;
+    let end = i;
+    const run: string[] = [];
+    for (let k = kinds[end]; end < preflopEnd && k?.kind === 'board_cards'; k = kinds[++end]) run.push(...k.cards);
+    const [a, b] = run;
+    if (run.length === 2 && a && b && a !== b && speaker === 'hero') {
+      heroCards = [a, b];
+      for (let j = i; j < end; j += 1) drop.add(j);
+    }
+    i = end - 1;
+  }
+  if (drop.size === 0) return { tokens, heroCards: null, position: null };
+  const left = tokens.filter((_, i) => !drop.has(i));
+  const kindsLeft = kinds.filter((_, i) => !drop.has(i));
+  // "hero AsKd, co opens" only introduces hero; "hero AsKd raises" is also hero's turn.
+  const acts = (i: number) => {
+    const next = kindsLeft[i + 1];
+    return next !== undefined && next?.kind !== 'position' && next?.kind !== 'street_sep' && next?.kind !== 'fold_rest';
   };
-  const first = cardsOf(tokens[at]);
-  const cards = first.length === 1 ? [...first, ...cardsOf(tokens[at + 1])] : first;
-  const [a, b] = cards;
-  if (cards.length !== 2 || !a || !b || a === b) return none;
-  const rest = tokens.slice(at + (first.length === 1 ? 2 : 1));
-  const next = rest[0] === undefined ? null : parseActionShorthandToken(rest[0]);
-  // "hero AsKd, co opens" only names the cards; "hero AsKd raises" is also hero's turn.
-  const heroActs = next?.ok === true && next.kind !== 'position' && next.kind !== 'street_sep';
-  return { tokens: [...tokens.slice(0, heroActs ? at : at - 1), ...rest], heroCards: [a, b] };
+  return {
+    tokens: left.filter((token, i) => token !== 'hero' || acts(i)),
+    heroCards,
+    position: seat?.kind === 'hero_seat' ? seat.position : null,
+  };
 }
 
 export function createHandRecorderStore(
@@ -207,6 +234,8 @@ export function createHandRecorderStore(
   const linkedNightSessionIdSignal: Signal<string | null> = signal(null);
   const linkedNightTitleSignal: Signal<string | null> = signal(null);
   const handIdSignal: Signal<string> = signal(nextHandId());
+  /** The hand being edited came from the sandbox, a duel or an orbit: it stays out of Observed Play. */
+  let simulatedHand = false;
 
   const rulesCache = new Map<string, GameRulesSnapshot>();
 
@@ -254,7 +283,8 @@ export function createHandRecorderStore(
     const defaultStackBb = startingStackBbSignal.value;
     const players = Array.from({ length: seatCount }, (_, seat) => {
       const seatStackBb = seatOverrides[seat] ?? defaultStackBb;
-      const startingStackMilliBb = Math.max(10, Math.min(500, Math.round(seatStackBb))) * 1000;
+      // Tenths of a big blind: a real hand rarely starts on a whole number.
+      const startingStackMilliBb = Math.max(10, Math.min(5000, Math.round(seatStackBb * 10))) * 100;
       return {
         playerId: seat === clampedHeroSeat ? 'hero' : `seat-${seat}`,
         seat,
@@ -576,7 +606,28 @@ export function createHandRecorderStore(
     shorthandTokensSignal.value = stepsToShorthandTokens(stepsSignal.value);
   }
 
+  /** Notes belong to one action: when that action is gone or different, so is the note. */
+  function changeSteps(next: readonly RecordedStep[]): void {
+    const before = handSnapshotSignal.value.recordedActions;
+    stepsSignal.value = next;
+    if (heroNotesSignal.value.length === 0) return;
+    const after = handSnapshotSignal.value.recordedActions;
+    heroNotesSignal.value = heroNotesSignal.value.filter((note) => {
+      const was = before.find((a) => a.seq === note.actionSeq);
+      const now = after.find((a) => a.seq === note.actionSeq);
+      return (
+        !was ||
+        (now !== undefined &&
+          now.playerId === was.playerId &&
+          now.street === was.street &&
+          now.type === was.type &&
+          now.amountMilliBb === was.amountMilliBb)
+      );
+    });
+  }
+
   function resetHandStateOnly(): void {
+    simulatedHand = false;
     handIdSignal.value = nextHandId();
     stepsSignal.value = [];
     heroNotesSignal.value = [];
@@ -685,6 +736,12 @@ export function createHandRecorderStore(
     const next: readonly [string, string] =
       slotIndex === 0 ? [card, cur[1]] : [cur[0], card];
     heroCardsSignal.value = next;
+  }
+
+  function setHeroCards(cards: readonly [string, string]): void {
+    const board = handSnapshotSignal.value.pokerState.board;
+    if (cards[0] === cards[1] || cards.some((c) => board.includes(c))) return;
+    heroCardsSignal.value = [cards[0], cards[1]];
   }
 
   function randomizeHeroCards(): void {
@@ -959,7 +1016,7 @@ export function createHandRecorderStore(
   function stepBack(): boolean {
     const steps = stepsSignal.value;
     if (steps.length === 0) return false;
-    stepsSignal.value = steps.slice(0, -1);
+    changeSteps(steps.slice(0, -1));
     syncShorthandTokensFromSteps();
     clearEphemeralInteraction();
     return true;
@@ -987,11 +1044,14 @@ export function createHandRecorderStore(
       shorthandDraftSignal.value = '';
     }
 
-    const told = takeHeroCards(tokens);
+    const told = takeHeroFacts(tokens);
+    const heroSeat =
+      handSnapshotSignal.value.availablePositions.find((p) => told.position && p.position === seatLabelAt(told.position, seatCountSignal.value))?.seatIndex ??
+      heroSeatIndexSignal.value;
     const heroCards = told.heroCards ?? heroCardsSignal.value;
     const baseState = createDealtInitialState(
       seatCountSignal.value,
-      heroSeatIndexSignal.value,
+      heroSeat,
       heroCards,
       handIdSignal.value,
     );
@@ -1002,11 +1062,45 @@ export function createHandRecorderStore(
       return false;
     }
 
+    heroSeatIndexSignal.value = heroSeat;
     heroCardsSignal.value = heroCards;
     shorthandTokensSignal.value = told.tokens;
-    stepsSignal.value = [...compiled.steps];
+    changeSteps([...compiled.steps]);
     clearEphemeralInteraction();
     emitTourEvent('recorder.applied');
+    return true;
+  }
+
+  function importParsedHand(parsed: ImportedHand): boolean {
+    resetHandStateOnly();
+    if (parsed.seatCount !== undefined) setSeatCount(parsed.seatCount);
+    if (parsed.startingStackBb !== undefined) {
+      setStartingStackBb(parsed.startingStackBb);
+      seatStackOverridesBbSignal.value = {};
+    }
+    const seatAt = (position: string): number | undefined => {
+      const label = seatLabelAt(position.toUpperCase(), seatCountSignal.value);
+      return handSnapshotSignal.value.availablePositions.find((p) => p.position === label)?.seatIndex;
+    };
+    if (parsed.stacksBbByPosition) {
+      const stacks: Record<number, number> = {};
+      for (const [position, stackBb] of Object.entries(parsed.stacksBbByPosition)) {
+        const seat = seatAt(position);
+        if (seat !== undefined) stacks[seat] = stackBb;
+      }
+      seatStackOverridesBbSignal.value = stacks;
+    }
+    const heroSeat = parsed.heroPositionLabel ? seatAt(parsed.heroPositionLabel) : undefined;
+    if (heroSeat !== undefined) setHeroSeatIndex(heroSeat);
+    if (parsed.heroCards) setHeroCards(parsed.heroCards);
+    setShorthandTokens([...parsed.tokens]);
+    setShorthandDraft('');
+    if (!applyShorthandLine()) return false;
+    for (const [position, cards] of Object.entries(parsed.revealedCardsByPosition ?? {})) {
+      const seat = seatAt(position);
+      const player = handSnapshotSignal.value.pokerState.players.find((p) => p.seat === seat);
+      if (player && player.playerId !== 'hero') revealOpponentHoleCards(player.playerId, cards);
+    }
     return true;
   }
 
@@ -1089,6 +1183,7 @@ export function createHandRecorderStore(
       ...(trimmedHandNote ? { handNote: trimmedHandNote } : {}),
       shorthandLine: snap.shorthandLine,
       savedKind: snap.pokerState.terminal.isTerminal ? 'completed_hand' : 'mid_hand_spot',
+      ...(simulatedHand ? { excludedFromObservedPlay: true } : {}),
     };
   }
 
@@ -1348,6 +1443,19 @@ export function createHandRecorderStore(
     tablePresetSignal.value = p.tablePreset;
     seatCountSignal.value = p.seatCount === 8 ? 8 : 6;
     heroSeatIndexSignal.value = p.heroSeat;
+    simulatedHand = record.payload.excludedFromObservedPlay === true;
+    startingStackOverrideBbSignal.value =
+      p.startingStackBb === TABLE_PRESETS[p.tablePreset].startingStackBb ? null : p.startingStackBb;
+    const stacks: Record<number, number> = {};
+    for (const player of p.pokerState.players) {
+      const seat = player.playerId === 'hero' ? p.heroSeat : Number(player.playerId.replace('seat-', ''));
+      const stackBb = player.startingStackMilliBb / 1000;
+      if (Number.isInteger(seat) && stackBb !== p.startingStackBb) stacks[seat] = stackBb;
+    }
+    seatStackOverridesBbSignal.value = stacks;
+    const ante = p.pokerState.rulesSnapshot?.definition.ante.type;
+    anteModeSignal.value =
+      ante === 'big_blind' ? 'bb_ante_1' : ante === 'per_player' ? 'per_player_0_2' : 'none';
     heroCardsSignal.value = [p.heroCards[0], p.heroCards[1]];
     handIdSignal.value = p.handId || nextHandId();
     stepsSignal.value = reconstructStepsFromSavedPayload(p);
@@ -1366,6 +1474,7 @@ export function createHandRecorderStore(
   }
 
   function applyPreset(preset: RecorderPresetId): void {
+    simulatedHand = false;
     tablePresetSignal.value = 'six_max_100bb';
     seatCountSignal.value = 6;
     startingStackOverrideBbSignal.value = null;
@@ -1506,6 +1615,8 @@ export function createHandRecorderStore(
     configureFromNight,
     setHeroSeatIndex,
     setHeroCard,
+    setHeroCards,
+    importParsedHand,
     randomizeHeroCards,
     setInputMode,
     setActiveSideTab,

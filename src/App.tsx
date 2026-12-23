@@ -195,8 +195,7 @@ export function App() {
         cancelIdleCallback?: (id: number) => void;
       }
     );
-    let wave1Id: number | null = null;
-    let wave2Id: number | null = null;
+    let idleId: number | null = null;
     let cancelled = false;
 
     const scheduleIdle = (cb: () => void, timeout: number): number =>
@@ -210,33 +209,37 @@ export function App() {
       else window.clearTimeout(id);
     };
 
-    wave1Id = scheduleIdle(() => {
-      if (cancelled) return;
-      // Pre-warm the background engine worker before the user clicks Equity or Solver.
-      getSharedEngineClient();
-      StrategyRoom.preload();
-      TrainingRoom.preload();
-      ReviewRoom.preload();
-      EquityRoom.preload();
-      void loadStrategyStore();
-      void loadEquityStore();
-      wave2Id = scheduleIdle(() => {
-        if (cancelled) return;
-        HandRoom.preload();
-        NightsRoom.preload();
-        LearnRoom.preload();
-        SettingsRoom.preload();
-        void loadTrainingStore();
-        void loadReviewStore();
-        void loadHandStore();
-      }, 1600);
-    }, 800);
+    // Everything a first click may need, one piece per idle moment so none of it holds up that click.
+    const warmUps: readonly (() => unknown)[] = [
+      () => getSharedEngineClient(),
+      () => StrategyRoom.preload(),
+      () => TrainingRoom.preload(),
+      () => ReviewRoom.preload(),
+      () => EquityRoom.preload(),
+      loadStrategyStore,
+      loadEquityStore,
+      () => HandRoom.preload(),
+      () => NightsRoom.preload(),
+      () => LearnRoom.preload(),
+      () => SettingsRoom.preload(),
+      loadTrainingStore,
+      loadHandStore,
+      loadReviewStore,
+    ];
+    const warmNext = (i: number) => {
+      const step = warmUps[i];
+      if (cancelled || !step) return;
+      idleId = scheduleIdle(() => {
+        void step();
+        warmNext(i + 1);
+      }, 800);
+    };
+    warmNext(0);
 
     return () => {
       cancelled = true;
       window.removeEventListener('popstate', onPopState);
-      cancelIdle(wave1Id);
-      cancelIdle(wave2Id);
+      cancelIdle(idleId);
     };
   }, []);
 

@@ -47,8 +47,8 @@ import {
   clampHeroSeat,
   defaultSeatCountForNight,
   defaultStackBbForNight,
-  nextId,
 } from './nightsHelpers';
+import { nextId } from '../nextId';
 export interface CreateNightsStoreOptions {
   readonly engine?: EngineClient;
   readonly repository?: StudyRepository;
@@ -790,6 +790,10 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
     if (!night || night.session.status === 'completed') return false;
     const original = night.transactions.find((t) => t.transactionId === originalTransactionId);
     if (!original || original.type === 'correction') return false;
+    const alreadyBack = ledgerHistorySignal.value.some(
+      (item) => item.original.transactionId === originalTransactionId && item.replacement !== null,
+    );
+    if (alreadyBack) return false;
 
     const replacement: HomeGameTransaction = {
       transactionId: nextId('ntx'),
