@@ -124,6 +124,7 @@ export interface SolvedNodeInspection {
   readonly invest1: number;
   readonly potBb: number;
   readonly actions: readonly SolvedActionOption[];
+  /** Hand classes that arrive at this node, weighted by how often they do. */
   readonly matrix169: readonly SolvedMatrixCell[];
   readonly combosByHandClass: Readonly<Record<string, readonly SolvedComboDetail[]>>;
 }

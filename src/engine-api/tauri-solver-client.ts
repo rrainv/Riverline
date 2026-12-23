@@ -301,7 +301,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       if (seq !== currentSeq) throw new Error('Solve cancelled');
       avgStrategyByNode.set(0, rootAvg);
       const inspectionCache = new Map<number, SolvedNodeInspection>();
-      const rootInspection = rootEvs ? session.inspectNodeWithExternalStrategy(0, rootAvg, rootEvs) : null;
+      const rootInspection = rootEvs ? session.inspectNodeWithExternalStrategy(0, new Map([[0, rootAvg]]), rootEvs) : null;
       if (rootInspection) {
         inspectionCache.set(0, rootInspection);
       }
@@ -374,18 +374,19 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
         return inspection;
       }
       if (activeMode === 'native_turn' && activeTurnSession && activeStrategyMap) {
-        if (!activeStrategyMap.has(nodeId)) {
-          const flat = await tauriInvoke<number[] | null>('inspect_native_turn_node', { nodeId });
+        // The nodes on the way there say how often each hand arrives.
+        for (const id of [...activeTurnSession.nodesOnTheWayTo(nodeId), nodeId]) {
+          if (activeStrategyMap.has(id)) continue;
+          const flat = await tauriInvoke<number[] | null>('inspect_native_turn_node', { nodeId: id });
           if (seq !== currentSeq || activeSolveSeq !== seq || !activeTurnSession || !activeStrategyMap) {
             return null;
           }
           if (!flat || flat.length === 0) return null;
-          activeStrategyMap.set(nodeId, Float64Array.from(flat));
+          activeStrategyMap.set(id, Float64Array.from(flat));
         }
-        const nodeAvg = activeStrategyMap.get(nodeId)!;
-        const evs = await readTurnActionEvs(nodeId, nodeAvg.length);
-        if (!evs || seq !== currentSeq || activeSolveSeq !== seq || !activeTurnSession) return null;
-        const inspection = activeTurnSession.inspectNodeWithExternalStrategy(nodeId, nodeAvg, evs);
+        const evs = await readTurnActionEvs(nodeId, activeStrategyMap.get(nodeId)!.length);
+        if (!evs || seq !== currentSeq || activeSolveSeq !== seq || !activeTurnSession || !activeStrategyMap) return null;
+        const inspection = activeTurnSession.inspectNodeWithExternalStrategy(nodeId, activeStrategyMap, evs);
         if (inspection && seq === currentSeq && activeSolveSeq === seq) {
           activeInspectionCache?.set(nodeId, inspection);
         }

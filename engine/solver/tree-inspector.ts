@@ -17,13 +17,40 @@ export interface BuildNodeInspectionParams {
   readonly handClasses: readonly string[];
   readonly comboIds: readonly string[];
   readonly comboCards: readonly (readonly [string, string])[];
+  /** Which hands the acting player starts the street with. */
   readonly ownPrior: Float64Array;
+  /** The same hands weighted by how often each one takes the path to this node. */
+  readonly ownReach: Float64Array;
   readonly oppReach: Float64Array;
   readonly nodeAvg: Float64Array;
   /** Per action, each hand's value summed over the opponent hands it can face. */
   readonly actionCfvs?: readonly Float64Array[];
   /** Per action, each hand's value in bb, when a solver elsewhere already worked it out; NaN is unknown. */
   readonly actionEvsBb?: readonly Float64Array[];
+}
+
+/** A hand class that arrives less often than this is not shown as part of the range at a node. */
+const MIN_CLASS_REACH_SHARE = 0.005;
+
+/** `prior` weighted by how often `player` takes each of their own actions along `path`. */
+export function reachAlongPath(
+  prior: Float64Array,
+  player: number,
+  path: readonly { readonly nodeId: number; readonly actionIndex: number }[],
+  nodes: readonly RiverTreeNode[],
+  strategyByNode: ReadonlyMap<number, Float64Array>,
+): Float64Array {
+  const reach = Float64Array.from(prior);
+  const R = reach.length;
+  for (const step of path) {
+    const node = nodes[step.nodeId]!;
+    if (node.terminal || node.player !== player) continue;
+    const strategy = strategyByNode.get(step.nodeId);
+    if (!strategy) throw new Error(`No strategy for node ${step.nodeId} on the way`);
+    const base = step.actionIndex * R;
+    for (let i = 0; i < R; i += 1) reach[i] = reach[i]! * strategy[base + i]!;
+  }
+  return reach;
 }
 
 export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): SolvedNodeInspection {
@@ -39,6 +66,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
     comboIds,
     comboCards,
     ownPrior,
+    ownReach,
     oppReach,
     nodeAvg,
     actionCfvs,
@@ -64,12 +92,12 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
   }
 
   let ownWeightSum = 0;
-  for (let i = 0; i < R; i += 1) ownWeightSum += ownPrior[i]!;
+  for (let i = 0; i < R; i += 1) ownWeightSum += ownReach[i]!;
 
   const actions: SolvedActionOption[] = node.actions.map((act, aIdx) => {
     let acc = 0;
     for (let i = 0; i < R; i += 1) {
-      acc += ownPrior[i]! * nodeAvg[aIdx * R + i]!;
+      acc += ownReach[i]! * nodeAvg[aIdx * R + i]!;
     }
     const targetNode = nodes[act.nextNodeId]!;
     return {
@@ -89,6 +117,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
     string,
     {
       combos: number;
+      priorSum: number;
       weightSum: number;
       evWeightedSum: number;
       evGapSum: number;
@@ -99,8 +128,8 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
   >();
 
   for (let i = 0; i < R; i += 1) {
-    const w = ownPrior[i]!;
-    if (w <= 0) continue;
+    if (ownPrior[i]! <= 0) continue;
+    const w = ownReach[i]!;
     const hc = handClasses[i]!;
     const actionFreqs: Record<string, number> = {};
     const actionEvsByLabel: Record<string, number> = {};
@@ -142,6 +171,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
 
     const agg = classAgg.get(hc) ?? {
       combos: 0,
+      priorSum: 0,
       weightSum: 0,
       evWeightedSum: 0,
       evGapSum: 0,
@@ -150,6 +180,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       anyCloseCall: false,
     };
     agg.combos += 1;
+    agg.priorSum += ownPrior[i]!;
     agg.weightSum += w;
     agg.evWeightedSum += w * comboEv;
     agg.evGapSum += w * evGapBb;
@@ -164,6 +195,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
 
   const matrix169: SolvedMatrixCell[] = [];
   for (const [handClass, agg] of classAgg.entries()) {
+    if (agg.weightSum < agg.priorSum * MIN_CLASS_REACH_SHARE) continue;
     const freqs: Record<string, number> = {};
     const classActionEvs: Record<string, number> = {};
     let dominantActionLabel = actions[0]?.label ?? 'Check';
@@ -246,19 +278,9 @@ export function inspectRiverNode(
   const ownPrior = actor === 0 ? combos.oopPrior : combos.ipPrior;
   const oppPrior = actor === 0 ? combos.ipPrior : combos.oopPrior;
 
-  // Compute reach of opponent up to `nodeId`
-  const oppReach = new Float64Array(oppPrior);
   const path = findPathToNode(solve, nodeId);
-  for (const step of path) {
-    const pNode = nodes[step.nodeId]!;
-    if (!pNode.terminal && pNode.player !== actor) {
-      const pAvg = avgStrategyByNode.get(step.nodeId)!;
-      const base = step.actionIndex * R;
-      for (let j = 0; j < R; j += 1) {
-        oppReach[j] = oppReach[j]! * pAvg[base + j]!;
-      }
-    }
-  }
+  const ownReach = reachAlongPath(ownPrior, actor, path, nodes, avgStrategyByNode);
+  const oppReach = reachAlongPath(oppPrior, 1 - actor, path, nodes, avgStrategyByNode);
 
   const termScratch = createTerminalScratch(R);
   function evalSubtreeCfv(
@@ -330,6 +352,7 @@ export function inspectRiverNode(
     comboIds: combos.comboIds,
     comboCards: combos.comboCards,
     ownPrior,
+    ownReach,
     oppReach,
     nodeAvg,
     actionCfvs,
