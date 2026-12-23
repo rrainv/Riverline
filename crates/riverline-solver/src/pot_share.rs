@@ -4,7 +4,7 @@
 //! the betting and the hand itself move that: a small offsuit hand folds before it gets there, a big
 //! pair wins later bets too. The numbers were measured with the app's own flop solver (`src-tauri/
 //! examples/realization_check.rs`: random flops, both seats, every hand class) and fitted by
-//! least squares; `docs/SOLVER_PLAN.md` section 3d has the runs and the remaining error.
+//! `tools/fit_pot_share.py --write`; `docs/SOLVER_PLAN.md` section 3d has the runs and the remaining error.
 //!
 //! `share = equity + scale * (edge * (equity - even) + own - average of the others)`, where `own` adds up
 //! the hand, the seat and the last raise. The corrections cancel between the players, so the pot is
