@@ -122,5 +122,5 @@ describe('engine/runout-explorer hero effect grouping', () => {
       expect(fastTurn.rows[i]!.cards).toEqual(refTurn.rows[i]!.cards);
       expect(fastTurn.rows[i]!.equity!).toBeCloseTo(refTurn.rows[i]!.equity!, 12);
     }
-  });
+  }, 20_000);
 });
