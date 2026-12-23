@@ -286,10 +286,11 @@ What the flop strategy loses against perfect play, % of the pot, turns and river
 | AA9 two-tone | 0.190 | 0.416 |
 | 442 | 1.981 | 0.182 |
 | 888 | 1.745 | 0.112 |
+| K72, deep | 0.914 | 0.346 |
 | QJ9 two-tone, deep | 0.628 | 0.463 |
-| **Average / worst** | **0.685 / 1.981** | **0.254 / 0.553** |
+| **Average / worst** | **0.698 / 1.981** | **0.259 / 0.553** |
 
-Better on 15 of 17, worse on TT3 and AA9. The recorded training questions cover flops of the same kinds, so this is not a test on unseen kinds of flop. Value given up on the ten golden flops: 0.170% of the pot over all decisions (was 0.214), 0.157% at the first (0.230), worst flop 0.266% (0.339). Not measured again: the eleven flops against the outside solver, how far single action values are off, and how often the "unlike the training data" score passes its threshold.
+Better on 16 of 18, worse on TT3 and AA9. The recorded training questions cover flops of the same kinds, so this is not a test on unseen kinds of flop. Value given up on the ten golden flops: 0.170% of the pot over all decisions (was 0.214), 0.157% at the first (0.230), worst flop 0.266% (0.339). Not measured again: the eleven flops against the outside solver, how far single action values are off, and how often the "unlike the training data" score passes its threshold.
 
 ## 4. Rules
 
