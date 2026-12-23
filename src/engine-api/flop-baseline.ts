@@ -99,7 +99,8 @@ export interface FlopBaselineSolve {
   strategyAt(nodeId: number): Promise<readonly number[] | null>;
 }
 
-export const FLOP_BASELINE_ITERATIONS = 150;
+/** Measured against exact solves of ten flops: docs/SOLVER_PLAN.md, flop passes. */
+export const FLOP_BASELINE_ITERATIONS = 60;
 
 const DECK_INDEX = new Map(HOLDEM_DECK.map((card, i) => [card, i] as const));
 

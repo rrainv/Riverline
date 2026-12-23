@@ -448,9 +448,10 @@ impl FlopNeuralSolverCore {
             eff_stack_bb,
             rake_pct,
             rake_cap_bb,
+            // 60 passes with these beat 150 with the usual 0 and 2 (docs/SOLVER_PLAN.md, flop passes).
             alpha: 1.5,
-            beta: 0.0,
-            gamma: 2.0,
+            beta: 0.5,
+            gamma: 5.0,
             board,
             flop_card0,
             flop_card1,

@@ -18,7 +18,7 @@ const ipRange: ComboRange = { [villain]: 1, [hero]: 0.5 };
 
 function response(overrides: Partial<NativeFlopNeuralResponse> = {}): NativeFlopNeuralResponse {
   return {
-    iterations: 150,
+    iterations: 60,
     cancelled: false,
     elapsedMs: 1234,
     modelName: 'fake.onnx',

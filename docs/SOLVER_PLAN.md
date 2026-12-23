@@ -148,6 +148,35 @@ The model was 97% of the flop time. A pass through the tree needs about nine lea
 
 Another test suite was running on one core and timings moved a lot between runs (the old build 26 to 35 s), so runs were alternated. In the desktop app the same hand's flop went from about 56 s to about 38 s (one run each); the turn took about 37 s on that run, river under 1 s. Only this machine is measured.
 
+### Turn speed (2026-12-23)
+
+The turn solve now weighs its passes differently (DCFR beta 0.5 and gamma 3 instead of 0 and 2) and still stops at 0.3% of the pot. The recorded test hand went from 32.5 s to about 11 s with the same answer.
+
+It was also checked against a second, independent solver (the open-source `postflop-solver`, run outside this repository for comparison only, never shipped or linked) with the same ranges, sizes and stacks. The number is what our mix gives up against that solver's own values, in percent of the pot, for each player:
+
+| Turn spot | Ours | The other solver's own mix |
+|---|---|---|
+| Short stacks | 0.028 / 0.028 | 0.019 / 0.020 |
+| 3-bet pot | 0.027 / 0.012 | 0.019 / 0.009 |
+| Single raised | 0.023 / 0.009 | 0.018 / 0.006 |
+| K94 then 2 (bug 76) | 0.011 / 0.010 | 0.000 / 0.006 |
+
+The big turn bet of bug 76 is confirmed: with A♠K♦ the other solver also always bets 125% (worth 12.97 bb, against 12.86 for 75%, 12.64 for 33% and 12.50 for a check).
+
+### Flop passes (2026-12-23)
+
+Sixty passes weighted beta 0.5, gamma 5 replace 150 weighted 0 and 2. Scored on the ten exactly solved flops (`data/flop_verdicts/values_flop*.txt`, `tools/flop_verdicts.py`), as the value the mix gives up in percent of the pot:
+
+| Passes | All decisions | First decision | Worst flop |
+|---|---|---|---|
+| 150, old weights | 0.314 | 0.316 | 0.469 |
+| 60, gamma 3 | 0.298 | 0.325 | 0.436 |
+| **60, gamma 5 (used)** | **0.282** | **0.301** | **0.426** |
+| 40, gamma 5 | 0.348 | 0.420 | 0.538 |
+| 400, old weights | 0.266 | 0.263 | 0.441 |
+
+So the answer is a little better in 40% of the time. What remains comes from the network, not from the number of passes. On a wide BTN against BB flop (743 hands) 60 passes take 17.9 s on this machine; about 240 of the 280 ms of a pass are the network.
+
 ## 4. Rules
 
 - Never mix pre-`F5` and post-`F5` labels in one training run.
