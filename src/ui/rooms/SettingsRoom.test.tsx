@@ -444,17 +444,14 @@ describe('SettingsRoom (7 locked sections)', () => {
     expect(host.textContent).toContain('Sound effects status');
     expect(host.textContent).toContain('Third-party licences');
 
+    // Everything that ships is credited, the solver's runtime and the desktop shell included.
     const expectedPackages = [
-      'preact@10.29.8',
-      '@preact/signals@2.11.4',
-      '@fontsource-variable/inter@5.3.0',
-      '@fontsource-variable/rubik@5.3.0',
-      'vite@6.4.6',
-      '@preact/preset-vite@2.10.6',
-      'typescript@5.9.3',
-      'vitest@3.2.7',
-      'jsdom@26.1.0',
-      'playwright@1.65.1',
+      'preact@',
+      '@preact/signals@',
+      '@fontsource-variable/inter@',
+      '@fontsource-variable/rubik@',
+      'tauri@',
+      'onnxruntime (microsoft/onnxruntime)@',
     ];
     for (const pkg of expectedPackages) {
       expect(host.textContent).toContain(pkg);

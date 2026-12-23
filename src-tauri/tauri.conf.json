@@ -41,7 +41,8 @@
     ],
     "resources": {
       "resources/onnxruntime.dll": "onnxruntime.dll",
-      "resources/models": "models"
+      "resources/models": "models",
+      "resources/LICENCES.txt": "LICENCES.txt"
     },
     "windows": {
       "nsis": {

@@ -1,0 +1,38 @@
+[
+  {
+    "pkg": "@fontsource-variable/inter",
+    "version": "5.3.2",
+    "purpose": "Local Inter variable font files",
+    "licence": "OFL-1.1"
+  },
+  {
+    "pkg": "@fontsource-variable/rubik",
+    "version": "5.3.1",
+    "purpose": "Local Rubik variable font files",
+    "licence": "OFL-1.1"
+  },
+  {
+    "pkg": "@preact/signals",
+    "version": "2.12.0",
+    "purpose": "Reactive signal state",
+    "licence": "MIT"
+  },
+  {
+    "pkg": "preact",
+    "version": "11.3.0",
+    "purpose": "UI component runtime",
+    "licence": "MIT"
+  },
+  {
+    "pkg": "tauri",
+    "version": "2.13.0",
+    "purpose": "Desktop window and file access",
+    "licence": "Apache-2.0 OR MIT"
+  },
+  {
+    "pkg": "onnxruntime (microsoft/onnxruntime)",
+    "version": "1.20.1",
+    "purpose": "Runs the flop network on this computer",
+    "licence": "MIT"
+  }
+]
