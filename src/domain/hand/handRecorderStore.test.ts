@@ -372,7 +372,7 @@ describe('handRecorderStore', () => {
   });
 
   it("takes hero's own cards from the sentence", () => {
-    for (const line of ['hero has QsJs, co opens 2.5, hero calls', 'co opens 2.5, hero Qs Js calls', 'I have QsJs. co opens 2.5, hero calls', 'у меня QsJs, co рейз 2.5, я колл', 'יש לי QsJs, co מעלה 2.5, אני משווה']) {
+    for (const line of ['hero has QsJs, co opens 2.5, hero calls', 'co opens 2.5, hero Qs Js calls', 'I have QsJs. co opens 2.5, hero calls', 'I have QsJs, co 2.5, I call', 'у меня QsJs, co рейз 2.5, я колл', 'יש לי QsJs, co מעלה 2.5, אני משווה']) {
       const store = createHandRecorderStore();
       store.setShorthandDraft(line);
       expect(store.applyShorthandLine(), line).toBe(true);

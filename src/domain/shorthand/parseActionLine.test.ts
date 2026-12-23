@@ -7,6 +7,15 @@ import {
 } from './parseActionLine';
 
 describe('parseActionLine shorthand grammar', () => {
+  it('reads a size right after a seat', () => {
+    const read = (line: string) => plainWordsToShorthand(line.split(' ')).join(' ');
+    expect(read('co 2.5, btn 8, co calls. flop Kh7c2d co 5, btn 15')).toBe('co r2.5 btn r8 co c / Kh7c2d co b5 btn r15');
+    expect(read('co 2.5 bb 8')).toBe('co r2.5 bb r8');
+    expect(read('co 2.5 bb, btn calls')).toBe('co r2.5 btn c');
+    expect(read('hero Qs Js raises 2.5, bb calls, Kh7c2d, bb checks, hero 3bb')).toBe('hero Qs Js r2.5 bb c Kh7c2d bb x hero b3');
+    expect(read('co r2.5 btn r8 co c / Kh7c2d co b5 btn r15')).toBe('co r2.5 btn r8 co c / Kh7c2d co b5 btn r15');
+  });
+
   it('parses basic action tokens case-insensitively', () => {
     expect(parseActionShorthandToken('f')).toEqual({ ok: true, kind: 'fold', canonical: 'f' });
     expect(parseActionShorthandToken('FOLD')).toEqual({ ok: true, kind: 'fold', canonical: 'f' });

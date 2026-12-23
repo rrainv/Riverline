@@ -45,6 +45,9 @@ const AMOUNT = /^(?:ל-?)?(~?\d+(?:[.,]\d+)?~?)(?:bb|бб)?$/i;
 const SIZED_CODE = /^~?[br]~?\d/i;
 const ACTION_CODES = new Set(['f', 'x', 'k', 'c', 'ai', 'allin']);
 
+const SEATS = new Set('hero btn sb bb utg utg1 utg2 mp lj hj co'.split(' '));
+const CARDS = /^(?:(?:10|[2-9tjqka])[shdc])+$/i;
+
 const isUnit = (word: string | undefined) => word !== undefined && /^(?:bb|бб)$/i.test(word);
 const bare = (word: string) => (word === '/' ? word : word.replace(/^[,;:.()]+|[,;:.()!]+$/g, ''));
 
@@ -53,7 +56,22 @@ function startsAction(word: string | undefined): boolean {
   if (word === undefined) return true;
   const lower = word.toLowerCase();
   const code = WORDS[lower];
+  if (AMOUNT.test(word)) return true;
   return ACTION_CODES.has(lower) || SIZED[lower] !== undefined || SIZED_CODE.test(word) || (code !== undefined && ACTION_CODES.has(code));
+}
+
+/** What a size after a seat means here: a raise before the flop or facing a bet, otherwise a bet. */
+function sizeAlone(said: readonly string[]): 'b' | 'r' {
+  let postflop = false;
+  let faced = false;
+  said.forEach((word, i) => {
+    const herosCard = said[i - 1] === 'hero' || (said[i - 2] === 'hero' && CARDS.test(said[i - 1]!));
+    if (word === '/' || (CARDS.test(word) && !herosCard)) {
+      postflop = true;
+      faced = false;
+    } else if (SIZED_CODE.test(word)) faced = true;
+  });
+  return !postflop || faced ? 'r' : 'b';
 }
 
 /**
@@ -119,6 +137,13 @@ export function plainWordsToShorthand(rawWords: readonly string[]): string[] {
     const sizedWithUnit = /^(~?[br]~?\d+(?:\.\d+)?~?)(?:bb|бб)$/i.exec(word);
     if (sizedWithUnit) {
       out.push(sizedWithUnit[1]!);
+      continue;
+    }
+    // "co 2.5, btn 8": a size right after a seat.
+    const alone = SEATS.has((out.at(-1) ?? '').toLowerCase()) ? AMOUNT.exec(word)?.[1] : undefined;
+    if (alone) {
+      out.push(`${sizeAlone(out)}${alone.replace(',', '.')}`);
+      if (isUnit(words[i + 1]) && !startsAction(words[i + 2])) i += 1;
       continue;
     }
     out.push(WORDS[lower] ?? word);
