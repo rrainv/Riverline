@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import {
   appearanceSignal,
   updateAppearance,
@@ -11,6 +11,7 @@ import {
 import { loc } from '../../../i18n';
 import { Button } from '../button/Button';
 import { Lamp } from '../lamp/Lamp';
+import { trapFocusKeyDown, useEscapeLayer, useModalFocus } from '../overlay/Overlay';
 import { Portal } from '../overlay/Portal';
 import { cx } from '../state';
 import styles from './WelcomeModal.module.css';
@@ -67,12 +68,17 @@ export function WelcomeModal({ open, onFinish, onCustomizeTheme }: WelcomeModalP
   const [goal, setGoal] = useState<OnboardingGoal>('study');
   const prefs = appearanceSignal.value;
 
-  if (!open) return null;
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const complete = (startTour: boolean) => {
     saveOnboardingState({ welcomeCompleted: true, goal });
     onFinish({ goal, startTour });
   };
+  // Escape does what Skip does.
+  useEscapeLayer(open, () => complete(false));
+  useModalFocus(open, dialogRef);
+
+  if (!open) return null;
 
   const handleCustomizeTheme = () => {
     saveOnboardingState({ welcomeCompleted: true, goal });
@@ -99,7 +105,9 @@ export function WelcomeModal({ open, onFinish, onCustomizeTheme }: WelcomeModalP
   return (
     <Portal>
     <div
+      ref={dialogRef}
       className={styles.backdrop}
+      onKeyDown={(event) => trapFocusKeyDown(event, dialogRef.current)}
       role="dialog"
       aria-modal="true"
       aria-label={loc('Welcome to Riverline', 'Добро пожаловать в Riverline', 'ברוכים הבאים ל-Riverline')}
