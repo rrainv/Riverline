@@ -67,6 +67,10 @@ function getSharedAudioContext(): AudioContext | null {
   }
 }
 
+/** Handling sounds repeat all evening; no two real cards land alike, so each play shifts slightly in pitch. */
+const VARIED: ReadonlySet<TableSoundCue> = new Set(['card', 'chip', 'check', 'fold']);
+const PITCH_SPREAD = 0.05;
+
 /**
  * Plays one recorded CC0 foley clip (Kenney Casino Audio / Impact Sounds) through a shared Web Audio context.
  * Silent, and returns false, until the clip has been preloaded: there is no synthesized fallback (DECISIONS B11).
@@ -80,6 +84,9 @@ export function playTableSound(cue: TableSoundCue, force = false): boolean {
   try {
     const src = ctx.createBufferSource();
     src.buffer = cachedFoley;
+    if (VARIED.has(cue) && src.playbackRate) {
+      src.playbackRate.value = 1 + (Math.random() * 2 - 1) * PITCH_SPREAD;
+    }
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(foleyVolumeByCue[cue] ?? 0.35, ctx.currentTime);
     src.connect(gain);

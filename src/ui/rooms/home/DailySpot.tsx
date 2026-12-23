@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { appearanceSignal } from '../../../domain/appearance';
+import { playTableSound } from '../../../domain/audio/tableAudio';
 import { buildDailySpot, type DailySpotOption } from '../../../domain/home/dailySpot';
 import type { ExternalSolverSpotInput } from '../../../domain/solver/solverStore';
 import { formatNumber, t, tNodes } from '../../../i18n';
@@ -130,7 +131,10 @@ export function DailySpot({ onOpenPokerdle, onSolve }: DailySpotProps) {
                 picked !== null && option.frequency === mostOften && styles.top,
               )}
               aria-pressed={choice === option.label}
-              onClick={() => setChoice(option.label)}
+              onClick={() => {
+                playTableSound(option.amountBb ? 'chip' : 'check');
+                setChoice(option.label);
+              }}
             >
               <span className={styles.answerName}>{t(`home.daily.action.${id}`)}</span>
               <span className={styles.answerSize}>
