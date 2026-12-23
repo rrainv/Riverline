@@ -94,7 +94,7 @@ export const GAME_SETTINGS_PRESETS: readonly CentralGameSettings[] = Object.free
   },
   {
     profileId: 'pagum_live_mtt',
-    name: 'Pagum Live MTT (BB ante · Loose-Passive)',
+    name: 'Live tournament · BB ante (loose, passive)',
     tableSize: 9,
     smallBlind: 0.5,
     bigBlind: 1,

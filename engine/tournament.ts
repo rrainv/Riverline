@@ -64,7 +64,7 @@ export interface TournamentStructurePreset {
 export const TOURNAMENT_STRUCTURE_PRESETS: readonly TournamentStructurePreset[] = Object.freeze([
   deepFreeze<TournamentStructurePreset>({
     id: 'pagum_mtt_75k',
-    name: 'Pagum Live MTT (75k · BB Ante)',
+    name: 'Live tournament (75k · BB ante)',
     startingStackChips: 75_000,
     totalEntrants: 72,
     tableSize: 9,
