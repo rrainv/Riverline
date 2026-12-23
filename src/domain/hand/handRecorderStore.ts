@@ -11,6 +11,7 @@ import {
   type PokerState,
 } from '../../engine-api';
 import {
+  parseActionShorthandToken,
   plainWordsToShorthand,
   tokenizeActionShorthandLine,
 } from '../shorthand';
@@ -128,6 +129,29 @@ export interface CreateHandRecorderStoreOptions {
   readonly repository?: StudyRepository;
   readonly autoLoadSaved?: boolean;
   readonly initialPreset?: RecorderPresetId;
+}
+
+/** Hero's own two cards told before the flop ("hero AsKd raises 2.5"), taken out of the line. */
+function takeHeroCards(tokens: readonly string[]): {
+  readonly tokens: readonly string[];
+  readonly heroCards: readonly [string, string] | null;
+} {
+  const none = { tokens, heroCards: null };
+  const at = tokens.indexOf('hero') + 1;
+  if (at === 0 || tokens.slice(0, at).includes('/')) return none;
+  const cardsOf = (token: string | undefined) => {
+    const parsed = token === undefined ? null : parseActionShorthandToken(token);
+    return parsed?.ok && parsed.kind === 'board_cards' ? parsed.cards : [];
+  };
+  const first = cardsOf(tokens[at]);
+  const cards = first.length === 1 ? [...first, ...cardsOf(tokens[at + 1])] : first;
+  const [a, b] = cards;
+  if (cards.length !== 2 || !a || !b || a === b) return none;
+  const rest = tokens.slice(at + (first.length === 1 ? 2 : 1));
+  const next = rest[0] === undefined ? null : parseActionShorthandToken(rest[0]);
+  // "hero AsKd, co opens" only names the cards; "hero AsKd raises" is also hero's turn.
+  const heroActs = next?.ok === true && next.kind !== 'position' && next.kind !== 'street_sep';
+  return { tokens: [...tokens.slice(0, heroActs ? at : at - 1), ...rest], heroCards: [a, b] };
 }
 
 export function createHandRecorderStore(
@@ -963,19 +987,23 @@ export function createHandRecorderStore(
       shorthandDraftSignal.value = '';
     }
 
+    const told = takeHeroCards(tokens);
+    const heroCards = told.heroCards ?? heroCardsSignal.value;
     const baseState = createDealtInitialState(
       seatCountSignal.value,
       heroSeatIndexSignal.value,
-      heroCardsSignal.value,
+      heroCards,
       handIdSignal.value,
     );
-    const compiled = compileShorthandTokensToState(engine, baseState, tokens);
+    const compiled = compileShorthandTokensToState(engine, baseState, told.tokens);
     if (!compiled.ok) {
       shorthandErrorSignal.value = compiled.failedToken || compiled.message;
       shorthandErrorDetailSignal.value = compiled;
       return false;
     }
 
+    heroCardsSignal.value = heroCards;
+    shorthandTokensSignal.value = told.tokens;
     stepsSignal.value = [...compiled.steps];
     clearEphemeralInteraction();
     emitTourEvent('recorder.applied');

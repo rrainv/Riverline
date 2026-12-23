@@ -371,6 +371,21 @@ describe('handRecorderStore', () => {
     expect(raises.map((s) => (s.kind === 'action' ? s.amountToMilliBb : null))).toEqual([2500, 7500, 12500]);
   });
 
+  it("takes hero's own cards from the sentence", () => {
+    for (const line of ['hero has QsJs, co opens 2.5, hero calls', 'co opens 2.5, hero Qs Js calls', 'I have QsJs. co opens 2.5, hero calls', 'у меня QsJs, co рейз 2.5, я колл', 'יש לי QsJs, co מעלה 2.5, אני משווה']) {
+      const store = createHandRecorderStore();
+      store.setShorthandDraft(line);
+      expect(store.applyShorthandLine(), line).toBe(true);
+      expect(store.heroCardsSignal.value).toEqual(['Qs', 'Js']);
+      expect(store.stepsSignal.value.filter((s) => s.kind === 'action' && s.type === 'call')).toHaveLength(1);
+    }
+    const store = createHandRecorderStore();
+    const before = store.heroCardsSignal.value;
+    store.setShorthandDraft('hero QsJs, co opens 2.5, hero dances');
+    expect(store.applyShorthandLine()).toBe(false);
+    expect(store.heroCardsSignal.value).toEqual(before);
+  });
+
   it('folds players nobody mentioned once the flop comes, but never one who already put chips in', () => {
     const store = createHandRecorderStore();
     store.setShorthandDraft('co opens 2.5, hero calls, flop Kh7c2d, co checks');

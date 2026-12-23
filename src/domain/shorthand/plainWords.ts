@@ -1,9 +1,9 @@
 /** Words people write around the action, in the three languages. They carry nothing the hand needs. */
 const FILLER = new Set(
   (
-    'to the a an and then with on comes is goes go for it who everyone everybody all_players preflop pre-flop ' +
-    'до на и потом затем все идёт идет префлоп ' +
-    'ל על ואז ו כולם פריפלופ'
+    'to the a an and then with on comes is goes go for it who has have holds holding everyone everybody all_players preflop pre-flop ' +
+    'до на и с у потом затем все идёт идет префлоп ' +
+    'ל על עם יש ואז ו כולם פריפלופ'
   ).split(' '),
 );
 
@@ -14,7 +14,7 @@ const WORDS: Readonly<Record<string, string>> = Object.fromEntries(
     c: 'calls called call limps limp completes flats колл коллирует уравнивает лимп קול משווה השווה לימפ',
     allin: 'shoves shove jams jam all-in allin all_in оллин олл-ин олл_ин пуш пушит אולאין אול-אין אול_אין',
     '/': 'flop turn river флоп терн тёрн ривер פלופ טרן ריבר',
-    hero: 'hero i me герой я הירו אני',
+    hero: 'hero i me герой я меня הירו לי אני',
     btn: 'button dealer баттон кнопка באטן כפתור',
     co: 'cutoff cut-off катофф',
     hj: 'hijack хайджек',
