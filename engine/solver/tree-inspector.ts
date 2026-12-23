@@ -237,14 +237,15 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
   };
 }
 
-function findPathToNode(
-  solve: RiverSolveInternal,
+/** Every decision passed from the root to `targetNodeId`, with the action taken there. */
+export function findPathToNode(
+  nodes: readonly RiverTreeNode[],
   targetNodeId: number,
 ): readonly { nodeId: number; actionIndex: number }[] {
   const path: { nodeId: number; actionIndex: number }[] = [];
   function dfs(curId: number): boolean {
     if (curId === targetNodeId) return true;
-    const node = solve.nodes[curId];
+    const node = nodes[curId];
     if (!node || node.terminal) return false;
     for (let a = 0; a < node.actions.length; a += 1) {
       path.push({ nodeId: curId, actionIndex: a });
@@ -278,7 +279,7 @@ export function inspectRiverNode(
   const ownPrior = actor === 0 ? combos.oopPrior : combos.ipPrior;
   const oppPrior = actor === 0 ? combos.ipPrior : combos.oopPrior;
 
-  const path = findPathToNode(solve, nodeId);
+  const path = findPathToNode(nodes, nodeId);
   const ownReach = reachAlongPath(ownPrior, actor, path, nodes, avgStrategyByNode);
   const oppReach = reachAlongPath(oppPrior, 1 - actor, path, nodes, avgStrategyByNode);
 

@@ -11,7 +11,7 @@ import {
   type RiverTreeNode,
   type TerminalScratch,
 } from './river-subgame';
-import { buildSolvedNodeInspection, reachAlongPath } from './tree-inspector';
+import { buildSolvedNodeInspection, findPathToNode, reachAlongPath } from './tree-inspector';
 import {
   DEFAULT_DCFR_PARAMS,
   type DcfrParams,
@@ -1184,22 +1184,7 @@ export function createTurnSolverSession(
   const turnComboIds = turnEntries.map((e) => e.comboId);
   const turnComboCards = turnEntries.map((e) => e.cards);
 
-  function findTurnPath(targetNodeId: number): readonly { nodeId: number; actionIndex: number }[] {
-    const path: { nodeId: number; actionIndex: number }[] = [];
-    function dfs(curId: number): boolean {
-      if (curId === targetNodeId) return true;
-      const n = turnNodes[curId];
-      if (!n || n.terminal) return false;
-      for (let a = 0; a < n.actions.length; a += 1) {
-        path.push({ nodeId: curId, actionIndex: a });
-        if (dfs(n.actions[a]!.nextNodeId)) return true;
-        path.pop();
-      }
-      return false;
-    }
-    dfs(0);
-    return path;
-  }
+  const findTurnPath = (nodeId: number) => findPathToNode(turnNodes, nodeId);
 
   function inspectNode(nodeId: number): SolvedNodeInspection {
     const node = turnNodes[nodeId];

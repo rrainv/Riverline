@@ -2096,7 +2096,7 @@ export const he: MessageCatalogue = {
   'strategy.solver.confirmSolveBtn': 'אשר ופתור',
   'strategy.solver.editFirstBtn': 'ערוך תחילה',
   'strategy.solver.workbenchHeading': 'פתור ספוט',
-  'strategy.solver.idleTier': 'וורקר ייעודי · מוכן',
+  'strategy.solver.idleTier': 'מוכן לפתרון',
   'strategy.solver.streetAria': 'רחוב לפתרון',
   'strategy.solver.menuAria': 'תפריט הימורים',
   'strategy.solver.menu.lean': 'קל',

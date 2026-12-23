@@ -2109,7 +2109,7 @@ export const ru: MessageCatalogue = {
   'strategy.solver.confirmSolveBtn': 'Подтвердить и рассчитать',
   'strategy.solver.editFirstBtn': 'Сначала изменить',
   'strategy.solver.workbenchHeading': 'Решить спот',
-  'strategy.solver.idleTier': 'Отдельный воркер · готов',
+  'strategy.solver.idleTier': 'Готов к расчёту',
   'strategy.solver.streetAria': 'Стрит расчёта',
   'strategy.solver.menuAria': 'Меню ставок',
   'strategy.solver.menu.lean': 'Лёгкое',

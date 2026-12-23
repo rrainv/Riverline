@@ -2079,7 +2079,7 @@ export const en: MessageCatalogue = {
   'strategy.solver.confirmSolveBtn': 'Confirm & Solve',
   'strategy.solver.editFirstBtn': 'Edit setup first',
   'strategy.solver.workbenchHeading': 'Solve a spot',
-  'strategy.solver.idleTier': 'Local dedicated worker · ready',
+  'strategy.solver.idleTier': 'Ready to solve',
   'strategy.solver.streetAria': 'Solve street',
   'strategy.solver.menuAria': 'Bet menu',
   'strategy.solver.menu.lean': 'Lean',

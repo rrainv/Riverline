@@ -1110,24 +1110,6 @@
   gap: var(--sp-2);
 }
 
-.solverProgressTrack {
-  position: relative;
-  inline-size: 100%;
-  block-size: var(--sp-2);
-  border-radius: var(--radius-pill);
-  background: var(--well);
-  border: 1px solid var(--line);
-  overflow: hidden;
-}
-
-.solverProgressFill {
-  block-size: 100%;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--accent), var(--ok));
-  transform-origin: left center;
-  transition: transform var(--dur-2) var(--ease-out);
-}
-
 .solverShareRow {
   display: flex;
   flex-wrap: wrap;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { holdemComboIdForCards, type ComboRange } from '../../engine';
 import {
   buildFlopBaselineRequest,
+  inspectFlopNode,
   judgeFlopDecision,
   solveFlopBaseline,
   type FlopNeuralBridge,
@@ -141,5 +142,32 @@ describe('solveFlopBaseline and judgeFlopDecision', () => {
       status: 'unavailable',
       reason: 'wrong_actor',
     });
+  });
+});
+
+describe('inspectFlopNode', () => {
+  const params = { board: BOARD, potBb: 12, effectiveStackBb: 42, oopRange, ipRange };
+  const { tree } = buildFlopBaselineRequest(params);
+  const actionsAt = (id: number) => {
+    const node = tree[id]!;
+    return node.terminal ? 0 : node.actions.length;
+  };
+  const bridge: FlopNeuralBridge = {
+    solve: async () => response({ oopEvBb: 5, ipEvBb: 7 }),
+    // Every hand checks at the root and mixes evenly elsewhere.
+    inspect: async (id) =>
+      Array.from({ length: actionsAt(id) * 3 }, (_, i) => (id === 0 ? (i < 3 ? 1 : 0) : 1 / actionsAt(id))),
+    inspectEvs: async (id) => Array.from({ length: actionsAt(id) * 3 }, (_, i) => Math.floor(i / 3)),
+  };
+
+  it('gives frequencies and values per action, and is gone once another flop was solved', async () => {
+    const solve = await solveFlopBaseline(params, bridge);
+    const root = await inspectFlopNode(solve, 0);
+    expect(root?.player).toBe(0);
+    expect(root?.actions[0]?.frequency).toBe(1);
+    expect(root?.combosByHandClass.QJs?.[0]?.evBb).toBeCloseTo(0, 9);
+
+    await solveFlopBaseline(params, bridge);
+    expect(await inspectFlopNode(solve, 0)).toBeNull();
   });
 });

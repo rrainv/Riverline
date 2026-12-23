@@ -17,6 +17,7 @@ import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { TextField } from '../../kit/input/TextField';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
+import { ProgressBar } from '../../kit/progress-bar/ProgressBar';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { Stepper } from '../../kit/stepper/Stepper';
 import { formatCardGlyph } from '../equity/equityFormatters';
@@ -63,7 +64,7 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                     ? t('strategy.solver.tierDetail', {
                         pct: formatNumber(evSummary.exploitabilityPctPot, { maximumFractionDigits: 2 }),
                       })
-                    : t('strategy.solver.idleTier'),
+                    : t(status === 'solved' ? 'strategy.solver.status.solved' : 'strategy.solver.idleTier'),
               }}
             >
               <PanelSection label={t('strategy.solver.templatesLabel')}>
@@ -251,7 +252,7 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                   </Button>
                 ) : (
                   <Button
-                    variant={status === 'solved' ? 'secondary' : 'primary'}
+                    variant={status === 'solved' || pendingConf ? 'secondary' : 'primary'}
                     onClick={() => {
                       playTableSound('card');
                       void solver.confirmAndSolve();
@@ -534,19 +535,21 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
               {progress && (
                 <div className={styles.solverProgressWrap}>
                   {status === 'running' && (
-                    <div className={styles.solverProgressTrack} role="progressbar" aria-valuenow={progress.iteration} aria-valuemin={0} aria-valuemax={progress.maxIterations}>
-                      <div
-                        className={styles.solverProgressFill}
-                        style={{
-                          transform: `scaleX(${Math.max(0.03, Math.min(1, progress.iteration / Math.max(1, progress.maxIterations)))})`,
-                        }}
-                      />
-                    </div>
+                    <ProgressBar
+                      fraction={progress.maxIterations > 0 ? progress.iteration / progress.maxIterations : null}
+                      label={t('strategy.solver.status.running')}
+                    />
                   )}
                   <p className={styles.panelDesc}>
                     {t(`strategy.solver.status.${status}` as never)}
                     {' · '}
                     {t('strategy.solver.seconds', { s: formatNumber(Math.max(0.1, progress.elapsedMs / 1000), { maximumFractionDigits: 1 }) })}
+                    {status === 'running' && progress.secondsLeft != null && (
+                      <>
+                        {' · '}
+                        {t('review.baseline.street.timeLeft', { seconds: formatNumber(Math.max(1, Math.round(progress.secondsLeft))) })}
+                      </>
+                    )}
                     {progress.exploitabilityPctPot !== null && (
                       <>
                         {' · '}

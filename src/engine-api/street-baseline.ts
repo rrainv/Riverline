@@ -13,7 +13,7 @@ import {
   type TreeWalkStep,
 } from '../../engine';
 import type { FlopBaselineSolve, FlopBaselineStats } from './flop-baseline';
-import type { SolverClient } from './solver-client';
+import type { SolverClient, SolverCompletionResult } from './solver-client';
 
 export type BaselineStreet = 'flop' | 'turn' | 'river';
 
@@ -88,16 +88,17 @@ export interface ExactStreetParams {
 // iterations bet a third. The native solver stops at the target; the cap is only a backstop.
 // beta and gamma other than the usual 0 and 2 reach the same target in 8 to 24% fewer passes on four
 // measured spots, and land as close to a far tighter solve or closer (SOLVER_PLAN, turn speed).
-const TURN_STOP = { params: { iterations: 500, beta: 0.5, gamma: 3 }, targetExploitabilityPct: 0.3 } as const;
-const RIVER_STOP = { params: { iterations: 400 }, targetExploitabilityPct: 0.2 } as const;
+export const TURN_STOP = { params: { iterations: 500, beta: 0.5, gamma: 3 }, targetExploitabilityPct: 0.3 } as const;
+export const RIVER_STOP = { params: { iterations: 400 }, targetExploitabilityPct: 0.2 } as const;
 
 /** Exact turn or river solve through the shared solver client (native on desktop). */
 export async function solveExactStreet(client: SolverClient, params: ExactStreetParams): Promise<StreetSolve> {
   const menu = GOLDEN_V2_BET_MENU;
   const tree = buildRiverTree(params.potBb, params.effectiveStackBb, menu);
+  let solved: SolverCompletionResult;
   if (params.street === 'river') {
     if (params.board.length !== 5) throw new RangeError('A river solve needs five board cards.');
-    await client.startRiverSolve(
+    solved = await client.startRiverSolve(
       {
         spotId: params.spotId,
         board: params.board as [string, string, string, string, string],
@@ -111,7 +112,7 @@ export async function solveExactStreet(client: SolverClient, params: ExactStreet
     );
   } else {
     if (params.board.length !== 4) throw new RangeError('A turn solve needs four board cards.');
-    await client.startTurnSolve(
+    solved = await client.startTurnSolve(
       {
         spotId: params.spotId,
         turnBoard: params.board as [string, string, string, string],
@@ -130,6 +131,7 @@ export async function solveExactStreet(client: SolverClient, params: ExactStreet
     street: params.street,
     tree,
     async strategyAt(nodeId) {
+      if (client.latestSolveId?.() !== solved.solveId) return null;
       const inspection = await client.inspectNode(nodeId);
       return inspection ? strategyFromInspection(inspection) : null;
     },
