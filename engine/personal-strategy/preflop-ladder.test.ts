@@ -5,7 +5,7 @@ import {
   hasPreflopLadder,
   lookupPreflopLadder,
   preflopLadderDepthRange,
-  PREFLOP_LADDER_WORST_EXPLOITABILITY_BB,
+  preflopLadderWorstExploitabilityBb,
 } from './preflop-ladder';
 import { queryMultidimensionalPreflop } from './preflop-interpolator';
 
@@ -41,7 +41,7 @@ describe('preflop ladder', () => {
   });
 
   it('every solved tree is nearly unexploitable', () => {
-    expect(PREFLOP_LADDER_WORST_EXPLOITABILITY_BB).toBeLessThan(0.01);
+    expect(preflopLadderWorstExploitabilityBb()).toBeLessThan(0.01);
   });
 
   it('returns the stored numbers at a solved depth', () => {

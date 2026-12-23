@@ -1,4 +1,4 @@
-import { computed, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import { emitTourEvent } from '../onboarding/onboardingPrefs';
 import {
   EQUITY_REQUEST_SCHEMA_VERSION,
@@ -790,6 +790,9 @@ export function createReviewStore(options: CreateReviewStoreOptions = {}): Revie
     };
   }
 
+  // The Friday example's flop all-in call is selected before anything is judged.
+  openSavedHand(starterFriday);
+
   const disposeDecisionEffect = effect(() => {
     const snap = replaySnapshotSignal.value;
     const decision = currentDecisionSignal.value;
@@ -804,21 +807,19 @@ export function createReviewStore(options: CreateReviewStoreOptions = {}): Revie
 
   function openSavedHand(record: SavedHandRecord): void {
     emitTourEvent('review.opened');
-    activeRecordSignal.value = record;
-    replayBaseRecordSignal.value = record;
-    const snap = buildReviewReplaySession(
-      engine,
-      record,
-      record.objectId === STARTER_FRIDAY_OBJECT_ID || record.objectId === STARTER_SPOT_OBJECT_ID,
-    );
-    const defaultDecision = snap.decisions.length > 0 ? snap.decisions.length - 1 : 0;
-    selectedDecisionIndexSignal.value = defaultDecision;
-    const targetFrame =
-      snap.decisions[defaultDecision]?.actionFrameIndex ?? snap.frames.length - 1;
-    frameIndexSignal.value = targetFrame;
-    // Default to counterfactual range ('standard') so pre-showdown decisions never leak hidden-card hindsight equity by default (V1).
-    counterfactualRangeSignal.value = 'standard';
-    activeSideTabSignal.value = 'review';
+    // One batch: the hand is replayed once and its decision judged once, not after every line here.
+    batch(() => {
+      activeRecordSignal.value = record;
+      replayBaseRecordSignal.value = record;
+      const snap = replaySnapshotSignal.value;
+      const defaultDecision = snap.decisions.length > 0 ? snap.decisions.length - 1 : 0;
+      selectedDecisionIndexSignal.value = defaultDecision;
+      frameIndexSignal.value =
+        snap.decisions[defaultDecision]?.actionFrameIndex ?? snap.frames.length - 1;
+      // Default to counterfactual range ('standard') so pre-showdown decisions never leak hidden-card hindsight equity by default (V1).
+      counterfactualRangeSignal.value = 'standard';
+      activeSideTabSignal.value = 'review';
+    });
   }
 
   function openStarterFridayHand(): void {
@@ -1085,9 +1086,6 @@ export function createReviewStore(options: CreateReviewStoreOptions = {}): Revie
       counterfactualRangeSignal.value = 'showed';
     }
   }
-
-  // Initialize default selection onto §8 Friday Decision 3 (Flop all-in call)
-  openSavedHand(starterFriday);
 
   const unsubscribeRepo = repository.subscribe(() => {
     void refreshSavedLibrary().catch(() => {});

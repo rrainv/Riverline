@@ -91,5 +91,9 @@ function buildExactSpot(seed: EquityIntuitionSpotSeed): EquityIntuitionSpot {
   };
 }
 
-export const EQUITY_INTUITION_SPOTS: readonly EquityIntuitionSpot[] =
-  EQUITY_INTUITION_SEEDS.map(buildExactSpot);
+let spots: readonly EquityIntuitionSpot[] | null = null;
+
+/** The exact answers are worked out the first time the quiz is opened, not while the app loads. */
+export function equityIntuitionSpots(): readonly EquityIntuitionSpot[] {
+  return (spots ??= EQUITY_INTUITION_SEEDS.map(buildExactSpot));
+}

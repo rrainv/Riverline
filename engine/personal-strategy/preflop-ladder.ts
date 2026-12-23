@@ -1,4 +1,4 @@
-import ladderJson from './data/preflop-ladder-v1.json';
+import ladderText from './data/preflop-ladder-v1.json?raw';
 import { PREFLOP_HAND_CLASSES } from '../hand-class';
 import type { PreflopHandActionMix } from './preflop-pack';
 
@@ -44,8 +44,6 @@ interface RawLadder {
   readonly configs: readonly RawConfig[];
 }
 
-const LADDER = ladderJson as unknown as RawLadder;
-
 /** `[fold, call or check, raise]` per hand class, each `0..1` and summing to 1. */
 type ThreeWay = Float64Array;
 
@@ -61,26 +59,42 @@ interface LadderEntry {
   readonly byName: Map<string, RawSpot[]>;
 }
 
-const CLASS_INDEX = new Map(LADDER.classOrder.map((label, i) => [label, i] as const));
-/** Position of each ladder class in the app's class order. */
-const TARGET_INDEX = LADDER.classOrder.map((label) => PREFLOP_HAND_CLASSES.indexOf(label));
-
-const entries = new Map<string, LadderEntry[]>();
-for (const config of LADDER.configs) {
-  const key = `${config.tableSize}|${config.format}`;
-  const list = entries.get(key) ?? [];
-  list.push({
-    config,
-    decoded: new Map(),
-    byName: config.spots.reduce((map, s) => {
-      const name = spotKey(s.kind, s.position, s.raisers.map((r) => r.replace('!', '')));
-      map.set(name, [...(map.get(name) ?? []), s]);
-      return map;
-    }, new Map<string, RawSpot[]>()),
-  });
-  entries.set(key, list);
+interface LoadedLadder {
+  readonly raw: RawLadder;
+  /** Position of each ladder class in the app's class order. */
+  readonly targetIndex: readonly number[];
+  /** Trees by `tableSize|format`, shallowest first. */
+  readonly entries: ReadonlyMap<string, readonly LadderEntry[]>;
 }
-for (const list of entries.values()) list.sort((a, b) => a.config.stackBb - b.config.stackBb);
+
+let loaded: LoadedLadder | null = null;
+
+/** The file is 5 MB: it stays text until the first question, so opening the app does not pay for it. */
+function ladder(): LoadedLadder {
+  if (loaded) return loaded;
+  const raw = JSON.parse(ladderText) as RawLadder;
+  const entries = new Map<string, LadderEntry[]>();
+  for (const config of raw.configs) {
+    const key = `${config.tableSize}|${config.format}`;
+    const byName = new Map<string, RawSpot[]>();
+    for (const spot of config.spots) {
+      const name = spotKey(spot.kind, spot.position, spot.raisers.map((r) => r.replace('!', '')));
+      const same = byName.get(name);
+      if (same) same.push(spot);
+      else byName.set(name, [spot]);
+    }
+    const list = entries.get(key) ?? [];
+    list.push({ config, decoded: new Map(), byName });
+    entries.set(key, list);
+  }
+  for (const list of entries.values()) list.sort((a, b) => a.config.stackBb - b.config.stackBb);
+  loaded = {
+    raw,
+    targetIndex: raw.classOrder.map((label) => PREFLOP_HAND_CLASSES.indexOf(label)),
+    entries,
+  };
+  return loaded;
+}
 
 function spotKey(kind: string, position: string, raisers: readonly string[]): string {
   return `${kind}|${position}|${raisers.join('>')}`;
@@ -137,12 +151,13 @@ function decode(entry: LadderEntry, raw: RawSpot): DecodedSpot {
   const bytes = base64ToBytes(raw.freq);
   const na = raw.actions.length;
   const three = new Float64Array(PREFLOP_HAND_CLASSES.length * 3);
-  const nc = LADDER.classOrder.length;
+  const { raw: { classOrder }, targetIndex } = ladder();
+  const nc = classOrder.length;
   for (let a = 0; a < na; a += 1) {
     const token = raw.actions[a]!;
     const slot = token === 'f' ? 0 : token === 'c' || token === 'x' ? 1 : 2;
     for (let h = 0; h < nc; h += 1) {
-      const target = TARGET_INDEX[h]!;
+      const target = targetIndex[h]!;
       if (target < 0) continue;
       three[target * 3 + slot]! += bytes[a * nc + h]! / 255;
     }
@@ -179,7 +194,7 @@ export interface PreflopLadderResult {
 
 /** True when the ladder holds trees for this table size and format. */
 export function hasPreflopLadder(tableSize: number, format: PreflopLadderFormat): boolean {
-  return (entries.get(`${tableSize}|${format}`)?.length ?? 0) > 0;
+  return (ladder().entries.get(`${tableSize}|${format}`)?.length ?? 0) > 0;
 }
 
 /** Solved depth range for a table size and format, or null. */
@@ -187,7 +202,7 @@ export function preflopLadderDepthRange(
   tableSize: number,
   format: PreflopLadderFormat,
 ): { readonly min: number; readonly max: number } | null {
-  const list = entries.get(`${tableSize}|${format}`);
+  const list = ladder().entries.get(`${tableSize}|${format}`);
   if (!list || list.length === 0) return null;
   return { min: list[0]!.config.stackBb, max: list[list.length - 1]!.config.stackBb };
 }
@@ -198,7 +213,7 @@ export function preflopLadderDepthRange(
  * the spot (so the caller can fall back and say so).
  */
 export function lookupPreflopLadder(q: PreflopLadderQuery): PreflopLadderResult | null {
-  const list = entries.get(`${q.tableSize}|${q.format}`);
+  const list = ladder().entries.get(`${q.tableSize}|${q.format}`);
   if (!list) return null;
   const key = spotKey(q.kind, q.position, q.raisers);
   const named = list.map((e) => ({ entry: e, raw: pickSpot(e, key, q.lastRaiseAllIn === true) }));
@@ -271,7 +286,7 @@ export function preflopLadderRealization(
   format: PreflopLadderFormat,
   stackBb: number,
 ): { readonly eqrIp: number; readonly eqrOop: number; readonly stackBb: number } | null {
-  const list = entries.get(`${tableSize}|${format}`);
+  const list = ladder().entries.get(`${tableSize}|${format}`);
   if (!list || list.length === 0) return null;
   let best = list[0]!;
   for (const e of list) {
@@ -281,12 +296,12 @@ export function preflopLadderRealization(
 }
 
 /** Largest exploitability of any solved tree in the ladder, bb per hand. */
-export const PREFLOP_LADDER_WORST_EXPLOITABILITY_BB = LADDER.configs.reduce(
-  (m, c) => Math.max(m, c.exploitabilityBb),
-  0,
-);
+export function preflopLadderWorstExploitabilityBb(): number {
+  return ladder().raw.configs.reduce((m, c) => Math.max(m, c.exploitabilityBb), 0);
+}
 
 /** Index of a class label in the ladder's own order (the solver's), for tests. */
 export function ladderClassIndex(label: string): number | undefined {
-  return CLASS_INDEX.get(label);
+  const i = ladder().raw.classOrder.indexOf(label);
+  return i < 0 ? undefined : i;
 }
