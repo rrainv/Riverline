@@ -17,7 +17,7 @@ import {
   preflopVerdictForDecision,
 } from '../../../domain/review/preflopBaseline';
 import { mixFromPreflop, mixFromStreet } from '../../../domain/review/explanationFacts';
-import { cancelStreetBaseline, computeStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
+import { cancelStreetBaseline, computeStreetBaseline, knownStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { unwrap } from '../../../domain/review/reviewHelpers';
 import { buildMultiwaySpot, isMultiwayDecision } from '../../../domain/review/multiwayBaseline';
 import { formatLocaleFixed, formatNumber, formatPercent, loc, t } from '../../../i18n';
@@ -382,10 +382,24 @@ export function deriveReviewedHand(model: ReviewRoomState) {
     cancelStreetBaseline();
     setFlopBaseline(null);
   };
-  const flopBaselineState: StreetBaselineState =
-    flopBaseline && flopBaseline.key === decisionKey ? flopBaseline.state : { status: 'idle' };
   const retryChoice = decisionKey ? retryChoiceByKey[decisionKey] : undefined;
   const retryMasked = Boolean(retryEnabled && currentDecision && !retryChoice);
+  const hasThinkingNote = Boolean(
+    activeNote?.reasonChip || (activeNote?.customText ?? '').trim(),
+  );
+  const verdictGated =
+    askBeforeVerdict &&
+    Boolean(currentDecision) &&
+    !hasThinkingNote &&
+    evalData.heroEquityPct !== null;
+  // Already judged, for example by "Find hands worth a look": shown at once, unless you asked to
+  // think first.
+  const judgedEarlier =
+    currentDecision && !retryMasked && !verdictGated
+      ? knownStreetBaseline(record.payload, currentDecision.actionMeta.seq)
+      : null;
+  const flopBaselineState: StreetBaselineState =
+    flopBaseline && flopBaseline.key === decisionKey ? flopBaseline.state : (judgedEarlier ?? { status: 'idle' });
   // "Why this action?" reads the baseline already on screen; it computes nothing of its own.
   const preflopMix = preflopVerdict ? mixFromPreflop(preflopVerdict) : null;
   const judgement =
@@ -405,14 +419,6 @@ export function deriveReviewedHand(model: ReviewRoomState) {
     ? { mix: { ...preflopMix, insight } }
     : mixFromStreet(flopBaselineState);
 
-  const hasThinkingNote = Boolean(
-    activeNote?.reasonChip || (activeNote?.customText ?? '').trim(),
-  );
-  const verdictGated =
-    askBeforeVerdict &&
-    Boolean(currentDecision) &&
-    !hasThinkingNote &&
-    evalData.heroEquityPct !== null;
   // An easy decision, played the baseline's way, needs no teacher at all.
   const teacherQuiet = judgement?.kind === 'obvious_followed' && !retryMasked && !verdictGated;
   const easyMissed =

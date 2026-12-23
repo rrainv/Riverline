@@ -1,5 +1,6 @@
 import { signal, type ReadonlySignal } from '@preact/signals';
 import { getSharedEngineClient, isSharedSolverBusy, type EngineClient } from '../../engine-api';
+import { playTableSound } from '../audio/tableAudio';
 import type { SavedHandRecord } from '../storage';
 import type { RecordedActionMeta } from '../storage/types';
 import { preflopVerdictForDecision } from './preflopBaseline';
@@ -50,6 +51,8 @@ interface HandCheckOptions {
   readonly cancelSolve?: () => void;
   readonly solverBusy?: () => boolean;
   readonly wait?: (ms: number) => Promise<void>;
+  /** Called when a check that took long enough to walk away from has finished. */
+  readonly onLongRunDone?: () => void;
 }
 
 /** A difference smaller than this is within what the solves themselves are off by. */
@@ -59,6 +62,7 @@ const COST_FLOOR_POT_SHARE = 0.01;
 const MOST_HANDS = 60;
 const RETRIES = 3;
 const RETRY_WAIT_MS = 1500;
+const LONG_RUN_MS = 20_000;
 
 const IDLE: HandCheckState = {
   status: 'idle',
@@ -165,9 +169,10 @@ export function createHandCheck(options: HandCheckOptions = {}): HandCheck {
     state,
     async start(hands) {
       const mine = (run += 1);
+      const began = Date.now();
       const stopped = () => run !== mine;
       const queue = [...hands]
-        .filter((h) => !h.archived && h.payload.heroCards.length === 2)
+        .filter((h) => !h.archived && !h.payload.excludedFromObservedPlay && h.payload.heroCards.length === 2)
         .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
         .slice(0, MOST_HANDS);
       state.value = { ...IDLE, status: 'running', total: queue.length };
@@ -190,6 +195,7 @@ export function createHandCheck(options: HandCheckOptions = {}): HandCheck {
         };
       }
       state.value = { ...state.value, status: 'done' };
+      if (Date.now() - began >= LONG_RUN_MS) options.onLongRunDone?.();
     },
     stop() {
       if (state.value.status !== 'running') return;
@@ -205,6 +211,6 @@ let shared: HandCheck | null = null;
 
 /** One check for the whole app, so it carries on while you use other rooms. */
 export function getSharedHandCheck(): HandCheck {
-  shared ??= createHandCheck();
+  shared ??= createHandCheck({ onLongRunDone: () => void playTableSound('confirm') });
   return shared;
 }

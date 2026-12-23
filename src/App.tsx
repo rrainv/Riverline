@@ -1097,6 +1097,17 @@ export function App() {
               }),
             );
           }}
+          onCheckHands={() => {
+            navigateTo('review');
+            void loadReviewStore().then(async (rev) => {
+              rev.setSavedTagFilter('all');
+              rev.setActiveSideTab('saved');
+              await rev.refreshSavedLibrary();
+              const { getSharedHandCheck } = await import('./domain/review/handCheck');
+              const check = getSharedHandCheck();
+              if (check.state.value.status !== 'running') await check.start(rev.savedHandsSignal.value);
+            });
+          }}
           onOpenReview={(handObjectId, filterTag) => {
             navigateTo('review');
             void loadReviewStore().then((rev) => {

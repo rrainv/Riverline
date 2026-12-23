@@ -1320,6 +1320,13 @@ export const he: MessageCatalogue = {
   'home.steps.reviewHand.title': 'סקור את {hand}',
   'home.steps.reviewHand.reason': 'מסומנת לבדיקה נוספת בספרייה השמורה.',
   'home.steps.reviewHand.reasonLatest': 'היד האחרונה ששמרת.',
+  'home.steps.checkHands.title': {
+    one: 'יד שמורה אחת: שווה לבדוק?',
+    two: '{count} ידיים שמורות: אילו שווה לבדוק?',
+    other: '{count} ידיים שמורות: אילו שווה לבדוק?',
+  },
+  'home.steps.checkHands.reason': 'כל החלטה מושווית לקו הבסיס בזמן שעושים משהו אחר.',
+  'home.steps.checkHands.cta': 'מצא אותן',
   'home.steps.revisit.title': {
     one: 'ספוט {count} מחכה לחזרה',
     two: '{count} ספוטים מחכים לחזרה',

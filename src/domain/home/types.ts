@@ -67,6 +67,7 @@ export type HomeNextStepAction =
     }
   | { readonly kind: 'quick_drill' }
   | { readonly kind: 'revisit_due' }
+  | { readonly kind: 'check_hands' }
   | { readonly kind: 'record_hand' }
   | { readonly kind: 'open_equity'; readonly matchupId?: string }
   | { readonly kind: 'open_learn' };
@@ -87,6 +88,8 @@ export interface HomeNextStepItem {
   readonly linkedCount?: number;
   /** Drill spots you missed before that are due again. */
   readonly dueCount?: number;
+  /** Saved hands of your own that can be compared with the baseline. */
+  readonly handCount?: number;
   /** The hand carries a review-later or unsure tag. */
   readonly marked?: boolean;
 }

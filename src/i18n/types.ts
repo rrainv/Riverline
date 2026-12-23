@@ -1286,6 +1286,9 @@ export interface MessageCatalogue {
   'home.steps.reviewHand.title': string;
   'home.steps.reviewHand.reason': string;
   'home.steps.reviewHand.reasonLatest': string;
+  'home.steps.checkHands.title': PluralForms;
+  'home.steps.checkHands.reason': string;
+  'home.steps.checkHands.cta': string;
   'home.steps.revisit.title': PluralForms;
   'home.steps.revisit.reason': string;
   'home.steps.revisit.cta': string;

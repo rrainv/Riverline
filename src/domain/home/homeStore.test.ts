@@ -340,4 +340,29 @@ describe('HomeStore & continuity aggregation', () => {
     const backend: StudyStorageBackend = createMemoryStudyBackend();
     expect(typeof backend.readAllEvents).toBe('function');
   });
+
+  it('offers to look through several saved hands, but a marked hand goes first', async () => {
+    const repo = createStudyRepository(createMemoryStudyBackend());
+    const engine = createEngineClient({ mode: 'inline' });
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const saved = await repo.saveHand(
+        makeSampleHandPayload(engine, {
+          handId: `own-${i}`,
+          shorthand: 'btn r2.5 sb f bb c / Qh 7c 2h',
+          savedKind: 'completed_hand',
+        }),
+      );
+      ids.push(saved.objectId);
+    }
+    const store = createHomeStore({ engine, repository: repo, nowFn: () => FIXED_NOW });
+    await store.hydrate();
+    expect(store.nextStepsSignal.value.find((s) => s.kind === 'check_hands')?.handCount).toBe(3);
+
+    await repo.annotateSavedHand(ids[1]!, { tags: ['review_later'] });
+    await store.hydrate();
+    const kinds = store.nextStepsSignal.value.map((s) => s.kind);
+    expect(kinds).toContain('review_hand');
+    expect(kinds).not.toContain('check_hands');
+  });
 });

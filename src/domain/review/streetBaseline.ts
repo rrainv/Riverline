@@ -253,6 +253,30 @@ function rangesReason(r: Extract<PreflopRanges, { status: 'unsupported' }>): Str
   return 'bad_input';
 }
 
+/** Finished verdicts, so a decision that was judged once is never solved again while the app is open. */
+const finished = new Map<string, Extract<StreetBaselineState, { status: 'ready' }>>();
+const KEPT_VERDICTS = 500;
+
+function verdictKey(payload: SavedHandPayload, decisionSeq: number): string {
+  // The recorded hand itself, not its id, so an edited hand is judged afresh.
+  return JSON.stringify([
+    decisionSeq,
+    payload.seatCount,
+    payload.startingStackBb,
+    payload.tablePreset,
+    payload.heroPositionLabel,
+    payload.heroCards,
+    payload.pokerState.board,
+    payload.pokerState.players.map((p) => p.startingStackMilliBb),
+    payload.recordedActions.map((a) => [a.street, a.positionLabel, a.type, a.amountMilliBb]),
+  ]);
+}
+
+/** The verdict of a decision judged earlier in this session, or null. */
+export function knownStreetBaseline(payload: SavedHandPayload, decisionSeq: number): StreetBaselineState | null {
+  return finished.get(verdictKey(payload, decisionSeq)) ?? null;
+}
+
 /**
  * Judges one recorded flop, turn or river decision against the baseline. Heads-up pots only:
  * preflop ranges come from the anchors, the flop is solved by the neural model, the turn and
@@ -265,6 +289,10 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
     return unavailable('not_postflop_decision');
   }
   const target = decision.street;
+  if (!input.flopBridge && !input.solverClient) {
+    const known = knownStreetBaseline(payload, decisionSeq);
+    if (known) return known;
+  }
   if (!input.skipModelSetup) {
     if (!isTauriDesktop()) return unavailable('desktop_only');
     if ((await ensureFlopModelLoaded()) !== 'ready') return unavailable('no_model');
@@ -345,7 +373,7 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
     });
     if (result.status === 'unavailable') return unavailable(result.reason);
     const verdict = result.judgement.verdict;
-    return {
+    const state: Extract<StreetBaselineState, { status: 'ready' }> = {
       status: 'ready',
       street: target,
       options: verdict.options,
@@ -360,6 +388,12 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
       heroLeftRangeOn: result.heroLeftRangeOn,
       ...(result.neuralStats ? { neuralStats: result.neuralStats } : {}),
     };
+    // Only the app's own solvers: a stand-in given by a caller answers for that caller alone.
+    if (!input.flopBridge && !input.solverClient) {
+      finished.set(verdictKey(payload, decisionSeq), state);
+      if (finished.size > KEPT_VERDICTS) finished.delete(finished.keys().next().value!);
+    }
+    return state;
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     if (/cancel/i.test(detail)) return { status: 'idle' };

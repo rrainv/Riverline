@@ -1329,6 +1329,14 @@ export const ru: MessageCatalogue = {
   'home.steps.reviewHand.title': 'Разобрать {hand}',
   'home.steps.reviewHand.reason': 'Раздача отмечена в сохранённой библиотеке.',
   'home.steps.reviewHand.reasonLatest': 'Последняя сохранённая раздача.',
+  'home.steps.checkHands.title': {
+    one: '{count} сохранённая раздача: стоит ли разобрать?',
+    few: '{count} сохранённые раздачи: какие стоит разобрать?',
+    many: '{count} сохранённых раздач: какие стоит разобрать?',
+    other: '{count} сохранённой раздачи: какие стоит разобрать?',
+  },
+  'home.steps.checkHands.reason': 'Каждое решение сравнивается с базой, пока вы заняты другим.',
+  'home.steps.checkHands.cta': 'Найти',
   'home.steps.revisit.title': {
     one: 'Пора повторить {count} спот',
     few: 'Пора повторить {count} спота',

@@ -57,6 +57,7 @@ describe('HomeRoom (/)', () => {
         onOpenTraining={onOpenTraining}
         onOpenStrategy={onOpenStrategy}
         onOpenReview={onOpenReview}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={onOpenHandRecorder}
         onOpenEquity={onOpenEquity}
         onOpenNights={onOpenNights}
@@ -98,6 +99,7 @@ describe('HomeRoom (/)', () => {
         onOpenTraining={vi.fn()}
         onOpenStrategy={vi.fn()}
         onOpenReview={vi.fn()}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={onOpenHandRecorder}
         onOpenEquity={vi.fn()}
         onOpenNights={vi.fn()}
@@ -125,6 +127,7 @@ describe('HomeRoom (/)', () => {
         onOpenTraining={onOpenTraining}
         onOpenStrategy={vi.fn()}
         onOpenReview={vi.fn()}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={vi.fn()}
         onOpenEquity={vi.fn()}
         onOpenNights={onOpenNights}
@@ -157,6 +160,7 @@ describe('HomeRoom (/)', () => {
         onOpenTraining={vi.fn()}
         onOpenStrategy={vi.fn()}
         onOpenReview={onOpenReview}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={vi.fn()}
         onOpenEquity={vi.fn()}
         onOpenNights={vi.fn()}
@@ -183,6 +187,7 @@ describe('HomeRoom (/)', () => {
       onOpenTraining: vi.fn(),
       onOpenStrategy: vi.fn(),
       onOpenReview: vi.fn(),
+      onCheckHands: vi.fn(),
       onOpenHandRecorder: vi.fn(),
       onOpenEquity: vi.fn(),
       onOpenNights: vi.fn(),
@@ -217,6 +222,7 @@ describe('HomeRoom (/)', () => {
         onOpenTraining={vi.fn()}
         onOpenStrategy={vi.fn()}
         onOpenReview={onOpenReview}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={vi.fn()}
         onOpenEquity={vi.fn()}
         onOpenNights={vi.fn()}
@@ -245,6 +251,7 @@ describe('HomeRoom (/)', () => {
         onOpenTraining={onOpenTraining}
         onOpenStrategy={onOpenStrategy}
         onOpenReview={vi.fn()}
+        onCheckHands={vi.fn()}
         onOpenHandRecorder={onOpenHandRecorder}
         onOpenEquity={onOpenEquity}
         onOpenNights={vi.fn()}

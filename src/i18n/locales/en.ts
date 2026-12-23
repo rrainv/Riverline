@@ -1307,6 +1307,12 @@ export const en: MessageCatalogue = {
   'home.steps.reviewHand.title': 'Review {hand}',
   'home.steps.reviewHand.reason': 'Marked for a second look in your saved hands.',
   'home.steps.reviewHand.reasonLatest': 'The latest hand you saved.',
+  'home.steps.checkHands.title': {
+    one: '{count} saved hand: is it worth a look?',
+    other: '{count} saved hands: which are worth a look?',
+  },
+  'home.steps.checkHands.reason': 'Each decision is compared with the baseline while you do something else.',
+  'home.steps.checkHands.cta': 'Find them',
   'home.steps.revisit.title': {
     one: '{count} spot is due again',
     other: '{count} spots are due again',

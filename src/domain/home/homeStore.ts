@@ -216,6 +216,9 @@ function buildPresetNight(createdAt: string, settled: boolean): NightSessionReco
   };
 }
 
+/** From this many hands on, Home offers to find the ones worth a look. */
+const HANDS_WORTH_CHECKING = 3;
+
 export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
   const engine = options.engine ?? getSharedEngineClient();
   const repository = options.repository ?? getDefaultStudyRepository();
@@ -452,17 +455,25 @@ export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
     }
 
     // 4. Hand worth reviewing
+    const markedHand = hands.find((h) => h.tags.includes('review_later') || h.tags.includes('unsure'));
+    const ownHands = hands.filter((h) => h.payload.excludedFromObservedPlay !== true);
     const reviewCandidate =
-      hands.find((h) => h.tags.includes('review_later') || h.tags.includes('unsure')) ??
-      hands.find((h) => h.payload.savedKind === 'completed_hand') ??
-      null;
-    if (reviewCandidate && !raw.some((item) => item.id === `spot:${reviewCandidate.objectId}`)) {
+      markedHand ?? hands.find((h) => h.payload.savedKind === 'completed_hand') ?? null;
+    if (!markedHand && ownHands.length >= HANDS_WORTH_CHECKING) {
+      // With several hands and none marked, the useful question is which one to open.
+      raw.push({
+        id: 'check:hands',
+        kind: 'check_hands',
+        action: { kind: 'check_hands' },
+        handCount: ownHands.length,
+      });
+    } else if (reviewCandidate && !raw.some((item) => item.id === `spot:${reviewCandidate.objectId}`)) {
       raw.push({
         id: `review:${reviewCandidate.objectId}`,
         kind: 'review_hand',
         action: { kind: 'review_hand', handObjectId: reviewCandidate.objectId },
         titleText: reviewCandidate.factTitle,
-        marked: reviewCandidate.tags.includes('review_later') || reviewCandidate.tags.includes('unsure'),
+        marked: reviewCandidate === markedHand,
       });
     }
 

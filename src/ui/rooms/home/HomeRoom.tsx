@@ -40,6 +40,8 @@ export interface HomeRoomProps {
     spot?: { readonly rowId: StrategySpotRowId; readonly position: string; readonly leakCellKey?: string },
   ) => void;
   readonly onOpenReview: (handObjectId?: string, filterTag?: SavedObjectTagId) => void;
+  /** Opens the saved hands and starts comparing them with the baseline. */
+  readonly onCheckHands: () => void;
   readonly onOpenHandRecorder: () => void;
   readonly onOpenEquity: (
     matchupId?: string,
@@ -161,6 +163,7 @@ export function HomeRoom({
   onOpenTraining,
   onOpenStrategy,
   onOpenReview,
+  onCheckHands,
   onOpenHandRecorder,
   onOpenEquity,
   onOpenNights,
@@ -226,6 +229,9 @@ export function HomeRoom({
         break;
       case 'revisit_due':
         onOpenTraining('revisit');
+        break;
+      case 'check_hands':
+        onCheckHands();
         break;
       case 'record_hand':
         onOpenHandRecorder();
@@ -296,6 +302,12 @@ export function HomeRoom({
           title: t('home.steps.revisit.title', { count: step.dueCount ?? 0 }),
           reason: t('home.steps.revisit.reason'),
           cta: t('home.steps.revisit.cta'),
+        };
+      case 'check_hands':
+        return {
+          title: t('home.steps.checkHands.title', { count: step.handCount ?? 0 }),
+          reason: t('home.steps.checkHands.reason'),
+          cta: t('home.steps.checkHands.cta'),
         };
       case 'quick_drill':
       default:
