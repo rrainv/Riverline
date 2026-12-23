@@ -8,7 +8,7 @@
 //! thing the preflop sharing rule depends on.
 //!
 //!   cargo run --release --manifest-path src-tauri/Cargo.toml --example realization_check -- \
-//!     --model models/C2_student_1536x6_int8.onnx --ladder engine/personal-strategy/data/preflop-ladder-v1.json \
+//!     --model src-tauri/resources/models/C3_split_1024x3_int8.onnx --ladder engine/personal-strategy/data/preflop-ladder-v1.json \
 //!     --flops 8 --iters 150
 
 use riverline_desktop_lib::onnx_slot::TractTurnOracle;

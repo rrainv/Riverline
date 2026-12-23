@@ -234,6 +234,10 @@ pub fn scan_models_folder(folder: String) -> Result<Vec<DetectedOnnxModel>, Stri
             .and_then(|s| s.to_str())
             .unwrap_or("model.onnx")
             .to_string();
+        // The second half of a two-part network is loaded with its first half, never on its own.
+        if file_name.to_ascii_lowercase().ends_with(".pass.onnx") {
+            continue;
+        }
         let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
 
         // Optional sidecar metadata (`<stem>.meta.json`) written by `tools/train_turn_mlp.py`
@@ -384,6 +388,7 @@ mod tests {
 
         // Scan models folder detects .onnx + .meta.json
         fs::write(nested.join("turn_mlp_v1.onnx"), b"fake-onnx").unwrap();
+        fs::write(nested.join("turn_mlp_v1.pass.onnx"), b"second half, not a model").unwrap();
         fs::write(
             nested.join("turn_mlp_v1.meta.json"),
             r#"{"abstraction_id":2,"train_spots":50000,"val_wmae_pct_pot":3.1}"#,

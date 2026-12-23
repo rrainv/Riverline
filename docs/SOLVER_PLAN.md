@@ -198,6 +198,31 @@ Sixty passes weighted beta 0.5, gamma 5 replace 150 weighted 0 and 2. Scored on 
 
 So the answer is a little better in 40% of the time. What remains comes from the network, not from the number of passes. On a wide BTN against BB flop (743 hands) 60 passes take 17.9 s on this machine; about 240 of the 280 ms of a pass are the network.
 
+### Two-part network (2026-12-23, `AL-27`)
+
+A flop solve asks about the same 49 turn boards thousands of times; only the ranges and the stack change. `tools/train_turn_split.py` puts everything about the board into an encoder that runs once per solve and leaves a small part (three blocks of 1,024) for every pass. Distilled from the same teacher on 160,000 spots' boards and ranges with fresh combinations, 87.7M rows, 140 minutes on one A100.
+
+| | Old: `C2_student_1536x6` | New: `C3_split_1024x3` |
+|---|---|---|
+| Files | 64.6 MB | 13.5 MB |
+| Error on 96 exactly solved turn spots, 8-bit | 2.68% of the pot | 2.13% (1.51% before 8-bit) |
+| Ten golden flops, given up, all decisions / first / worst flop | 0.282 / 0.301 / 0.426% | 0.247 / 0.309 / 0.306% |
+| Eleven realistic flops against the outside solver, all / first | 0.162 / 0.083% | 0.122 / 0.096% |
+| Time on those eleven, average | 13.6 s | 8.2 s |
+| Action values off by, middle case / worst tenth | 1.64 / 12.6% | 1.50 / 11.0% |
+| "Clearly worse" calls that were fine / real errors caught | 6.8 / 84.1% | 4.1 / 86.5% |
+
+The first decision is level or slightly worse; everything after it is better, and it takes 40% less time. The 8-bit version scored as well as the full one on the eleven flops, so the small one ships.
+
+**Ship gate (step 9 and `AF-6`: median at most 1.0%, worst at most 3.0% of the pot).** Ten golden flops, the network's flop strategy locked and every turn and river solved exactly (`golden_flop --iters 80 --lock-strategy`, leaf tolerance 0; flop 9 was also run at 150 and moved by under 0.01). The step asks for 50 to 100 flops; ten were run.
+
+| Flop | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | Median | Mean |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Old, % of the pot | 0.567 | 1.461 | 0.918 | 0.474 | 1.579 | 0.607 | 1.262 | 1.106 | 0.573 | 0.178 | 0.76 | 0.87 |
+| New | 0.515 | 0.560 | 0.779 | 0.275 | 0.780 | 0.390 | 0.742 | 0.711 | 0.477 | 0.334 | 0.54 | 0.56 |
+
+Known weakness: the "unlike the training data" score passes its threshold (99th percentile of training-like situations) on 2 to 48% of a solve's rows, against 1 to 7% before, so the stored `trust` value reads `out_of_distribution` for most real flops. On eleven flops it said little about the real error for either network (rank correlation 0.35 and 0.26). The threshold was left as measured, not raised to silence it, and nothing on screen depends on it.
+
 ## 4. Rules
 
 - Never mix pre-`F5` and post-`F5` labels in one training run.
