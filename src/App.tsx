@@ -1182,18 +1182,6 @@ export function App() {
             navigateTo('equity', { preserveReturn: true });
             void loadEquityStore().then((eq) => eq.loadExternalMatchup(input));
           }}
-          onSolveSpot={(input: ExternalSolverSpotInput) => {
-            setReturnContext({
-              fromRoute: 'hand',
-              label: t('rooms.hand.nav'),
-              onReturn: () => navigateTo('hand'),
-            });
-            void import('./domain/solver').then(({ getSharedSolverStore }) => {
-              getSharedSolverStore().loadExternalSpot(input);
-            });
-            navigateTo('strategy', { preserveReturn: true });
-            void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('postflopLab')));
-          }}
         />
       ) : route === 'review' && reviewStore ? (
         <ReviewRoom

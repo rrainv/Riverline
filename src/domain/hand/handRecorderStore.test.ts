@@ -321,4 +321,27 @@ describe('handRecorderStore', () => {
     expect(computeMyPlayReport([example]).totalHands).toBe(0);
     engine.dispose();
   });
+
+  it('folds everyone before a picked seat, and never past Hero or a seat that has acted', () => {
+    const engine = createEngineClient({ mode: 'inline' });
+    const store = createHandRecorderStore({
+      engine,
+      repository: createStudyRepository(createMemoryStudyBackend()),
+      autoLoadSaved: false,
+    });
+    // Six-handed, Hero on the button: UTG is first, so HJ, CO and Hero can be reached by folds.
+    expect(store.foldToSeatIdsSignal.value).toEqual(['seat-4', 'seat-5', 'hero']);
+    expect(store.foldToSeat('seat-1')).toBe(0);
+    expect(store.foldToSeat('seat-5')).toBe(2);
+    expect(store.handSnapshotSignal.value.pokerState.actingPlayerId).toBe('seat-5');
+    expect(store.handSnapshotSignal.value.recordedActions.map((a) => a.type)).toEqual(['fold', 'fold']);
+
+    // CO opened and Hero raised: folds may reach the big blind, but not CO, who has already acted.
+    store.resetHand();
+    store.setInputMode('shorthand');
+    store.setShorthandDraft('f f r2.5 r8');
+    expect(store.applyShorthandLine()).toBe(true);
+    expect(store.foldToSeatIdsSignal.value).toEqual(['seat-2']);
+    engine.dispose();
+  });
 });

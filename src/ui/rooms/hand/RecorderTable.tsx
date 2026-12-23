@@ -1,7 +1,8 @@
 import { formatPercent, t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
-import { SegmentedControl } from '../../kit/choice/Choice';
+import { Kbd } from '../../kit/chip/Chip';
+import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FeltTable } from '../../kit/felt-table/FeltTable';
 import { Panel } from '../../kit/panel/Panel';
 import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
@@ -13,7 +14,7 @@ import { formatAmountWithUnit } from './handRoomFormat';
 
 /** Hero's setup and the felt. */
 export function RecorderTable({ model }: { model: HandRoomModel }) {
-  const { seatCount, heroSeatIndex, heroCards, unit, snap, state, heroCardRefs, randomBtnRef, allowCardMotion, activeMotion, positionOptions, tableSeats, boardSpecs, displayPotMilliBb, canOpenInEquity, handleOpenInEquity, setPickerTarget, randomMenuOpen, setRandomMenuOpen, store } = model;
+  const { seatCount, heroSeatIndex, heroCards, unit, snap, state, heroCardRefs, randomBtnRef, allowCardMotion, activeMotion, positionOptions, tableSeats, boardSpecs, displayPotMilliBb, canOpenInEquity, handleOpenInEquity, setPickerTarget, randomMenuOpen, setRandomMenuOpen, shortcuts, equityOverlayOpen, setEquityOverlayOpen, store } = model;
   return (
     <>
         <div className={styles.column}>
@@ -171,11 +172,16 @@ export function RecorderTable({ model }: { model: HandRoomModel }) {
                     </span>
                   )}
                 </div>
-                {canOpenInEquity && (
-                  <Button variant="secondary" onClick={handleOpenInEquity}>
-                    {t('recorder.actions.openInEquity')}
-                  </Button>
-                )}
+                <div className={styles.toolbarActions}>
+                  <ChipButton selected={equityOverlayOpen} onToggle={() => setEquityOverlayOpen((prev) => !prev)}>
+                    {t('equityOverlay.trigger')} <Kbd>{shortcuts.inlineEquity}</Kbd>
+                  </ChipButton>
+                  {canOpenInEquity && (
+                    <Button variant="secondary" onClick={handleOpenInEquity}>
+                      {t('recorder.actions.openInEquity')}
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           </Panel>

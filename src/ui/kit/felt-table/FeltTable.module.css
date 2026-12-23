@@ -622,6 +622,36 @@
 }
 
 /* Menu button seats */
+.seatPick {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    transform var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.seatPick:hover {
+  transform: scale(1.07);
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
+.seatPick:active {
+  transform: scale(0.95);
+}
+
+.seatPick:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 .menuSeatBtn {
   position: absolute;
   left: calc(var(--seat-x) * 1%);

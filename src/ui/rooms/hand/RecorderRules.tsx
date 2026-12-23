@@ -8,19 +8,31 @@ import { navigateTo, settingsSectionSignal } from '../../../domain/shellState';
 import { t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
-import { ChipButton } from '../../kit/choice/Choice';
+import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { Panel } from '../../kit/panel/Panel';
 import styles from './HandRoom.module.css';
 import { type HandRoomModel } from './handRoomModel';
 
-/** Table rules: blinds, stacks, rake. */
+/** Table rules: game, seats, blinds, stacks, ante. */
 export function RecorderRules({ model }: { model: HandRoomModel }) {
-  const { startingStackBb, seatStackOverrides, anteMode, unit, snap, rulesOpen, store } = model;
+  const { tablePreset, seatCount, tablePresetOptions, seatCountOptions, startingStackBb, seatStackOverrides, anteMode, unit, snap, rulesOpen, store } = model;
   return (
     <>
       {rulesOpen && (
         <Panel title={t('recorder.rules.heading')}>
           <div className={styles.rulesSyncRow}>
+            <SegmentedControl
+              ariaLabel={t('recorder.preset.label')}
+              options={tablePresetOptions}
+              value={tablePreset}
+              onChange={(next) => store.setTablePreset(next)}
+            />
+            <SegmentedControl
+              ariaLabel={t('recorder.seats.label')}
+              options={seatCountOptions}
+              value={String(seatCount) as '6' | '8'}
+              onChange={(next) => store.setSeatCount(Number(next) as 6 | 8)}
+            />
             <Button
               variant="secondary"
               onClick={() => {

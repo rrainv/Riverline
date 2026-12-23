@@ -1,12 +1,9 @@
-import { startTour } from '../../../domain/onboarding/onboardingPrefs';
 import { loc, t } from '../../../i18n';
 import { Button } from '../../kit/button/Button';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { TextField } from '../../kit/input/TextField';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
-import { cx } from '../../kit/state';
-import { TeacherStrip } from '../../kit/teacher-strip/TeacherStrip';
 import { InlineEquityDrawer } from '../equity/InlineEquityDrawer';
 import styles from './HandRoom.module.css';
 import { useHandRoom } from './handRoomModel';
@@ -20,20 +17,10 @@ export type { HandRoomProps } from './handRoomFormat';
 
 export function HandRoom(props: HandRoomProps) {
   const model = useHandRoom(props);
-  const { heroCards, unit, snap, state, activeNote, heroCardRefs, canDirectSolve, handleSaveAndReview, handleCheckGto, actionCount, loggerCoach, rightDeckTab, setRightDeckTab, pickerTarget, setPickerTarget, revealStagedFirst, setRevealStagedFirst, equityOverlayOpen, setEquityOverlayOpen, store } = model;
+  const { heroCards, unit, snap, state, activeNote, heroCardRefs, handleCopyScript, copiedNotice, actionCount, rightDeckTab, setRightDeckTab, pickerTarget, setPickerTarget, revealStagedFirst, setRevealStagedFirst, equityOverlayOpen, setEquityOverlayOpen, store } = model;
   return (
     <div className={styles.room}>
       <RecorderHeader model={model} />
-
-      <TeacherStrip
-        compact
-        eyebrow={loc('Logger Coach', 'Коуч записи', 'מאמן תיעוד')}
-        showMe={{ label: t('tour.showMe'), onClick: () => startTour('record-review') }}
-        mood={loggerCoach.mood}
-        accent={loggerCoach.accent}
-        message={loggerCoach.message}
-        bullets={loggerCoach.bullets}
-      />
 
       <RecorderRules model={model} />
 
@@ -41,6 +28,8 @@ export function HandRoom(props: HandRoomProps) {
         <RecorderTable model={model} />
 
         <div className={styles.column}>
+          <RecorderInput model={model} />
+
           <div className={styles.deckBar}>
             <SegmentedControl<'record' | 'notes'>
               ariaLabel="Hand recorder deck"
@@ -61,12 +50,8 @@ export function HandRoom(props: HandRoomProps) {
               <span className={styles.stepCounterPill} dir="ltr">
                 {actionCount} {loc(actionCount === 1 ? 'action' : 'actions', 'действ.', 'פעולות')}
               </span>
-              <Button
-                variant="secondary"
-                disabled={store.stepsSignal.value.length === 0}
-                onClick={() => store.stepBack()}
-              >
-                {t('recorder.actions.undo')}
+              <Button variant="secondary" confirmed={copiedNotice} onClick={() => void handleCopyScript()}>
+                {copiedNotice ? loc('Copied!', 'Скопировано!', 'הועתק!') : t('recorder.actions.copyText')}
               </Button>
             </div>
           </div>
@@ -109,59 +94,7 @@ export function HandRoom(props: HandRoomProps) {
               </PanelSection>
             </Panel>
           ) : (
-            <>
-              <RecorderScript model={model} />
-
-              <RecorderInput model={model} />
-
-              <section
-                className={cx(
-                  styles.studioCtaBar,
-                  (state.terminal.isTerminal || actionCount > 0) && styles.studioCtaBarReady,
-                )}
-                aria-label={loc('Solver check and review actions', 'Проверка солвером и разбор', 'בדיקת סולבר ופעולות סקירה')}
-              >
-                <div className={styles.studioCtaCopy}>
-                  <span className={styles.studioCtaEyebrow}>
-                    {state.terminal.isTerminal
-                      ? loc('Ready for review', 'Готово к разбору', 'מוכן לסקירה')
-                      : loc('When you are done', 'Когда закончите', 'כשסיימת')}
-                  </span>
-                  <p className={styles.studioCtaSub}>
-                    {canDirectSolve
-                      ? loc(
-                          'Run an instant solver check on this spot or save straight into Review.',
-                          'Запустите солвер на этом споте или сохраните раздачу прямо в Разбор.',
-                          'הרץ בדיקת סולבר מיידית על המצב או שמור ישירות לניתוח.',
-                        )
-                      : loc(
-                          'Set your seat and cards, enter the actions, then analyze. You can stop at any point.',
-                          'Укажите место и карты, введите действия и разберите раздачу. Можно остановиться в любой момент.',
-                          'בחר מושב וקלפים, הזן את הפעולות ואז נתח. אפשר לעצור בכל שלב.',
-                        )}
-                  </p>
-                </div>
-                <div className={styles.studioCtaButtons}>
-                  <button
-                    type="button"
-                    className={styles.ctaGtoBtn}
-                    onClick={handleCheckGto}
-                  >
-                    <span>{loc('Solver check', 'Проверка солвером', 'בדיקת סולבר')}</span>
-                  </button>
-                  <Button
-                    variant={
-                      state.terminal.isTerminal || snap.recordedActions.some((a) => a.playerId === 'hero')
-                        ? 'primary'
-                        : 'secondary'
-                    }
-                    onClick={() => void handleSaveAndReview()}
-                  >
-                    {loc('Analyze this hand', 'Разобрать раздачу', 'נתח את היד')}
-                  </Button>
-                </div>
-              </section>
-            </>
+            <RecorderScript model={model} />
           )}
         </div>
       </div>

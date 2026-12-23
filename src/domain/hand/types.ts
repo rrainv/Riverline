@@ -127,6 +127,8 @@ export interface HandRecorderStore {
   readonly ladderOptionsSignal: ReadonlySignal<readonly RecorderLadderOption[]>;
   readonly currentStreetSignal: ReadonlySignal<EquityStreet>;
   readonly canFoldRemainingToHeroSignal: ReadonlySignal<boolean>;
+  /** Seats still to act that become next once everyone before them folds. */
+  readonly foldToSeatIdsSignal: ReadonlySignal<readonly string[]>;
   readonly activeHeroNoteSignal: ReadonlySignal<{
     readonly keySeq: number;
     readonly street: EquityStreet;
@@ -165,6 +167,8 @@ export interface HandRecorderStore {
 
   confirmTicketAction(): boolean;
   foldRemainingToHeroOrEnd(): number;
+  /** Records a fold for every seat before `playerId`. Returns how many folded, 0 if it cannot be reached. */
+  foldToSeat(playerId: string): number;
   togglePendingBoardCard(card: string): void;
   commitPendingBoardCards(): boolean;
   dealRandomPendingStreet(seed?: number): boolean;

@@ -484,6 +484,39 @@ export function createHandRecorderStore(
     return legal.fold.available;
   });
 
+  /** The seats reached by folding one player after another, never past Hero or a seat that has already acted. */
+  const foldPathSignal = computed(() => {
+    const snap = handSnapshotSignal.value;
+    const acted = new Set(
+      snap.recordedActions.filter((a) => a.street === snap.pokerState.street).map((a) => a.playerId),
+    );
+    const path: { readonly playerId: string; readonly folds: readonly RecordedStep[] }[] = [];
+    let state = snap.pokerState;
+    let folds: readonly RecordedStep[] = [];
+    while (state.phase === 'betting' && state.actingPlayerId && state.actingPlayerId !== 'hero') {
+      const legal = engine.sync.legalActions(state);
+      if (!legal.ok || !legal.data.fold.available || legal.data.check.available) break;
+      const fold: RecordedStep = {
+        kind: 'action',
+        playerId: state.actingPlayerId,
+        type: 'fold',
+        amountToMilliBb: null,
+        approximate: false,
+      };
+      const next = replayStepsOntoState(state, [fold]);
+      if (!next.ok || next.state.phase !== 'betting' || !next.state.actingPlayerId) break;
+      if (acted.has(next.state.actingPlayerId)) break;
+      state = next.state;
+      folds = [...folds, fold];
+      path.push({ playerId: next.state.actingPlayerId, folds });
+    }
+    return path;
+  });
+
+  const foldToSeatIdsSignal: ReadonlySignal<readonly string[]> = computed(() =>
+    foldPathSignal.value.map((p) => p.playerId),
+  );
+
   const activeHeroNoteSignal = computed(() => {
     const snap = handSnapshotSignal.value;
     const chosenSeq = selectedNoteActionSeqSignal.value;
@@ -817,6 +850,15 @@ export function createHandRecorderStore(
       clearEphemeralInteraction();
     }
     return added;
+  }
+
+  function foldToSeat(playerId: string): number {
+    const target = foldPathSignal.value.find((p) => p.playerId === playerId);
+    if (!target) return 0;
+    stepsSignal.value = [...stepsSignal.value, ...target.folds];
+    syncShorthandTokensFromSteps();
+    clearEphemeralInteraction();
+    return target.folds.length;
   }
 
   function togglePendingBoardCard(card: string): void {
@@ -1422,6 +1464,7 @@ export function createHandRecorderStore(
     ladderOptionsSignal,
     currentStreetSignal,
     canFoldRemainingToHeroSignal,
+    foldToSeatIdsSignal,
     activeHeroNoteSignal,
     setTablePreset,
     setSeatCount,
@@ -1444,6 +1487,7 @@ export function createHandRecorderStore(
     setApproximateSize,
     confirmTicketAction,
     foldRemainingToHeroOrEnd,
+    foldToSeat,
     togglePendingBoardCard,
     commitPendingBoardCards,
     dealRandomPendingStreet,

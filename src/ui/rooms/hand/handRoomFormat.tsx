@@ -2,12 +2,9 @@ import {
   type HandRecorderStore,
   type RecorderLadderOption,
 } from '../../../domain/hand';
-import type { ExternalSolverSpotInput } from '../../../domain/solver';
 import type { ThinkingReasonId } from '../../../domain/storage';
 import { formatNumber, formatPercent, t } from '../../../i18n';
 import { type SeatEmblem } from '../../kit/felt-table/FeltTable';
-import { cx } from '../../kit/state';
-import styles from './HandRoom.module.css';
 
 export const RANKS_HIGH_TO_LOW = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'] as const;
 export const SUITS_LIST = ['s', 'h', 'd', 'c'] as const;
@@ -34,14 +31,6 @@ export function formatCardGlyph(code: string): string {
 }
 
 /** Card-face suit colour classes for the hero mini cards (deck-aware via CSS). */
-export function heroCardSuitClasses(code: string): string | false | undefined {
-  const suit = code.length === 2 ? code[1] : '';
-  if (suit === 'h') return styles.studioHeroCardRed;
-  if (suit === 'd') return cx(styles.studioHeroCardRed, styles.studioHeroCardDiamond);
-  if (suit === 'c') return styles.studioHeroCardClub;
-  return false;
-}
-
 export const SCRIPT_STREETS = ['preflop', 'flop', 'turn', 'river'] as const;
 export type ScriptStreet = (typeof SCRIPT_STREETS)[number];
 
@@ -204,5 +193,4 @@ export interface HandRoomProps {
       readonly isHero: boolean;
     }[];
   }) => void;
-  readonly onSolveSpot?: (input: ExternalSolverSpotInput) => void;
 }

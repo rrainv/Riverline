@@ -622,6 +622,10 @@ export interface MessageCatalogue {
   'recorder.actions.approximate': string;
   'recorder.tickets.potFull': string;
   'recorder.actions.foldRemaining': string;
+  'recorder.table.foldTo': string;
+  'recorder.finish.hint': string;
+  'recorder.actions.copyText': string;
+  'recorder.actions.analyze': string;
   'recorder.actions.confirmAction': string;
   'recorder.board.dealFlop': string;
   'recorder.board.dealTurn': string;
