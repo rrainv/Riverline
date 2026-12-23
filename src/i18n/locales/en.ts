@@ -153,7 +153,7 @@ export const en: MessageCatalogue = {
   'kit.panel.subGroupLabel': 'Price to call',
   'kit.panel.subGroupBody': 'Grouped with space and a hairline divider inside the same panel.',
   'kit.panel.emptyText': 'Add at least two players with cards to calculate equity.',
-  'kit.panel.russianLongTitle': 'Сравнение твоего плана открытия с базовым ориентиром по позициям',
+  'kit.panel.russianLongTitle': 'Сравнение вашего плана открытия с базовым ориентиром по позициям',
   'kit.button.sectionTitle': '2 · Button (#3)',
   'kit.button.confirmBet': 'Confirm: bet {amount}',
   'kit.button.openHand': 'Open in Review',

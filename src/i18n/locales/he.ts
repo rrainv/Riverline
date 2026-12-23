@@ -157,7 +157,7 @@ export const he: MessageCatalogue = {
   'kit.panel.subGroupLabel': 'מחיר השוואה',
   'kit.panel.subGroupBody': 'חלוקה פנימית עם רווח וקו דק בתוך אותו פאנל ללא פאנל מקונן.',
   'kit.panel.emptyText': 'הוסף לפחות שני שחקנים עם קלפים כדי לחשב אקוויטי.',
-  'kit.panel.russianLongTitle': 'Сравнение твоего плана открытия с базовым ориентиром по позициям',
+  'kit.panel.russianLongTitle': 'Сравнение вашего плана открытия с базовым ориентиром по позициям',
   'kit.button.sectionTitle': '2 · כפתור (#3)',
   'kit.button.confirmBet': 'אישור: הימור {amount}',
   'kit.button.openHand': 'פתח בסקירה',

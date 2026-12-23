@@ -143,7 +143,7 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
             ? loc('Endless Practice Mode', 'Бесконечная тренировка', 'מצב תרגול חופשי')
             : loc(`Daily Puzzle · ${todayKey}`, `Ежедневная загадка · ${todayKey}`, `חידה יומית · ${todayKey}`)
         }
-        title={loc('Pokerdle · 5-Card Deduction', 'Pokerdle · Угадай 5 карт', 'Pokerdle · ניחוש יד של 5 קלפים')}
+        title={loc('Pokerdle · 5-Card Deduction', 'Pokerdle · Угадайте 5 карт', 'Pokerdle · ניחוש יד של 5 קלפים')}
       >
         <div className={styles.wrap}>
           <div className={styles.topBar}>
