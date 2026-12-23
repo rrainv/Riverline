@@ -156,7 +156,8 @@
 }
 
 /* --text2 drops under 4.5:1 on the accent-tinted selection fill. */
-.kpiTileActive .kpiLabel {
+.kpiTileActive .kpiLabel,
+.kpiTileActive .kpiSub {
   color: var(--text);
 }
 

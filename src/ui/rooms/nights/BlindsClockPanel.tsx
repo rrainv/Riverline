@@ -57,7 +57,14 @@ function formatClock(totalSeconds: number): string {
   return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 }
 
-export function BlindsClockPanel({ store }: { readonly store?: NightsStore } = {}) {
+export function BlindsClockPanel({
+  store,
+  secondary = false,
+}: {
+  readonly store?: NightsStore;
+  /** Set where another panel already holds the view's one primary action. */
+  readonly secondary?: boolean;
+} = {}) {
   const [preset, setPreset] = useState<PresetId>('home_standard');
   const [lanInfo, setLanInfo] = useState<LanCompanionInfo | null>(null);
   const [lanMsg, setLanMsg] = useState<string | null>(null);
@@ -187,7 +194,7 @@ export function BlindsClockPanel({ store }: { readonly store?: NightsStore } = {
           {loc('Prev level', 'Назад', 'שלב קודם')}
         </Button>
         <Button
-          variant="primary"
+          variant={secondary ? 'secondary' : 'primary'}
           onClick={() => {
             playTableSound('confirm');
             setRunning((r) => !r);

@@ -1205,7 +1205,7 @@ export const en: MessageCatalogue = {
   'nights.ledger.addPlayerAria': 'New player name',
   'nights.ledger.addPlayerBuyInAria': 'Initial buy-in amount',
   'nights.ledger.noNightTitle': 'No game night open',
-  'nights.ledger.noNightBody': 'Start a live ledger in chips/points or shekels to track buy-ins, cash-outs, and tonight hands.',
+  'nights.ledger.noNightBody': 'Start a live ledger in chips/points or shekels to track buy-ins, cash-outs and the night’s hands.',
   'nights.empty.stepBuyInsTitle': 'Buy-ins and rebuys',
   'nights.empty.stepBuyInsBody': 'Log each player entry in chips/points or shekels with zero rake.',
   'nights.empty.stepSettleTitle': 'Balance gate and transfers',

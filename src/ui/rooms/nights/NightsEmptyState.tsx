@@ -72,7 +72,7 @@ export function NightsEmptyState({ store }: NightsEmptyStateProps) {
       </div>
       {/* The blinds clock needs no open night, so it is ready beside the start card. */}
       <div className={styles.emptyClock}>
-        <BlindsClockPanel store={store} />
+        <BlindsClockPanel store={store} secondary />
       </div>
     </div>
   );
