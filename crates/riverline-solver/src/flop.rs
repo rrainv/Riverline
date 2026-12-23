@@ -893,7 +893,7 @@ impl FlopNeuralSolverCore {
                     pos_sum += v;
                 }
             }
-            if pos_sum <= 0.0 {
+            if pos_sum < f64::MIN_POSITIVE {
                 for a in 0..na {
                     sig[a * r + i] = uniform;
                 }

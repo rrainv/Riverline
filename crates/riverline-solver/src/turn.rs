@@ -181,7 +181,8 @@ fn regret_match_f32(reg: &[f32], na: usize, r: usize, inv_pos: &mut [f32], sigma
         }
     }
     for v in ps.iter_mut() {
-        *v = if *v <= 0.0 { -1.0 } else { 1.0f32 / *v };
+        // Below the smallest normal number, one over it is infinite: too little to tell the actions apart.
+        *v = if *v < f32::MIN_POSITIVE { -1.0 } else { 1.0f32 / *v };
     }
     let uniform = 1.0f32 / (na as f32);
     for a in 0..na {
@@ -206,7 +207,7 @@ fn regret_match_f64(reg: &[f64], na: usize, r: usize, sig: &mut [f64]) {
                 pos_sum += v;
             }
         }
-        if pos_sum <= 0.0 {
+        if pos_sum < f64::MIN_POSITIVE {
             for a in 0..na {
                 sig[a * r + i] = uniform;
             }
@@ -1164,7 +1165,7 @@ impl TurnSolverCore {
         for i in 0..r {
             let mut sum = 0.0;
             for a in 0..na { sum += cum[a * r + i]; }
-            if sum <= 0.0 {
+            if sum < f64::MIN_POSITIVE {
                 for a in 0..na { avg[a * r + i] = uniform; }
             } else {
                 let inv = 1.0 / sum;
@@ -1186,7 +1187,7 @@ impl TurnSolverCore {
         for i in 0..r_branch {
             let mut sum = 0.0f32;
             for a in 0..na { sum += cum[a * r_branch + i]; }
-            if sum <= 0.0 {
+            if sum < f32::MIN_POSITIVE {
                 for a in 0..na { avg[a * r_branch + i] = uniform; }
             } else {
                 let inv = 1.0f32 / sum;
@@ -1968,6 +1969,20 @@ mod iso_tests {
             });
         }
         branches
+    }
+
+    /// A hand almost never reached has regrets so small that one over their sum is infinite.
+    #[test]
+    fn vanishing_regrets_still_give_a_strategy() {
+        let mut inv = [0.0f32; 2];
+        let mut sigma = [0.0f32; 4];
+        regret_match_f32(&[1e-41, 3.0, 2e-41, 1.0], 2, 2, &mut inv, &mut sigma);
+        assert!(sigma.iter().all(|v| v.is_finite()), "{sigma:?}");
+        assert!((sigma[0] + sigma[2] - 1.0).abs() < 1e-6, "{sigma:?}");
+        assert_eq!((sigma[1], sigma[3]), (0.75, 0.25));
+        let mut wide = [0.0f64; 2];
+        regret_match_f64(&[1e-310, 2e-310], 2, 1, &mut wide);
+        assert!((wide[0] + wide[1] - 1.0).abs() < 1e-9, "{wide:?}");
     }
 
     #[test]

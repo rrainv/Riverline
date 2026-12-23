@@ -293,7 +293,7 @@ impl RiverSolverCore {
                     pos_sum += v;
                 }
             }
-            if pos_sum <= 0.0 {
+            if pos_sum < f64::MIN_POSITIVE {
                 for a in 0..na {
                     sig[a * r + i] = uniform;
                 }
@@ -458,7 +458,7 @@ impl RiverSolverCore {
             for a in 0..na {
                 sum += cum[a * r + i];
             }
-            if sum <= 0.0 {
+            if sum < f64::MIN_POSITIVE {
                 for a in 0..na {
                     avg[a * r + i] = uniform;
                 }
