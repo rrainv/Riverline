@@ -177,6 +177,19 @@ It was also checked against a second, independent solver (the open-source `postf
 
 The big turn bet of bug 76 is confirmed: with A♠K♦ the other solver also always bets 125% (worth 12.97 bb, against 12.86 for 75%, 12.64 for 33% and 12.50 for a check).
 
+**Stopping sooner (2026-12-24, `AL-30`).** Turns now stop at 1% of the pot instead of 0.3%. Measured by `bench_turn` (`crates/riverline-solver/examples`) on six turns nobody bet the flop on, the biggest trees the app asks for, with ranges from the preflop solver; seconds leave out the exactness checks. "Gives up" is the first decision against a solve to 0.1%, in percent of the pot; "mix" is how far the frequencies are from it.
+
+| Turn | 0.3% | 1% | Gives up at 1% | Mix at 0.3% / 1% |
+|---|---|---|---|---|
+| BTN and BB, 876 then T | 28.4 s | 14.6 s | 0.066 | 4 / 10% |
+| BTN and BB, K94 then 7 | 27.7 s | 16.0 s | 0.025 | 0 / 1% |
+| BTN and BB, A72 then 2 | 25.9 s | 13.7 s | 0.163 | 3 / 7% |
+| BTN and BB, Q83 one suit then A | 27.2 s | 11.2 s | 0.086 | 0 / 3% |
+| SB and BB, AQJ then 4 | 22.8 s | 10.1 s | 0.130 | 11 / 21% |
+| BTN and BB, K72 then 7, 40 bb | 16.9 s | 8.0 s | 0.114 | 6 / 17% |
+
+2% would take 6 to 12 s and give up 0.08 to 0.39%. This is not yet the goal of 2 to 4 s; that needs a different method (`docs/plans/2026-12-24-turns-preflop-multiway.md`).
+
 ### Turn bet sizes on twelve spots (2026-12-23)
 
 Ranges came from our own flop solves and the app's own code built each request; the outside solver answered the same trees. "Gives up" is what our mix loses against that solver's values, in percent of the pot, first player / second player.

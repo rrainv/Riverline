@@ -5,7 +5,7 @@
 //! seconds (checks left out), and what the first player's mix gives up against a much tighter solve of
 //! the same tree, in percent of the pot, next to how far the mix itself is from it.
 //!
-//!   cargo run --release --manifest-path crates/riverline-solver/Cargo.toml --example bench_turn
+//!   cargo run --release --manifest-path crates/riverline-solver/Cargo.toml --features parallel --example bench_turn
 
 use riverline_solver::preflop::{solve_preflop, PreflopConfig, PreflopSolution};
 use riverline_solver::pushfold::HAND_CLASS_LABELS;
@@ -16,7 +16,7 @@ use std::time::Instant;
 const RANKS: &[u8; 13] = b"23456789TJQKA";
 const BETS: [f64; 3] = [0.33, 0.75, 1.25];
 const STOPS: [f64; 7] = [3.0, 2.0, 1.5, 1.0, 0.7, 0.5, 0.3];
-const REFERENCE: f64 = 0.05;
+const REFERENCE: f64 = 0.1;
 
 fn card(text: &str) -> u8 {
     let b = text.as_bytes();
