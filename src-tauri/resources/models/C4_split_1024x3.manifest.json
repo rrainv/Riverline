@@ -8,20 +8,20 @@
   "arch": "split",
   "trainedSprMin": 0.07142857142857142,
   "trainedSprMax": 25.0,
-  "trainedPotMin": 4.0,
-  "trainedPotMax": 120.0,
-  "trainSpots": 160000,
+  "trainedPotMin": 3.000880241394043,
+  "trainedPotMax": 626.7930908203125,
+  "trainSpots": 406000,
   "labelIters": 150,
-  "valWMaePct": 2.130476474761963,
-  "oodThreshold": 73.81703169425654,
+  "valWMaePct": 1.6776131391525269,
+  "oodThreshold": 90.2962588566649,
   "oodOutput": true,
   "zeroSum": "valid_opp",
   "exporter": "export_split_onnx 1",
-  "distilledFrom": "teacher.pt",
+  "distilledFrom": "teacher3.pt",
   "int8Variant": "split",
   "exportValidation": {
     "spots": 96,
-    "w_mae_pct": 2.130476474761963
+    "w_mae_pct": 1.6776131391525269
   },
-  "solverVersion": 2
+  "solverVersion": 3
 }

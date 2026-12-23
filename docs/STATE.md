@@ -20,19 +20,19 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 - Test evening (v0.3.3): 800 random hands through the app's own code; what it found is fixed except bug 69.
 - Tooling (2026-12-20): Vite 8, Vitest 5, Preact 11, TypeScript 7; oxlint and knip are gates. Decisions review: `docs/DECISIONS_REVIEW_2026-12-20.md`.
 
-**Solver.** `docs/SOLVER_PLAN.md` holds every number. Turn and river are solved exactly, the flop with a two-part neural network at the turn (`AL-27`, 13.5 MB). Turn bet sizes were compared with an independent solver on 12 turns: ours gives up 0.002 to 0.179% of the pot. Flop answers on eleven realistic, exactly solved spots give up 0.12% of the pot on average, 0.10% at the first decision. Speed on the owner's machine: flop about 2 to 4 s, hard turns 8 to 16 s (stopping at 1% of the pot), river under 1 s.
+**Solver.** `docs/SOLVER_PLAN.md` holds every number. Turn and river are solved exactly, the flop with a two-part neural network at the turn (`AL-35`, 15.9 MB). Turn bet sizes were compared with an independent solver on 12 turns: ours gives up 0.002 to 0.179% of the pot. A flop strategy loses 0.25% of the pot on average against perfect play on 17 exactly scored flops, 0.55% on the worst. Speed on the owner's machine: flop about 2 to 4 s, hard turns 8 to 16 s (stopping at 1% of the pot), river under 1 s.
 
 ## Gates (last full runs)
 
 | Gate | Result |
 |---|---|
-| `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy` | exit 0 (2026-12-23) |
-| `npm test` | 145 files, 622 tests passed (2026-12-23) |
-| `npm run golden` | 5 tests passed (2026-12-23) |
-| `npm run audit:layout` (full) | 1858 states, 0 failures (2026-12-23; typed-hand fixes and the new network came after) |
-| `npm run audit:theme` (full) | 42 of 42 runs clean (2026-12-23, same build) |
-| `cargo test` | solver crate 37, desktop app 39 passed (2026-12-23) |
-| Solver benchmark | 16 of 16 (2026-12-23); inside `cross-check-solver.mjs` it stopped once while the machine was busy, passed alone |
+| `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy` | exit 0 (2026-12-24) |
+| `npm test` | 146 files, 636 tests passed (2026-12-24) |
+| `npm run golden` | exit 0 (2026-12-24) |
+| `npm run audit:layout` (full) | 1858 states, 0 failures (2026-12-24) |
+| `npm run audit:theme` (full) | 42 of 42 runs clean (2026-12-24) |
+| `cargo test` | solver crate 40, desktop app 39 passed (2026-12-24) |
+| Solver benchmark | 16 of 16 (2026-12-24) |
 
 ## What is next
 

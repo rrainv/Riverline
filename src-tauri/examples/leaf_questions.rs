@@ -8,7 +8,7 @@
 //! per hand (`255 * cube root of weight / heaviest weight`), out of position first.
 //!
 //!   cargo run --release --manifest-path src-tauri/Cargo.toml --example leaf_questions -- \
-//!     --model src-tauri/resources/models/C3_split_1024x3_int8.onnx --flops 2500 --out questions.bin
+//!     --model src-tauri/resources/models/C4_split_1024x3_int8.onnx --flops 2500 --out questions.bin
 
 use riverline_desktop_lib::onnx_slot::TractTurnOracle;
 use riverline_solver::flop::{FlopNeuralSolverCore, OracleOutput, TurnCfvLeafOracle};

@@ -101,7 +101,7 @@ export interface StreetBaselineVerdict {
 const COST_FLOOR_BB = 0.1;
 const SOLVED_COST_FLOOR_POT_SHARE = 0.01;
 /**
- * The flop network's action values are rough: against exact solves of ten flops they were off by 1.5%
+ * The flop network's action values are rough: against exact solves of ten flops C3_split was off by 1.5%
  * of the pot in the middle case and 11% in the worst tenth. Asking for this much cost and a rarely
  * played action, 4% of the flagged actions were fine after all and 86% of the real errors were flagged.
  */

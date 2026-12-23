@@ -65,19 +65,19 @@ Every clean-room strict TypeScript module written in `engine/`, `src/engine-api/
 - **Deferred to their feature slices:** `personal-strategy/`, `training-memory/`, `saved-study-objects/`, and full hand-review / hand-history storage (now implemented across Slices 1–5; remaining future items tracked in `docs/STATE.md` and `docs/IDEA_BANK.md`).
 - **`engine/solver/` (Offline DCFR River & Turn-to-River Pilot, `tools/river_toy_exact.py`, `tools/pushfold_exact.py`, `tools/build-preflop-equity-matrix.mjs`, `tools/benchmark-solver.mjs`, `tools/solve-pilot.mjs`):** Clean-room Discounted CFR (`alpha = 1.5, beta = 0, gamma = 2`) implemented directly from Brown & Sandholm (2019), *"Solving Imperfect-Information Games via Discounted Regret Minimization"* (arXiv:1809.04040), paired with independent `O(R^2)` pairwise best-response verifiers (`computeRiverBestResponse`, `computeTurnBestResponsePairwise` in `best-response.ts`), raked & rake-free terminal evaluation (`rakePct`, `rakeCapBb`), Turn-to-River extension (`turn-subgame.ts`) with exact suit-isomorphic river compression + stratified weighted sampling (`river-compression.ts`), `Float32Array` river-subtree buffers, full Turn/River decision-node inspection (`tree-inspector.ts`), `evaluateSevenCodesUnchecked` as the single evaluator authority (`B6`), exact `169 x 169` preflop all-in equity matrix (`tools/data/preflop-equity-169x169.json`, `1,624,350` ordered pairs) driving `pushfold-hu-nash-exact-v2` (`< 0.00002 bb/hand` exploitability), automated benchmark harness (`npm run benchmark:solver`), and pre-solved static pilot artifacts (`pilot-catalog.ts`, `pushfold-table.ts`).
 
-## Shipped neural flop model (2026-12-23)
+## Shipped neural flop model (2026-12-24)
 
 Bundled in the installer under `models/` (source: `src-tauri/resources/models/`, committed; the app finds it through `get_bundled_models_dir`). Owner decision 2026-12-21: bundle it, accepting that the repository and releases are public.
 
 | | |
 |---|---|
-| Files | `C3_split_1024x3_int8.onnx` (board part, 3,790,500 bytes, SHA-256 `5551DB8D7A2D2DDB211C0A68BA28C9377B75A640C66ABA17F28E989AC22A48F5`) and `C3_split_1024x3_int8.pass.onnx` (pass part, 9,698,452 bytes, SHA-256 `87D403B831FF2AE36535B69943F232232B9229EE3208B723C21FDFD81076A783`) |
-| Manifest | `C3_split_1024x3.manifest.json` beside them (abstraction `golden_v2`, feature layout `turn-v1-2711`, trained pot 4 to 120 bb, SPR 0.0714 to 25, rake up to 6%, OOD output and threshold) |
-| Data | Boards, pots, rake and seed ranges of 160,000 of the 249,999 `golden_v2` turn spots solved by this repository's own Rust solver on AWS spot instances (2026-12-19/20). No third-party data, models or weights. |
-| Teacher | DeepSets width 256, 3 rounds, validation weighted MAE 1.480% of pot (`turn_val_v2_400it`) |
-| Network | Two parts (`tools/train_turn_split.py`), 114,137 steps, 87.7M rows; exported by `tools/export_split_onnx.py --int8` |
-| Results | `docs/SOLVER_PLAN.md`, "Two-part network" |
-| Before it | `C2_student_1536x6_int8.onnx` (flat 1536 x 6, SHA-256 `E88D8460410BA13B01E6063CA4616295C06C0254F90677A1901D2B9CB1BA4FE4`), shipped up to v0.3.3; in the repository's history |
+| Files | `C4_split_1024x3_int8.onnx` (board part, 3,790,500 bytes, SHA-256 `F65A0042DBBFAA4C322491C5FB2B605FE26F4A74B3258B9D1404529FBB86AF80`) and `C4_split_1024x3_int8.pass.onnx` (pass part, 12,067,072 bytes, SHA-256 `06E6CB10B7DC87B1E3F2F1A5B783C9B460CA5ED7270FF4AF46C7E856393F037A`) |
+| Manifest | `C4_split_1024x3.manifest.json` beside them (abstraction `golden_v2`, feature layout `turn-v1-2711`, trained pot 3 to 627 bb, SPR 0.0714 to 25, rake up to 6%, OOD output and threshold) |
+| Data | 406,000 seed spots: `golden_v2` turn spots, and questions recorded from this app's own flop solves (`leaf_questions.rs`), all solved by this repository's own Rust solver on AWS spot instances (2026-12-19 to 24). No third-party data, models or weights. |
+| Teacher | DeepSets width 256, 3 rounds, trained further on the recorded questions (`teacher3`) |
+| Network | Two parts (`tools/train_turn_split.py --exact`), 39,079 steps, 30.0M rows; exported by `tools/export_split_onnx.py --int8` (the pass part's first layer stays in 32 bits) |
+| Results | `docs/SOLVER_PLAN.md`, "Learning from the questions flops really ask" |
+| Before it | `C3_split_1024x3_int8.onnx` (SHA-256 `5551DB8D7A2D2DDB211C0A68BA28C9377B75A640C66ABA17F28E989AC22A48F5`) with its pass part (`87D403B831FF2AE36535B69943F232232B9229EE3208B723C21FDFD81076A783`), shipped in v0.4.0; and `C2_student_1536x6_int8.onnx` (`E88D8460410BA13B01E6063CA4616295C06C0254F90677A1901D2B9CB1BA4FE4`), up to v0.3.3; both in the repository's history |
 | Licence | Own work (own code, own data, own training). Training ran on Google Colab. |
 
 Replacing the model means replacing all its files (the app uses the last `int8` name, so a new one must sort after the old), updating the SHA-256 here, and re-running the gate. Each new model adds its size to the repository history; if that becomes a problem, move the file to a release asset fetched at build time (as `onnxruntime.dll` is).

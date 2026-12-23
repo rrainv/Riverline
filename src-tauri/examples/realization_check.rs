@@ -7,7 +7,7 @@
 //! outside a range are valued too, against the range they would meet.
 //!
 //!   cargo run --release --manifest-path src-tauri/Cargo.toml --example realization_check -- \
-//!     --model src-tauri/resources/models/C3_split_1024x3_int8.onnx --flops 24 --out realization.tsv
+//!     --model src-tauri/resources/models/C4_split_1024x3_int8.onnx --flops 24 --out realization.tsv
 
 use riverline_desktop_lib::onnx_slot::TractTurnOracle;
 use riverline_solver::eval::evaluate_seven_codes;

@@ -264,6 +264,33 @@ Equal suits stay equal: mirror-image hands share one value, so flops with interc
 
 **Scoring.** `MODE=gate` in the spot worker scores flop strategies exactly on one 64-core machine; three flops scored both there and on the owner's machine agree within 0.002.
 
+**Result (2026-12-24, `AL-35`): `C4_split_1024x3` ships.** 39,079 steps, 30.0M rows, 105 minutes on one A100. Off by 2.08% of the pot on recorded questions (worst tenth 4.68%) against 4.85% (15.45%) for `C3`, and 1.67% against 1.95% on made-up spots, both as packed. Solve time is the same: 1.6 to 3.8 s on the 18 test flops. Files 15.9 MB.
+
+What the flop strategy loses against perfect play, % of the pot, turns and rivers exact:
+
+| Flop | Before | Now |
+|---|---|---|
+| A72 | 0.595 | 0.280 |
+| JT7 two-tone | 0.535 | 0.366 |
+| KK4 | 0.695 | 0.341 |
+| Q83 one suit | 0.310 | 0.058 |
+| 876 | 0.795 | 0.243 |
+| KQ9 two-tone | 0.461 | 0.133 |
+| 952 two-tone | 0.764 | 0.346 |
+| TT3 | 0.498 | 0.553 |
+| A72 short | 0.439 | 0.202 |
+| JT7 short | 0.290 | 0.111 |
+| AK5 | 0.747 | 0.310 |
+| J73 one suit | 0.284 | 0.049 |
+| 654 two-tone | 0.695 | 0.148 |
+| AA9 two-tone | 0.190 | 0.416 |
+| 442 | 1.981 | 0.182 |
+| 888 | 1.745 | 0.112 |
+| QJ9 two-tone, deep | 0.628 | 0.463 |
+| **Average / worst** | **0.685 / 1.981** | **0.254 / 0.553** |
+
+Better on 15 of 17, worse on TT3 and AA9. The recorded training questions cover flops of the same kinds, so this is not a test on unseen kinds of flop. Value given up on the ten golden flops: 0.170% of the pot over all decisions (was 0.214), 0.157% at the first (0.230), worst flop 0.266% (0.339). Not measured again: the eleven flops against the outside solver, how far single action values are off, and how often the "unlike the training data" score passes its threshold.
+
 ## 4. Rules
 
 - Never mix pre-`F5` and post-`F5` labels in one training run.
