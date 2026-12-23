@@ -45,17 +45,18 @@ describe('range text', () => {
 });
 
 describe('assumed ranges', () => {
-  it('gives a caller far more and weaker hands than a re-raiser', () => {
+  it('gives a caller more and weaker hands than a re-raiser', () => {
     const called = assumedRangeFromPlay('standard', openedPot('call'), BB);
     const raised = assumedRangeFromPlay('standard', openedPot('raise'), BB);
-    expect(combos(called)).toBeGreaterThan(2 * combos(raised));
+    expect(combos(called)).toBeGreaterThan(1.5 * combos(raised));
     const holds = (text: string, cls: string) => {
       const parsed = parsePlayerHandInput(text, { engine });
       return (parsed.ok && parsed.kind === 'range' && parsed.handClassWeights[cls]) || 0;
     };
     expect(holds(raised, 'AA')).toBeGreaterThan(0.9);
     expect(holds(called, 'AA')).toBeLessThan(0.1);
-    expect(holds(called, 'T9s')).toBeGreaterThan(0.3);
+    // Small pairs call for a set; re-raising them was a fault in the pot shares once.
+    for (const pair of ['22', '44', '66']) expect(holds(called, pair), pair).toBeGreaterThan(0.7);
   });
 
   it('uses only what had happened by then', () => {

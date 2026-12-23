@@ -53,11 +53,11 @@ export const SPOT_PROVENANCE_LEDGER: Readonly<Record<string, SpotProvenanceRow>>
     derivation: 'solved_pilot',
     licenceNote: 'Clean-room 169x169 DCFR (Brown & Sandholm 2019) over exact preflop equity matrix; < 0.001 bb exploitability.',
   }),
-  'preflop-ladder-v1': deepFreeze<SpotProvenanceRow>({
-    provenanceId: 'preflop-ladder-v1',
+  'preflop-ladder-v2': deepFreeze<SpotProvenanceRow>({
+    provenanceId: 'preflop-ladder-v2',
     label: 'Estimated · solved preflop trees',
     derivation: 'solved_pilot',
-    licenceNote: 'Own solver (`preflop.rs`): vector DCFR over the 169 hand classes on the full tree, heads-up flops only, realization constants not yet calibrated.',
+    licenceNote: 'Own solver (`preflop.rs`): vector DCFR over the 169 hand classes on the full tree, up to three players to a flop, realization measured with the app\'s own flop solver.',
   }),
   'tourney-bba-reshove-dcfr-v1': deepFreeze<SpotProvenanceRow>({
     provenanceId: 'tourney-bba-reshove-dcfr-v1',
@@ -312,7 +312,7 @@ export function querySpotBaselineRegistry(
     row: deepFreeze({
       contextKey: key,
       stackDepthBb: context.stackDepthBb,
-      provenanceId: md.source === 'ladder' ? 'preflop-ladder-v1' : 'model-estimated-homegame-v1',
+      provenanceId: md.source === 'ladder' ? 'preflop-ladder-v2' : 'model-estimated-homegame-v1',
       frequencies: md.frequencies,
     }),
   };

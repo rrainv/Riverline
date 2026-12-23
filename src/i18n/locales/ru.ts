@@ -801,7 +801,7 @@ export const ru: MessageCatalogue = {
   'review.baseline.derivation.mapped': 'С соседней позиции или размера стола',
   'review.baseline.derivation.clamped': 'Ближайший крайний якорь',
   'review.baseline.derivation.push_fold': 'Таблица пуш/фолд для коротких стеков',
-  'review.baseline.unsupported.cold_three_bet': 'Для ответа на 3-бет без собственного опена базы нет. Факты о цене и эквити остаются в силе.',
+  'review.baseline.unsupported.cold_three_bet': 'Для такого ответа на 3-бет базы нет. Факты о цене и эквити остаются в силе.',
   'review.baseline.unsupported.cold_four_bet': 'Для ответа на 4-бет без собственного 3-бета базы нет. Факты о цене и эквити остаются в силе.',
   'review.baseline.unsupported.facing_all_in': 'Для этого олл-ина решённой базы нет. Сравните цену со своим эквити.',
   'review.baseline.unsupported.five_bet_or_more': 'Для 5-бета и выше базы нет. Факты о цене и эквити остаются в силе.',

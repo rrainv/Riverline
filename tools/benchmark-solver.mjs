@@ -41,7 +41,7 @@ try {
           TOURNEY_POOL_EQR_TABLE,
         } from './engine/personal-strategy/tournament-tables.ts';
         export {
-          PREFLOP_LADDER_WORST_EXPLOITABILITY_BB,
+          preflopLadderWorstExploitabilityBb,
           lookupPreflopLadder,
         } from './engine/personal-strategy/preflop-ladder.ts';
         export { calculateIcmEquities } from './engine/icm.ts';
@@ -70,7 +70,7 @@ try {
     BBA_RESHOVE_MATCHUPS,
     BBA_RESHOVE_TABLE,
     CANONICAL_12_FLOPS,
-    PREFLOP_LADDER_WORST_EXPLOITABILITY_BB,
+    preflopLadderWorstExploitabilityBb,
     TOURNEY_POOL_EQR_TABLE,
     buildRiverComboContext,
     buildSolvedSpotArtifact,
@@ -375,7 +375,7 @@ try {
         if (btn == null || !(btn > co && co > hj && hj > utg)) seatMono = false;
       }
     }
-    const worstExpl = PREFLOP_LADDER_WORST_EXPLOITABILITY_BB;
+    const worstExpl = preflopLadderWorstExploitabilityBb();
     pushCheck(
       'preflop_ladder',
       seatMono && worstExpl < 0.01,
