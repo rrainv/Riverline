@@ -264,7 +264,7 @@ describe('ReviewRoom integration', () => {
         board: ['Qh', '7c', '2h'],
         players: [
           { label: 'BTN', rawInput: 'AhKh', isHero: true },
-          { label: 'BB', rawInput: 'TT+, AJs+, KQs, AQo+', isHero: false },
+          { label: 'BB', rawInput: store.decisionEvaluationSignal.value.villainRangeSpec?.canonical, isHero: false },
         ],
         potBeforeBetBb: 110,
         betToCallBb: 90,

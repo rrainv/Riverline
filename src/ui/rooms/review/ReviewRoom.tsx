@@ -26,7 +26,7 @@ export function ReviewRoom(props: ReviewRoomProps) {
 
 /** The open hand. */
 function ReviewHand({ model }: { model: ReviewedHand }) {
-  const { store, record, currentDecision, evalData, activeNote, unit, equityOverlayOpen, setEquityOverlayOpen } = model;
+  const { store, record, currentDecision, evalData, activeNote, unit, equityOverlayOpen, setEquityOverlayOpen, rangeTextFor } = model;
   return (
     <section className={styles.room} aria-label={t('review.title')}>
       <ReviewSummaryBar model={model} />
@@ -59,6 +59,7 @@ function ReviewHand({ model }: { model: ReviewedHand }) {
             ? t('review.decision.villainRow', { position: evalData.villainPositionLabel })
             : undefined
         }
+        rangeTextFor={rangeTextFor}
         defaultSource={evalData.villainRevealedCards ? 'showed' : 'standard'}
         priceFacts={
           currentDecision && currentDecision.facingBet && currentDecision.requiredEquityPct !== null

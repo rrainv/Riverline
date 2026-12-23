@@ -36,12 +36,12 @@ import type {
   SavedLibraryItemSummary,
   SavedLibrarySort,
 } from './types';
+import { assumedRangeFromPlay, assumedRangeText } from './assumedRange';
 import {
   buildCounterfactualRangeSpec,
   buildReviewReplaySession,
   buildStarterFridayHandRecord,
   buildStarterSpotRecord,
-  COUNTERFACTUAL_RANGE_TEMPLATES,
   deriveEffectivePotMilliBb,
   netBbOf,
   isEquityResult,
@@ -53,7 +53,6 @@ import {
   unwrap,
 } from './reviewHelpers';
 export {
-  COUNTERFACTUAL_RANGE_TEMPLATES,
   buildCounterfactualRangeSpec,
   buildReviewReplaySession,
   buildStarterFridayHandRecord,
@@ -437,11 +436,20 @@ export function createReviewStore(options: CreateReviewStoreOptions = {}): Revie
 
     // Counterfactual opponent range assumption
     const rangeDeadCards = [...snap.record.payload.heroCards, ...decision.boardAtDecision];
-    const parsedRange = parsePlayerHandInput(COUNTERFACTUAL_RANGE_TEMPLATES[mode], {
+    const rangeText =
+      primaryVillainId && primaryVillainPlayer
+        ? assumedRangeFromPlay(
+            mode,
+            snap.record.payload,
+            { playerId: primaryVillainId, positionLabel: primaryVillainPlayer.position },
+            decision.actionMeta.seq,
+          )
+        : assumedRangeText(mode);
+    const parsedRange = parsePlayerHandInput(rangeText, {
       deadCards: rangeDeadCards,
       engine,
     });
-    const spec = buildCounterfactualRangeSpec(engine, mode, rangeDeadCards);
+    const spec = buildCounterfactualRangeSpec(engine, mode, rangeText, rangeDeadCards);
     if (!parsedRange.ok || parsedRange.kind !== 'range' || !spec || spec.eligibleCombos === 0 || !primaryVillainId) {
       decisionChannel.cancel();
       decisionEvaluationSignal.value = {

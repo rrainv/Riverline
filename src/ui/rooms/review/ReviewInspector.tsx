@@ -32,7 +32,7 @@ import { type ReviewedHand } from './reviewedHand';
 
 /** The verdict, what-if and notes for the selected decision. */
 export function ReviewInspector({ model }: { model: ReviewedHand }) {
-  const { store, record, snap, frameIndex, frameMeta, pokerState, currentDecision, counterfactualMode, evalData, luck, activeNote, unit, inspectorTab, setInspectorTab, selectedPresetProfileId, setSelectedPresetProfileId, revealHindsightCards, setRevealHindsightCards, setTypesByHand, retryEnabled, setRetryChoiceByKey, curRevealedIds, isSettledNow, decisionTier, counterfactualOptions, rangeLabelText, neededPctText, decisionKey, preflopVerdict, runStreetBaseline, multiwaySpot, showMultiway, typesReplaceRange, cancelStreetBaselineRun, flopBaselineState, retryChoice, retryMasked, explained, verdictGated, teacherQuiet, easyMissed, visibleVillainCards, coachHeading, coachText, coachMood, luckTier, priorInvestedBb, decompScaleMax, notesCount } = model;
+  const { store, record, snap, frameIndex, frameMeta, pokerState, currentDecision, counterfactualMode, evalData, luck, activeNote, unit, inspectorTab, setInspectorTab, selectedPresetProfileId, setSelectedPresetProfileId, revealHindsightCards, setRevealHindsightCards, setTypesByHand, retryEnabled, setRetryChoiceByKey, curRevealedIds, isSettledNow, decisionTier, counterfactualOptions, rangeLabelText, neededPctText, decisionKey, preflopVerdict, runStreetBaseline, multiwaySpot, showMultiway, typesReplaceRange, cancelStreetBaselineRun, flopBaselineState, retryChoice, retryMasked, explained, verdictGated, teacherQuiet, easyMissed, visibleVillainCards, villainRangeLabel, villainBetSince, coachHeading, coachText, coachMood, luckTier, priorInvestedBb, decompScaleMax, notesCount } = model;
   const [showStory, setShowStory] = useState(false);
   const [showProfiles, setShowProfiles] = useState(selectedPresetProfileId !== null);
   return (
@@ -186,7 +186,7 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                   </div>
                 )}
 
-                {!teacherQuiet && (
+                {!teacherQuiet && !verdictGated && (
                   <TeacherCallout
                     surface="well"
                     heading={coachHeading ?? t('review.teacher.heading')}
@@ -333,7 +333,7 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                             : [{ state: 'back' as const }, { state: 'back' as const }]
                           : undefined
                       }
-                      rangeLabel={evalData.villainRangeSpec?.canonical}
+                      rangeLabel={villainRangeLabel}
                       rangeMatrix={evalData.villainRangeSpec?.rangeMatrix}
                       rangeComboLabel={
                         evalData.villainRangeSpec
@@ -366,6 +366,15 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                     />
                   ))}
                 </EquityList>
+                {villainBetSince && (
+                  <p className={styles.honestyNote}>
+                    {loc(
+                      'This range comes from their preflop play alone. They have bet or raised since, which usually means stronger hands, so the real figure is likely lower.',
+                      'Этот диапазон построен только по игре до флопа. С тех пор соперник ставил или повышал, а это обычно значит более сильные руки, так что настоящая цифра, скорее всего, ниже.',
+                      'הטווח הזה נבנה רק מהמשחק לפני הפלופ. מאז היריב הימר או העלה, ובדרך כלל זה אומר ידיים חזקות יותר, ולכן המספר האמיתי כנראה נמוך יותר.',
+                    )}
+                  </p>
+                )}
                   </>
                 )}
 

@@ -19,6 +19,7 @@ import {
 import { mixFromPreflop, mixFromStreet } from '../../../domain/review/explanationFacts';
 import { cancelStreetBaseline, computeStreetBaseline, knownStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { unwrap } from '../../../domain/review/reviewHelpers';
+import { assumedRangeFromPlay, assumedRangeText, solverSpotForStreet, type AssumedRangeId } from '../../../domain/review/assumedRange';
 import { buildMultiwaySpot, isMultiwayDecision } from '../../../domain/review/multiwayBaseline';
 import { formatLocaleFixed, formatNumber, formatPercent, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
@@ -39,6 +40,9 @@ import { ReviewMotionSnapshot, SEAT_EMBLEMS, STREET_ORDER, formatCounterfactualL
 import { type ReviewRoomState } from './useReviewRoom';
 
 /** Everything on screen for the open hand, worked out from the replay. Calls no hooks. */
+/** Longer range texts are described instead of printed. */
+const LONGEST_RANGE_LABEL = 44;
+
 export function deriveReviewedHand(model: ReviewRoomState) {
   const { store, onSolveSpot, record, snap, frameIndex, frameMeta, pokerState, currentDecision, counterfactualMode, evalData, luck, flopBaselineRun, activeNote, motionRef, allowCardMotion, isGentleVoice, askBeforeVerdict, unit, selectedPresetProfileId, revealHindsightCards, flopBaseline, setFlopBaseline, typesByHand, retryEnabled, retryChoiceByKey, opponentEye } = model;
   // History rail grouped by street from replay frames
@@ -626,59 +630,60 @@ export function deriveReviewedHand(model: ReviewRoomState) {
       ? inflectionNode.street
       : null;
 
-  const replayBoard = pokerState.board;
-  const canSolveCurrentStreet = Boolean(
-    onSolveSpot && replayBoard.length >= 3 && replayBoard.length <= 5,
-  );
+  const solverSpot = onSolveSpot
+    ? solverSpotForStreet(
+        record.payload,
+        snap.frames,
+        (i) => unwrap(store.engine.sync.projectReplayState(snap.replaySource, i), 'projectReplayState'),
+        frameMeta.street,
+        allVillainProfilesSignal.value.find((p) => p.id === selectedPresetProfileId)?.rangeText,
+      )
+    : null;
+  const canSolveCurrentStreet = solverSpot !== null;
 
   const handleSolveCurrentStreet = () => {
-    if (!onSolveSpot || replayBoard.length < 3 || replayBoard.length > 5) return;
-    const isAtCurrentDecision =
-      Boolean(currentDecision) &&
-      currentDecision!.street === frameMeta.street &&
-      frameIndex === currentDecision!.actionFrameIndex;
-    const rawPotBb =
-      isAtCurrentDecision && currentDecision!.potBeforeDecisionMilliBb > 0
-        ? currentDecision!.potBeforeDecisionMilliBb / 1000
-        : frameMeta.potMilliBb / 1000;
-    const potBb = Math.max(1, Math.round(rawPotBb * 10) / 10);
-    const liveStacks = pokerState.players
-      .filter((p) => !p.folded && p.dealtIn && p.currentStackMilliBb > 0)
-      .map((p) => p.currentStackMilliBb / 1000);
-    const heroAtState = pokerState.players.find(
-      (p) => p.playerId === record.payload.heroPlayerId,
-    );
-    const rawStackBb =
-      liveStacks.length >= 2
-        ? Math.min(...liveStacks)
-        : heroAtState && heroAtState.currentStackMilliBb > 0
-          ? heroAtState.currentStackMilliBb / 1000
-          : record.payload.startingStackBb;
-    const stackBb = Math.max(1, Math.round(rawStackBb * 10) / 10);
-    const heroExact =
-      record.payload.heroCards.length === 2 ? record.payload.heroCards.join('') : '';
-    const chosenPreset = selectedPresetProfileId
-      ? allVillainProfilesSignal.value.find((p) => p.id === selectedPresetProfileId)
-      : null;
-    const oopBase = 'QQ+, JJ, TT, AKs, AQs, AJs, KQs, KJs, QJs, JTs, T9s, 98s, AQo, KQo';
-    const oopText = heroExact ? `${heroExact}, ${oopBase}` : oopBase;
-    const ipText =
-      chosenPreset?.rangeText ||
-      evalData.villainRangeSpec?.canonical ||
-      (evalData.villainRevealedCards
-        ? `${evalData.villainRevealedCards.join('')}, KK+, QQ, JJ, TT, 99, AKs, AQs, KQs, QJs, JTs, 87s, AQo`
-        : 'KK+, QQ, JJ, TT, AKs, AQs, KQs, QJs, JTs, 98s');
-    const boardSlice = replayBoard.slice(0, 5);
+    if (!onSolveSpot || !solverSpot) return;
+    const { board, potBb, effectiveStackBb } = solverSpot.facts;
     onSolveSpot({
       sourceRoomLabel: t('rooms.review.nav'),
-      board: [...boardSlice],
-      oopRangeText: oopText,
-      ipRangeText: ipText,
+      board,
+      oopRangeText: solverSpot.oopRangeText,
+      ipRangeText: solverSpot.ipRangeText,
       potBb,
-      effectiveStackBb: stackBb,
-      summaryLine: `${formatStreetName(frameMeta.street)} ${boardSlice.join(' ')} · ${formatAmount(potBb, unit)} · ${formatAmount(stackBb, unit)}${heroExact ? ` · ${heroExact}` : ''}`,
+      effectiveStackBb,
+      summaryLine: `${formatStreetName(frameMeta.street)} ${board.join(' ')} · ${formatAmount(potBb, unit)} · ${formatAmount(effectiveStackBb, unit)} · ${record.payload.heroCards.join('')}`,
     });
   };
+
+  // Who the bars are about, and the range they are given.
+  const primaryVillain = record.payload.pokerState.players.find(
+    (p) => p.position === evalData.villainPositionLabel && p.playerId !== record.payload.heroPlayerId,
+  );
+  const decisionSeq = currentDecision?.actionMeta.seq ?? Infinity;
+  const rangeTextFor = (id: AssumedRangeId) =>
+    primaryVillain
+      ? assumedRangeFromPlay(
+          id,
+          record.payload,
+          { playerId: primaryVillain.playerId, positionLabel: primaryVillain.position },
+          decisionSeq,
+        )
+      : assumedRangeText(id);
+  const canonicalRange = evalData.villainRangeSpec?.canonical;
+  // A mixed range runs to a hundred terms: the thumbnail shows it, the words say where it comes from.
+  const villainRangeLabel =
+    canonicalRange && canonicalRange.length > LONGEST_RANGE_LABEL
+      ? loc('From their preflop play', 'По их игре до флопа', 'לפי המשחק שלהם לפני הפלופ')
+      : canonicalRange;
+  const villainBetSince =
+    Boolean(canonicalRange) &&
+    record.payload.recordedActions.some(
+      (a) =>
+        a.street !== 'preflop' &&
+        a.seq < decisionSeq &&
+        a.playerId === primaryVillain?.playerId &&
+        (a.type === 'bet' || a.type === 'raise' || a.type === 'all_in'),
+    );
 
   return {
     ...model,
@@ -741,8 +746,10 @@ export function deriveReviewedHand(model: ReviewRoomState) {
     availableTimelineNodes,
     inflectionNode,
     inflectionStreet,
-    replayBoard,
     canSolveCurrentStreet,
+    rangeTextFor,
+    villainRangeLabel,
+    villainBetSince,
     handleSolveCurrentStreet,
   };
 }

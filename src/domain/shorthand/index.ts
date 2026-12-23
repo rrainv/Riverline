@@ -1,3 +1,4 @@
+export { formatRangeText } from './formatRange';
 export {
   buildRangeMatrixMask,
   normalizeDeadCardSet,

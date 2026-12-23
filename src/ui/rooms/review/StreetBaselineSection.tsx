@@ -158,7 +158,8 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
 
   const segments: MixSegment[] = [];
   let cursor = 0;
-  let playedMid = 50;
+  // No marker when the baseline never plays it: there is no place on the bar for it.
+  let playedMid: number | undefined;
   let betRank = 0;
   state.options.forEach((option, i) => {
     if (option.freqPct < 0.5) {
