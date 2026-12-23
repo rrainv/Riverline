@@ -389,7 +389,7 @@ export function createIndexedDbStudyBackend(): StudyStorageBackend {
     async readAllEvents() {
       try {
         const db = await openStudyDatabase();
-        return await new Promise<StudyEvent[]>((resolve, reject) => {
+        const stored = await new Promise<StudyEvent[]>((resolve, reject) => {
           const tx = db.transaction(STUDY_EVENTS_STORE, 'readonly');
           const store = tx.objectStore(STUDY_EVENTS_STORE);
           const req = store.getAll();
@@ -399,8 +399,15 @@ export function createIndexedDbStudyBackend(): StudyStorageBackend {
           };
           req.onerror = () => reject(req.error ?? new Error('Failed to read events'));
         });
+        // What could not be written earlier is only in memory; it still belongs to the history.
+        const unsaved = await memoryFallback.readAllEvents();
+        if (unsaved.length === 0) return stored;
+        const ids = new Set(stored.map((e) => e.id));
+        return [...stored, ...unsaved.filter((e) => !ids.has(e.id))].sort((a, b) => a.seq - b.seq);
       } catch {
         storageHealthState = 'degraded';
+        // A failed read is not an empty history: the next one asks the disk again.
+        cached.invalidateCache();
         return memoryFallback.readAllEvents();
       }
     },
@@ -412,6 +419,8 @@ export function createIndexedDbStudyBackend(): StudyStorageBackend {
           tx.objectStore(STUDY_EVENTS_STORE).put(event);
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error ?? new Error('Failed to append event'));
+          // A full disk aborts the write without an error event.
+          tx.onabort = () => reject(tx.error ?? new Error('Failed to append event'));
         });
       } catch {
         storageHealthState = 'degraded';
@@ -429,6 +438,8 @@ export function createIndexedDbStudyBackend(): StudyStorageBackend {
           }
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error ?? new Error('Failed to import events'));
+          // A full disk aborts the write without an error event.
+          tx.onabort = () => reject(tx.error ?? new Error('Failed to import events'));
         });
       } catch {
         storageHealthState = 'degraded';
@@ -436,6 +447,7 @@ export function createIndexedDbStudyBackend(): StudyStorageBackend {
       }
     },
     async clearAllEvents() {
+      await memoryFallback.clearAllEvents?.();
       try {
         const db = await openStudyDatabase();
         await new Promise<void>((resolve, reject) => {
@@ -443,10 +455,11 @@ export function createIndexedDbStudyBackend(): StudyStorageBackend {
           tx.objectStore(STUDY_EVENTS_STORE).clear();
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error ?? new Error('Failed to clear events'));
+          // A full disk aborts the write without an error event.
+          tx.onabort = () => reject(tx.error ?? new Error('Failed to clear events'));
         });
       } catch {
         storageHealthState = 'degraded';
-        await memoryFallback.clearAllEvents?.();
       }
     },
   };

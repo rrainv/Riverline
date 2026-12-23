@@ -26,5 +26,12 @@ Whole hands against the solver, every solve kept, tidier Home and Nights, "what 
 
 **Street by street (confirmed by the owner, 2026-12-24).** Enter a hand as it unfolds (cards, board, each action) and get the answer at every step, for practice hands, replays and hands that are over. It joins recording a hand and solving a spot. Not for use during a real game: no real-time assistance stays a hard no (`AGENTS.md` 13), and the screen says so.
 
+## 5. Polish, before friends get it
+The owner's worry (2026-12-24): always far from release, many bugs, missing polish, a look that feels made by AI. So a stretch with an end:
+1. Screen by screen, each one finished before the next: Home, Nights, Review, then Solver, Play, Learn, Settings. For each: remove what repeats, what is hollow and what only decorates; check against `docs/DESIGN_RULES.md`; before and after pictures to the owner, whose eye decides.
+2. Every open bug of level P2 or higher fixed or dropped with a reason. No P0 or P1 open.
+3. One real evening with the app by the owner, and its annoyances fixed.
+Done means those three, not a feeling. New ideas go to `docs/IDEA_BANK.md` meanwhile.
+
 ## Out of scope
 Real-time assistance; accuracy contests; anything paid; changing who can see the repository before the update address has moved.
