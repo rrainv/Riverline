@@ -19,24 +19,25 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 - Test evening (v0.3.3): 800 random hands through the app's own code; what it found is fixed except bug 69.
 - Tooling (2026-12-20): Vite 8, Vitest 5, Preact 11, TypeScript 7; oxlint and knip are gates. Decisions review: `docs/DECISIONS_REVIEW_2026-12-20.md`.
 
-**Solver.** `docs/SOLVER_PLAN.md` holds every number. Turn and river are solved exactly, the flop with a two-part neural network at the turn (`AL-27`, 13.5 MB). Turn bet sizes were compared with an independent solver on 12 turns: ours gives up 0.002 to 0.179% of the pot. Flop answers on eleven realistic, exactly solved spots give up 0.12% of the pot on average, 0.10% at the first decision. Speed on the owner's machine: flop about 8 s, turn a few seconds to 24 s, river under 1 s.
+**Solver.** `docs/SOLVER_PLAN.md` holds every number. Turn and river are solved exactly, the flop with a two-part neural network at the turn (`AL-27`, 13.5 MB). Turn bet sizes were compared with an independent solver on 12 turns: ours gives up 0.002 to 0.179% of the pot. Flop answers on eleven realistic, exactly solved spots give up 0.12% of the pot on average, 0.10% at the first decision. Speed on the owner's machine: flop about 6 to 8 s, turn a few seconds to 24 s, river under 1 s.
 
 ## Gates (last full runs)
 
 | Gate | Result |
 |---|---|
-| `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy` | exit 0 (2026-12-22, `feat/home-daily-spot`) |
-| `npm test` | 141 files, 580 tests passed (2026-12-22, same branch; one run had one unidentified failure) |
-| `npm run golden` | 5 tests passed (2026-12-22) |
-| `npm run audit:layout` (full) | 1858 states, 0 failures (2026-12-22, before the multiway branch was added) |
-| `npm run audit:theme` (full) | 42 of 42 runs clean (2026-12-22, same build) |
-| `node tools/cross-check-solver.mjs` | all passed, benchmark 16/16 (2026-12-22); `cargo test` not rerun since 2026-12-20 |
+| `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy` | exit 0 (2026-12-23) |
+| `npm test` | 145 files, 622 tests passed (2026-12-23) |
+| `npm run golden` | 5 tests passed (2026-12-23) |
+| `npm run audit:layout` (full) | 1858 states, 0 failures (2026-12-23; typed-hand fixes and the new network came after) |
+| `npm run audit:theme` (full) | 42 of 42 runs clean (2026-12-23, same build) |
+| `cargo test` | solver crate 37, desktop app 39 passed (2026-12-23) |
+| Solver benchmark | 16 of 16 (2026-12-23); inside `cross-check-solver.mjs` it stopped once while the machine was busy, passed alone |
 
 ## What is next
 
 Owner order `AL-6` (2026-12-22); no beta (`AL-4`). Release is "ready" by the four lines in `AL-5`.
 
-1. Unattended (`AL-8`): playing a whole hand against the solver. The owner uses the app and reports annoyances; small screens need a sizing pass.
+1. The owner uses v0.4.0 and reports annoyances. Then playing a whole hand against the solver (`AL-8`).
 2. **Multiway in Review** (`docs/plans/2026-12-22-multiway-review-slice.md`): bets, one raise, earlier all-ins and your own raises are priced. Not covered: a second raise on a street, editing or saving player types.
 3. **Wider flop trees**, then **speed**, then **explanations** (teacher slices 1 to 3 done; home greeting, leak map and Learn lines not covered).
 4. Also open: retire the preflop formula anchors; load the ladder on demand (BUG_INBOX 59, deferred); preflop realization (bug 67; first measurement in `SOLVER_PLAN.md` §3d).

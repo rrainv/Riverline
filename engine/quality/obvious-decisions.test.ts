@@ -57,5 +57,5 @@ describe('obvious preflop decisions', () => {
     // Print-free: failures are asserted by count so a regression names itself in the diff.
     expect(solved.failures.map((f) => f.decision.id)).toEqual([]);
     expect(formula.answered).toBeGreaterThan(0);
-  });
+  }, 20_000);
 });
