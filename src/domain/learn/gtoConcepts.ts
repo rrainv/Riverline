@@ -72,7 +72,7 @@ export function getGtoConcept(id: GtoConceptId): GtoConceptSpec {
         insightLabel: loc('Why bluff-catchers mix in GTO', 'Почему блефкетчеры миксуются в GTO', 'למה בלאף-קצ׳רים מתערבבים ב-GTO'),
         insightBody: loc(
           'Against a pot-sized river bet, MDF is 50% and the bettor needs 33.3% bluffs to make your bluff-catchers indifferent. Hold blockers to their value combos and unblock their missed draws to pick your best calls.',
-          'Против ставки в банк на ривере MDF равна 50%, а агрессору нужно 33.3% блефов. Лучшие коллы блокируют велью оппонента и не блокируют его недоехавшие дро.',
+          'Против ставки в банк на ривере MDF равна 50%, а агрессору нужно 33.3% блефов. Лучшие коллы блокируют валью оппонента и не блокируют его недоехавшие дро.',
           'מול הימור בגודל הקופה בריבר, MDF הוא 50% והמהמר צריך 33.3% בלופים. בחר קולים שחוסמים ווליו ולא חוסמים דרוז שהחטיאו.',
         ),
         board: ['Ks', '9h', '4d', '2c', '7s'],
@@ -230,7 +230,7 @@ export function getFoundationBridge(id: LearnConceptId): FoundationBridge {
     case 'value':
       return {
         kind: 'solver',
-        label: loc('See thin value in Solver', 'Посмотреть тонкое велью в солвере', 'ראה ווליו דק בסולבר'),
+        label: loc('See thin value in Solver', 'Посмотреть тонкое валью в солвере', 'ראה ווליו דק בסולבר'),
         solverSpot: getGtoConcept('node_locking').solverSpot,
       };
     case 'multiway':

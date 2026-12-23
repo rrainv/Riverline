@@ -188,14 +188,14 @@ export function RangeWalkView({ store }: RangeWalkViewProps) {
     if (onePairPct >= 42) {
       return loc(
         'Condensed range: anchored by one-pair bluff-catchers and medium showdown value.',
-        'Конденсированный диапазон: основан на одной паре и среднем шоудаун-велью.',
+        'Конденсированный диапазон: основан на одной паре и среднем шоудаун-валью.',
         'טווח מרוכז: מבוסס בעיקר על זוג אחד וערך שואודאון בינוני.',
       );
     }
     if (strongPct >= 28) {
       return loc(
         'Value-heavy range: high density of strong made hands supporting larger bets.',
-        'Велью-тяжёлый диапазон: высокая плотность сильных готовых рук под крупные ставки.',
+        'Валью-тяжёлый диапазон: высокая плотность сильных готовых рук под крупные ставки.',
         'טווח עשיר בערך: צפיפות גבוהה של ידיים חזקות התומכת בהימורים גדולים.',
       );
     }

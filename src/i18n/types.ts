@@ -1287,6 +1287,10 @@ export interface MessageCatalogue {
   'home.steps.drillLeak.cta': string;
   'home.steps.reviewHand.title': string;
   'home.steps.reviewHand.reason': string;
+  'home.steps.reviewHand.reasonLatest': string;
+  'home.steps.revisit.title': PluralForms;
+  'home.steps.revisit.reason': string;
+  'home.steps.revisit.cta': string;
   'home.steps.reviewHand.cta': string;
   'home.steps.quickDrill.title': string;
   'home.steps.quickDrill.reason': string;

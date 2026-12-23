@@ -1,3 +1,4 @@
+import { getDueRevisitItems, loadRevisitQueue } from '../training/revisitQueue';
 import { computed, signal } from '@preact/signals';
 import {
   createStrategyContext,
@@ -224,6 +225,7 @@ export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
   const isEphemeralPresetSignal = signal<boolean>(false);
   const savedHandsSignal = signal<readonly SavedHandRecord[]>([]);
   const savedMatchupsSignal = signal<readonly SavedMatchupRecord[]>([]);
+  const dueRevisitsSignal = signal(0);
   const evidenceSignal = signal<readonly StrategyEvidenceEntry[]>([]);
   const trainingSessionsSignal = signal<readonly TrainingSessionPayload[]>([]);
   const nightsSignal = signal<readonly NightSessionRecord[]>([]);
@@ -419,7 +421,17 @@ export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
       });
     }
 
-    // 2. Top strategy leak -> targeted Leak Lab drill
+    // 2. Missed drill spots that are due again
+    if (dueRevisitsSignal.value > 0) {
+      raw.push({
+        id: 'revisit:due',
+        kind: 'revisit_due',
+        action: { kind: 'revisit_due' },
+        dueCount: dueRevisitsSignal.value,
+      });
+    }
+
+    // 3. Top strategy leak -> targeted Leak Lab drill
     const topLeak = topLeakSignal.value;
     if (topLeak) {
       raw.push({
@@ -439,7 +451,7 @@ export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
       });
     }
 
-    // 3. Hand worth reviewing
+    // 4. Hand worth reviewing
     const reviewCandidate =
       hands.find((h) => h.tags.includes('review_later') || h.tags.includes('unsure')) ??
       hands.find((h) => h.payload.savedKind === 'completed_hand') ??
@@ -450,10 +462,11 @@ export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
         kind: 'review_hand',
         action: { kind: 'review_hand', handObjectId: reviewCandidate.objectId },
         titleText: reviewCandidate.factTitle,
+        marked: reviewCandidate.tags.includes('review_later') || reviewCandidate.tags.includes('unsure'),
       });
     }
 
-    // 4. Plan in progress (if not already step 1)
+    // 5. Plan in progress (if not already step 1)
     if (raw.length < 3 && firstInProgress) {
       const planId = `plan:${firstInProgress.rowId}:${firstInProgress.position}`;
       if (!raw.some((item) => item.id === planId)) {
@@ -470,7 +483,7 @@ export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
       }
     }
 
-    // 5. Fallback quick drill if fewer than 3 steps
+    // 6. Fallback quick drill if fewer than 3 steps
     if (raw.length < 3) {
       raw.push({
         id: 'drill:quick',
@@ -564,6 +577,7 @@ export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
 
     inFlightHydrate = (async () => {
       loadingSignal.value = true;
+      dueRevisitsSignal.value = getDueRevisitItems(loadRevisitQueue(), nowFn()).length;
       try {
         const [handsRes, matchupsRes, evidenceRes, trainingRes, nightsRes, learnRes] =
           await Promise.allSettled([
@@ -601,6 +615,7 @@ export function createHomeStore(options: HomeStoreOptions = {}): HomeStore {
 
   function applyPreset(preset: HomePresetId): void {
     isEphemeralPresetSignal.value = true;
+    dueRevisitsSignal.value = 0;
     loadingSignal.value = false;
     sectionErrorsSignal.value = {
       hands: false,

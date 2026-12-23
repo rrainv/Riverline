@@ -413,7 +413,7 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                       {exploitPreset === 'calling_station'
                         ? loc(
                             'Exploit note: against a calling station, cut pure bluffs and widen thin value bets because fold equity collapses.',
-                            'Эксплойт: против коллера уберите чистые блефы и расширьте тонкое велью, так как фолд-эквити падает.',
+                            'Эксплойт: против коллера уберите чистые блефы и расширьте тонкое валью, так как фолд-эквити падает.',
                             'ניצול: מול קולינג סטיישן צמצם בלופים נקיים והרחב הימורי ערך דקים כי הפולד-אקוויטי נמוך.',
                           )
                         : exploitPreset === 'nit'

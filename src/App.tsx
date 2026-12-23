@@ -1076,6 +1076,7 @@ export function App() {
                   return;
                 }
                 if (mode === 'quick_drill') return tr.openQuickDrill();
+                if (mode === 'revisit') return tr.openQuickDrill().then(() => tr.retryMissedSpot());
                 if (mode === 'duel') return tr.startHeadsUpDuel();
                 tr.setActiveView('hub');
               }),

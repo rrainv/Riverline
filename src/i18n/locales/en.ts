@@ -1308,6 +1308,13 @@ export const en: MessageCatalogue = {
   'home.steps.drillLeak.cta': 'Start lab',
   'home.steps.reviewHand.title': 'Review {hand}',
   'home.steps.reviewHand.reason': 'Marked for a second look in your saved hands.',
+  'home.steps.reviewHand.reasonLatest': 'The latest hand you saved.',
+  'home.steps.revisit.title': {
+    one: '{count} spot is due again',
+    other: '{count} spots are due again',
+  },
+  'home.steps.revisit.reason': 'You missed these before. A second try after a gap is what makes them stick.',
+  'home.steps.revisit.cta': 'Try again',
   'home.steps.reviewHand.cta': 'Open',
   'home.steps.quickDrill.title': 'Quick drill',
   'home.steps.quickDrill.reason': 'Test 10 spots against your own plan and the estimated baseline.',

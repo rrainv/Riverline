@@ -66,6 +66,7 @@ export type HomeNextStepAction =
       readonly deltaPoints: number;
     }
   | { readonly kind: 'quick_drill' }
+  | { readonly kind: 'revisit_due' }
   | { readonly kind: 'record_hand' }
   | { readonly kind: 'open_equity'; readonly matchupId?: string }
   | { readonly kind: 'open_learn' };
@@ -84,6 +85,10 @@ export interface HomeNextStepItem {
   readonly isWatching?: boolean;
   readonly playerCount?: number;
   readonly linkedCount?: number;
+  /** Drill spots you missed before that are due again. */
+  readonly dueCount?: number;
+  /** The hand carries a review-later or unsure tag. */
+  readonly marked?: boolean;
 }
 
 export interface HomeNightCardSummary {

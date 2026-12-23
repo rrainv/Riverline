@@ -32,7 +32,7 @@ const PLAN_TONE = {
 export interface HomeRoomProps {
   readonly store: HomeStore;
   readonly onOpenTraining: (
-    mode: 'hub' | 'sandbox' | 'gauntlet' | 'solver_table' | 'quick_drill' | 'duel' | 'leak_lab' | 'pokerdle',
+    mode: 'hub' | 'sandbox' | 'gauntlet' | 'solver_table' | 'quick_drill' | 'duel' | 'leak_lab' | 'pokerdle' | 'revisit',
     leak?: { readonly position: string; readonly familyId: StrategyFamilyId },
   ) => void;
   readonly onOpenStrategy: (
@@ -224,6 +224,9 @@ export function HomeRoom({
       case 'quick_drill':
         onOpenTraining('quick_drill');
         break;
+      case 'revisit_due':
+        onOpenTraining('revisit');
+        break;
       case 'record_hand':
         onOpenHandRecorder();
         break;
@@ -285,8 +288,14 @@ export function HomeRoom({
           title: tNodes('home.steps.reviewHand.title', {
             hand: <PokerNotation>{step.titleText ?? ''}</PokerNotation>,
           }),
-          reason: t('home.steps.reviewHand.reason'),
+          reason: t(step.marked ? 'home.steps.reviewHand.reason' : 'home.steps.reviewHand.reasonLatest'),
           cta: t('home.steps.reviewHand.cta'),
+        };
+      case 'revisit_due':
+        return {
+          title: t('home.steps.revisit.title', { count: step.dueCount ?? 0 }),
+          reason: t('home.steps.revisit.reason'),
+          cta: t('home.steps.revisit.cta'),
         };
       case 'quick_drill':
       default:
