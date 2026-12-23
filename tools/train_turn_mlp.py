@@ -158,6 +158,7 @@ class TurnShardDataset(Dataset):
         augment_g: bool = True,
         spr_min: float | None = None,
         spr_max: float | None = None,
+        allow_unlabelled: bool = False,
     ):
         if not shard_paths:
             raise ValueError("No shard paths provided")
@@ -174,6 +175,8 @@ class TurnShardDataset(Dataset):
             mm, abs_id, shard_iters = open_rtsd_shard(p)
             if len(mm) == 0:
                 continue
+            if int(shard_iters) == 0 and not allow_unlabelled:
+                raise ValueError(f"{p} holds seed spots without solved values (datagen --iters 0)")
             sver = read_rtsd_solver_version(p)
             if self.solver_version is None:
                 self.solver_version = sver
