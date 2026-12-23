@@ -6,9 +6,6 @@ import {
   shortcutsSignal,
   teacherVoiceSignal,
 } from '../../../domain/appearance';
-import {
-  type BatchAuditReport,
-} from '../../../domain/review/batchAudit';
 import { precomputeStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { unwrap } from '../../../domain/review/reviewHelpers';
 import { type OpponentType } from '../../../domain/review/multiwayBaseline';
@@ -27,7 +24,6 @@ export function useReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAg
   const evalData = store.decisionEvaluationSignal.value;
   const luck = store.decisionsVsLuckSignal.value;
   const [inspectorTab, setInspectorTab] = useState<'verdict' | 'whatif' | 'notes'>('verdict');
-  const [batchAuditReport, setBatchAuditReport] = useState<BatchAuditReport | null>(null);
   const [selectedPresetProfileId, setSelectedPresetProfileId] = useState<string | null>(null);
   const [revealHindsightCards, setRevealHindsightCards] = useState(false);
   const [flopBaseline, setFlopBaseline] = useState<{ key: string; state: StreetBaselineState } | null>(null);
@@ -147,8 +143,6 @@ export function useReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAg
     unit,
     inspectorTab,
     setInspectorTab,
-    batchAuditReport,
-    setBatchAuditReport,
     selectedPresetProfileId,
     setSelectedPresetProfileId,
     revealHindsightCards,

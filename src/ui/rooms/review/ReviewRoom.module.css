@@ -815,6 +815,34 @@
   gap: var(--sp-2);
 }
 
+.findings {
+  display: grid;
+  grid-template-columns: max-content minmax(0, max-content) max-content;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-body);
+}
+
+.findings > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.findingCards,
+.findingBoard {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.findingBoard {
+  margin-inline-start: var(--sp-2);
+}
+
 .chipGroup {
   display: flex;
   flex-wrap: wrap;

@@ -25,8 +25,8 @@ import {
 } from '../../kit/felt-table/FeltTable';
 import { TextField } from '../../kit/input/TextField';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
-import { parseCardCode } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
+import { renderMiniCard } from './reviewRoomFormat';
 import styles from './ReviewRoom.module.css';
 
 export interface SavedLibraryOpenInEquityInput {
@@ -52,39 +52,6 @@ const ALL_THINKING_REASONS: readonly ThinkingReasonId[] = [
   'bluff_catch',
 ];
 const SEAT_EMBLEMS: readonly SeatEmblem[] = ['wave', 'bars', 'prism', 'orbits', 'arc', 'grid', 'pie', 'eye'];
-const MINI_SUIT_GLYPH: Record<'s' | 'h' | 'd' | 'c', string> = {
-  s: '\u2660\uFE0E',
-  h: '\u2665\uFE0E',
-  d: '\u2666\uFE0E',
-  c: '\u2663\uFE0E',
-};
-
-function renderMiniCard(code: string) {
-  const parsed = parseCardCode(code);
-  if (!parsed) {
-    return (
-      <span key={code} className={styles.miniCard}>
-        {code}
-      </span>
-    );
-  }
-  const rank = parsed.rank === '10' ? 'T' : parsed.rank;
-  const isRed = parsed.suit === 'h' || parsed.suit === 'd';
-  return (
-    <span
-      key={code}
-      className={cx(
-        styles.miniCard,
-        isRed && styles.miniCardRed,
-        parsed.suit === 'd' && styles.miniCardDiamond,
-        parsed.suit === 'c' && styles.miniCardClub,
-      )}
-    >
-      {`${rank}${MINI_SUIT_GLYPH[parsed.suit]}`}
-    </span>
-  );
-}
-
 function formatSignedAmount(value: number, unit: 'bb' | '₪'): string {
   const absFormatted = formatNumber(Math.abs(value), {
     minimumFractionDigits: 1,
@@ -246,6 +213,9 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
       h.payload.heroNotes.some((n) => n.reasonChip === 'bluff_catch'),
     ).length,
   };
+
+  // A reason nobody has picked yet filters nothing, so it is not offered.
+  const usedReasons = ALL_THINKING_REASONS.filter((id) => reasonCounts[id] > 0);
 
   const items = rawItems.filter((item) => {
     if (
@@ -517,40 +487,42 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
             )}
           </div>
 
-          <PanelSection label={t('savedLibrary.mirror.heading')}>
-            <div className={styles.mirrorBox}>
-              <p className={styles.honestyNote}>{t('savedLibrary.mirror.subtitle')}</p>
-              <div className={styles.chipGroup}>
-                <ChipButton
-                  selected={selectedReasonFilter === 'all'}
-                  onToggle={() => setSelectedReasonFilter('all')}
-                >
-                  {t('savedLibrary.mirror.allReasons')}
-                </ChipButton>
-                {ALL_THINKING_REASONS.map((reasonId) => {
-                  const count = reasonCounts[reasonId];
-                  const countText =
-                    count < 20
-                      ? t('savedLibrary.mirror.watchingCount', { count })
-                      : t('savedLibrary.mirror.sampleCount', { count });
-                  return (
-                    <ChipButton
-                      key={reasonId}
-                      selected={selectedReasonFilter === reasonId}
-                      onToggle={() =>
-                        setSelectedReasonFilter((curr) => (curr === reasonId ? 'all' : reasonId))
-                      }
-                    >
-                      <span>{t(`recorder.thinking.${reasonId}`)}</span>
-                      <span className={styles.mirrorChipCount}>
-                        <PokerNotation>{countText}</PokerNotation>
-                      </span>
-                    </ChipButton>
-                  );
-                })}
+          {usedReasons.length > 0 && (
+            <PanelSection label={t('savedLibrary.mirror.heading')}>
+              <div className={styles.mirrorBox}>
+                <p className={styles.honestyNote}>{t('savedLibrary.mirror.subtitle')}</p>
+                <div className={styles.chipGroup}>
+                  <ChipButton
+                    selected={selectedReasonFilter === 'all'}
+                    onToggle={() => setSelectedReasonFilter('all')}
+                  >
+                    {t('savedLibrary.mirror.allReasons')}
+                  </ChipButton>
+                  {usedReasons.map((reasonId) => {
+                    const count = reasonCounts[reasonId];
+                    const countText =
+                      count < 20
+                        ? t('savedLibrary.mirror.watchingCount', { count })
+                        : t('savedLibrary.mirror.sampleCount', { count });
+                    return (
+                      <ChipButton
+                        key={reasonId}
+                        selected={selectedReasonFilter === reasonId}
+                        onToggle={() =>
+                          setSelectedReasonFilter((curr) => (curr === reasonId ? 'all' : reasonId))
+                        }
+                      >
+                        <span>{t(`recorder.thinking.${reasonId}`)}</span>
+                        <span className={styles.mirrorChipCount}>
+                          <PokerNotation>{countText}</PokerNotation>
+                        </span>
+                      </ChipButton>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          </PanelSection>
+            </PanelSection>
+          )}
 
           {items.length === 0 ? (
             <p className={styles.honestyNote}>{t('savedLibrary.empty')}</p>
