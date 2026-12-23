@@ -392,10 +392,10 @@ export function deriveReviewedHand(model: ReviewRoomState) {
     Boolean(currentDecision) &&
     !hasThinkingNote &&
     evalData.heroEquityPct !== null;
-  // Already judged, for example by "Find hands worth a look": shown at once, unless you asked to
-  // think first.
+  // Already judged, for example by "Find hands worth a look": you have been told the answer,
+  // so it shows at once. Trying the spot again still hides it.
   const judgedEarlier =
-    currentDecision && !retryMasked && !verdictGated
+    currentDecision && !retryMasked
       ? knownStreetBaseline(record.payload, currentDecision.actionMeta.seq)
       : null;
   const flopBaselineState: StreetBaselineState =
