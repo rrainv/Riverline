@@ -15,6 +15,8 @@ The one current solver plan. History and the audits behind it are in `docs/archi
 | `turn_train_v2_local` | 2,000,000+ | 25,000 | 0.677 (100 iters, cap hit) | 2026-12-18/19, local |
 | AWS `c7g-node1` | 1,000,000+ | 125,000 | 0.36 (150 iters, target 0.35) | 2026-12-19/20, sampler v2 |
 | AWS `c7g-node2` | 1,500,000+ | 125,000 | ~0.36 | 2026-12-19/20, sampler v2 |
+| AWS `flopq-11a/b`, `12a/b`, `13a/b` | 3,100,000 to 3,151,999, 3,600,000 to 3,651,999, 4,100,000 to 4,151,999 (labels only) | 156,000 | 150 iters, target 0.35 | 2026-12-23, questions recorded from real flop solves |
+| AWS `flopq-val` | 9,100,000+ | 600 | held out | 2026-12-23, recorded with another seed; its flop types overlap the training ones |
 
 AWS burst finished Dec 20 (~14:30 UTC): 250,000 spots in 50 shards. Exactly one record is bad: node 1 part00023 record 4960 (spot seed 1,119,960, pot 86 bb, 118.5 bb behind) has NaN exploitability and 1,082 NaN labels. The old solver code (git 0d0a636) reproduces the NaN locally; the current code solves the same spot to 0.24% pot in 100 iterations, cause not pinned. The trainer now drops any non-finite record and counts it; datagen no longer writes one (logs `[nonfinite] spot N`, manifest `skipped_nonfinite`). The log's per-shard `mean_expl` was a running mean, so every shard after the bad one also read NaN. The rest of the data is valid; the sampler v2 stack mix (38% of spots deeper than 150 bb effective) only makes it less efficient, not wrong.
 
@@ -234,6 +236,20 @@ The first decision is level or slightly worse; everything after it is better, an
 | New | 0.515 | 0.560 | 0.779 | 0.275 | 0.780 | 0.390 | 0.742 | 0.711 | 0.477 | 0.334 | 0.54 | 0.56 |
 
 Known weakness: the "unlike the training data" score passes its threshold (99th percentile of training-like situations) on 2 to 48% of a solve's rows, against 1 to 7% before, so the stored `trust` value reads `out_of_distribution` for most real flops. On eleven flops it said little about the real error for either network (rank correlation 0.35 and 0.26). The threshold was left as measured, not raised to silence it, and nothing on screen depends on it.
+
+### Asking the network less (2026-12-23)
+
+Equal suits stay equal: mirror-image hands share one value, so flops with interchangeable suits no longer fall back to all 49 turn cards. One question covers both players, and small range changes wait. 120 passes instead of 60, in about half the time: ten exactly solved flops from about 5.5 to 2.9 s, deep stacks from 7.0 to 3.7 s, value given up from 0.229 to 0.214% of the pot, first decision from 0.272 to 0.230%.
+
+### Learning from the questions flops really ask (2026-12-23)
+
+**Cause of the weak flops.** On 442 and 888 the shipped network lost 1.98 and 1.75% of the pot. Its training spots were made up, with wide ranges; a real flop solve also asks about very narrow ones. On 600 recorded questions, solved exactly, it was off by 4.61% of the pot (worst tenth 15.4%), against 1.51% on made-up spots; under about 20 hands it was off by 9.4%. Its teacher was worse there (24.3%), so more distillation could not help.
+
+**Fix.** Record the questions (`leaf_questions.rs`), solve them exactly on AWS (`SPOTS_OBJECT`), and train both networks on those answers next to the old data (`train_turn_split.py --exact`).
+
+**8-bit packing.** The pass part's first layer (`/in_proj/`) alone cost about 0.3% of the pot in 8 bits. It now stays in 32 bits: 2.4 MB more, no measurable time.
+
+**Scoring.** `MODE=gate` in the spot worker scores flop strategies exactly on one 64-core machine; three flops scored both there and on the owner's machine agree within 0.002.
 
 ## 4. Rules
 

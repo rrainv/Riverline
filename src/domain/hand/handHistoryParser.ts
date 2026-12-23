@@ -7,6 +7,8 @@ export type ParsedHandHistoryResult =
       readonly seatCount?: 6 | 8;
       readonly heroPositionLabel?: string;
       readonly heroCards?: readonly [string, string];
+      /** What each seat started with, in big blinds, by position name. */
+      readonly stacksBbByPosition?: Readonly<Record<string, number>>;
       readonly revealedCardsByPosition?: Readonly<Record<string, readonly [string, string]>>;
       readonly tokens: readonly string[];
     }
@@ -59,13 +61,14 @@ function parseMultiLineHandHistory(rawText: string): ParsedHandHistoryResult {
     }
   }
 
-  const seats: { seatNum: number; name: string }[] = [];
+  const seats: { seatNum: number; name: string; stackBb: number }[] = [];
   for (const line of lines) {
-    const seatMatch = /^Seat\s+(\d+):\s*(.+?)\s*\((?:\$|€|₪)?[\d.,]+\s+in\s+chips/i.exec(line);
+    const seatMatch = /^Seat\s+(\d+):\s*(.+?)\s*\((?:\$|€|₪)?([\d.,]+)\s+in\s+chips/i.exec(line);
     if (seatMatch) {
       seats.push({
         seatNum: Number(seatMatch[1]),
         name: seatMatch[2]!.trim(),
+        stackBb: Math.round((parseChipNumber(seatMatch[3]!) / bbUnit) * 10) / 10,
       });
     }
   }
@@ -85,9 +88,11 @@ function parseMultiLineHandHistory(rawText: string): ParsedHandHistoryResult {
   const orderedSeats = [...seats.slice(btnIdx), ...seats.slice(0, btnIdx)];
   const posNames = positionSequenceForCount(orderedSeats.length);
   const posByPlayerName = new Map<string, string>();
+  const stacksBbByPosition: Record<string, number> = {};
   orderedSeats.forEach((s, idx) => {
     const pos = posNames[idx] ?? `S${idx + 1}`;
     posByPlayerName.set(s.name.toLowerCase(), pos);
+    if (Number.isFinite(s.stackBb) && s.stackBb > 0) stacksBbByPosition[pos] = s.stackBb;
   });
 
   let heroCards: [string, string] | undefined;
@@ -202,6 +207,7 @@ function parseMultiLineHandHistory(rawText: string): ParsedHandHistoryResult {
     seatCount,
     heroPositionLabel,
     heroCards,
+    stacksBbByPosition,
     ...(Object.keys(revealedCardsByPosition).length > 0 ? { revealedCardsByPosition } : {}),
     tokens,
   };

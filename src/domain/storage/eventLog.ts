@@ -31,9 +31,8 @@ import {
 } from '../strategy/postflopPlaybook';
 import {
   GAME_SETTINGS_STORAGE_KEY,
-  resetGameSettings,
-  updateGameSettings,
-  type CentralGameSettings,
+  clearGameSettings,
+  importGameSettings,
 } from '../gameSettings';
 import { REVISIT_STORAGE_KEY, SESSION_PAD_STORAGE_KEY } from '../shellState';
 import { compactSavedHandPayload, expandSavedHandPayload } from './compactHand';
@@ -660,7 +659,12 @@ export function deriveNightSessions(
       const tx = event.payload as HomeGameTransaction;
       const existing = byId.get(tx.sessionId);
       if (!existing) continue;
-      if (!existing.transactions.some((t) => t.transactionId === tx.transactionId)) {
+      // Versions up to 0.4.0 could take one entry back twice, which made the whole night unreadable.
+      // The second time never meant anything, so it is skipped and the night opens again.
+      const takenBackTwice =
+        tx.type === 'correction' &&
+        existing.transactions.some((t) => t.correctionOfTransactionId === tx.correctionOfTransactionId);
+      if (!takenBackTwice && !existing.transactions.some((t) => t.transactionId === tx.transactionId)) {
         const nextRevision = existing.session.revision + 1;
         byId.set(tx.sessionId, {
           ...existing,
@@ -1105,7 +1109,7 @@ export function validateAndParseStudyBundle(rawJsonOrObject: unknown):
 
   const rawProfiles = Array.isArray(parsed.villainProfiles)
     ? parsed.villainProfiles.filter(
-        (p): p is { id: string; name: string; rangeText: string } =>
+        (p): p is { id: string; name: string; rangeText: string; tendencyNote?: string; nightPlayerName?: string } =>
           isPlainObject(p) &&
           typeof p.id === 'string' &&
           typeof p.name === 'string' &&
@@ -1878,7 +1882,7 @@ export function createStudyRepository(
         importPostflopPlaybook(validation.bundle.postflopPlaybook as Record<string, never>);
       }
       if (validation.bundle.gameSettings) {
-        updateGameSettings(validation.bundle.gameSettings as Partial<CentralGameSettings>);
+        importGameSettings(validation.bundle.gameSettings);
       }
       if (typeof window !== 'undefined' && window.localStorage) {
         try {
@@ -1924,7 +1928,7 @@ export function createStudyRepository(
       setWipedFlag(true);
       clearCustomVillainProfiles();
       clearPostflopPlaybook();
-      resetGameSettings();
+      clearGameSettings();
       if (typeof window !== 'undefined' && window.localStorage) {
         try {
           window.localStorage.removeItem(REVISIT_STORAGE_KEY);

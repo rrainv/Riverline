@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { customVillainProfilesSignal, saveVillainProfile } from '../profiles/villainProfiles';
+import { createMemoryStudyBackend, createStudyRepository } from '../storage';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   activeGameSettingsSignal,
@@ -37,5 +39,25 @@ describe('Central Game Settings store', () => {
     expect(savedGameProfilesSignal.value.some((p) => p.profileId === saved.profileId)).toBe(true);
     deleteCustomGameProfile(saved.profileId);
     expect(savedGameProfilesSignal.value.some((p) => p.profileId === saved.profileId)).toBe(false);
+  });
+
+  it('comes back whole from a backup, and leaves nothing after everything is deleted', async () => {
+    const repo = createStudyRepository(createMemoryStudyBackend());
+    applyGamePreset('home_game_8max');
+    saveCustomGameProfile('Thursday');
+    saveVillainProfile('Dan', 'top 30%', { tendencyNote: 'never folds a pair', nightPlayerName: 'Dan K' });
+    const backup = JSON.stringify(await repo.exportBundle());
+
+    await repo.clearAllData();
+    expect(savedGameProfilesSignal.value).toEqual([]);
+    expect(customVillainProfilesSignal.value).toEqual([]);
+
+    await repo.importBundle(backup);
+    expect(activeGameSettingsSignal.value).toMatchObject({ name: 'Thursday', tableSize: 8, defaultStackBb: 50 });
+    expect(savedGameProfilesSignal.value.map((p) => p.name)).toEqual(['Thursday']);
+    expect(customVillainProfilesSignal.value[0]).toMatchObject({
+      tendencyNote: 'never folds a pair',
+      nightPlayerName: 'Dan K',
+    });
   });
 });

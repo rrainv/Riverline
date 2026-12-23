@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMemoryStudyBackend, createStudyRepository } from '../storage';
 import { createNightsStore } from './nightsStore';
 
@@ -223,5 +223,72 @@ describe('src/domain/nights/nightsStore', () => {
     await store.updateActiveNightNote('Should be ignored when settled');
     expect(store.activeNightSignal.value?.sessionNote).toBe('1/2 game, straddle allowed');
     store.dispose();
+  });
+
+  it('keeps players and cash-outs apart after the app is reopened', async () => {
+    const repo = createStudyRepository(createMemoryStudyBackend());
+    const reopen = async () => {
+      vi.resetModules();
+      const store = (await import('./nightsStore')).createNightsStore({ repository: repo });
+      await store.hydrate();
+      return store;
+    };
+    let store = await reopen();
+    const night = await store.createNight({
+      title: 'Night',
+      unitPreset: 'chips',
+      players: [
+        { displayName: 'Dan', initialBuyInInput: '100' },
+        { displayName: 'Oren', initialBuyInInput: '100' },
+      ],
+    });
+    const danId = night!.session.participants[0]!.playerId;
+    await store.cashOutPlayer(danId, '80');
+    await store.cashOutPlayer(danId, '90');
+
+    store = await reopen();
+    store.selectNight(night!.session.sessionId);
+    await store.addPlayer('Noa', '100');
+    await store.cashOutPlayer(danId, '120');
+
+    const results = store.activeAccountingSignal.value!.participantResults;
+    expect(new Set(results.map((r) => r.playerId)).size).toBe(3);
+    expect(results.map((r) => r.totalInMinor)).toEqual([100, 100, 100]);
+    expect(results[0]!.totalOutMinor).toBe(120);
+  });
+
+  it('can change a cash-out again after it was taken back and restored', async () => {
+    const repo = createStudyRepository(createMemoryStudyBackend());
+    const store = createNightsStore({ repository: repo });
+    const night = await store.createNight({
+      title: 'Night',
+      unitPreset: 'chips',
+      players: [
+        { displayName: 'Dan', initialBuyInInput: '100' },
+        { displayName: 'Oren', initialBuyInInput: '100' },
+      ],
+    });
+    const danId = night!.session.participants[0]!.playerId;
+    await store.cashOutPlayer(danId, '80');
+    const first = store.ledgerHistorySignal.value.find((i) => i.original.type === 'cash_out')!.original;
+    await store.correctLedgerEntry(first.transactionId);
+    expect(await store.restoreLedgerEntry(first.transactionId)).toBe(true);
+    expect(await store.restoreLedgerEntry(first.transactionId)).toBe(false);
+    for (const amount of ['90', '100']) {
+      await store.cashOutPlayer(danId, amount);
+      expect(store.activeAccountingSignal.value?.participantResults[0]?.totalOutMinor).toBe(Number(amount));
+    }
+
+    // A night an older version broke by taking the restored entry back twice opens again.
+    const restored = store.activeNightSignal.value!.transactions.find((x) => x.replacementOfTransactionId)!;
+    await repo.appendNightTransaction({
+      ...restored,
+      transactionId: 'second-time',
+      type: 'correction',
+      correctionOfTransactionId: restored.transactionId,
+      replacementOfTransactionId: null,
+    });
+    await store.hydrate();
+    expect(store.activeAccountingSignal.value?.participantResults[0]?.totalOutMinor).toBe(100);
   });
 });

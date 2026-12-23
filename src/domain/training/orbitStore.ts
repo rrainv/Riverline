@@ -296,6 +296,7 @@ export function finalizeCompletedOrbitHand(
     shorthandLine: formatShorthandForDuel(finalState),
     savedKind: 'completed_hand',
     tags: ['study'],
+    excludedFromObservedPlay: true,
   };
 
   const handSummary: OrbitCompletedHandSummary = {

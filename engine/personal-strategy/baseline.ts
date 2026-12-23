@@ -256,7 +256,7 @@ export function projectStrategyLeakMap(
     return {
       position: pos,
       playersBehind: behind,
-      userOpenPct: proj.openPct,
+      userOpenPct: STRATEGY_FAMILIES.some((f) => familyKnownCombosFromProjection(proj, f.id) > 0) ? proj.openPct : null,
       baselineOpenPct,
       openCombos: proj.openCombos,
       sampleHands,

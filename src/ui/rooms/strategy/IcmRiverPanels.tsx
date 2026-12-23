@@ -49,7 +49,6 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
                   <span className={styles.payoutFirst} style={{ inlineSize: '50%' }} />
                   <span className={styles.payoutSecond} style={{ inlineSize: '30%' }} />
                   <span className={styles.payoutThird} style={{ inlineSize: '20%' }} />
-                  <span className={styles.payoutBubble} style={{ inlineSize: '8%' }} />
                 </div>
                 {(() => {
                   const totalChips = Math.max(1, icmStackOop + icmStackIp + 12 + 30);

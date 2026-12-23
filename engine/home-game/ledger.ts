@@ -306,13 +306,15 @@ export function createHomeGameLedgerHistory(
   transactions: readonly HomeGameTransaction[],
 ): readonly HomeGameLedgerHistoryItem[] {
   const ledger = validateHomeGameLedger(session, transactions);
+  const correctedIds = new Set(ledger.correctedTransactionIds);
   const correctionByOriginal = new Map<string, HomeGameTransaction>();
   const replacementByOriginal = new Map<string, HomeGameTransaction>();
   for (const entry of ledger.transactions) {
     if (entry.correctionOfTransactionId) {
       correctionByOriginal.set(entry.correctionOfTransactionId, entry);
     }
-    if (entry.replacementOfTransactionId) {
+    // A restored entry that was itself taken back later no longer stands in for the original.
+    if (entry.replacementOfTransactionId && !correctedIds.has(entry.transactionId)) {
       replacementByOriginal.set(entry.replacementOfTransactionId, entry);
     }
   }

@@ -479,27 +479,7 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity }: HandRoom
     if (!raw) return;
     if (raw.includes('|')) {
       const parsed = parseHandHistoryText(raw);
-      if (parsed.ok) {
-        if (parsed.seatCount !== undefined) {
-          store.setSeatCount(parsed.seatCount);
-        }
-        const latestState = store.handSnapshotSignal.value.pokerState;
-        if (parsed.heroPositionLabel) {
-          const targetPos = parsed.heroPositionLabel.toUpperCase();
-          const matchSeat = latestState.players.find((p) => p.position.toUpperCase() === targetPos);
-          if (matchSeat) store.setHeroSeatIndex(matchSeat.seat);
-        }
-        if (parsed.heroCards) {
-          store.setHeroCard(0, parsed.heroCards[0]);
-          store.setHeroCard(1, parsed.heroCards[1]);
-        }
-        store.setShorthandTokens([...parsed.tokens]);
-        store.setShorthandDraft('');
-        if (store.applyShorthandLine()) {
-          setQuickShorthand('');
-          return;
-        }
-      }
+      if (parsed.ok && store.importParsedHand(parsed)) setQuickShorthand('');
       return;
     }
     store.setShorthandTokens(snap.recordedActions.length > 0 ? [...snap.shorthandTokens] : []);

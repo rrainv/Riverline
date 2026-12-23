@@ -194,7 +194,7 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
       .map((item) => item.record.objectId),
   );
   const unarchivedHands = store.savedHandsSignal.value.filter(
-    (h) => !h.archived && !starterIds.has(h.objectId),
+    (h) => !h.archived && !starterIds.has(h.objectId) && h.payload.excludedFromObservedPlay !== true,
   );
   const reasonCounts: Readonly<Record<ThinkingReasonId, number>> = {
     stealing: unarchivedHands.filter((h) =>

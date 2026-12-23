@@ -21,7 +21,8 @@ import {
   type StudyRepository,
 } from '../storage';
 import { createSaveOnce } from '../storage/saveOnce';
-import { formatShorthandForDuel, nextId, toRecordedActions } from './trainingHelpers';
+import { nextId } from '../nextId';
+import { formatShorthandForDuel, toRecordedActions } from './trainingHelpers';
 
 export type SandboxStreetId = 'preflop' | 'flop' | 'turn' | 'river';
 

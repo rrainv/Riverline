@@ -176,7 +176,8 @@ export interface StrategyLeakMapCell {
 export interface StrategyLeakMapColumnFooter {
   readonly position: string;
   readonly playersBehind: number;
-  readonly userOpenPct: number;
+  /** Null when nothing is set for this position yet: that is unknown, not 0%. */
+  readonly userOpenPct: number | null;
   readonly baselineOpenPct: number | null;
   readonly openCombos: number;
   readonly sampleHands: number;

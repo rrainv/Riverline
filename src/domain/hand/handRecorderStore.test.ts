@@ -1,3 +1,4 @@
+import { parseHandHistoryText } from './handHistoryParser';
 import { describe, expect, it } from 'vitest';
 import { createMemoryStudyBackend, createStudyRepository } from '../storage';
 import { createEngineClient } from '../../engine-api';
@@ -451,5 +452,87 @@ describe('handRecorderStore', () => {
     store.setShorthandTokens([]);
     store.setShorthandDraft('co opens 2.5, hero 3bets to 8, flop Kh7c2d');
     expect(store.applyShorthandLine()).toBe(false);
+  });
+
+  function freshStore() {
+    const engine = createEngineClient({ mode: 'inline' });
+    return createHandRecorderStore({
+      engine,
+      repository: createStudyRepository(createMemoryStudyBackend()),
+      autoLoadSaved: false,
+    });
+  }
+
+  it('imports a pasted hand with its own cards and stacks', () => {
+    const store = freshStore();
+    const parsed = parseHandHistoryText(`PokerStars Hand #1: Hold'em No Limit ($0.50/$1.00 USD)
+Table 'A' 6-max Seat #1 is the button
+Seat 1: Hero ($40 in chips)
+Seat 2: Small ($100 in chips)
+Seat 3: Big ($62.50 in chips)
+Seat 4: Utg ($100 in chips)
+Seat 5: Hj ($100 in chips)
+Seat 6: Co ($100 in chips)
+*** HOLE CARDS ***
+Dealt to Hero [Kd Qh]
+Utg: folds
+Hj: folds
+Co: folds
+Hero: raises $39 to $40 and is all-in
+Small: folds
+Big: calls $39
+*** SUMMARY ***`);
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect(store.importParsedHand(parsed)).toBe(true);
+    // The default hand is AsKd: the king must move to the first slot, not be refused.
+    expect(store.heroCardsSignal.value).toEqual(['Kd', 'Qh']);
+    const state = store.handSnapshotSignal.value.pokerState;
+    expect(state.potMilliBb).toBe(80_500);
+    expect(state.players.find((p) => p.position === 'BB')?.startingStackMilliBb).toBe(62_500);
+  });
+
+  it('reopens a saved hand with its stacks and ante', async () => {
+    const store = freshStore();
+    store.setStartingStackBb(200);
+    store.setSeatStackOverrideBb(2, 160);
+    store.setAnteMode('bb_ante_1');
+    store.setShorthandDraft('f f f r150 f c');
+    expect(store.applyShorthandLine()).toBe(true);
+    const saved = await store.saveCurrentHand();
+    store.applyPreset('raise');
+    store.loadSavedHand(saved);
+    const again = store.handSnapshotSignal.value;
+    expect(again.pokerState.potMilliBb).toBe(saved.payload.pokerState.potMilliBb);
+    expect(again.recordedActions).toHaveLength(saved.payload.recordedActions.length);
+    expect(again.pokerState.players.map((p) => p.startingStackMilliBb)).toEqual(
+      saved.payload.pokerState.players.map((p) => p.startingStackMilliBb),
+    );
+  });
+
+  it('drops a note when its action is replaced, and keeps the others', () => {
+    const store = freshStore();
+    store.setShorthandDraft('f f f r2.5 f c / Qh7c2h / x b3 c');
+    store.applyShorthandLine();
+    store.selectNoteActionSeq(4);
+    store.setHeroCustomNote('open');
+    store.selectNoteActionSeq(8);
+    store.setHeroCustomNote('small bet');
+    store.setShorthandTokens(['f', 'f', 'f', 'r2.5', 'f', 'c', '/', 'Qh7c2h', '/', 'x', 'x']);
+    expect(store.applyShorthandLine()).toBe(true);
+    expect(store.heroNotesSignal.value.map((n) => n.customText)).toEqual(['open']);
+  });
+
+  it('keeps a simulated hand out of Observed Play when it is edited and saved again', async () => {
+    const store = freshStore();
+    store.setShorthandDraft('f f f r2.5 f f');
+    store.applyShorthandLine();
+    const real = await store.saveCurrentHand();
+    store.loadSavedHand({ ...real, payload: { ...real.payload, excludedFromObservedPlay: true } });
+    store.setHandNote('edited');
+    expect((await store.saveCurrentHand()).payload.excludedFromObservedPlay).toBe(true);
+    store.resetHand();
+    store.setShorthandDraft('f f f r2.5 f f');
+    store.applyShorthandLine();
+    expect((await store.saveCurrentHand()).payload.excludedFromObservedPlay).toBeUndefined();
   });
 });
