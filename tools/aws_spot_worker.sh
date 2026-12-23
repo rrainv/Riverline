@@ -35,6 +35,9 @@ AUTO_SHUTDOWN="${AUTO_SHUTDOWN:-1}"
 MAX_HOURS="${MAX_HOURS:-12}"
 # Extra datagen flags, for example "--paired-flops".
 DATAGEN_ARGS="${DATAGEN_ARGS:-}"
+# Situations to solve (`leaf_questions`, gzip), an object in the bucket: this machine solves SPOTS of them from FIRST_SPOT on.
+SPOTS_OBJECT="${SPOTS_OBJECT:-}"
+FIRST_SPOT="${FIRST_SPOT:-0}"
 # MODE=ladder solves the preflop tables instead (one tree per core).
 LADDER_ARGS="${LADDER_ARGS:-}"
 
@@ -100,6 +103,13 @@ aws s3 sync "s3://${S3_BUCKET}/golden_v2/${NODE_ID}/" "${DATA_DIR}/" --exclude "
 
 STOP_FILE="${DATA_DIR}/STOP"
 rm -f "${STOP_FILE}"
+
+if [ -n "${SPOTS_OBJECT}" ]; then
+  # Cut this machine's share out, so several can work on one file.
+  aws s3 cp --quiet "s3://${S3_BUCKET}/${SPOTS_OBJECT}" - | gunzip | tail -c +"$((FIRST_SPOT * 2664 + 1))" | head -c "$((SPOTS * 2664))" > /opt/riverline_data/spots.bin || true
+  test "$(stat -c %s /opt/riverline_data/spots.bin)" -eq "$((SPOTS * 2664))"
+  DATAGEN_ARGS="${DATAGEN_ARGS} --spots-file /opt/riverline_data/spots.bin"
+fi
 
 # 4. Background S3 uploader + EC2 Spot 2-minute interruption watcher
 sync_to_s3() {
