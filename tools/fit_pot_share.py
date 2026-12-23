@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fits what a hand collects after the flop, beyond its equity, and writes the tables in `pot_share.rs`.
 
-The measurements in `tools/data/pot_share/` come from `src-tauri/examples/realization_check.rs`: random
+The measurements in `tools/pot_share_measurements/` come from `src-tauri/examples/realization_check.rs`: random
 flops solved by the app's own flop solver, both seats, every hand class, one file per seed. Seats and
 stack depths have their own hand tables; what one player gains the other loses, so pots stay shared in full.
 
@@ -126,7 +126,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--write", action="store_true")
     a = ap.parse_args()
-    paths = sorted((ROOT / "tools/data/pot_share").glob("*.tsv"))
+    paths = sorted((ROOT / "tools/pot_share_measurements").glob("*.tsv"))
     rounds = [load(p) for p in paths]
     small = np.array([len(l) == 2 and RANKS.index(l[0]) < 4 for l in LABELS]) * COMBOS
     for k, (path, seen) in enumerate(zip(paths, rounds)):
