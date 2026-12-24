@@ -877,6 +877,7 @@ export interface MessageCatalogue {
   'savedLibrary.seatAll': string;
   'savedLibrary.searchPlaceholder': string;
   'savedLibrary.searchAria': string;
+  'savedLibrary.headsUp': string;
   'savedLibrary.empty': string;
   'savedLibrary.openReview': string;
   'savedLibrary.openRecorder': string;

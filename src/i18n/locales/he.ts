@@ -894,6 +894,7 @@ export const he: MessageCatalogue = {
   'savedLibrary.seatAll': 'כל העמדות',
   'savedLibrary.searchPlaceholder': 'חיפוש קלפים, הערות או קיצור...',
   'savedLibrary.searchAria': 'חיפוש בספרייה השמורה',
+  'savedLibrary.headsUp': 'ראש בראש · \u2066{stack} bb\u2069',
   'savedLibrary.empty': 'אין ידיים התואמות לסינון הנוכחי.',
   'savedLibrary.openReview': 'פתח בסקירה',
   'savedLibrary.openRecorder': 'ערוך ביד',

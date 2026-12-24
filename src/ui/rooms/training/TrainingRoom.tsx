@@ -18,7 +18,7 @@ import styles from './TrainingRoom.module.css';
 
 export interface TrainingRoomProps {
   readonly store: TrainingStore;
-  readonly onOpenReview?: () => void;
+  readonly onOpenReview?: (handId?: string) => void;
   readonly onOpenPlan?: () => void;
 }
 

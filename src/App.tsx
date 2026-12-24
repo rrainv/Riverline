@@ -1318,11 +1318,13 @@ export function App() {
       ) : route === 'training' && trainingStore ? (
         <TrainingRoom
           store={trainingStore}
-          onOpenReview={() => {
+          onOpenReview={(handId) => {
             navigateTo('review');
-            void loadReviewStore().then((rev) => {
+            void loadReviewStore().then(async (rev) => {
               rev.setActiveSideTab('saved');
-              return rev.refreshSavedLibrary();
+              const hands = await rev.refreshSavedLibrary();
+              const hand = handId && hands.find((h) => !h.archived && h.payload.handId === handId);
+              if (hand) rev.openSavedHand(hand);
             });
           }}
           onOpenPlan={() => {

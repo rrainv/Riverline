@@ -885,6 +885,7 @@ export const en: MessageCatalogue = {
   'savedLibrary.seatAll': 'All seats',
   'savedLibrary.searchPlaceholder': 'Search cards, notes, shorthand...',
   'savedLibrary.searchAria': 'Search saved library',
+  'savedLibrary.headsUp': 'Heads-up · {stack} bb',
   'savedLibrary.empty': 'No hands match the current filters.',
   'savedLibrary.openReview': 'Open in Review',
   'savedLibrary.openRecorder': 'Edit in Hand',

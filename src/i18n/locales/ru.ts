@@ -897,6 +897,7 @@ export const ru: MessageCatalogue = {
   'savedLibrary.seatAll': 'Все места',
   'savedLibrary.searchPlaceholder': 'Поиск по картам, заметкам...',
   'savedLibrary.searchAria': 'Поиск в сохранённых раздачах',
+  'savedLibrary.headsUp': 'Один на один · {stack} bb',
   'savedLibrary.empty': 'Нет раздач, подходящих под фильтр.',
   'savedLibrary.openReview': 'В Разбор',
   'savedLibrary.openRecorder': 'В Запись',

@@ -13,6 +13,7 @@ import {
 } from '../../../domain/training/bossRushStore';
 import { langSignal } from '../../../domain/appearance';
 import { playTableSound } from '../../../domain/audio/tableAudio';
+import { biggestPotHand } from '../../../domain/training/duelReport';
 import { duelNote } from '../../../domain/training/teacherJudge';
 import type { DuelBotStyleId, HandCategory } from '../../../engine-api';
 import { formatNumber, loc, t, tNodes } from '../../../i18n';
@@ -62,7 +63,8 @@ interface DuelMotionTracker {
 
 interface HeadsUpDuelViewProps {
   readonly store: TrainingStore;
-  readonly onOpenReview?: () => void;
+  /** Opens Review, on one hand of the match when its id is given. */
+  readonly onOpenReview?: (handId?: string) => void;
 }
 
 export function formatDuelBubble(bubble: DuelActionBubble | null) {
@@ -913,9 +915,8 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                             <Button
                               variant="primary"
                               onClick={() => {
-                                void store.saveDuelHandsToReview().then(() => {
-                                  onOpenReview();
-                                });
+                                const { handId } = biggestPotHand(live.completedHands) ?? biggest;
+                                void store.saveDuelHandsToReview().then(() => onOpenReview(handId));
                               }}
                             >
                               {loc('Review biggest pot', 'Разобрать самый большой банк', 'סקור את הקופה הגדולה')}
@@ -1063,7 +1064,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                       : t('training.duel.saveToReview')}
                   </Button>
                   {onOpenReview ? (
-                    <Button variant="secondary" onClick={onOpenReview}>
+                    <Button variant="secondary" onClick={() => onOpenReview()}>
                       {t('training.duel.openInReview')}
                     </Button>
                   ) : null}
