@@ -25,7 +25,7 @@ export function effectiveStackBb(payload: SavedHandPayload, actionSeq: number): 
   const folded = new Set(
     payload.recordedActions.filter((a) => a.seq < actionSeq && a.type === 'fold').map((a) => a.positionLabel),
   );
-  const players = payload.pokerState.players;
+  const players = payload.pokerState?.players ?? [];
   const hero = players.find((p) => p.playerId === payload.heroPlayerId);
   const others = players.filter((p) => p !== hero && !folded.has(p.position));
   if (!hero || others.length === 0) return payload.startingStackBb;

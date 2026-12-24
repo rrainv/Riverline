@@ -249,3 +249,43 @@ describe('short stacks', () => {
     expect(sized.frequencies.AA!.raise).toBeGreaterThan(0.98);
   });
 });
+
+/** Fold share of every hand class in one packed spot. */
+function folds(packed: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  let at = 0;
+  for (let i = 0; i < packed.length; i += 3) {
+    const run = STEPS.indexOf(packed[i]!) + 1;
+    for (let k = 0; k < run; k++) out[classOrder[at++]!] = STEPS.indexOf(packed[i + 1]!) / 63;
+  }
+  return out;
+}
+
+describe('every spot of every table', () => {
+  const faults = (check: (mix: Record<string, number>, kind: string) => string | null): string[] =>
+    configs.flatMap((c) =>
+      Object.entries(c.spots).flatMap(([key, packed]) => {
+        const fault = check(folds(packed), key.split('|')[0]!);
+        return fault ? [`${c.format} ${c.tableSize}-max ${c.stackBb}bb ${key}: ${fault}`] : [];
+      }),
+    );
+  const none = (list: string[]) => expect(list.length, list.slice(0, 10).join('\n')).toBe(0);
+
+  it('never folds aces', () => {
+    none(faults((f) => (f.AA! > 0.05 ? `folds AA ${f.AA!.toFixed(2)}` : null)));
+  });
+
+  it('never folds kings first in or facing one raise', () => {
+    none(faults((f, kind) => ((kind === 'rfi' || kind === 'facing_open') && f.KK! > 0.05 ? `folds KK ${f.KK!.toFixed(2)}` : null)));
+  });
+
+  it('opens a suited hand at least as often as the same hand offsuit', () => {
+    none(
+      faults((f, kind) => {
+        if (kind !== 'rfi') return null;
+        const off = Object.keys(f).find((h) => h.endsWith('o') && f[`${h.slice(0, 2)}s`]! - f[h]! > 0.2);
+        return off ? `folds ${off.slice(0, 2)}s more than ${off}` : null;
+      }),
+    );
+  });
+});
