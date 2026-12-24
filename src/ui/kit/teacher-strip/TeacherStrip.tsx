@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { appearanceSignal, teacherVoiceSignal } from '../../../domain/appearance';
 import { focusModeSignal } from '../../../domain/shellState';
 import { loc } from '../../../i18n';
-import { renderColorizedCards } from '../../../i18n/PokerNotation';
+import { renderSentence } from '../../../i18n/PokerNotation';
 import { Button } from '../button/Button';
 import { Lamp, type LampMood } from '../lamp/Lamp';
 import { cx } from '../state';
@@ -149,7 +149,7 @@ export function TeacherStrip({
               </button>
             </div>
           </div>
-          <p className={styles.message}>{renderColorizedCards(message)}</p>
+          <p className={styles.message}>{renderSentence(message)}</p>
         </div>
       </div>
 
@@ -158,7 +158,7 @@ export function TeacherStrip({
           {bullets.map((b, i) => (
             <div key={i} className={styles.bulletItem}>
               <span className={styles.bulletLabel}>{b.label}</span>
-              <span className={styles.bulletDetail}>{renderColorizedCards(b.detail)}</span>
+              <span className={styles.bulletDetail}>{renderSentence(b.detail)}</span>
             </div>
           ))}
         </div>
