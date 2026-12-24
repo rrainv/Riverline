@@ -412,9 +412,9 @@ class TurnCfvBase(nn.Module):
         return total - per_card[:, self.c0_idx] - per_card[:, self.c1_idx] + opp_r
 
     @staticmethod
-    def rake_bound(x: torch.Tensor) -> torch.Tensor:
+    def rake_bound(scal: torch.Tensor) -> torch.Tensor:
         """Largest possible rake as a fraction of the turn pot, from the input scalars. [B]"""
-        sc = x[:, SCALAR_OFF : SCALAR_OFF + 5].float()
+        sc = scal[:, :5].float()
         # exp(x) - 1 rather than expm1: ONNX opset 17 has no expm1 operator.
         spr = (torch.exp(sc[:, 0]) - 1.0).clamp_min(0.0)
         pot = (torch.exp(5.0 * sc[:, 2]) - 1.0).clamp_min(1e-3)
@@ -430,10 +430,10 @@ class TurnCfvBase(nn.Module):
         s = (oop_y.float() * w_oop).sum(1) / w_oop.sum(1).clamp_min(1e-8) + (ip_y.float() * w_ip).sum(1) / w_ip.sum(1).clamp_min(1e-8)
         return 1.0 - s
 
-    def _project(self, raw_oop, raw_ip, x, oop_r, ip_r, unblocked, emb):
+    def _project(self, raw_oop, raw_ip, scal, oop_r, ip_r, unblocked, emb):
         raw_oop = raw_oop * unblocked
         raw_ip = raw_ip * unblocked
-        with torch.autocast(device_type=x.device.type, enabled=False):
+        with torch.autocast(device_type=scal.device.type, enabled=False):
             raw_oop = raw_oop.float()
             raw_ip = raw_ip.float()
             oop_r32 = oop_r.float()
@@ -441,10 +441,10 @@ class TurnCfvBase(nn.Module):
             if self.zero_sum == "valid_opp":
                 w_oop = oop_r32 * self._valid_opp_mass(ip_r32)
                 w_ip = ip_r32 * self._valid_opp_mass(oop_r32)
-                rake_hat = torch.sigmoid(self.rake_head(emb.float())).squeeze(1) * self.rake_bound(x)
+                rake_hat = torch.sigmoid(self.rake_head(emb.float())).squeeze(1) * self.rake_bound(scal)
             else:
                 w_oop, w_ip = oop_r32, ip_r32
-                rake_hat = torch.zeros(x.shape[0], device=x.device)
+                rake_hat = torch.zeros(scal.shape[0], device=scal.device)
             oop_ev = (raw_oop * w_oop).sum(dim=1, keepdim=True) / w_oop.sum(dim=1, keepdim=True).clamp_min(1e-8)
             ip_ev = (raw_ip * w_ip).sum(dim=1, keepdim=True) / w_ip.sum(dim=1, keepdim=True).clamp_min(1e-8)
             drift = (oop_ev + ip_ev - (1.0 - rake_hat).unsqueeze(1)) * 0.5
@@ -478,7 +478,7 @@ class TurnCfvMlp(TurnCfvBase):
             h = blk(h)
         emb = F.silu(self.final_norm(h))
         raw = self.out_head(emb)
-        po, pi, rk = self._project(raw[:, :NUM_COMBOS], raw[:, NUM_COMBOS:], x, oop_r, ip_r, unblocked, emb)
+        po, pi, rk = self._project(raw[:, :NUM_COMBOS], raw[:, NUM_COMBOS:], x[:, SCALAR_OFF:], oop_r, ip_r, unblocked, emb)
         return self._pack(po, pi, emb, rk, return_embedding, return_rake)
 
 
@@ -563,7 +563,7 @@ class TurnCfvDeepSets(TurnCfvBase):
             upd = upd_mlp[2](upd_mlp[1](self._cat_linear(upd_mlp[0], e, ctx, reaches)))
             e = norm(e + upd) * unblocked[:, :, None]
         raw = self.head[2](self.head[1](self._cat_linear(self.head[0], e, ctx)))  # [B,1326,2]
-        po, pi, rk = self._project(raw[..., 0], raw[..., 1], x, oop_r, ip_r, unblocked, ctx)
+        po, pi, rk = self._project(raw[..., 0], raw[..., 1], x[:, SCALAR_OFF:], oop_r, ip_r, unblocked, ctx)
         return self._pack(po, pi, ctx, rk, return_embedding, return_rake)
 
 

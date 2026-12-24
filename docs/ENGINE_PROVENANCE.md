@@ -71,7 +71,7 @@ Bundled in the installer under `models/` (source: `src-tauri/resources/models/`,
 
 | | |
 |---|---|
-| Files | `C4_split_1024x3_int8.onnx` (board part, 3,790,500 bytes, SHA-256 `F65A0042DBBFAA4C322491C5FB2B605FE26F4A74B3258B9D1404529FBB86AF80`) and `C4_split_1024x3_int8.pass.onnx` (pass part, 12,067,072 bytes, SHA-256 `06E6CB10B7DC87B1E3F2F1A5B783C9B460CA5ED7270FF4AF46C7E856393F037A`) |
+| Files | `C4_split_1024x3_int8.onnx` (board part, 3,790,500 bytes, SHA-256 `F65A0042DBBFAA4C322491C5FB2B605FE26F4A74B3258B9D1404529FBB86AF80`) and `C4_split_1024x3_int8.pass.onnx` (pass part, 11,498,425 bytes, SHA-256 `900395038A1096A91FD658370E8665F64FC8DDB12FAAB3A9BF7229DDF4AFBDBB`) |
 | Manifest | `C4_split_1024x3.manifest.json` beside them (abstraction `golden_v2`, feature layout `turn-v1-2711`, trained pot 3 to 627 bb, SPR 0.0714 to 25, rake up to 6%, OOD output and threshold) |
 | Data | 406,000 seed spots: `golden_v2` turn spots, and questions recorded from this app's own flop solves (`leaf_questions.rs`), all solved by this repository's own Rust solver on AWS spot instances (2026-12-19 to 24). No third-party data, models or weights. |
 | Teacher | DeepSets width 256, 3 rounds, trained further on the recorded questions (`teacher3`) |
