@@ -288,14 +288,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
         }));
 
       const turnNodesFlat = mapFlatNodes(bi.turnNodes);
-      const branches = bi.baseRivers.map((rb) => ({
-        weight: rb.weight,
-        card0: Array.from(rb.ctx.card0),
-        card1: Array.from(rb.ctx.card1),
-        riverToTurnIdx: Array.from(rb.riverToTurnIdx),
-        bucketStarts: Array.from(rb.ctx.bucketStarts),
-        bucketEnds: Array.from(rb.ctx.bucketEnds),
-      }));
+      const rivers = bi.baseRivers.map(({ card, weight }) => ({ card, weight }));
 
       const riverTemplates = bi.turnNodes.map((tn, id) => {
         const leafBranches = bi.branchesByLeaf.get(id);
@@ -321,7 +314,8 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
           oopPrior: Array.from(bi.oopPrior),
           ipPrior: Array.from(bi.ipPrior),
           turnNodes: turnNodesFlat,
-          branches,
+          board: bi.board,
+          rivers,
           riverTemplates,
           maxIterations,
           targetExploitabilityPct: options?.targetExploitabilityPct ?? 0.5,

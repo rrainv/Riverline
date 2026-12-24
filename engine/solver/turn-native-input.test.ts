@@ -25,6 +25,7 @@ describe('a turn solved by the native solver', () => {
     const session = createTurnSolverSession(spec, undefined, { solvesElsewhere: true });
     const tree = session.getTreeInput();
     expect(tree.baseRivers).toHaveLength(48);
+    expect(new Set([...tree.board, ...tree.baseRivers.map((r) => r.card)]).size).toBe(52);
     expect(tree.turnCount).toBeGreaterThan(1000);
     expect([...tree.branchesByLeaf.values()].every((branches) => branches.length === 48)).toBe(true);
     expect(() => session.stepIterations(1)).toThrow(/elsewhere/);

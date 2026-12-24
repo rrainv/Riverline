@@ -16,9 +16,147 @@ pub struct RiverBranchSpec {
     /// a canonical river combo's turn index `t0` to the twin river's corresponding
     /// turn index `perm[t0]`. Total branch weight is `weight * (1 + iso_perms.len())`.
     pub iso_perms: Vec<Vec<usize>>,
+    /// When set, the solve keeps one strategy per group of hands instead of one per hand.
+    pub groups: Option<RiverGroups>,
+}
+
+/// River hands that differ only in suits that no longer matter, solved as one hand.
+///
+/// A group is one pair of card kinds: a rank, in the suit that can still make a flush or in any
+/// other. Its hands have the same strength; what is averaged away is which of the other suits a
+/// hand blocks. Exact values are always read hand by hand (`compute_best_response`).
+#[derive(Clone)]
+pub struct RiverGroups {
+    /// Group of each hand of the branch.
+    of_hand: Vec<u32>,
+    kind0: Vec<u8>,
+    kind1: Vec<u8>,
+    /// Share of the opponent's hands holding a card of the first kind, of the second kind, and of
+    /// his hands in the same group, that one hand of this group blocks.
+    shares: Vec<[f64; 3]>,
+    bucket_starts: Vec<usize>,
+    bucket_ends: Vec<usize>,
+}
+
+impl RiverGroups {
+    fn new(board: &[u8; 5], card0: &[u8], card1: &[u8], starts: &[usize], ends: &[usize]) -> Self {
+        let flush_suit = (0..4u8).find(|s| board.iter().filter(|c| **c % 4 == *s).count() >= 3);
+        let kind = |c: u8| (c / 4) * 4 + u8::from(Some(c % 4) == flush_suit);
+        let mut held = [false; 52];
+        for &c in card0.iter().chain(card1) {
+            held[c as usize] = true;
+        }
+        let mut cards_of_kind = [0u32; 52];
+        for c in (0..52u8).filter(|c| held[*c as usize]) {
+            cards_of_kind[kind(c) as usize] += 1;
+        }
+        let mut out = Self {
+            of_hand: vec![0; card0.len()],
+            kind0: vec![],
+            kind1: vec![],
+            shares: vec![],
+            bucket_starts: vec![],
+            bucket_ends: vec![],
+        };
+        let mut hands_in: Vec<u32> = vec![];
+        for (&start, &end) in starts.iter().zip(ends) {
+            let first = out.kind0.len();
+            for i in start..end {
+                let (a, b) = (kind(card0[i]), kind(card1[i]));
+                let (a, b) = (a.min(b), a.max(b));
+                let known = (first..out.kind0.len()).find(|g| out.kind0[*g] == a && out.kind1[*g] == b);
+                let g = known.unwrap_or_else(|| {
+                    out.kind0.push(a);
+                    out.kind1.push(b);
+                    hands_in.push(0);
+                    out.kind0.len() - 1
+                });
+                hands_in[g] += 1;
+                out.of_hand[i] = g as u32;
+            }
+            out.bucket_starts.push(first);
+            out.bucket_ends.push(out.kind0.len());
+        }
+        out.shares = (0..out.kind0.len())
+            .map(|g| {
+                let part = |k: u8| 1.0 / f64::from(cards_of_kind[k as usize]);
+                [part(out.kind0[g]), part(out.kind1[g]), 1.0 / f64::from(hands_in[g])]
+            })
+            .collect();
+        out
+    }
+}
+
+/// The hands a river evaluation runs over: every hand of a branch, or its groups.
+#[derive(Clone, Copy)]
+struct RiverHands<'a> {
+    card0: &'a [u8],
+    card1: &'a [u8],
+    shares: Option<&'a [[f64; 3]]>,
+    bucket_starts: &'a [usize],
+    bucket_ends: &'a [usize],
+}
+
+impl RiverHands<'_> {
+    fn len(&self) -> usize {
+        self.card0.len()
+    }
 }
 
 impl RiverBranchSpec {
+    fn hands(&self) -> RiverHands<'_> {
+        RiverHands {
+            card0: &self.card0,
+            card1: &self.card1,
+            shares: None,
+            bucket_starts: &self.bucket_starts,
+            bucket_ends: &self.bucket_ends,
+        }
+    }
+
+    /// What strategies are kept for: the groups when there are any, else every hand.
+    fn solved_hands(&self) -> RiverHands<'_> {
+        match &self.groups {
+            None => self.hands(),
+            Some(g) => RiverHands {
+                card0: &g.kind0,
+                card1: &g.kind1,
+                shares: Some(&g.shares),
+                bucket_starts: &g.bucket_starts,
+                bucket_ends: &g.bucket_ends,
+            },
+        }
+    }
+
+    /// Reach of each solved hand, from the reach of every turn hand.
+    fn gather(&self, turn_reach: &[f64], out: &mut [f32]) {
+        match &self.groups {
+            None => {
+                for (o, t) in out.iter_mut().zip(&self.river_to_turn_idx) {
+                    *o = turn_reach[*t] as f32;
+                }
+            }
+            Some(g) => {
+                out[..g.kind0.len()].fill(0.0);
+                for (k, t) in g.of_hand.iter().zip(&self.river_to_turn_idx) {
+                    out[*k as usize] += turn_reach[*t] as f32;
+                }
+            }
+        }
+    }
+
+    /// Adds the solved hands' values to the turn hands they stand for.
+    fn scatter(&self, solved: &[f32], unit_ws: f64, out: &mut [f64]) {
+        let Some(g) = &self.groups else { return scatter_branch_cfv(self, solved, unit_ws, out) };
+        for (k, &t0) in g.of_hand.iter().zip(&self.river_to_turn_idx) {
+            let v = f64::from(solved[*k as usize]) * unit_ws;
+            out[t0] += v;
+            for perm in &self.iso_perms {
+                out[perm[t0]] += v;
+            }
+        }
+    }
+
     #[inline]
     pub fn effective_weight(&self) -> f64 {
         self.weight * ((1 + self.iso_perms.len()) as f64)
@@ -88,7 +226,6 @@ struct RiverScratch {
     lower_card: [f64; 52],
     bucket_card: [f64; 52],
     by_live_idx: Vec<f64>,
-    bucket_by_live_idx: Vec<f64>,
     #[cfg(feature = "parallel")]
     own_r: Vec<f32>,
     #[cfg(feature = "parallel")]
@@ -104,7 +241,6 @@ impl RiverScratch {
             lower_card: [0.0; 52],
             bucket_card: [0.0; 52],
             by_live_idx: vec![0.0; max_r],
-            bucket_by_live_idx: vec![0.0; max_r],
             #[cfg(feature = "parallel")]
             own_r: vec![0.0; max_r],
             #[cfg(feature = "parallel")]
@@ -223,7 +359,25 @@ fn regret_match_f64(reg: &[f64], na: usize, r: usize, sig: &mut [f64]) {
 
 #[allow(clippy::too_many_arguments)]
 fn eval_river_terminal(
-    b: &RiverBranchSpec,
+    b: RiverHands,
+    scratch: &mut RiverScratch,
+    pot_bb: f64,
+    rake_pct: f64,
+    rake_cap_bb: f64,
+    pot_at_river: f64,
+    turn_commit: f64,
+    node: &RiverNodeFlat,
+    traverser: u8,
+    opp_reach: &[f32],
+    out_cfv: &mut [f32],
+) {
+    let eval = if b.shares.is_some() { eval_terminal::<true> } else { eval_terminal::<false> };
+    eval(b, scratch, pot_bb, rake_pct, rake_cap_bb, pot_at_river, turn_commit, node, traverser, opp_reach, out_cfv);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn eval_terminal<const GROUPED: bool>(
+    b: RiverHands,
     scratch: &mut RiverScratch,
     pot_bb: f64,
     rake_pct: f64,
@@ -250,6 +404,18 @@ fn eval_river_terminal(
         scratch.card_sum[b.card1[j] as usize] += x;
     }
 
+    // Opponent weight that shares a card with hand `i`: `by_card` holds a card's weight, `same` hand `i`'s own.
+    let shares = b.shares.unwrap_or(&[]);
+    let blocked = |by_card: &[f64; 52], same: f64, i: usize| -> f64 {
+        let (a, c) = (by_card[b.card0[i] as usize], by_card[b.card1[i] as usize]);
+        if GROUPED {
+            let [sa, sc, ss] = shares[i];
+            a * sa + c * sc - same * ss
+        } else {
+            a + c - same
+        }
+    };
+
     let total_pot = pot_at_river + node.invest0 + node.invest1;
     let is_fold = node.terminal_reason == 0;
     let rake_bb = compute_rake_free(
@@ -272,10 +438,7 @@ fn eval_river_terminal(
             -(turn_commit + node.invest1)
         };
         for i in 0..r {
-            let valid_opp = total_x
-                - scratch.card_sum[b.card0[i] as usize]
-                - scratch.card_sum[b.card1[i] as usize]
-                + scratch.by_live_idx[i];
+            let valid_opp = total_x - blocked(&scratch.card_sum, scratch.by_live_idx[i], i);
             out_cfv[i] = (payoff * valid_opp) as f32;
         }
         return;
@@ -287,39 +450,33 @@ fn eval_river_terminal(
     let lose_payoff = -total_commit;
 
     scratch.lower_card = [0.0; 52];
+    scratch.bucket_card = [0.0; 52];
     let mut lower_total = 0.0;
 
-    for bk in 0..b.bucket_starts.len() {
-        let start = b.bucket_starts[bk];
-        let end = b.bucket_ends[bk];
+    for (&start, &end) in b.bucket_starts.iter().zip(b.bucket_ends) {
         let mut bucket_total = 0.0;
-        scratch.bucket_card = [0.0; 52];
-
         for j in start..end {
-            let x = opp_reach[j] as f64;
-            scratch.bucket_by_live_idx[j] = x;
-            if x == 0.0 {
-                continue;
-            }
+            let x = scratch.by_live_idx[j];
             bucket_total += x;
             scratch.bucket_card[b.card0[j] as usize] += x;
             scratch.bucket_card[b.card1[j] as usize] += x;
         }
 
         for i in start..end {
-            let c0 = b.card0[i] as usize;
-            let c1 = b.card1[i] as usize;
-            let valid_opp = total_x - scratch.card_sum[c0] - scratch.card_sum[c1] + scratch.by_live_idx[i];
-            let win_reach = lower_total - scratch.lower_card[c0] - scratch.lower_card[c1];
-            let tie_reach = bucket_total - scratch.bucket_card[c0] - scratch.bucket_card[c1] + scratch.bucket_by_live_idx[i];
+            let same = scratch.by_live_idx[i];
+            let valid_opp = total_x - blocked(&scratch.card_sum, same, i);
+            let win_reach = lower_total - blocked(&scratch.lower_card, 0.0, i);
+            let tie_reach = bucket_total - blocked(&scratch.bucket_card, same, i);
             let lose_reach = valid_opp - win_reach - tie_reach;
             out_cfv[i] = (win_reach * win_payoff + tie_reach * tie_payoff + lose_reach * lose_payoff) as f32;
         }
 
-        if bucket_total != 0.0 {
-            lower_total += bucket_total;
-            for c in 0..52 {
-                scratch.lower_card[c] += scratch.bucket_card[c];
+        lower_total += bucket_total;
+        for j in start..end {
+            let x = scratch.by_live_idx[j];
+            for c in [b.card0[j] as usize, b.card1[j] as usize] {
+                scratch.lower_card[c] += x;
+                scratch.bucket_card[c] = 0.0;
             }
         }
     }
@@ -329,7 +486,7 @@ fn eval_river_terminal(
 /// parallel turn paths alike.
 #[allow(clippy::too_many_arguments)]
 fn traverse_river(
-    b: &RiverBranchSpec,
+    b: RiverHands,
     sub: &mut RiverSubtreeState,
     scratch: &mut RiverScratch,
     prm: IterParams,
@@ -357,7 +514,7 @@ fn traverse_river(
         return;
     }
 
-    let r = b.card0.len();
+    let r = b.len();
     let (na, node_player, kids) = {
         let node = &sub.nodes[r_node_id];
         let na = node.action_next.len();
@@ -438,10 +595,12 @@ fn with_scratch<T>(r: usize, f: impl FnOnce(&mut RiverScratch) -> T) -> T {
 }
 
 /// One river subtree valued against the average strategy: with `best`, `player` answers with its
-/// best response at its own nodes; otherwise both play the average.
+/// best response at its own nodes; otherwise both play the average. `of_hand` says whose strategy
+/// each hand plays when strategies are kept per group.
 #[allow(clippy::too_many_arguments)]
 fn walk_average_river(
-    b: &RiverBranchSpec,
+    b: RiverHands,
+    of_hand: Option<&[u32]>,
     sub: &RiverSubtreeState,
     scratch: &mut RiverScratch,
     money: Money,
@@ -450,7 +609,7 @@ fn walk_average_river(
     opp_reach: &[f32],
     best: bool,
 ) -> Vec<f32> {
-    let rb = b.card0.len();
+    let rb = b.len();
     let node = &sub.nodes[r_node_id];
     if node.is_terminal {
         let mut out = vec![0.0f32; rb];
@@ -472,7 +631,7 @@ fn walk_average_river(
     if best && node.player == player {
         let mut top = vec![f32::NEG_INFINITY; rb];
         for &child_id in &node.action_next {
-            let child = walk_average_river(b, sub, scratch, money, child_id, player, opp_reach, best);
+            let child = walk_average_river(b, of_hand, sub, scratch, money, child_id, player, opp_reach, best);
             for i in 0..rb {
                 if child[i] > top[i] {
                     top[i] = child[i];
@@ -481,12 +640,12 @@ fn walk_average_river(
         }
         return top;
     }
-    let avg = TurnSolverCore::avg_river_strategy_for_node(sub, r_node_id, rb);
+    let avg = TurnSolverCore::avg_river_strategy_for_node(sub, r_node_id, rb, of_hand);
     let mut sum = vec![0.0f32; rb];
     if node.player == player {
         for (a, &child_id) in node.action_next.iter().enumerate() {
             let base = a * rb;
-            let child = walk_average_river(b, sub, scratch, money, child_id, player, opp_reach, best);
+            let child = walk_average_river(b, of_hand, sub, scratch, money, child_id, player, opp_reach, best);
             for i in 0..rb {
                 sum[i] += avg[base + i] * child[i];
             }
@@ -498,7 +657,7 @@ fn walk_average_river(
             for j in 0..rb {
                 next_opp[j] = opp_reach[j] * avg[base + j];
             }
-            let child = walk_average_river(b, sub, scratch, money, child_id, player, &next_opp, best);
+            let child = walk_average_river(b, of_hand, sub, scratch, money, child_id, player, &next_opp, best);
             for i in 0..rb {
                 sum[i] += child[i];
             }
@@ -551,7 +710,17 @@ pub struct TurnSolverCore {
     /// True when the branches are exactly the 48 river cards (merged or not), so a turn fold's
     /// card removal has a closed form.
     full_river_cover: bool,
+    /// Set while `estimate_exploitability` runs: values are read per group, not per hand.
+    read_groups: bool,
         iteration: u32,
+}
+
+/// Why `solve_until` stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TurnStop {
+    Converged,
+    MaxPasses,
+    Cancelled,
 }
 
 /// Root summary of a turn solve: per-combo EVs (bb), range EVs (bb) and exploitability (bb).
@@ -620,7 +789,7 @@ impl TurnSolverCore {
                 let topology: Arc<[RiverNodeFlat]> = Arc::from(r_nodes.clone());
                 let subs = branches
                     .iter()
-                    .map(|b| RiverSubtreeState::new(*pot_r, *commit, Arc::clone(&topology), b.card0.len()))
+                    .map(|b| RiverSubtreeState::new(*pot_r, *commit, Arc::clone(&topology), b.solved_hands().len()))
                     .collect();
                 river_subtrees.push(subs);
             } else {
@@ -672,6 +841,7 @@ impl TurnSolverCore {
             #[cfg(feature = "parallel")]
             leaf_values: vec![Vec::new(); leaf_count],
             full_river_cover,
+            read_groups: false,
             iteration: 0,
         }
     }
@@ -786,7 +956,7 @@ impl TurnSolverCore {
         out_cfv: &mut [f32],
     ) {
         eval_river_terminal(
-            &self.branches[branch_idx],
+            self.branches[branch_idx].hands(),
             &mut self.scratch,
             self.pot_bb,
             self.rake_pct,
@@ -908,7 +1078,7 @@ impl TurnSolverCore {
 
             // Already worked out by `solve_leaves` for this pass.
             #[cfg(feature = "parallel")]
-            if has_subtrees && num_branches > 1 {
+            if num_branches > 1 {
                 out_cfv.copy_from_slice(&self.leaf_values[node_id]);
                 return;
             }
@@ -917,16 +1087,15 @@ impl TurnSolverCore {
             let mut opp_r = std::mem::take(&mut self.branch_opp_r);
             let mut cfv_r = std::mem::take(&mut self.branch_cfv_r);
             for b_idx in 0..num_branches {
-                let rb = self.branches[b_idx].card0.len();
-                let weight_scale = self.branches[b_idx].weight * inv_w;
-                for i in 0..rb {
-                    let t_idx = self.branches[b_idx].river_to_turn_idx[i];
-                    own_r[i] = own_reach[t_idx] as f32;
-                    opp_r[i] = opp_reach[t_idx] as f32;
-                }
+                let b = &self.branches[b_idx];
+                let weight_scale = b.weight * inv_w;
+                let hands = b.solved_hands();
+                let rb = hands.len();
+                b.gather(own_reach, &mut own_r);
+                b.gather(opp_reach, &mut opp_r);
                 if has_subtrees {
                     traverse_river(
-                        &self.branches[b_idx],
+                        hands,
                         &mut self.river_subtrees[node_id][b_idx],
                         &mut self.scratch,
                         prm,
@@ -937,8 +1106,12 @@ impl TurnSolverCore {
                         &mut cfv_r[..rb],
                     );
                 } else {
-                    self.eval_river_terminal_f32(
-                        b_idx,
+                    eval_river_terminal(
+                        hands,
+                        &mut self.scratch,
+                        self.pot_bb,
+                        self.rake_pct,
+                        self.rake_cap_bb,
                         self.pot_bb + commit * 2.0,
                         commit,
                         &showdown_dummy,
@@ -947,7 +1120,7 @@ impl TurnSolverCore {
                         &mut cfv_r[..rb],
                     );
                 }
-                scatter_branch_cfv(&self.branches[b_idx], &cfv_r[..rb], weight_scale, out_cfv);
+                self.branches[b_idx].scatter(&cfv_r[..rb], weight_scale, out_cfv);
             }
             self.branch_own_r = own_r;
             self.branch_opp_r = opp_r;
@@ -1023,7 +1196,7 @@ impl TurnSolverCore {
     ) {
         let node = &self.turn_nodes[node_id];
         if node.is_terminal {
-            if node.terminal_reason != 0 && !self.river_subtrees[node_id].is_empty() {
+            if node.terminal_reason != 0 {
                 out[node_id] = Some((own_reach.to_vec(), opp_reach.to_vec()));
             }
             return;
@@ -1055,38 +1228,60 @@ impl TurnSolverCore {
         let max_r = self.max_r;
         let r_turn = self.r_turn;
         let inv_w = 1.0 / self.total_river_weight;
+        let nodes = &self.turn_nodes;
         self.river_subtrees
             .par_iter_mut()
             .zip(self.leaf_pools.par_iter_mut())
             .zip(self.leaf_values.par_iter_mut())
             .zip(reaches.par_iter())
-            .for_each(|(((subs, pool), values), reach)| {
+            .enumerate()
+            .for_each(|(node_id, (((subs, pool), values), reach))| {
                 let Some((own_reach, opp_reach)) = reach else { return };
-                pool.resize(subs.len() * max_r, 0.0);
-                subs.par_iter_mut()
-                    .zip(pool.par_chunks_mut(max_r))
-                    .enumerate()
-                    .for_each(|(b_idx, (sub, out))| {
-                        with_scratch(max_r, |scratch| {
-                            let b = &branches[b_idx];
-                            let rb = b.card0.len();
-                            let mut own = std::mem::take(&mut scratch.own_r);
-                            let mut opp = std::mem::take(&mut scratch.opp_r);
-                            for i in 0..rb {
-                                let t_idx = b.river_to_turn_idx[i];
-                                own[i] = own_reach[t_idx] as f32;
-                                opp[i] = opp_reach[t_idx] as f32;
-                            }
-                            traverse_river(b, sub, scratch, prm, 0, 0, &own[..rb], &opp[..rb], &mut out[..rb]);
-                            scratch.own_r = own;
-                            scratch.opp_r = opp;
-                        });
+                let node = &nodes[node_id];
+                pool.resize(branches.len() * max_r, 0.0);
+                let run = |b: &RiverBranchSpec, sub: Option<&mut RiverSubtreeState>, out: &mut [f32]| {
+                    with_scratch(max_r, |scratch| {
+                        let hands = b.solved_hands();
+                        let rb = hands.len();
+                        let mut own = std::mem::take(&mut scratch.own_r);
+                        let mut opp = std::mem::take(&mut scratch.opp_r);
+                        b.gather(opp_reach, &mut opp);
+                        if let Some(sub) = sub {
+                            b.gather(own_reach, &mut own);
+                            traverse_river(hands, sub, scratch, prm, 0, 0, &own[..rb], &opp[..rb], &mut out[..rb]);
+                        } else {
+                            // Everything is in: only the river card is left to come.
+                            let showdown = RiverNodeFlat { invest0: 0.0, invest1: 0.0, ..node.clone() };
+                            eval_river_terminal(
+                                hands,
+                                scratch,
+                                prm.pot_bb,
+                                prm.rake_pct,
+                                prm.rake_cap_bb,
+                                prm.pot_bb + node.invest0 * 2.0,
+                                node.invest0,
+                                &showdown,
+                                prm.traverser,
+                                &opp[..rb],
+                                &mut out[..rb],
+                            );
+                        }
+                        scratch.own_r = own;
+                        scratch.opp_r = opp;
                     });
+                };
+                if subs.is_empty() {
+                    pool.par_chunks_mut(max_r).zip(branches).with_min_len(8).for_each(|(out, b)| run(b, None, out));
+                } else {
+                    subs.par_iter_mut()
+                        .zip(pool.par_chunks_mut(max_r))
+                        .zip(branches)
+                        .for_each(|((sub, out), b)| run(b, Some(sub), out));
+                }
                 values.clear();
                 values.resize(r_turn, 0.0);
-                for (b_idx, b) in branches.iter().enumerate() {
-                    let rb = b.card0.len();
-                    scatter_branch_cfv(b, &pool[b_idx * max_r..b_idx * max_r + rb], b.weight * inv_w, values);
+                for (b, out) in branches.iter().zip(pool.chunks(max_r)) {
+                    b.scatter(&out[..b.solved_hands().len()], b.weight * inv_w, values);
                 }
             });
     }
@@ -1152,6 +1347,45 @@ impl TurnSolverCore {
         }
     }
 
+    /// Solves until the exact loss is at most `target_bb` or `max_passes` are done. `on` hears of the
+    /// passes so far, with the loss in bb whenever it was checked, and says whether to go on.
+    pub fn solve_until(
+        &mut self,
+        target_bb: f64,
+        max_passes: u32,
+        mut on: impl FnMut(u32, Option<f64>) -> bool,
+    ) -> TurnStop {
+        let grouped = self.branches.iter().any(|b| b.groups.is_some());
+        let (mut goal, mut confirmed) = (target_bb, !grouped);
+        let mut check_at = 20.min(max_passes);
+        while self.iteration < max_passes {
+            self.step_iterations((check_at - self.iteration).min(5));
+            let mut loss = None;
+            if self.iteration >= check_at {
+                let mut found = self.estimate_exploitability();
+                let mut done = found <= goal;
+                if done && !confirmed {
+                    // The estimate cannot see what grouping costs: aim lower by that much, once.
+                    let exact = self.compute_best_response().2;
+                    done = exact <= target_bb;
+                    goal = (target_bb - (exact - found)).max(target_bb * 0.5);
+                    confirmed = true;
+                    found = exact;
+                }
+                check_at = next_check(self.iteration, found, goal).min(max_passes);
+                if done {
+                    on(self.iteration, Some(found));
+                    return TurnStop::Converged;
+                }
+                loss = Some(found);
+            }
+            if !on(self.iteration, loss) {
+                return TurnStop::Cancelled;
+            }
+        }
+        TurnStop::MaxPasses
+    }
+
     pub fn avg_turn_strategy_for_node(&self, node_id: usize) -> Vec<f64> {
         let node = &self.turn_nodes[node_id];
         if node.is_terminal {
@@ -1175,23 +1409,18 @@ impl TurnSolverCore {
         avg
     }
 
-    fn avg_river_strategy_for_node(sub: &RiverSubtreeState, r_node_id: usize, r_branch: usize) -> Vec<f32> {
-        let node = &sub.nodes[r_node_id];
-        if node.is_terminal {
-            return Vec::new();
-        }
-        let na = node.action_next.len();
+    fn avg_river_strategy_for_node(sub: &RiverSubtreeState, r_node_id: usize, hands: usize, of_hand: Option<&[u32]>) -> Vec<f32> {
+        let na = sub.nodes[r_node_id].action_next.len();
         let cum = &sub.cum_strat[r_node_id];
-        let mut avg = vec![0.0f32; na * r_branch];
+        let kept = cum.len() / na;
+        let mut avg = vec![0.0f32; na * hands];
         let uniform = 1.0f32 / (na as f32);
-        for i in 0..r_branch {
-            let mut sum = 0.0f32;
-            for a in 0..na { sum += cum[a * r_branch + i]; }
-            if sum < f32::MIN_POSITIVE {
-                for a in 0..na { avg[a * r_branch + i] = uniform; }
-            } else {
-                let inv = 1.0f32 / sum;
-                for a in 0..na { avg[a * r_branch + i] = cum[a * r_branch + i] * inv; }
+        for i in 0..hands {
+            let k = of_hand.map_or(i, |g| g[i] as usize);
+            let sum: f32 = (0..na).map(|a| cum[a * kept + k]).sum();
+            let inv = if sum < f32::MIN_POSITIVE { 0.0 } else { 1.0 / sum };
+            for a in 0..na {
+                avg[a * hands + i] = if inv == 0.0 { uniform } else { cum[a * kept + k] * inv };
             }
         }
         avg
@@ -1222,12 +1451,24 @@ impl TurnSolverCore {
         };
         let one = |b_idx: usize| -> Vec<f32> {
             let b = &self.branches[b_idx];
-            let rb = b.card0.len();
-            let opp_r: Vec<f32> = (0..rb).map(|i| opp_reach[b.river_to_turn_idx[i]] as f32).collect();
+            let (hands, of_hand) = if self.read_groups {
+                (b.solved_hands(), None)
+            } else {
+                (b.hands(), b.groups.as_ref().map(|g| g.of_hand.as_slice()))
+            };
+            let rb = hands.len();
+            let mut opp_r = vec![0.0f32; rb];
+            if self.read_groups {
+                b.gather(opp_reach, &mut opp_r);
+            } else {
+                for (o, t) in opp_r.iter_mut().zip(&b.river_to_turn_idx) {
+                    *o = opp_reach[*t] as f32;
+                }
+            }
             with_scratch(rb, |scratch| {
                 if has_subtrees {
                     let sub = &self.river_subtrees[node_id][b_idx];
-                    return walk_average_river(b, sub, scratch, money, 0, player, &opp_r, best);
+                    return walk_average_river(hands, of_hand, sub, scratch, money, 0, player, &opp_r, best);
                 }
                 let (pot_at_river, turn_commit, terminal) = if is_fold {
                     (money.pot_bb, 0.0, node)
@@ -1236,7 +1477,7 @@ impl TurnSolverCore {
                 };
                 let mut v = vec![0.0f32; rb];
                 eval_river_terminal(
-                    b,
+                    hands,
                     scratch,
                     money.pot_bb,
                     money.rake_pct,
@@ -1257,7 +1498,11 @@ impl TurnSolverCore {
         let values: Vec<Vec<f32>> = (0..self.branches.len()).map(one).collect();
         let inv_w = 1.0 / self.total_river_weight;
         for (b, v) in self.branches.iter().zip(&values) {
-            scatter_branch_cfv(b, v, b.weight * inv_w, out);
+            if self.read_groups {
+                b.scatter(v, b.weight * inv_w, out);
+            } else {
+                scatter_branch_cfv(b, v, b.weight * inv_w, out);
+            }
         }
     }
 
@@ -1301,6 +1546,15 @@ impl TurnSolverCore {
             }
             sum
         }
+    }
+
+    /// The third number of `compute_best_response` in a fraction of the time when the river hands
+    /// are grouped, blind to what grouping itself costs. For deciding when to stop; report the exact one.
+    pub fn estimate_exploitability(&mut self) -> f64 {
+        self.read_groups = true;
+        let expl = self.compute_best_response().2;
+        self.read_groups = false;
+        expl
     }
 
     /// Computes exact 2-street Turn->River best response values (OOP BR, IP BR, NashConv/2 in bb)
@@ -1581,6 +1835,14 @@ impl TurnSolverCore {
     }
 }
 
+/// After how many passes to check again how exact a solve is: exactness improves roughly with the
+/// square of the passes, so a check long before the target is due only costs time.
+fn next_check(passes: u32, exploitability: f64, target: f64) -> u32 {
+    let due = f64::from(passes) * (exploitability / target.max(1e-9)).max(1.0).powf(0.5);
+    // A little early, so that a guess that is off does not overshoot by much.
+    ((due * 0.97) as u32).clamp(passes + 5, passes * 2)
+}
+
 /// Builds a canonical single-street betting tree matching Riverline's `buildRiverTree` (0.5 bb snap).
 pub fn build_street_tree(
     pot_bb: f64,
@@ -1789,10 +2051,27 @@ pub fn build_canonical_river_branches(
     oop_prior: &[f64],
     ip_prior: &[f64],
 ) -> Vec<RiverBranchSpec> {
+    canonical_rivers(board, &every_river(&board), turn_card0, turn_card1, oop_prior, ip_prior).into_iter().map(|(_, b)| b).collect()
+}
+
+/// Every card that can still come, each as likely as the next.
+pub fn every_river(board: &[u8; 4]) -> Vec<(u8, f64)> {
+    (0..52u8).filter(|c| !board.contains(c)).map(|c| (c, 1.0)).collect()
+}
+
+/// The branches for `rivers` (card and weight), each with the river card it stands for.
+fn canonical_rivers(
+    board: [u8; 4],
+    rivers: &[(u8, f64)],
+    turn_card0: &[u8],
+    turn_card1: &[u8],
+    oop_prior: &[f64],
+    ip_prior: &[f64],
+) -> Vec<(u8, RiverBranchSpec)> {
     let r_turn = turn_card0.len();
-    let mut blocked = [false; 52];
-    for &b in &board {
-        blocked[b as usize] = true;
+    let mut weight_of = [0.0f64; 52];
+    for &(card, weight) in rivers {
+        weight_of[card as usize] = weight;
     }
 
     // Lookup table: (min_card, max_card) -> turn combo index
@@ -1840,11 +2119,12 @@ pub fn build_canonical_river_branches(
         }
     }
 
-    // 2. Partition the 48 unblocked river cards into exact G-orbits
+    // 2. Partition the river cards into exact G-orbits; twins must be equally likely
     let mut visited = [false; 52];
     let mut branches = Vec::with_capacity(48);
     for river_card in 0..52u8 {
-        if blocked[river_card as usize] || visited[river_card as usize] {
+        let weight = weight_of[river_card as usize];
+        if weight <= 0.0 || visited[river_card as usize] {
             continue;
         }
         visited[river_card as usize] = true;
@@ -1852,7 +2132,7 @@ pub fn build_canonical_river_branches(
         let mut iso_perms = Vec::new();
         for (perm, turn_perm) in &stabilizer {
             let twin = permute_card_suit(river_card, perm);
-            if !visited[twin as usize] {
+            if !visited[twin as usize] && weight_of[twin as usize] == weight {
                 visited[twin as usize] = true;
                 iso_perms.push(turn_perm.clone());
             }
@@ -1892,17 +2172,38 @@ pub fn build_canonical_river_branches(
             ends.push(end);
             cur = end;
         }
-        branches.push(RiverBranchSpec {
-            weight: 1.0,
+        branches.push((river_card, RiverBranchSpec {
+            weight,
             card0: b_c0,
             card1: b_c1,
             river_to_turn_idx: b_map,
             bucket_starts: starts,
             bucket_ends: ends,
             iso_perms,
-        });
+            groups: None,
+        }));
     }
     branches
+}
+
+/// `build_canonical_river_branches` with the river hands grouped (`RiverGroups`): far less to
+/// store and to work through, for answers that differ from the ungrouped ones only by blockers.
+pub fn build_grouped_river_branches(
+    board: [u8; 4],
+    rivers: &[(u8, f64)],
+    turn_card0: &[u8],
+    turn_card1: &[u8],
+    oop_prior: &[f64],
+    ip_prior: &[f64],
+) -> Vec<RiverBranchSpec> {
+    canonical_rivers(board, rivers, turn_card0, turn_card1, oop_prior, ip_prior)
+        .into_iter()
+        .map(|(river, mut b)| {
+            let five = [board[0], board[1], board[2], board[3], river];
+            b.groups = Some(RiverGroups::new(&five, &b.card0, &b.card1, &b.bucket_starts, &b.bucket_ends));
+            b
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1966,6 +2267,7 @@ mod iso_tests {
                 bucket_starts: starts,
                 bucket_ends: ends,
                 iso_perms: Vec::new(),
+                groups: None,
             });
         }
         branches
@@ -2111,6 +2413,63 @@ mod iso_tests {
     }
 
     /// A small turn spot with river subtrees: every third combo held by OOP, every fifth by IP.
+    /// With every hand equally likely, a group's value is exactly the average of its hands' values.
+    #[test]
+    fn grouped_river_values_are_the_average_of_their_hands() {
+        let all: Vec<(u8, u8)> = (0..52u8).flat_map(|a| (a + 1..52).map(move |b| (a, b))).collect();
+        // Rivers that leave three hearts, no flush, and a pair on the board.
+        for board in [[42u8, 30, 9, 20], [47, 28, 9, 22], [46, 45, 10, 20]] {
+            let live: Vec<_> = all.iter().filter(|(a, b)| !board.contains(a) && !board.contains(b)).collect();
+            let (c0, c1): (Vec<u8>, Vec<u8>) = live.iter().map(|(a, b)| (*a, *b)).unzip();
+            let even = vec![1.0; c0.len()];
+            for b in build_grouped_river_branches(board, &every_river(&board), &c0, &c1, &even, &even) {
+                let groups = b.groups.as_ref().unwrap();
+                assert!(groups.kind0.len() * 2 < b.card0.len());
+                let node = RiverNodeFlat { is_terminal: true, player: 0, terminal_reason: 1, invest0: 3.0, invest1: 3.0, action_next: vec![] };
+                let value = |hands: RiverHands| {
+                    let mut reach = vec![0.0f32; hands.len()];
+                    if hands.shares.is_some() { b.gather(&even, &mut reach) } else { reach.fill(1.0) }
+                    let mut out = vec![0.0f32; hands.len()];
+                    eval_river_terminal(hands, &mut RiverScratch::new(1326), 10.0, 0.0, 0.0, 10.0, 0.0, &node, 0, &reach, &mut out);
+                    out
+                };
+                let (by_hand, by_group) = (value(b.hands()), value(b.solved_hands()));
+                let mut mean = vec![(0.0f64, 0.0f64); by_group.len()];
+                for (g, v) in groups.of_hand.iter().zip(&by_hand) {
+                    let m = &mut mean[*g as usize];
+                    *m = (m.0 + f64::from(*v), m.1 + 1.0);
+                }
+                for (m, v) in mean.iter().zip(&by_group) {
+                    assert!((m.0 / m.1 - f64::from(*v)).abs() < 1e-2, "{} against {v}", m.0 / m.1);
+                }
+            }
+        }
+    }
+
+    /// What `solve_until` promises is measured hand by hand, so grouping cannot hide in it.
+    #[test]
+    fn a_grouped_solve_reaches_its_target_on_real_hands() {
+        // Two hearts on the turn, and ranges that go by ranks and by suited or not, as real ones do.
+        let board = [48u8, 38, 22, 9];
+        let (mut c0, mut c1, mut op, mut ip) = (vec![], vec![], vec![], vec![]);
+        for a in (0..52u8).filter(|c| !board.contains(c)) {
+            for b in (a + 1..52).filter(|c| !board.contains(c)) {
+                let suited = a % 4 == b % 4;
+                c0.push(a);
+                c1.push(b);
+                op.push(if suited || (a / 4 + b / 4) % 3 == 0 { 1.0 } else { 0.1 });
+                ip.push(if suited || (a / 4 + b / 4) % 4 == 1 { 1.0 } else { 0.2 });
+            }
+        }
+        let branches = build_grouped_river_branches(board, &every_river(&board), &c0, &c1, &op, &ip);
+        let mut core = small_core_on(branches, c0, c1, op, ip);
+        let target = core.pot_bb * 0.01;
+        let mut heard = 0;
+        assert_eq!(core.solve_until(target, 2000, |_, _| { heard += 1; true }), TurnStop::Converged);
+        assert!(heard > 0 && core.compute_best_response().2 <= target);
+        assert_eq!(core.solve_until(0.0, 5000, |_, _| false), TurnStop::Cancelled);
+    }
+
     fn small_spot() -> (Vec<u8>, Vec<u8>, Vec<f64>, Vec<f64>, [u8; 4]) {
         let board = [48u8, 37u8, 22u8, 9u8];
         let mut blocked = [false; 52];
@@ -2136,6 +2495,11 @@ mod iso_tests {
     }
 
     fn small_core(tc0: Vec<u8>, tc1: Vec<u8>, op: Vec<f64>, ip: Vec<f64>, board: [u8; 4]) -> TurnSolverCore {
+        let branches = build_canonical_river_branches(board, &tc0, &tc1, &op, &ip);
+        small_core_on(branches, tc0, tc1, op, ip)
+    }
+
+    fn small_core_on(branches: Vec<RiverBranchSpec>, tc0: Vec<u8>, tc1: Vec<u8>, op: Vec<f64>, ip: Vec<f64>) -> TurnSolverCore {
         let (pot, stack) = (10.0, 30.0);
         let nodes = build_street_tree(pot, stack, &[0.66], &[1.0], 1, true);
         let mut tmpl: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = vec![None; nodes.len()];
@@ -2145,7 +2509,6 @@ mod iso_tests {
                 tmpl[id] = Some((pot_r, node.invest0, build_street_tree(pot_r, stack - node.invest0, &[0.66], &[1.0], 1, true)));
             }
         }
-        let branches = build_canonical_river_branches(board, &tc0, &tc1, &op, &ip);
         TurnSolverCore::new(pot, 0.0, 0.0, 1.5, 0.0, 2.0, tc0, tc1, op, ip, nodes, branches, tmpl)
     }
 

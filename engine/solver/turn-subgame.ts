@@ -105,7 +105,11 @@ export interface TurnTreeInput {
   readonly oopPrior: Float64Array;
   readonly ipPrior: Float64Array;
   readonly turnNodes: readonly RiverTreeNode[];
+  /** Deck index of each board card. */
+  readonly board: readonly number[];
   readonly baseRivers: readonly {
+    /** Deck index of the river card. */
+    readonly card: number;
     readonly weight: number;
     readonly ctx: RiverComboContext;
     readonly riverToTurnIdx: Int32Array;
@@ -1265,7 +1269,8 @@ export function createTurnSolverSession(
       oopPrior,
       ipPrior,
       turnNodes,
-      baseRivers: riverBoardsBase.map((rb) => ({ weight: rb.weight, ctx: rb.ctx, riverToTurnIdx: rb.riverToTurnIdx })),
+      board: spec.turnBoard.map((c) => DECK_INDEX.get(c)!),
+      baseRivers: riverBoardsBase.map((rb) => ({ card: rb.rCode, weight: rb.weight, ctx: rb.ctx, riverToTurnIdx: rb.riverToTurnIdx })),
       branchesByLeaf: riverBranchesByLeaf,
     };
   }

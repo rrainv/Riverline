@@ -188,7 +188,25 @@ The big turn bet of bug 76 is confirmed: with A♠K♦ the other solver also alw
 | SB and BB, AQJ then 4 | 22.8 s | 10.1 s | 0.130 | 11 / 21% |
 | BTN and BB, K72 then 7, 40 bb | 16.9 s | 8.0 s | 0.114 | 6 / 17% |
 
-2% would take 6 to 12 s and give up 0.08 to 0.39%. This is not yet the goal of 2 to 4 s; that needs a different method (`docs/plans/2026-12-24-turns-preflop-multiway.md`).
+2% would take 6 to 12 s and give up 0.08 to 0.39%.
+
+**Hands that play the same river are solved once (2026-12-24, `AL-37`).** The turn solve waited for memory, not for the processor: 22 threads were only 1.5 times as fast as 4. Now, on each river, hands with the same ranks and strength share one strategy, apart from the suit that can still be a flush. About 1,080 hands become 160 to 340. Who blocks whom is averaged inside a group. Mirror-image river cards are also solved once in the app, and the solver guesses when it is worth measuring again. The loss it stops on, and shows, is still measured with every real hand.
+
+Measured by `bench_turn` on the owner's machine, stopping at 1% of the pot. Before is the previous solver on the same day, with its checks. "Gives up" and "mix" are against a solve to 0.2% that keeps every hand apart.
+
+| Turn | Before | Now | Now, 4 threads | Gives up | Mix |
+|---|---|---|---|---|---|
+| BTN and BB, 876 then T | 14.8 s | 2.4 s | 4.2 s | 0.089 | 8% |
+| BTN and BB, K94 then 7 | 17.1 s | 2.7 s | not run | 0.028 | 1% |
+| BTN and BB, A72 then 2 | 14.8 s | 2.8 s | not run | 0.168 | 6% |
+| BTN and BB, Q83 one suit then A | 11.2 s | 4.8 s | not run | 0.094 | 3% |
+| SB and BB, AQJ then 4 | 10.4 s | 2.7 s | 3.6 s | 0.204 | 14% |
+| BTN and BB, K94 two suits then 7 | not run | 4.2 s | not run | 0.028 | 1% |
+| The same with four times the flush draws | not run | 4.6 s | not run | 0.020 | 0% |
+| BTN and BB, T85 two and two then 3 | not run | 5.0 to 6.7 s | 8.9 s | 0.065 | 5% |
+| BTN and BB, K72 then 7, 40 bb | 7.9 s | 2.3 s | not run | 0.150 | 14% |
+
+What the grouping itself costs shows when it runs on to 400 passes: 0.00 to 0.08% of the pot on most turns, 0.23% with two suits on the turn and 0.43% with two and two. A solve asked for less than about 0.7% on those boards would run to its pass limit; the app asks for 1%. The times are the solver alone, not the button in the app window.
 
 ### Turn bet sizes on twelve spots (2026-12-23)
 

@@ -236,25 +236,23 @@ pub fn validate_turn(req: &NativeTurnSolveRequest) -> Result<(), String> {
     valid_prior(&req.oop_prior, n, "oop_prior")?;
     valid_prior(&req.ip_prior, n, "ip_prior")?;
     validate_nodes(&req.turn_nodes, "turn")?;
-    if req.branches.is_empty() {
-        return Err("turn solve needs at least one river branch".to_string());
-    }
-    let mut weight_sum = 0.0f64;
-    for (bi, b) in req.branches.iter().enumerate() {
-        finite_nonneg(b.weight, "branch weight")?;
-        weight_sum += b.weight;
-        valid_cards(&b.card0, &b.card1, &format!("branch {bi}"))?;
-        let rb = b.card0.len();
-        if b.river_to_turn_idx.len() != rb {
-            return Err(format!("branch {bi}: river_to_turn_idx has {} entries, expected {rb}", b.river_to_turn_idx.len()));
+    let mut dead = [false; NUM_CARDS as usize];
+    for &c in &req.board {
+        if c >= NUM_CARDS || std::mem::replace(&mut dead[c as usize], true) {
+            return Err("board contains an invalid or duplicate card".to_string());
         }
-        if let Some(bad) = b.river_to_turn_idx.iter().find(|&&t| t >= n) {
-            return Err(format!("branch {bi}: river_to_turn_idx entry {bad} is outside 0..{n}"));
-        }
-        valid_buckets(&b.bucket_starts, &b.bucket_ends, rb, &format!("branch {bi}"))?;
     }
-    if weight_sum <= 0.0 {
-        return Err("river branch weights sum to zero".to_string());
+    if req.turn_card0.iter().chain(&req.turn_card1).any(|c| dead[*c as usize]) {
+        return Err("a turn combo overlaps the board".to_string());
+    }
+    if req.rivers.is_empty() {
+        return Err("turn solve needs at least one river card".to_string());
+    }
+    for r in &req.rivers {
+        finite_pos(r.weight, "river weight")?;
+        if r.card >= NUM_CARDS || std::mem::replace(&mut dead[r.card as usize], true) {
+            return Err(format!("river card {} is invalid, repeated or on the board", r.card));
+        }
     }
     if req.river_templates.len() != req.turn_nodes.len() {
         return Err(format!(
@@ -504,14 +502,11 @@ pub fn fingerprint_turn(req: &NativeTurnSolveRequest) -> Vec<u8> {
     f.f64s(&req.oop_prior);
     f.f64s(&req.ip_prior);
     f.nodes(&req.turn_nodes);
-    f.u64(req.branches.len() as u64);
-    for b in &req.branches {
-        f.f64(b.weight);
-        f.bytes(&b.card0);
-        f.bytes(&b.card1);
-        f.usizes(&b.river_to_turn_idx);
-        f.usizes(&b.bucket_starts);
-        f.usizes(&b.bucket_ends);
+    f.bytes(&req.board);
+    f.u64(req.rivers.len() as u64);
+    for r in &req.rivers {
+        f.u64(u64::from(r.card));
+        f.f64(r.weight);
     }
     f.u64(req.river_templates.len() as u64);
     for t in &req.river_templates {
@@ -531,7 +526,7 @@ pub fn fingerprint_turn(req: &NativeTurnSolveRequest) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::solver_commands::{NativeRiverLockInput, NativeTurnBranchInput, NativeTurnRiverTemplateInput};
+    use crate::solver_commands::{NativeRiverLockInput, NativeTurnRiverInput, NativeTurnRiverTemplateInput};
 
     fn node(terminal: bool, player: u8, next: Vec<usize>) -> NativeRiverNodeInput {
         NativeRiverNodeInput {
@@ -584,14 +579,8 @@ mod tests {
             oop_prior: vec![0.5, 0.5],
             ip_prior: vec![0.5, 0.5],
             turn_nodes: tree(),
-            branches: vec![NativeTurnBranchInput {
-                weight: 1.0,
-                card0: vec![0, 2],
-                card1: vec![1, 3],
-                river_to_turn_idx: vec![0, 1],
-                bucket_starts: vec![0],
-                bucket_ends: vec![2],
-            }],
+            board: [20, 25, 30, 35],
+            rivers: vec![NativeTurnRiverInput { card: 40, weight: 1.0 }],
             river_templates: vec![None, None, None],
             max_iterations: 50,
             target_exploitability_pct: 0.5,
@@ -602,6 +591,20 @@ mod tests {
     fn valid_requests_pass() {
         assert!(validate_river(&river_req()).is_ok());
         assert!(validate_turn(&turn_req()).is_ok());
+    }
+
+    /// The shape `tauri-solver-client.ts` sends.
+    #[test]
+    fn reads_the_turn_request_the_app_sends() {
+        let request: NativeTurnSolveRequest = serde_json::from_str(
+            r#"{"potBb":10,"rakePct":0,"rakeCapBb":0,"alpha":1.5,"beta":0.5,"gamma":3,
+                "turnCard0":[0,2],"turnCard1":[1,3],"oopPrior":[0.5,0.5],"ipPrior":[0.5,0.5],
+                "turnNodes":[{"isTerminal":true,"player":0,"terminalReason":1,"invest0":0,"invest1":0,"actionNext":[]}],
+                "board":[20,25,30,35],"rivers":[{"card":40,"weight":1}],"riverTemplates":[null],
+                "maxIterations":500,"targetExploitabilityPct":1}"#,
+        )
+        .unwrap();
+        assert_eq!((request.board, request.rivers[0].card), ([20, 25, 30, 35], 40));
     }
 
     #[test]
@@ -683,10 +686,18 @@ mod tests {
     }
 
     #[test]
-    fn turn_rejects_bad_branch_and_template_count() {
+    fn turn_rejects_bad_boards_rivers_and_template_count() {
         let mut r = turn_req();
-        r.branches[0].river_to_turn_idx[1] = 9;
-        assert!(validate_turn(&r).unwrap_err().contains("outside"));
+        r.board[1] = r.board[0];
+        assert!(validate_turn(&r).unwrap_err().contains("board"));
+
+        let mut r = turn_req();
+        r.board[0] = r.turn_card0[0];
+        assert!(validate_turn(&r).unwrap_err().contains("overlaps"));
+
+        let mut r = turn_req();
+        r.rivers[0].card = r.board[0];
+        assert!(validate_turn(&r).unwrap_err().contains("river card"));
 
         let mut r = turn_req();
         r.river_templates.pop();
@@ -697,7 +708,7 @@ mod tests {
         assert!(validate_turn(&r).is_err());
 
         let mut r = turn_req();
-        r.branches.clear();
+        r.rivers.clear();
         assert!(validate_turn(&r).is_err());
     }
 
@@ -705,13 +716,13 @@ mod tests {
     fn turn_fingerprint_distinguishes_trees_the_old_hash_conflated() {
         let a = turn_req();
         let mut b = turn_req();
-        // Same node count, same priors, same branch weights: only a bet size differs.
+        // Same node count, same priors, same rivers: only a bet size differs.
         b.turn_nodes[1].invest0 = 3.3;
         assert_eq!(a.turn_nodes.len(), b.turn_nodes.len());
         assert_ne!(fingerprint_turn(&a), fingerprint_turn(&b));
 
         let mut c = turn_req();
-        c.branches[0].card0[0] = 4;
+        c.rivers[0].card = 41;
         assert_ne!(fingerprint_turn(&a), fingerprint_turn(&c));
 
         let mut d = turn_req();
