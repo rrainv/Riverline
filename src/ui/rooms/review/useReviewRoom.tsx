@@ -11,7 +11,7 @@ import { unwrap } from '../../../domain/review/reviewHelpers';
 import { type OpponentType } from '../../../domain/review/multiwayBaseline';
 import { ReviewMotionTracker, ReviewRoomProps } from './reviewRoomFormat';
 
-export function useReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAgain, onSolveSpot }: ReviewRoomProps) {
+export function useReviewRoom({ store, onOpenInEquity, onDrillDecision, onSolveSpot }: ReviewRoomProps) {
   const activeTab = store.activeSideTabSignal.value;
   const record = store.activeRecordSignal.value;
   const snap = store.replaySnapshotSignal.value;
@@ -120,7 +120,6 @@ export function useReviewRoom({ store, onOpenInEquity, onDrillDecision, onPlayAg
     store,
     onOpenInEquity,
     onDrillDecision,
-    onPlayAgain,
     onSolveSpot,
     activeTab,
     record,

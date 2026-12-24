@@ -13,6 +13,7 @@ import {
 } from '../../../domain/training/bossRushStore';
 import { langSignal } from '../../../domain/appearance';
 import { playTableSound } from '../../../domain/audio/tableAudio';
+import { biggestPotHand } from '../../../domain/training/duelReport';
 import { duelNote } from '../../../domain/training/teacherJudge';
 import type { DuelBotStyleId, HandCategory } from '../../../engine-api';
 import { formatNumber, loc, t, tNodes } from '../../../i18n';
@@ -62,7 +63,8 @@ interface DuelMotionTracker {
 
 interface HeadsUpDuelViewProps {
   readonly store: TrainingStore;
-  readonly onOpenReview?: () => void;
+  /** Opens Review, on one hand of the match when its id is given. */
+  readonly onOpenReview?: (handId?: string) => void;
 }
 
 export function formatDuelBubble(bubble: DuelActionBubble | null) {
@@ -525,6 +527,10 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
     live.pokerState.actingPlayerId === 'hero' &&
     legal !== null;
 
+  // Sizes answer "how much", so they wait until a bet or raise is picked.
+  const sizing =
+    isHeroTurn && selectedTicket !== null && ['bet', 'raise', 'all_in'].includes(selectedTicket);
+
   const tickets: OptionTicketItem[] = isHeroTurn && legal
     ? [
         ...(legal.fold.available
@@ -625,23 +631,6 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
 
   return (
     <div className={styles.column}>
-      {recentThreeLost && !live.finishedMatch && (
-        <TeacherStrip
-          mood="curious"
-          accent="coral"
-          eyebrow={loc('Tilt Guard', 'Контроль тильта', 'שומר טילט')}
-          message={loc(
-            '3 tough hands in a row. Take a breath or inspect one of the hands on the right before dealing the next.',
-            '3 тяжёлые раздачи подряд. Сделайте паузу или посмотрите раздачи справа перед следующей.',
-            '3 ידיים קשות ברצף. קח נשימה או בדוק יד קודמת מימין לפני היד הבאה.',
-          )}
-          action={{
-            label: loc('Got it', 'Понятно', 'הבנתי'),
-            onClick: () => setTiltDismissedAtHand(live.completedHands.length),
-          }}
-          compact
-        />
-      )}
       <div className={styles.duelTopRow}>
         <div className={styles.duelBadges}>
           {activeBossSpec && (
@@ -712,66 +701,6 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
         </div>
       </div>
 
-      {live.readTableOpen ? (
-        <div className={styles.readTableCard}>
-          <p className={styles.planTitle}>
-            {t('training.duel.readTableTitle', { hands: live.botStats.handsPlayed })}
-          </p>
-          <p className={styles.planBody}>
-            {t('training.duel.readTableSample', {
-              vpip: live.botStats.vpipHands,
-              pfr: live.botStats.pfrHands,
-              cbet: live.botStats.cbetHands,
-              cbetOpps: live.botStats.cbetOpps,
-              folds: live.botStats.foldToBetCount,
-              facing: live.botStats.facingBetCount,
-              hands: live.botStats.handsPlayed,
-            })}
-          </p>
-        </div>
-      ) : null}
-
-      <TeacherStrip
-        mood={
-          live.pokerState.terminal.isTerminal
-            ? heroPlayer.folded
-              ? 'stern'
-              : 'approving'
-            : live.botStyle === 'loose_aggressive'
-              ? 'curious'
-              : 'speaking'
-        }
-        accent={
-          live.pokerState.terminal.isTerminal
-            ? heroPlayer.folded
-              ? 'coral'
-              : 'emerald'
-            : 'brass'
-        }
-        eyebrow={loc('Duel Coach', 'Тренер · Дуэль', 'מאמן · דו-קרב')}
-        message={
-          live.finishedMatch
-            ? loc(
-                `Match complete (${signedNet} net across ${live.totalHands} hands). Inspect your key spots on the right or launch a rematch.`,
-                `Матч завершён (${signedNet} за ${live.totalHands} раздач). Разберите ключевые споты справа или начните реванш.`,
-                `המשחק הסתיים (${signedNet} נטו על פני ${live.totalHands} ידיים). בדוק את הידיים המרכזיות מימין או התחל משחק חדש.`,
-              )
-            : live.pokerState.terminal.isTerminal
-            ? (teacherNote ??
-              loc(
-                `Hand ${live.handNumber} done.`,
-                `Раздача ${live.handNumber} сыграна.`,
-                `יד ${live.handNumber} הסתיימה.`,
-              ))
-            : live.botStyle === 'loose_aggressive'
-              ? loc('Astra is pressing this match.', 'В этом матче Астра давит.', 'אסטרה לוחצת במשחק הזה.')
-              : live.botStyle === 'tight_aggressive'
-                ? loc('Astra is playing tight.', 'Астра играет тайтово.', 'אסטרה משחקת הדוק.')
-                : loc('Astra is playing its balanced style.', 'Астра играет сбалансированно.', 'אסטרה משחקת בסגנון מאוזן.')
-        }
-        compact
-      />
-
       <div className={styles.mainGrid}>
         <div className={styles.column}>
           <FeltTable
@@ -809,8 +738,8 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                     if (!isHeroTurn) return;
                     store.selectDuelTicket(id as 'fold' | 'check' | 'call' | 'bet' | 'raise');
                   }}
-                  ladderLabel={isHeroTurn && sizes.length > 0 ? t('training.duel.ladderLabel') : undefined}
-                  sizes={isHeroTurn ? sizes : []}
+                  ladderLabel={t('training.duel.ladderLabel')}
+                  sizes={sizing ? sizes : []}
                   selectedSizeId={isHeroTurn ? (selectedSizeId ?? undefined) : undefined}
                   onSelectSize={(sizeId) => {
                     if (!isHeroTurn) return;
@@ -849,7 +778,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                   confirmDisabled={!isHeroTurn || !selectedTicket}
                 />
 
-                {isHeroTurn && activePreset ? (
+                {sizing && activePreset ? (
                   <p className={styles.duelPriceLine}>
                     {tNodes('training.duel.selectedPriceLine', {
                       call: <PokerNotation>{activePreset.costLineValues.callBb}</PokerNotation>,
@@ -913,9 +842,8 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                             <Button
                               variant="primary"
                               onClick={() => {
-                                void store.saveDuelHandsToReview().then(() => {
-                                  onOpenReview();
-                                });
+                                const { handId } = biggestPotHand(live.completedHands) ?? biggest;
+                                void store.saveDuelHandsToReview().then(() => onOpenReview(handId));
                               }}
                             >
                               {loc('Review biggest pot', 'Разобрать самый большой банк', 'סקור את הקופה הגדולה')}
@@ -1063,7 +991,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                       : t('training.duel.saveToReview')}
                   </Button>
                   {onOpenReview ? (
-                    <Button variant="secondary" onClick={onOpenReview}>
+                    <Button variant="secondary" onClick={() => onOpenReview()}>
                       {t('training.duel.openInReview')}
                     </Button>
                   ) : null}
@@ -1158,6 +1086,81 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
         </div>
 
         <div className={styles.column}>
+          {recentThreeLost && !live.finishedMatch && (
+            <TeacherStrip
+              mood="curious"
+              accent="coral"
+              eyebrow={loc('Tilt Guard', 'Контроль тильта', 'שומר טילט')}
+              message={loc(
+                '3 tough hands in a row. Take a breath or inspect one of the hands below before dealing the next.',
+                '3 тяжёлые раздачи подряд. Сделайте паузу или посмотрите раздачи ниже перед следующей.',
+                '3 ידיים קשות ברצף. קח נשימה או בדוק יד קודמת למטה לפני היד הבאה.',
+              )}
+              action={{
+                label: loc('Got it', 'Понятно', 'הבנתי'),
+                onClick: () => setTiltDismissedAtHand(live.completedHands.length),
+              }}
+              compact
+            />
+          )}
+          <TeacherStrip
+            mood={
+              live.pokerState.terminal.isTerminal
+                ? heroPlayer.folded
+                  ? 'stern'
+                  : 'approving'
+                : live.botStyle === 'loose_aggressive'
+                  ? 'curious'
+                  : 'speaking'
+            }
+            accent={
+              live.pokerState.terminal.isTerminal
+                ? heroPlayer.folded
+                  ? 'coral'
+                  : 'emerald'
+                : 'brass'
+            }
+            eyebrow={loc('Duel Coach', 'Тренер · Дуэль', 'מאמן · דו-קרב')}
+            message={
+              live.finishedMatch
+                ? loc(
+                    `Match complete (${signedNet} net across ${live.totalHands} hands). Inspect your key spots or launch a rematch.`,
+                    `Матч завершён (${signedNet} за ${live.totalHands} раздач). Разберите ключевые споты или начните реванш.`,
+                    `המשחק הסתיים (${signedNet} נטו על פני ${live.totalHands} ידיים). בדוק את הידיים המרכזיות או התחל משחק חדש.`,
+                  )
+                : live.pokerState.terminal.isTerminal
+                ? (teacherNote ??
+                  loc(
+                    `Hand ${live.handNumber} done.`,
+                    `Раздача ${live.handNumber} сыграна.`,
+                    `יד ${live.handNumber} הסתיימה.`,
+                  ))
+                : live.botStyle === 'loose_aggressive'
+                  ? loc('Astra is pressing this match.', 'В этом матче Астра давит.', 'אסטרה לוחצת במשחק הזה.')
+                  : live.botStyle === 'tight_aggressive'
+                    ? loc('Astra is playing tight.', 'Астра играет тайтово.', 'אסטרה משחקת הדוק.')
+                    : loc('Astra is playing its balanced style.', 'Астра играет сбалансированно.', 'אסטרה משחקת בסגנון מאוזן.')
+            }
+            compact
+          />
+          {live.readTableOpen ? (
+            <div className={styles.readTableCard}>
+              <p className={styles.planTitle}>
+                {t('training.duel.readTableTitle', { hands: live.botStats.handsPlayed })}
+              </p>
+              <p className={styles.planBody}>
+                {t('training.duel.readTableSample', {
+                  vpip: live.botStats.vpipHands,
+                  pfr: live.botStats.pfrHands,
+                  cbet: live.botStats.cbetHands,
+                  cbetOpps: live.botStats.cbetOpps,
+                  folds: live.botStats.foldToBetCount,
+                  facing: live.botStats.facingBetCount,
+                  hands: live.botStats.handsPlayed,
+                })}
+              </p>
+            </div>
+          ) : null}
           <Panel title={t('training.duel.historyHeading')}>
             {historyGroups.length > 0 ? (
               <HistoryRail

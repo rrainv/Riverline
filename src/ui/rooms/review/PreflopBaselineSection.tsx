@@ -47,13 +47,13 @@ const SPOT_KEY: Readonly<Record<string, MessageKey>> = {
   preflop_facing_3bet: 'review.baseline.spot.facing_3bet',
   preflop_facing_4bet: 'review.baseline.spot.facing_4bet',
   preflop_facing_limp: 'review.baseline.spot.facing_limp',
-  preflop_bb_option: 'review.baseline.spot.bb_option',
 };
 
 const UNSUPPORTED_KEY: Readonly<Record<string, MessageKey>> = {
   cold_three_bet: 'review.baseline.unsupported.cold_three_bet',
   cold_four_bet: 'review.baseline.unsupported.cold_four_bet',
   five_bet_or_more: 'review.baseline.unsupported.five_bet_or_more',
+  big_blind_option: 'review.baseline.unsupported.big_blind_option',
   facing_all_in: 'review.baseline.unsupported.facing_all_in',
   bad_input: 'review.baseline.unsupported.bad_input',
 };

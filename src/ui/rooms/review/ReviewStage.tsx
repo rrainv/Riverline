@@ -1,3 +1,4 @@
+import { drillTargetForDecision, sandboxSpotForDecision } from '../../../domain/review/practiceSpot';
 import { navigateTo } from '../../../domain/shellState';
 import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
@@ -21,7 +22,7 @@ import { type ReviewedHand } from './reviewedHand';
 
 /** The table, replay controls and the street timeline. */
 export function ReviewStage({ model }: { model: ReviewedHand }) {
-  const { store, onOpenInEquity, onDrillDecision, onPlayAgain, record, snap, frameIndex, frameMeta, pokerState, currentDecision, selectedDecisionIdx, evalData, allowCardMotion, shortcuts, unit, historyExpanded, setHistoryExpanded, equityOverlayOpen, setEquityOverlayOpen, retryEnabled, setRetryEnabled, opponentEye, setOpponentEye, historyGroups, activeMotion, feltSeats, feltBoard, showdownResultText, currentStreetSummary, currentPotText, verdictGated, streetTimelineNodes, maxTimelinePotMilliBb, inflectionStreet, canSolveCurrentStreet, handleSolveCurrentStreet } = model;
+  const { store, onOpenInEquity, onDrillDecision, decisionState, record, snap, frameIndex, frameMeta, pokerState, currentDecision, selectedDecisionIdx, evalData, allowCardMotion, shortcuts, unit, historyExpanded, setHistoryExpanded, equityOverlayOpen, setEquityOverlayOpen, retryEnabled, setRetryEnabled, opponentEye, setOpponentEye, historyGroups, activeMotion, feltSeats, feltBoard, showdownResultText, currentStreetSummary, currentPotText, verdictGated, streetTimelineNodes, maxTimelinePotMilliBb, inflectionStreet, canSolveCurrentStreet, handleSolveCurrentStreet } = model;
   return (
     <>
         <div className={styles.stageCol}>
@@ -324,25 +325,46 @@ export function ReviewStage({ model }: { model: ReviewedHand }) {
                 Boolean(onOpenInEquity) &&
                 heroCardsPair !== null &&
                 [0, 3, 4, 5].includes(decisionBoard.length);
-              const canDrillDecision = Boolean(onDrillDecision) && heroCardsPair !== null;
-              if (!canOpenDecisionInEquity && !canDrillDecision && !heroCardsPair) return null;
+              const drillTarget =
+                onDrillDecision && currentDecision
+                  ? drillTargetForDecision(record.payload, currentDecision)
+                  : null;
+              if (!canOpenDecisionInEquity && !drillTarget && !decisionState) return null;
+
+              // The first button practises this very decision: a drill of it, or the spot itself.
+              const playSpotButton = currentDecision && decisionState && heroCardsPair && (
+                <Button
+                  variant={drillTarget ? 'secondary' : 'primary'}
+                  onClick={() => {
+                    const spot = sandboxSpotForDecision(record.payload, currentDecision, decisionState);
+                    void import('../../../domain/training').then((m) => {
+                      m.queueSandboxSpot(spot);
+                      m.getSharedTrainingStore().setActiveView('sandbox');
+                      navigateTo('training');
+                    });
+                  }}
+                >
+                  {t('training.sandbox.openFromBridge')}
+                </Button>
+              );
 
               return (
                 <div className={styles.decisionActions}>
-                  {canDrillDecision && heroCardsPair && (
+                  {drillTarget && currentDecision && heroCardsPair ? (
                     <Button
                       variant="primary"
                       onClick={() => {
                         onDrillDecision?.({
-                          position:
-                            currentDecision?.actionMeta.positionLabel ??
-                            record.payload.heroPositionLabel,
+                          position: currentDecision.actionMeta.positionLabel,
                           heroCards: heroCardsPair,
+                          target: drillTarget,
                         });
                       }}
                     >
                       {t('review.actions.drillThis')}
                     </Button>
+                  ) : (
+                    playSpotButton
                   )}
                   {canOpenDecisionInEquity && heroCardsPair && (
                     <Button
@@ -398,43 +420,7 @@ export function ReviewStage({ model }: { model: ReviewedHand }) {
                       {t('review.actions.openInEquity')}
                     </Button>
                   )}
-                  {heroCardsPair && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        const potBb = currentDecision
-                          ? Math.max(1, currentDecision.potBeforeDecisionMilliBb / 1000)
-                          : 7.5;
-                        const heroAtState = pokerState.players.find(
-                          (p) => p.playerId === record.payload.heroPlayerId,
-                        );
-                        const stackBb = heroAtState
-                          ? Math.max(4, heroAtState.currentStackMilliBb / 1000)
-                          : record.payload.startingStackBb;
-                        const posLabel =
-                          currentDecision?.actionMeta.positionLabel ??
-                          record.payload.heroPositionLabel;
-                        void import('../../../domain/training').then((m) => {
-                          m.queueSandboxSpot({
-                            heroCards: heroCardsPair,
-                            board: [...decisionBoard],
-                            potBb,
-                            stackBb,
-                            position: posLabel,
-                          });
-                          m.getSharedTrainingStore().setActiveView('sandbox');
-                          navigateTo('training');
-                        });
-                      }}
-                    >
-                      {t('training.sandbox.openFromBridge')}
-                    </Button>
-                  )}
-                  {onPlayAgain && (
-                    <Button variant="secondary" onClick={() => onPlayAgain()}>
-                      {t('review.actions.playAgainBtn')}
-                    </Button>
-                  )}
+                  {drillTarget && playSpotButton}
                 </div>
               );
             })()}

@@ -415,6 +415,16 @@ describe('NightsRoom (/nights)', () => {
     expect(writeText.mock.calls[0]?.[0]).toContain('Sunday Receipt ·');
     expect(writeText.mock.calls[0]?.[0]).toContain('Player 2 → Player 1');
     expect(host.textContent).toContain('Copied');
+
+    // A settled night is when people ask for the receipt: every way out stays open.
+    expect(await store.settleActiveNight()).toBe(true);
+    await flush();
+    for (const name of ['Copy receipt', 'Copied', 'Download .txt', 'PNG']) {
+      const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes(name));
+      if (button) expect(button.disabled, name).toBe(false);
+    }
+    expect(host.textContent).toContain('Download .txt');
+    expect(host.textContent).toContain('PNG');
     store.dispose();
   });
 
@@ -574,6 +584,40 @@ describe('NightsRoom (/nights)', () => {
     await flush();
     expect(document.body.textContent).toContain('Randomize hero cards');
     expect(document.body.textContent).toContain('Randomize hero position');
+    store.dispose();
+  });
+
+  it('puts the keyboard on the cash-out amount, and takes a one-press buy-in back', async () => {
+    const store = createNightsStore({ repository: createStudyRepository(createMemoryStudyBackend()) });
+    await store.createNight({
+      title: 'Friday',
+      unitPreset: 'chips',
+      players: [
+        { displayName: 'Eli', initialBuyInInput: '200' },
+        { displayName: 'Dan', initialBuyInInput: '200' },
+      ],
+    });
+    render(<NightsRoom store={store} onRecordFullHand={vi.fn()} onOpenHandInReview={vi.fn()} />, host);
+    const press = async (name: string, index = 0) => {
+      Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.trim() === name)[index]!.click();
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    };
+
+    for (const player of [0, 1, 1]) {
+      await press('Cash out', player);
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Cash-out amount');
+      (document.activeElement as HTMLElement).blur();
+    }
+
+    await press('+Buy-in');
+    const totalIn = () => store.activeAccountingSignal.value!.totalInMinor;
+    expect(totalIn()).toBeGreaterThan(400);
+    expect(document.body.textContent).toContain('Eli:');
+    await press('Undo');
+    expect(totalIn()).toBe(400);
+    expect(store.toastMessageSignal.value).toBeNull();
+    expect(store.undoableEntryIdSignal.value).toBeNull();
     store.dispose();
   });
 });

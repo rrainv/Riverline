@@ -60,7 +60,6 @@ import {
   STRATEGY_STACK_DEPTHS,
   type StrategyFamilyId,
   type StrategyStackDepthBb,
-  type TrainingDrillTarget,
   type ParsedSpotIntent,
 } from './engine-api';
 import { CATALOGUES, formatNumber, loc, t } from './i18n';
@@ -138,6 +137,8 @@ export function App() {
         if (
           e.defaultPrevented ||
           activeRouteSignal.value === 'training' ||
+          // Digits typed next to an amount are money, not a room.
+          (e.target instanceof Element && e.target.closest('[data-amount-entry]')) ||
           document.querySelector('[role="dialog"]')
         ) {
           return;
@@ -1213,11 +1214,7 @@ export function App() {
             navigateTo('strategy', { preserveReturn: true });
             void loadStrategyStore().then((st) => st.hydrate().then(() => st.setActiveView('postflopLab')));
           }}
-          onPlayAgain={() => {
-            navigateTo('training');
-            void loadTrainingStore().then((tr) => tr.hydrate().then(() => tr.setActiveView('duel')));
-          }}
-          onDrillDecision={({ position, heroCards }) => {
+          onDrillDecision={({ position, heroCards, target }) => {
             const rec = reviewStore.activeRecordSignal.value;
             const tableSize = rec.payload.seatCount === 8 ? 8 : 6;
             const closestStack = (STRATEGY_STACK_DEPTHS as readonly StrategyStackDepthBb[]).reduce<StrategyStackDepthBb>(
@@ -1245,23 +1242,6 @@ export function App() {
                   f.hands.some((h) => h.handClass === handClass),
                 )?.id ?? null)
               : null;
-            const preflopRaisesBeforeHero = (() => {
-              let raises = 0;
-              for (const act of rec.payload.recordedActions) {
-                if (act.street !== 'preflop') break;
-                if (act.isHero) break;
-                if (act.type === 'raise' || act.type === 'bet' || act.type === 'all_in') {
-                  raises += 1;
-                }
-              }
-              return raises;
-            })();
-            const target: TrainingDrillTarget =
-              preflopRaisesBeforeHero === 0
-                ? 'preflop_rfi'
-                : preflopRaisesBeforeHero === 1
-                  ? 'preflop_facing_open'
-                  : 'preflop_facing_3bet';
             navigateTo('training');
             void loadTrainingStore().then((tr) =>
               tr
@@ -1340,11 +1320,13 @@ export function App() {
       ) : route === 'training' && trainingStore ? (
         <TrainingRoom
           store={trainingStore}
-          onOpenReview={() => {
+          onOpenReview={(handId) => {
             navigateTo('review');
-            void loadReviewStore().then((rev) => {
+            void loadReviewStore().then(async (rev) => {
               rev.setActiveSideTab('saved');
-              return rev.refreshSavedLibrary();
+              const hands = await rev.refreshSavedLibrary();
+              const hand = handId && hands.find((h) => !h.archived && h.payload.handId === handId);
+              if (hand) rev.openSavedHand(hand);
             });
           }}
           onOpenPlan={() => {

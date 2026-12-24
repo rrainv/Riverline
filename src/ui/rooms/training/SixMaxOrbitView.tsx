@@ -534,7 +534,7 @@ export function SixMaxOrbitView({ store, onOpenReview }: SixMaxOrbitViewProps) {
                       : t('training.duel.saveToReview')}
                   </Button>
                   {live.savedToReviewCount !== null && onOpenReview ? (
-                    <Button variant="secondary" onClick={onOpenReview}>
+                    <Button variant="secondary" onClick={() => onOpenReview()}>
                       {t('training.duel.openInReview')}
                     </Button>
                   ) : null}

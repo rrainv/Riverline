@@ -735,7 +735,6 @@ export interface MessageCatalogue {
   'review.baseline.spot.facing_3bet': string;
   'review.baseline.spot.facing_4bet': string;
   'review.baseline.spot.facing_limp': string;
-  'review.baseline.spot.bb_option': string;
   'review.baseline.action.raise': string;
   'review.baseline.action.call': string;
   'review.baseline.action.fold': string;
@@ -783,6 +782,7 @@ export interface MessageCatalogue {
   'review.baseline.derivation.push_fold': string;
   'review.baseline.unsupported.cold_three_bet': string;
   'review.baseline.unsupported.cold_four_bet': string;
+  'review.baseline.unsupported.big_blind_option': string;
   'review.baseline.unsupported.facing_all_in': string;
   'review.baseline.unsupported.five_bet_or_more': string;
   'review.baseline.unsupported.bad_input': string;
@@ -877,6 +877,7 @@ export interface MessageCatalogue {
   'savedLibrary.seatAll': string;
   'savedLibrary.searchPlaceholder': string;
   'savedLibrary.searchAria': string;
+  'savedLibrary.headsUp': string;
   'savedLibrary.empty': string;
   'savedLibrary.openReview': string;
   'savedLibrary.openRecorder': string;
@@ -1566,7 +1567,6 @@ export interface MessageCatalogue {
   'review.notes.handSummaryAria': string;
   'review.actions.openInEquity': string;
   'review.actions.drillThis': string;
-  'review.actions.playAgainBtn': string;
   'recorder.rules.syncGameRulesBtn': string;
   'review.whatIf.toggle': string;
   'review.whatIf.heading': string;
@@ -1922,6 +1922,7 @@ export interface MessageCatalogue {
   'nights.receipt.copied': string;
   'nights.receipt.downloadBtn': string;
   'nights.pack.importBtn': string;
+  'nights.ledger.buyInAdded': string;
   'nights.pack.importedToast': string;
   'nights.pack.importError': string;
   'nights.receipt.anonPlayer': string;

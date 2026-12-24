@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'preact/hooks';
 import { minorToMajorNumber, type HomeGameTransactionType } from '../../../engine-api';
 import { t, tNodes } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
@@ -13,6 +14,8 @@ import styles from './NightsRoom.module.css';
 interface NightsPlayerSheetContentProps {
   readonly store: NightsStore;
   readonly fallbackPlayerId?: string;
+  /** Goes up each time Rebuy or Cash out is pressed: the keyboard moves to that amount. */
+  readonly focusRequest?: number;
   readonly onDone?: () => void;
 }
 
@@ -26,11 +29,24 @@ function entryTypeLabel(type: HomeGameTransactionType): string {
 export function NightsPlayerSheetContent({
   store,
   fallbackPlayerId,
+  focusRequest = 0,
   onDone,
 }: NightsPlayerSheetContentProps) {
   const night = store.activeNightSignal.value;
   const acc = store.activeAccountingSignal.value;
   const selectedId = store.selectedPlayerIdSignal.value ?? fallbackPlayerId ?? null;
+  const rebuyRef = useRef<HTMLDivElement | null>(null);
+  const cashOutRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    if (store.sheetFocusSignal.value === 'cash') {
+      cashOutRef.current?.querySelector('input')?.focus();
+    } else {
+      // The rebuy is stepped, not typed: start on its last button, plus.
+      rebuyRef.current?.querySelector<HTMLButtonElement>('[role="group"] button:last-of-type')?.focus();
+    }
+  }, [focusRequest, store]);
 
   if (!night || !acc || !selectedId) {
     return <p className={styles.mutedNote}>{t('nights.sheet.selectPrompt')}</p>;
@@ -72,7 +88,7 @@ export function NightsPlayerSheetContent({
   const remainingMinor = Math.max(0, store.remainingOnTableMinorSignal.value ?? 0);
 
   return (
-    <div className={styles.sheetSection}>
+    <div className={styles.sheetSection} data-amount-entry>
       <div className={styles.sheetHeaderRow}>
         <div className={styles.sheetIdentity}>
           <span className={styles.playerDisc} aria-hidden="true">
@@ -152,7 +168,7 @@ export function NightsPlayerSheetContent({
         </div>
       </div>
 
-      <div className={styles.controlStack}>
+      <div ref={rebuyRef} className={styles.controlStack}>
         <h3
           className={cx(
             styles.sectionHeading,
@@ -201,7 +217,7 @@ export function NightsPlayerSheetContent({
         </div>
       </div>
 
-      <div className={styles.controlStack}>
+      <div ref={cashOutRef} className={styles.controlStack}>
         <h3
           className={cx(
             styles.sectionHeading,

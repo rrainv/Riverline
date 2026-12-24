@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import { isTauriDesktop } from '../desktop/desktopBridge';
 import { ensureFlopModelLoaded } from '../desktop/flopModel';
 import { classifyComboAgainstBoard } from '../equity/rangeBreakdown';
@@ -174,6 +174,51 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   let activeSolveSeq = 0;
   let shownSolveId: number | undefined;
 
+  /** Everything that defines the spot. An answer belongs to one value of this. */
+  const spotKeySignal = computed(() =>
+    JSON.stringify([
+      streetSignal.value,
+      boardSignal.value,
+      [...deadCardsSignal.value].sort(),
+      oopRangeTextSignal.value.trim(),
+      ipRangeTextSignal.value.trim(),
+      potBbSignal.value,
+      effectiveStackBbSignal.value,
+      rakePctSignal.value,
+      rakeCapBbSignal.value,
+      betMenuPresetSignal.value,
+      streetSignal.value === 'turn' ? turnAccuracySignal.value : null,
+    ]),
+  );
+
+  /** Forgets the last answer and stops one on its way. Locks go too: they name decisions of its tree. */
+  function dropAnswer() {
+    activeSolveSeq += 1;
+    if (statusSignal.peek() === 'running') client.cancel();
+    batch(() => {
+      statusSignal.value = 'idle';
+      errorMessageSignal.value = null;
+      progressSignal.value = null;
+      evSummarySignal.value = null;
+      nodePathSignal.value = [{ nodeId: 0, label: 'Root (OOP)' }];
+      activeInspectionSignal.value = null;
+      selectedHandClassSignal.value = null;
+      nodeLocksSignal.value = [];
+      exploitPresetSignal.value = 'gto';
+      matrixViewModeSignal.value = 'mix';
+      lockBucketScopeSignal.value = 'all';
+      baselineGtoEvSignal.value = null;
+      baselineGtoInspectionsSignal.value = {};
+    });
+  }
+
+  let shownSpotKey = spotKeySignal.peek();
+  effect(() => {
+    if (spotKeySignal.value === shownSpotKey) return;
+    shownSpotKey = spotKeySignal.value;
+    dropAnswer();
+  });
+
   type RangeHitSummary = {
     readonly oop: { readonly twoPairPlusPct: number; readonly onePairPct: number; readonly drawsPct: number };
     readonly ip: { readonly twoPairPlusPct: number; readonly onePairPct: number; readonly drawsPct: number };
@@ -211,20 +256,21 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
 
   function loadExternalSpot(input: ExternalSolverSpotInput) {
     const cleanBoard = input.board.slice(0, 5);
-    streetSignal.value =
-      cleanBoard.length === 3 ? 'flop' : cleanBoard.length === 4 ? 'turn' : 'river';
-    boardSignal.value = cleanBoard;
-    deadCardsSignal.value = (input.deadCards ?? []).filter((c) => !cleanBoard.includes(c));
-    oopRangeTextSignal.value = input.oopRangeText;
-    ipRangeTextSignal.value = input.ipRangeText;
-    potBbSignal.value = Math.max(1, Math.round(input.potBb * 2) / 2);
-    effectiveStackBbSignal.value = Math.max(1, Math.round(input.effectiveStackBb * 2) / 2);
-    pendingConfirmationSignal.value = {
-      sourceRoomLabel: input.sourceRoomLabel,
-      summaryLine: input.summaryLine,
-    };
-    statusSignal.value = 'idle';
-    errorMessageSignal.value = null;
+    batch(() => {
+      streetSignal.value =
+        cleanBoard.length === 3 ? 'flop' : cleanBoard.length === 4 ? 'turn' : 'river';
+      boardSignal.value = cleanBoard;
+      deadCardsSignal.value = (input.deadCards ?? []).filter((c) => !cleanBoard.includes(c));
+      oopRangeTextSignal.value = input.oopRangeText;
+      ipRangeTextSignal.value = input.ipRangeText;
+      potBbSignal.value = Math.max(1, Math.round(input.potBb * 2) / 2);
+      effectiveStackBbSignal.value = Math.max(1, Math.round(input.effectiveStackBb * 2) / 2);
+      pendingConfirmationSignal.value = {
+        sourceRoomLabel: input.sourceRoomLabel,
+        summaryLine: input.summaryLine,
+      };
+    });
+    dropAnswer();
   }
 
   function dismissConfirmation() {
@@ -547,7 +593,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
 
   /** A decision of the spot on screen. When its solve is gone the spot is solved again, from the top. */
   async function inspectShown(nodeId: number) {
+    const seq = activeSolveSeq;
     const found = holdsShownSolve() ? await client.inspectNode(nodeId) : null;
+    if (seq !== activeSolveSeq) return null;
     if (found && holdsShownSolve()) return found;
     await confirmAndSolve();
     return null;
@@ -589,7 +637,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       await confirmAndSolve();
       return;
     }
+    const seq = activeSolveSeq;
     const conditioned = await client.getConditionedRiverSpot(currentNodeId, riverCard);
+    if (seq !== activeSolveSeq) return;
     if (conditioned) {
       potBbSignal.value = conditioned.potBb;
       effectiveStackBbSignal.value = conditioned.effectiveStackBb;

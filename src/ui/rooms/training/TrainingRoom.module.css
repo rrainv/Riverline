@@ -384,18 +384,6 @@
   gap: var(--sp-2);
 }
 
-.drillSessionBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-s);
-  background: var(--well);
-  border: 1px solid var(--line);
-}
-
 .reportList {
   display: flex;
   flex-direction: column;

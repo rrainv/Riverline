@@ -77,6 +77,14 @@ describe('TrainingRoom UI integration', () => {
     // Heads-up duel flop ladder preset
     await store.applyPreset('duel_flop_ladder');
     render(<TrainingRoom store={store} onOpenReview={onOpenReview} />, host);
+    // Sizes are asked for only once a bet is picked.
+    const ladder = () => host.querySelector('[role="group"][aria-label="Bet sizing presets"]');
+    expect(ladder()).not.toBeNull();
+    store.selectDuelTicket('check');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ladder()).toBeNull();
+    store.selectDuelTicket('bet');
+    await new Promise((r) => setTimeout(r, 20));
     expect(host.textContent).toContain('Astra');
     expect(host.textContent).toContain('50%');
     expect(host.textContent).toContain('All-in');
@@ -99,7 +107,26 @@ describe('TrainingRoom UI integration', () => {
       b.textContent?.includes('Open in Review'),
     )!;
     openBtn.click();
-    expect(onOpenReview).toHaveBeenCalledTimes(1);
+    expect(onOpenReview).toHaveBeenLastCalledWith();
+
+    // The biggest pot opens as that hand, whichever number it had.
+    const live = store.duelStateSignal.value!;
+    const biggest = live.completedHands[3]!;
+    const biggestState = biggest.savedPayload.pokerState;
+    store.duelStateSignal.value = {
+      ...live,
+      completedHands: live.completedHands.map((h) =>
+        h !== biggest
+          ? h
+          : { ...h, savedPayload: { ...h.savedPayload, pokerState: { ...biggestState, potMilliBb: 80_000 } } },
+      ),
+    };
+    render(<TrainingRoom store={store} onOpenReview={onOpenReview} />, host);
+    await new Promise((r) => setTimeout(r, 20));
+    Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Review biggest pot'))!.click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(onOpenReview).toHaveBeenLastCalledWith(biggest.handId);
+    expect((await repo.listSavedHands()).every((h) => h.payload.excludedFromObservedPlay)).toBe(true);
 
     store.dispose();
   });

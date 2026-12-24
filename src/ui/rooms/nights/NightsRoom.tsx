@@ -370,6 +370,8 @@ export function NightsRoom({
       <Toast
         open={Boolean(store.toastMessageSignal.value)}
         message={store.toastMessageSignal.value ?? ''}
+        actionLabel={store.undoableEntryIdSignal.value ? t('kit.overlay.toastUndo') : undefined}
+        onAction={() => void store.undoLastEntry()}
         onDismiss={() => store.dismissToast()}
       />
     </div>

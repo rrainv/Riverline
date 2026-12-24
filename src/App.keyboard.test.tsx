@@ -70,6 +70,18 @@ describe('App keyboard routing and CommandPalette spot intent wiring', () => {
     activeRouteSignal.value = 'home';
   });
 
+  it('stays in the room when digits are typed next to an amount', async () => {
+    render(<App />, host);
+    await flush();
+    const amount = document.createElement('div');
+    amount.setAttribute('data-amount-entry', '');
+    const button = amount.appendChild(document.createElement('button'));
+    host.appendChild(amount);
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    expect(activeRouteSignal.value).toBe('home');
+    amount.remove();
+  });
+
   it('navigates on 2 from home unless a dialog is open, and ignores 1 while in training', async () => {
     render(<App />, host);
     await flush();

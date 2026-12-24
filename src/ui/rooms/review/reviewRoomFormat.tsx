@@ -1,5 +1,6 @@
 import {
   REPLAY_FRAME_OPERATIONS,
+  type TrainingDrillTarget,
 } from '../../../engine-api';
 import type {
   CounterfactualRangeId,
@@ -57,13 +58,13 @@ export interface ReviewOpenInEquityInput {
 export interface ReviewDrillDecisionInput {
   readonly position: string;
   readonly heroCards: readonly [string, string];
+  readonly target: TrainingDrillTarget;
 }
 
 export interface ReviewRoomProps {
   readonly store: ReviewStore;
   readonly onOpenInEquity?: (input: ReviewOpenInEquityInput) => void;
   readonly onDrillDecision?: (input: ReviewDrillDecisionInput) => void;
-  readonly onPlayAgain?: () => void;
   readonly onSolveSpot?: (input: ExternalSolverSpotInput) => void;
 }
 

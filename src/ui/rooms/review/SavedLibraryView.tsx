@@ -534,10 +534,13 @@ export function SavedLibraryView({ store, onOpenInEquity }: SavedLibraryViewProp
                 const kindLabel = item.isCompleted
                   ? t('recorder.saved.kindCompleted')
                   : t('recorder.saved.kindSpot');
+                // A duel is saved under a table preset that names more seats than it had.
                 const presetLabel =
-                  record.payload.tablePreset === 'home_game_50bb'
-                    ? t('recorder.preset.homeGame')
-                    : t('recorder.preset.sixMax');
+                  record.payload.seatCount === 2
+                    ? t('savedLibrary.headsUp', { stack: formatNumber(record.payload.startingStackBb) })
+                    : record.payload.tablePreset === 'home_game_50bb'
+                      ? t('recorder.preset.homeGame')
+                      : t('recorder.preset.sixMax');
                 const unit = record.payload.unitLabel;
                 const heroCards = record.payload.heroCards;
                 const noteSnippet = (record.payload.handNote ?? '').trim();

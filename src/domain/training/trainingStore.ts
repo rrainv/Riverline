@@ -2096,6 +2096,7 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
               shorthandLine: formatShorthandForDuel(endState),
               savedKind: 'completed_hand',
               tags: ['study'],
+              excludedFromObservedPlay: true,
             },
           });
           cur = baseHand;

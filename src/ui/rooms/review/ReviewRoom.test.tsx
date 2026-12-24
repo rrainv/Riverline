@@ -6,6 +6,7 @@ import {
   getSharedHandRecorderStore,
   resetSharedHandRecorderStore,
 } from '../../../domain/hand';
+import { pendingSandboxSeedSignal } from '../../../domain/training';
 import { createReviewStore } from '../../../domain/review';
 import { activeRouteSignal, navigateTo } from '../../../domain/shellState';
 import { createMemoryStudyBackend, createStudyRepository } from '../../../domain/storage';
@@ -251,11 +252,24 @@ describe('ReviewRoom integration', () => {
     const openEquityBtn = Array.from(host.querySelectorAll('button')).find(
       (b) => b.textContent?.trim() === 'Open in Equity',
     );
-    const drillBtn = Array.from(host.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Drill this',
-    );
+    const buttonNamed = (name: string) =>
+      Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === name);
     expect(openEquityBtn).toBeTruthy();
-    expect(drillBtn).toBeTruthy();
+    // No drill deals this flop, so the main button opens the spot itself, bet and all.
+    expect(buttonNamed('Drill this')).toBeUndefined();
+    expect(buttonNamed('Play it again')).toBeUndefined();
+    buttonNamed('Play in Sandbox')!.click();
+    await waitUntil(() => pendingSandboxSeedSignal.value !== null);
+    expect(pendingSandboxSeedSignal.value).toEqual({
+      heroCards: ['Ah', 'Kh'],
+      board: ['Qh', '7c', '2h'],
+      potBb: 110,
+      toCallBb: 90,
+      stackBb: 90,
+      position: 'BTN',
+      playersInPot: 2,
+    });
+    pendingSandboxSeedSignal.value = null;
 
     openEquityBtn!.click();
     expect(onOpenInEquity).toHaveBeenCalledTimes(1);
@@ -272,19 +286,25 @@ describe('ReviewRoom integration', () => {
       }),
     );
 
-    drillBtn!.click();
+    // Before the flop there is a drill that asks the same question.
+    store.selectDecision(0);
+    await waitUntil(() => Boolean(buttonNamed('Drill this')));
+    buttonNamed('Drill this')!.click();
     expect(onDrillDecision).toHaveBeenCalledTimes(1);
     expect(onDrillDecision).toHaveBeenCalledWith({
       position: 'BTN',
       heroCards: ['Ah', 'Kh'],
+      target: 'preflop_rfi',
     });
+    store.selectDecision(store.replaySnapshotSignal.value.decisions.length - 1);
 
     // Switch to counterfactual range and verify Open in Equity sends canonical range
-    const tightBtn = Array.from(host.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Tight',
-    );
-    expect(tightBtn).toBeTruthy();
-    tightBtn!.click();
+    // (the panel hides its content while the decision chosen above is evaluated).
+    await waitUntil(() => {
+      buttonNamed('Tight')?.click();
+      return store.decisionEvaluationSignal.value.mode === 'tight';
+    }, 5000);
+    expect(store.decisionEvaluationSignal.value.mode).toBe('tight');
     await waitUntil(
       () =>
         store.decisionEvaluationSignal.value.mode === 'tight' &&

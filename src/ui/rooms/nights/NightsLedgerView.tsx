@@ -26,6 +26,7 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
   const [newPlayerName, setNewPlayerName] = useState('');
   const [newPlayerBuyIn, setNewPlayerBuyIn] = useState('');
   const [phoneSheetOpen, setPhoneSheetOpen] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(0);
 
   const night = store.activeNightSignal.value;
   const acc = store.activeAccountingSignal.value;
@@ -94,6 +95,7 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
 
   const openInspector = (playerId: string, focus: 'rebuy' | 'cash' | null) => {
     store.openPlayerSheet(playerId, focus);
+    if (focus) setFocusRequest((n) => n + 1);
     if (typeof window !== 'undefined' && window.innerWidth < 960) {
       setPhoneSheetOpen(true);
     }
@@ -363,6 +365,7 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
           <NightsPlayerSheetContent
             store={store}
             fallbackPlayerId={fallbackPlayer?.playerId}
+            focusRequest={focusRequest}
             onDone={
               store.selectedPlayerIdSignal.value ? () => store.closePlayerSheet() : undefined
             }
@@ -380,6 +383,7 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
       >
         <NightsPlayerSheetContent
           store={store}
+          focusRequest={focusRequest}
           onDone={() => {
             setPhoneSheetOpen(false);
             store.closePlayerSheet();

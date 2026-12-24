@@ -87,6 +87,8 @@ export interface NightsStore {
   readonly handNoteDraftSignal: Signal<string>;
   readonly errorMessageSignal: Signal<string | null>;
   readonly toastMessageSignal: Signal<string | null>;
+  /** The buy-in the toast can take back; null when there is nothing to undo. */
+  readonly undoableEntryIdSignal: Signal<string | null>;
   readonly showArchivedSignal: Signal<boolean>;
   readonly createModalOpenSignal: Signal<boolean>;
   readonly isEphemeralPresetSignal: Signal<boolean>;
@@ -142,6 +144,8 @@ export interface NightsStore {
   updateActiveNightNote(text: string): Promise<void>;
   saveQuickShorthandHand(): Promise<SavedHandRecord | null>;
   dismissToast(): void;
+  /** Takes the last buy-in back with a correction; the ledger keeps both entries. */
+  undoLastEntry(): Promise<boolean>;
   clearError(): void;
 
   applyPreset(preset: NightsPresetId): void;

@@ -63,7 +63,8 @@ function normalizeMix(raise: number, call: number, fold: number): PreflopHandAct
 export function buildPreflopAnchorRow(params: {
   readonly playersBehind: number;
   readonly stackBb: PreflopAnchorStackBb;
-  readonly spotClass: PreflopSpotClass;
+  /** The big blind option has no anchors: `queryMultidimensionalPreflop` says so before asking. */
+  readonly spotClass: Exclude<PreflopSpotClass, 'preflop_bb_option'>;
   readonly openerPlayersBehind?: number;
   readonly inPosition?: boolean;
   readonly limpersCount?: number;
@@ -84,11 +85,10 @@ export function buildPreflopAnchorRow(params: {
       const diff = s - threshold;
       const rawRaise = clamp01(0.5 + diff * 0.42);
       out[hc] = normalizeMix(rawRaise, 0, 1 - rawRaise);
-    } else if (params.spotClass === 'preflop_facing_open' || params.spotClass === 'preflop_bb_option') {
+    } else if (params.spotClass === 'preflop_facing_open') {
       const openerBehind = Math.max(1, Math.min(9, params.openerPlayersBehind ?? Math.min(9, behind + 2)));
       const inPosBonus = params.inPosition !== false ? -0.75 : 0.4;
-      const baseCallThresh =
-        params.spotClass === 'preflop_bb_option' ? 12.2 + openerBehind * 0.45 : 15.0 + openerBehind * 0.55 + inPosBonus;
+      const baseCallThresh = 15.0 + openerBehind * 0.55 + inPosBonus;
       const threeBetThresh = 19.8 + openerBehind * 0.42 - stackFactor * 0.25;
 
       if (s >= threeBetThresh) {
