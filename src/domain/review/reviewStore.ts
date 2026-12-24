@@ -4,12 +4,10 @@ import {
   EQUITY_REQUEST_SCHEMA_VERSION,
   getSharedEngineClient,
   REPLAY_FRAME_OPERATIONS,
-  WEIGHTED_EQUITY_REQUEST_VERSION,
   type DispatchedEquityResult,
   type EngineClient,
   type PokerState,
 } from '../../engine-api';
-import { parsePlayerHandInput } from '../shorthand';
 import {
   getDefaultStudyRepository,
   isStudyStorageWiped,
@@ -36,7 +34,7 @@ import type {
   SavedLibraryItemSummary,
   SavedLibrarySort,
 } from './types';
-import { assumedRangeFromPlay, assumedRangeText } from './assumedRange';
+import { assumedRangeEvaluation } from './decisionEquity';
 import {
   buildCounterfactualRangeSpec,
   buildReviewReplaySession,
@@ -45,7 +43,6 @@ import {
   deriveEffectivePotMilliBb,
   netBbOf,
   isEquityResult,
-  isWeightedResult,
   roundToTenth,
   STARTER_FRIDAY_OBJECT_ID,
   STARTER_SPOT_OBJECT_ID,
@@ -434,151 +431,14 @@ export function createReviewStore(options: CreateReviewStoreOptions = {}): Revie
       return;
     }
 
-    // Counterfactual opponent range assumption
-    const rangeDeadCards = [...snap.record.payload.heroCards, ...decision.boardAtDecision];
-    const rangeText =
-      primaryVillainId && primaryVillainPlayer
-        ? assumedRangeFromPlay(
-            mode,
-            snap.record.payload,
-            { playerId: primaryVillainId, positionLabel: primaryVillainPlayer.position },
-            decision.actionMeta.seq,
-          )
-        : assumedRangeText(mode);
-    const parsedRange = parsePlayerHandInput(rangeText, {
-      deadCards: rangeDeadCards,
-      engine,
-    });
-    const spec = buildCounterfactualRangeSpec(engine, mode, rangeText, rangeDeadCards);
-    if (!parsedRange.ok || parsedRange.kind !== 'range' || !spec || spec.eligibleCombos === 0 || !primaryVillainId) {
+    const assumed = assumedRangeEvaluation(engine, snap, decision, mode);
+    decisionEvaluationSignal.value = assumed.start;
+    if (!assumed.finish) {
       decisionChannel.cancel();
-      decisionEvaluationSignal.value = {
-        decisionIndex: decision.decisionIndex,
-        mode,
-        tier: 'unavailable',
-        detailKey: 'unavailable',
-        trials: null,
-        heroEquityPct: null,
-        villainEquityPct: null,
-        requiredEquityPct: decision.requiredEquityPct,
-        deltaVsRequiredPct: null,
-        villainRangeSpec: spec,
-        villainPositionLabel: primaryVillainPlayer?.position ?? null,
-        villainRevealedCards: null,
-        isMathMistake: false,
-        isLoading: false,
-      };
       return;
     }
-
-    decisionEvaluationSignal.value = {
-      decisionIndex: decision.decisionIndex,
-      mode,
-      tier: 'estimated',
-      detailKey: 'opponent_assumption',
-      trials: null,
-      heroEquityPct: null,
-      villainEquityPct: null,
-      requiredEquityPct: decision.requiredEquityPct,
-      deltaVsRequiredPct: null,
-      villainRangeSpec: spec,
-      villainPositionLabel: primaryVillainPlayer?.position ?? null,
-      villainRevealedCards: null,
-      isMathMistake: false,
-      isLoading: true,
-    };
-
-    const resp = await decisionChannel.run((callOptions) =>
-      engine.async.calculateEquity(
-        {
-          schemaVersion: WEIGHTED_EQUITY_REQUEST_VERSION,
-          board: [...decision.boardAtDecision],
-          deadCards: [],
-          method: 'auto',
-          samples: 6_000,
-          players: [
-            {
-              id: snap.record.payload.heroPlayerId,
-              kind: 'exact',
-              cards: [...snap.record.payload.heroCards],
-            },
-            {
-              id: primaryVillainId,
-              kind: 'range',
-              range: parsedRange.weightedRange,
-              sourceRole: 'explicit_opponent_model',
-              sourceId: `counterfactual:${mode}`,
-              weightSemantics: 'relative_combo_likelihood',
-            },
-            ...decision.villainIds
-              .filter((vid) => vid !== primaryVillainId)
-              .map((vid) => ({ id: vid, kind: 'uniform_unknown' as const })),
-          ],
-        },
-        callOptions,
-      ),
-    );
-
-    if (!resp || runId !== decisionRunNonce) return;
-    if (!resp.ok || !isWeightedResult(resp.data)) {
-      decisionEvaluationSignal.value = {
-        ...decisionEvaluationSignal.value,
-        tier: 'unavailable',
-        detailKey: 'unavailable',
-        isLoading: false,
-      };
-      return;
-    }
-
-    const playersList = resp.data.players;
-    const heroRes = playersList.find((p) => p.id === snap.record.payload.heroPlayerId);
-    const villainRes = playersList.find((p) => p.id === primaryVillainId);
-    const villainPct = villainRes ? roundToTenth(villainRes.equity * 100) : null;
-    const additionalVillains = decision.villainIds
-      .filter((vid) => vid !== primaryVillainId)
-      .map((vid) => {
-        const pRes = playersList.find((p) => p.id === vid);
-        const pPlayer = snap.record.payload.pokerState.players.find((p) => p.playerId === vid);
-        return {
-          playerId: vid,
-          positionLabel: pPlayer?.position ?? vid,
-          equityPct: pRes ? roundToTenth(pRes.equity * 100) : 0,
-          revealedCards: null,
-        };
-      });
-    const isCallAction =
-      decision.facingBet &&
-      (decision.actionMeta.type === 'call' || decision.actionMeta.type === 'all_in');
-    const priceCmp = unwrap(
-      engine.sync.compareCallEquityToRequired({
-        heroEquityFraction: heroRes ? heroRes.equity : null,
-        requiredEquityFraction:
-          decision.facingBet ? decision.callEconomics.requiredRawEquity : null,
-        isCallAction,
-        isExact: false,
-      }),
-      'compareCallEquityToRequired',
-    );
-
-    decisionEvaluationSignal.value = {
-      decisionIndex: decision.decisionIndex,
-      mode,
-      tier: 'estimated',
-      detailKey: 'opponent_assumption',
-      trials: resp.data.trials,
-      heroEquityPct: priceCmp.heroEquityPct,
-      villainEquityPct: villainPct,
-      requiredEquityPct: priceCmp.requiredEquityPct ?? decision.requiredEquityPct,
-      deltaVsRequiredPct: priceCmp.deltaVsRequiredPct,
-      villainRangeSpec: spec,
-      villainPositionLabel: primaryVillainPlayer?.position ?? null,
-      villainRevealedCards: null,
-      additionalVillains,
-      // Mistake label is earned only on exact known-cards math, never on opponent assumptions.
-      isMathMistake: false,
-      rangeSampled: resp.data.method !== 'exact',
-      isLoading: false,
-    };
+    const finished = await assumed.finish(decisionChannel);
+    if (finished && runId === decisionRunNonce) decisionEvaluationSignal.value = finished;
   }
 
   async function runDecisionsVsLuckEvaluation(snap: ReviewSessionSnapshot): Promise<void> {

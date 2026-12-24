@@ -232,24 +232,55 @@ function rangesReason(r: Extract<PreflopRanges, { status: 'unsupported' }>): Str
 const finished = new Map<string, Extract<StreetBaselineState, { status: 'ready' }>>();
 const KEPT_VERDICTS = 500;
 
-function verdictKey(payload: SavedHandPayload, decisionSeq: number): string {
-  // The recorded hand itself, not its id, so an edited hand is judged afresh.
+const BOARD_SIZE = { preflop: 0, flop: 3, turn: 4, river: 5 } as const;
+
+/** The spot of one decision: the hand up to it, without what was chosen. */
+export function spotKey(payload: SavedHandPayload, decisionSeq: number): string {
+  const street = payload.recordedActions.find((a) => a.seq === decisionSeq)?.street ?? 'river';
   return JSON.stringify([
     decisionSeq,
+    handStart(payload),
+    payload.pokerState.board.slice(0, BOARD_SIZE[street]),
+    payload.recordedActions
+      .filter((a) => a.seq < decisionSeq)
+      .map((a) => [a.street, a.positionLabel, a.type, a.amountMilliBb]),
+  ]);
+}
+
+/**
+ * Everything the verdict of one decision depends on: the hand up to and with it, and nothing after it.
+ * So an edited hand is judged afresh, and a hand that only went on keeps its verdicts.
+ */
+export function decisionKey(payload: SavedHandPayload, decisionSeq: number): string {
+  const chosen = payload.recordedActions.find((a) => a.seq === decisionSeq);
+  return JSON.stringify([spotKey(payload, decisionSeq), chosen?.type, chosen?.amountMilliBb]);
+}
+
+/** The same for the solve of one street, which needs that street's cards and what was done before it. */
+export function streetSolveKey(payload: SavedHandPayload, street: BaselineStreet): string {
+  const before = payload.recordedActions.filter((a) => BOARD_SIZE[a.street] < BOARD_SIZE[street]);
+  return JSON.stringify([
+    handStart(payload),
+    payload.pokerState.board.slice(0, BOARD_SIZE[street]),
+    before.map((a) => [a.street, a.positionLabel, a.type, a.amountMilliBb]),
+  ]);
+}
+
+function handStart(payload: SavedHandPayload): unknown {
+  return [
     payload.seatCount,
     payload.startingStackBb,
     payload.tablePreset,
     payload.heroPositionLabel,
     payload.heroCards,
-    payload.pokerState.board,
     payload.pokerState.players.map((p) => p.startingStackMilliBb),
-    payload.recordedActions.map((a) => [a.street, a.positionLabel, a.type, a.amountMilliBb]),
-  ]);
+    payload.pokerState.rulesSnapshot?.definition.ante,
+  ];
 }
 
 /** The verdict of a decision judged earlier in this session, or null. */
 export function knownStreetBaseline(payload: SavedHandPayload, decisionSeq: number): StreetBaselineState | null {
-  return finished.get(verdictKey(payload, decisionSeq)) ?? null;
+  return finished.get(decisionKey(payload, decisionSeq)) ?? null;
 }
 
 /**
@@ -365,7 +396,7 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
     };
     // Only the app's own solvers: a stand-in given by a caller answers for that caller alone.
     if (!input.flopBridge && !input.solverClient) {
-      finished.set(verdictKey(payload, decisionSeq), state);
+      finished.set(decisionKey(payload, decisionSeq), state);
       if (finished.size > KEPT_VERDICTS) finished.delete(finished.keys().next().value!);
     }
     return state;
