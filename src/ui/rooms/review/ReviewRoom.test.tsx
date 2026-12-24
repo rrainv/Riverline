@@ -299,12 +299,12 @@ describe('ReviewRoom integration', () => {
     store.selectDecision(store.replaySnapshotSignal.value.decisions.length - 1);
 
     // Switch to counterfactual range and verify Open in Equity sends canonical range
-    await waitUntil(() => Boolean(buttonNamed('Tight')));
-    const tightBtn = Array.from(host.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Tight',
-    );
-    expect(tightBtn).toBeTruthy();
-    tightBtn!.click();
+    // (the panel hides its content while the decision chosen above is evaluated).
+    await waitUntil(() => {
+      buttonNamed('Tight')?.click();
+      return store.decisionEvaluationSignal.value.mode === 'tight';
+    }, 5000);
+    expect(store.decisionEvaluationSignal.value.mode).toBe('tight');
     await waitUntil(
       () =>
         store.decisionEvaluationSignal.value.mode === 'tight' &&
