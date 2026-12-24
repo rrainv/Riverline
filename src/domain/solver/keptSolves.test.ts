@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SolverClient } from '../../engine-api';
-import { keptSolvesSignal, refreshKeptSolves, searchKeptSolves, type KeptSolve } from './keptSolves';
+import { keptSolvesSignal, refreshKeptSolves, restoreKeptSpots, searchKeptSolves, withKeptSpots, type KeptSolve } from './keptSolves';
 import { createSolverStore } from './solverStore';
 
 function kept(id: string, board: readonly string[], more: Partial<KeptSolve> = {}): KeptSolve {
@@ -82,6 +82,16 @@ describe('kept solves', () => {
     delete window.__TAURI_INTERNALS__;
     await createSolverStore(client()).confirmAndSolve();
     expect(calls.some((c) => c.cmd === 'describe_kept_solve')).toBe(false);
+  });
+
+  it('a backup carries the pinned questions, and import puts them back', async () => {
+    const calls = desktop({ list_kept_solves: [RIVER, kept('p', ['Kh', '7s', '2d'], { pinned: true })] });
+    const bundle = await withKeptSpots({ events: [] });
+    expect(bundle.keptSpots?.map((q) => q.board)).toEqual([['Kh', '7s', '2d']]);
+    await restoreKeptSpots(JSON.stringify(bundle));
+    expect(calls.filter((c) => c.cmd === 'restore_kept_solve')).toEqual([
+      { cmd: 'restore_kept_solve', args: { street: 'flop', question: bundle.keptSpots![0] } },
+    ]);
   });
 
   it('leaves out an entry it cannot read', async () => {

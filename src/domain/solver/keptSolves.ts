@@ -91,6 +91,30 @@ export async function removeKeptSolves(id?: string): Promise<void> {
   await refreshKeptSolves();
 }
 
+/** Adds the pinned spots to a backup. Only the questions travel: answers are solved again. */
+export async function withKeptSpots<T extends object>(bundle: T): Promise<T & { keptSpots?: KeptQuestion[] }> {
+  await refreshKeptSolves();
+  const pinned = keptSolvesSignal.value.filter((k) => k.pinned).map((k) => k.question);
+  return pinned.length === 0 ? bundle : { ...bundle, keptSpots: pinned };
+}
+
+/** Puts a backup's pinned spots back in the list. A backup already imported adds nothing. */
+export async function restoreKeptSpots(rawBackup: string): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const spots = (JSON.parse(rawBackup) as { keptSpots?: unknown }).keptSpots;
+    if (!Array.isArray(spots)) return;
+    for (const question of spots) {
+      if (question && typeof question === 'object') {
+        await tauriInvoke('restore_kept_solve', { street: (question as KeptQuestion).street, question });
+      }
+    }
+    await refreshKeptSolves();
+  } catch {
+    // The study data is already in; a spot that cannot be read is only missing from the list.
+  }
+}
+
 export async function readSpaceUsed(): Promise<SpaceUsed | null> {
   if (!isTauriDesktop()) return null;
   try {

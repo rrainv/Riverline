@@ -59,6 +59,7 @@ pub fn run() {
             kept_solves::list_kept_solves,
             kept_solves::describe_kept_solve,
             kept_solves::open_kept_solve,
+            kept_solves::restore_kept_solve,
             kept_solves::pin_kept_solve,
             kept_solves::remove_kept_solves,
             kept_solves::set_kept_solves_limit,

@@ -290,10 +290,45 @@ impl KeptSolves {
         }
         let mut notes = self.notes();
         let Some(id) = notes.latest.get(street_name(street)).cloned() else { return Ok(()) };
-        if !self.change(&id, |h, _| h.question = Some(question.clone()))? {
+        // A spot brought back from a backup has a placeholder with no answer; this solve replaces it.
+        let mut pinned = false;
+        for (other, _, h) in self.files() {
+            if other != id && h.nodes.is_empty() && h.question.as_ref() == Some(&question) {
+                pinned |= h.pinned;
+                let _ = fs::remove_file(self.path(&other));
+            }
+        }
+        let attach = |h: &mut Header| {
+            h.question = Some(question.clone());
+            h.pinned |= pinned;
+        };
+        if !self.change(&id, |h, _| attach(h))? {
             notes.questions.insert(id, question);
         }
         Ok(())
+    }
+
+    /// A pinned spot from a backup: the question only, to be solved again when opened.
+    pub fn restore(&self, street: Street, question: Value) -> Result<bool, String> {
+        if !question.is_object() || question.to_string().len() > MAX_QUESTION_BYTES {
+            return Ok(false);
+        }
+        let _notes = self.notes();
+        if self.files().iter().any(|(_, _, h)| h.question.as_ref() == Some(&question)) {
+            return Ok(false);
+        }
+        let id = id_of(street, question.to_string().as_bytes());
+        let header = Header {
+            street,
+            version: version_of(None),
+            saved_at_ms: now_ms(),
+            pinned: true,
+            question: Some(question),
+            response: Value::Null,
+            nodes: Vec::new(),
+        };
+        self.write(&id, &encode(&header, &[])?)?;
+        Ok(true)
     }
 
     fn files(&self) -> Vec<(String, u64, Header)> {
@@ -382,6 +417,12 @@ pub async fn list_kept_solves(kept: State<'_, KeptSolves>, solver: State<'_, cra
 pub async fn describe_kept_solve(kept: State<'_, KeptSolves>, street: Street, question: Value) -> Result<(), String> {
     let kept = kept.inner().clone();
     tauri::async_runtime::spawn_blocking(move || kept.describe(street, question)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn restore_kept_solve(kept: State<'_, KeptSolves>, street: Street, question: Value) -> Result<bool, String> {
+    let kept = kept.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || kept.restore(street, question)).await.map_err(|e| e.to_string())?
 }
 
 /// The next solve of this exact spot may answer from the kept file even if an older solver made it.
@@ -542,6 +583,20 @@ mod tests {
         let left: Vec<(Value, bool)> = s.list(None).into_iter().map(|e| (e.question["n"].clone(), e.complete)).collect();
         assert_eq!(left, vec![(json!(0), true), (json!(2), true), (json!(1), false)]);
         assert!(s.find::<Value>(Street::River, b"b", None).is_none());
+        fs::remove_dir_all(&s.0.dir).unwrap();
+    }
+
+    #[test]
+    fn a_spot_from_a_backup_is_replaced_by_its_solve() {
+        let s = store("backup");
+        assert!(s.restore(Street::River, json!({"b": 1})).unwrap());
+        assert!(!s.restore(Street::River, json!({"b": 1})).unwrap());
+        assert!(!s.list(None)[0].complete);
+        s.begin(Street::River, b"spot");
+        s.keep(Street::River, b"spot", None, &json!(1), &nodes(10)).unwrap();
+        s.describe(Street::River, json!({"b": 1})).unwrap();
+        let all = s.list(None);
+        assert!(all.len() == 1 && all[0].complete && all[0].pinned);
         fs::remove_dir_all(&s.0.dir).unwrap();
     }
 
