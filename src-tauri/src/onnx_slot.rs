@@ -17,7 +17,7 @@
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 #[cfg(any(feature = "ort-runtime", feature = "onnx"))]
-use riverline_solver::flop::OracleOutput;
+use riverline_solver::flop::{LeafQuestion, OracleOutput, TurnQuestions};
 use riverline_solver::flop::{TurnCfvLeafOracle, TURN_CFV_INPUT_DIM, TURN_CFV_OUTPUT_DIM};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -524,6 +524,13 @@ impl TurnCfvLeafOracle for TractTurnOracle {
     fn eval_turn_batch_scored(&self, features_flat: &[f32], batch_size: usize) -> Result<OracleOutput, String> {
         let (cfvs, ood) = self.run_batch(features_flat, batch_size)?;
         Ok(OracleOutput { cfvs, ood })
+    }
+
+    fn answer_leaves(&self, turns: &TurnQuestions, leaves: &[LeafQuestion]) -> Result<Vec<OracleOutput>, String> {
+        match &self.split {
+            Some(split) => split.answer(turns, leaves),
+            None => riverline_solver::flop::answer_from_full_rows(self, turns, leaves),
+        }
     }
 
     fn eval_turn_batches_scored(&self, batches: &[Vec<f32>], batch_size: usize) -> Result<Vec<OracleOutput>, String> {
