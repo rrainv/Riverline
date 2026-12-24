@@ -140,17 +140,19 @@ export function DailySpot({ onOpenPokerdle, onSolve }: DailySpotProps) {
               <span className={styles.answerSize}>
                 {option.amountBb ? bb(option.amountBb) : t('home.daily.free')}
               </span>
-              <span className={styles.answerPct} dir="ltr">
-                {picked ? `${percent(option.frequency)}%` : '?'}
-              </span>
-              <span className={styles.answerEv}>
-                {picked && option.evBb !== null
-                  ? tNodes('home.daily.value', { amount: bb(Number(option.evBb.toFixed(2))) })
-                  : ' '}
-              </span>
-              <span className={styles.track} aria-hidden="true">
-                <span className={styles.fill} style={{ transform: `scaleX(${picked ? option.frequency : 0})` }} />
-              </span>
+              {picked && (
+                <>
+                  <span className={styles.answerPct} dir="ltr">{`${percent(option.frequency)}%`}</span>
+                  {option.evBb !== null && (
+                    <span className={styles.answerEv}>
+                      {tNodes('home.daily.value', { amount: bb(Number(option.evBb.toFixed(2))) })}
+                    </span>
+                  )}
+                  <span className={styles.track} aria-hidden="true">
+                    <span className={styles.fill} style={{ transform: `scaleX(${option.frequency})` }} />
+                  </span>
+                </>
+              )}
             </button>
           );
         })}
@@ -158,9 +160,9 @@ export function DailySpot({ onOpenPokerdle, onSolve }: DailySpotProps) {
 
       <div className={styles.reveal}>
         <p className={styles.text}>{picked ? verdict(picked) : t('home.daily.prompt')}</p>
-        <p className={styles.rangeName}>{t('home.daily.wholeRange')}</p>
-        {picked ? (
+        {picked && (
           <>
+            <p className={styles.rangeName}>{t('home.daily.wholeRange')}</p>
             <MixBar
               ariaLabel={t('home.daily.wholeRange')}
               segments={spot.rangeMix.map((r) => ({
@@ -172,10 +174,6 @@ export function DailySpot({ onOpenPokerdle, onSolve }: DailySpotProps) {
             />
             <p className={styles.source}>{t('home.daily.source')}</p>
           </>
-        ) : (
-          <span className={styles.locked} aria-hidden="true">
-            ?
-          </span>
         )}
       </div>
 
