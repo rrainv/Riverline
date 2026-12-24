@@ -144,3 +144,26 @@ describe('GuidedTour', () => {
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('After');
   });
 });
+
+describe('GuidedTour skipping', () => {
+  it('jumps past the cards about a result the user never produced', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const step = (title: string, extra = {}) => ({
+      section: () => 'Test', targets: [], mood: 'curious' as const, title: () => title, say: () => `${title}.`, ...extra,
+    });
+    const tour: TourDefinition = {
+      id: 'test',
+      steps: [step('Solve it', { waitFor: 'solver.solved' }), step('The strategy', { needsResult: true }), step('Badges')],
+    };
+    act(() => {
+      render(<GuidedTour tour={tour} event={null} onClose={() => undefined} />, host);
+    });
+    act(() => buttonByText('Skip this step').click());
+    const text = document.querySelector('[role="dialog"]')?.textContent;
+    expect(text).toContain('Badges');
+    expect(text).not.toContain('The strategy');
+    render(null, host);
+    host.remove();
+  });
+});

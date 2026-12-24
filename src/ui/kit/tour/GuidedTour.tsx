@@ -25,6 +25,8 @@ export interface TourStep {
   readonly tryIt?: () => string;
   /** A tour event name: the step waits for the user to do it, then moves on. */
   readonly waitFor?: string;
+  /** The step talks about what an earlier waited-for action produced; skipping that action skips it too. */
+  readonly needsResult?: boolean;
   /** Runs whenever the step opens (navigation, loading the example). */
   readonly enter?: () => void;
   /** Options shown under the text (for example, which tour to take next). */
@@ -236,13 +238,16 @@ export function GuidedTour({ tour, event, onClose }: GuidedTourProps) {
   const waiting = Boolean(step?.waitFor);
   const typed = useTypedText(open && step ? step.say() : '', idx);
 
+  /** Moves on; leaving a waiting step undone also passes over the steps about its result. */
   const next = () => {
     if (!typed.done) {
       typed.finish();
       return;
     }
-    if (isLast) onClose();
-    else setIdx((i) => i + 1);
+    let to = idx + 1;
+    if (waiting) while (steps[to]?.needsResult) to += 1;
+    if (to >= steps.length) onClose();
+    else setIdx(to);
   };
   const back = () => setIdx((i) => Math.max(0, i - 1));
 
