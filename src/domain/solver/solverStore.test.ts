@@ -123,4 +123,90 @@ describe('solverStore', () => {
     expect(client.startRiverSolve).toHaveBeenCalledTimes(2);
     expect(store.activeInspectionSignal.value?.nodeId).toBe(0);
   });
+
+  const solved = (client: SolverClient) => {
+    const root = { nodeId: 0, actions: [{ label: 'Check', kind: 'check', nextNodeId: 1, isTerminal: false }], matrix169: [{ handClass: 'AA' }] };
+    const answer = async () => ({
+      stopReason: 'converged',
+      iteration: 1,
+      elapsedMs: 1,
+      oopEvBb: 1,
+      ipEvBb: 1,
+      exploitabilityPctPot: 0.1,
+      rootInspection: root,
+      solveId: 1,
+    });
+    client.startRiverSolve = vi.fn(answer) as never;
+    client.startTurnSolve = vi.fn(answer) as never;
+  };
+
+  const spotInputs: readonly [string, (s: ReturnType<typeof createSolverStore>) => void][] = [
+    ['board', (s) => s.setBoardCard(0, 'Ah')],
+    ['street', (s) => (s.streetSignal.value = 'turn')],
+    ['pot', (s) => (s.potBbSignal.value = 19)],
+    ['stack', (s) => (s.effectiveStackBbSignal.value = 41)],
+    ['first range', (s) => (s.oopRangeTextSignal.value = 'AA')],
+    ['last range', (s) => (s.ipRangeTextSignal.value = 'KK')],
+    ['dead card', (s) => s.addDeadCard('2c')],
+    ['rake', (s) => (s.rakePctSignal.value += 1)],
+    ['rake cap', (s) => (s.rakeCapBbSignal.value += 1)],
+    ['bet sizes', (s) => (s.betMenuPresetSignal.value = 'rich')],
+  ];
+
+  it.each(spotInputs)('drops the answer when the %s changes, until the new spot is solved', async (_name, change) => {
+    const client = makeStubClient();
+    solved(client);
+    const store = createSolverStore(client);
+    await store.confirmAndSolve();
+    await store.setCustomNodeLock(0, [1]);
+    expect(store.statusSignal.value).toBe('solved');
+    expect(store.activeInspectionSignal.value).not.toBeNull();
+
+    change(store);
+    expect(store.statusSignal.value).toBe('idle');
+    expect(store.activeInspectionSignal.value).toBeNull();
+    expect(store.evSummarySignal.value).toBeNull();
+    expect(store.progressSignal.value).toBeNull();
+    // Locks and the unlocked comparison name decisions of the tree that is gone.
+    expect(store.nodeLocksSignal.value).toEqual([]);
+    expect(store.exploitPresetSignal.value).toBe('gto');
+    expect(store.baselineGtoEvSignal.value).toBeNull();
+  });
+
+  it('keeps the answer when an input is set to what it already was', async () => {
+    const client = makeStubClient();
+    solved(client);
+    const store = createSolverStore(client);
+    await store.confirmAndSolve();
+    store.boardSignal.value = [...store.boardSignal.value];
+    store.syncFromGameSettings();
+    expect(store.statusSignal.value).toBe('solved');
+  });
+
+  it('drops the turn answer when its accuracy changes', async () => {
+    const client = makeStubClient();
+    solved(client);
+    const store = createSolverStore(client);
+    store.streetSignal.value = 'turn';
+    store.boardSignal.value = ['Ks', 'Qd', '7c', '2h'];
+    await store.confirmAndSolve();
+    expect(store.statusSignal.value).toBe('solved');
+    store.turnAccuracySignal.value = store.turnAccuracySignal.value === 'fast' ? 'exact' : 'fast';
+    expect(store.statusSignal.value).toBe('idle');
+  });
+
+  it('stops a running solve when the spot changes and ignores its late answer', async () => {
+    const client = makeStubClient();
+    let finish: (v: unknown) => void = () => {};
+    client.startRiverSolve = vi.fn(() => new Promise((resolve) => { finish = resolve; })) as never;
+    const store = createSolverStore(client);
+    const run = store.confirmAndSolve();
+    store.potBbSignal.value = 30;
+    expect(client.cancel).toHaveBeenCalledTimes(1);
+    expect(store.statusSignal.value).toBe('idle');
+    finish({ stopReason: 'converged', iteration: 1, elapsedMs: 1, oopEvBb: 1, ipEvBb: 1, exploitabilityPctPot: 0.1, solveId: 1 });
+    await run;
+    expect(store.statusSignal.value).toBe('idle');
+    expect(store.evSummarySignal.value).toBeNull();
+  });
 });
