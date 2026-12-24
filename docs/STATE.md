@@ -4,7 +4,7 @@
 
 A snapshot, not a log: what is true now and what is next. Keep it under about 8 KB; when something is finished, replace its line instead of appending. History up to 2026-12-20 is in `docs/archive/STATE_HISTORY_2026-11-14_to_2026-12-20.md`.
 
-**Last updated:** 2026-12-24 (v0.4.1, pre-release). Tags publish pre-release audit builds; installed copies are offered v0.3.3, the latest stable. No public release yet.
+**Last updated:** 2026-12-24 (v0.5.0, promoted to stable on the owner's word so their installed copy updates). Tags publish pre-release audit builds. Only v0.5.0 and v0.3.3 releases remain.
 
 ## What is true now
 
@@ -12,7 +12,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 
 **Recent waves (merged unless said):**
 - **2026-12-24, later:** every desktop solve is kept, listed in Solver, with the exact space used in Settings (`AL-38`); Review's answers street by street while a hand is entered (off until turned on); wrong answers and broken links from a walkthrough fixed; hands told in plain words; plans and drills at 4 and 5 players too (tables carry bug 109); an exact three-player river solver, not in the interface yet.
-- Stable update channel (`AK-17`, `docs/RELEASING.md`): tags publish pre-release audit builds; `npm run release:promote` makes one the stable build installed copies update to. v0.3.3 is the current stable.
+- Stable update channel (`AK-17`, `docs/RELEASING.md`): tags publish pre-release audit builds; `npm run release:promote` makes one the stable build installed copies update to. v0.5.0 is the current stable.
 - Feature tours (`AK-19`): the guided tour is a runner for short tours you do yourself (a step waits for the real action). Five tours: Deal a hand, Solve a spot, Record and Review, Equity with ranges, Run a game night. Started from Show me, the top-bar Help button, the palette or Learn's Guides; the welcome tour is 7 steps and ends in a tour chooser. Never-opened rooms and sub-tabs carry a dot on fresh installs (Settings, Teacher, to turn off).
 - **Night run (2026-12-23, `AL-9` to `AL-27`).** A hand can be told in plain words in three languages, with your own cards in the sentence; a line that cannot be read stays with its reason. Review says what each action is worth and solves show progress and time left; the Solver room and Review give one answer. Saved library finds the hands worth a look; missed drills return on Home after 1, 3 and 7 days. Main screens fit a laptop (bug 74 for the rest). Russian says «вы» everywhere; leftover English was translated. Daily spot at Home's centre (60 spots). Ideas for later: `docs/FUTURE.md`.
 - Review solver baselines (`AL-1`, `AL-2`): each recorded hero decision shows where the played action sits in a baseline mix for the exact hand. Preflop from the solved tables; flop from the neural flop solve; turn and river from the exact solvers, with ranges narrowed street by street. Heads-up pots, desktop only for the flop. Always Estimated. Each street is solved once, in the background. Not yet: rake, fallback hints.
