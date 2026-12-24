@@ -1551,6 +1551,15 @@ export interface MessageCatalogue {
   'recorder.actions.openInEquity': string;
   'recorder.handNote.heading': string;
   'recorder.handNote.placeholder': string;
+  'recorder.answers.toggle': string;
+  'recorder.answers.purpose': string;
+  'recorder.answers.waiting': string;
+  'recorder.answers.aria': string;
+  'recorder.answers.decisionsAria': string;
+  'recorder.answers.decision': string;
+  'recorder.answers.equityHeading': string;
+  'recorder.answers.needed': string;
+  'recorder.answers.yourHand': string;
   'recorder.handNote.aria': string;
   'review.notes.handSummaryHeading': string;
   'review.notes.handSummaryPlaceholder': string;

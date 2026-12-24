@@ -59,6 +59,8 @@ const RECORDER_PRESET_IDS: ReadonlySet<RecorderPresetId> = new Set<RecorderPrese
   'flop_grid',
   'typed_error',
   'done',
+  'flop_facing_bet',
+  'flop_three_way',
 ]);
 
 function isRecorderPresetId(value: unknown): value is RecorderPresetId {
@@ -168,6 +170,8 @@ export interface RiverlineTestStateInput {
   nightsPreset?: NightsPresetId;
   learnPreset?: LearnPresetId;
   showLamp?: boolean;
+  /** Answers in Record a hand; off for a recorder state that does not ask for them. */
+  handAnswers?: boolean;
   teacherTypingSpeed?: TeacherTypingSpeed;
 }
 
@@ -342,6 +346,9 @@ export function setTestState(patch: RiverlineTestStateInput): RiverlineTestState
   }
   if (typeof patch.showLamp === 'boolean') {
     appearancePatch.showLamp = patch.showLamp;
+  }
+  if (patch.handAnswers !== undefined || patch.recorderPreset !== undefined) {
+    appearancePatch.handAnswers = patch.handAnswers === true;
   }
   if (isTeacherTypingSpeed(patch.teacherTypingSpeed)) {
     appearancePatch.teacherTypingSpeed = patch.teacherTypingSpeed;

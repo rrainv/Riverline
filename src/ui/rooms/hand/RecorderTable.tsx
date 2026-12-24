@@ -16,8 +16,6 @@ import { formatAmountWithUnit } from './handRoomFormat';
 export function RecorderTable({ model }: { model: HandRoomModel }) {
   const { seatCount, heroSeatIndex, heroCards, unit, snap, state, heroCardRefs, randomBtnRef, allowCardMotion, activeMotion, positionOptions, tableSeats, boardSpecs, displayPotMilliBb, canOpenInEquity, handleOpenInEquity, setPickerTarget, randomMenuOpen, setRandomMenuOpen, shortcuts, equityOverlayOpen, setEquityOverlayOpen, store } = model;
   return (
-    <>
-        <div className={styles.column}>
           <Panel>
             <div className={styles.setupBar}>
               <div className={styles.setupGroup}>
@@ -185,7 +183,5 @@ export function RecorderTable({ model }: { model: HandRoomModel }) {
               </div>
             </div>
           </Panel>
-        </div>
-    </>
   );
 }

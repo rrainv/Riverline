@@ -110,6 +110,8 @@ export interface AppearancePreferences {
   soundEffects: boolean;
   confidenceLens: boolean;
   askBeforeVerdict: boolean;
+  /** Record a hand answers each own decision as it is entered. */
+  handAnswers: boolean;
   playerName: string;
   dailyStudyGoal: DailyStudyGoal;
   shortcuts: ShortcutMap;
@@ -155,6 +157,7 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   soundEffects: false,
   confidenceLens: false,
   askBeforeVerdict: true,
+  handAnswers: false,
   playerName: '',
   dailyStudyGoal: 10,
   shortcuts: { ...DEFAULT_SHORTCUTS },
@@ -438,6 +441,8 @@ export function normalizeAppearance(raw: unknown): AppearancePreferences {
       typeof obj.askBeforeVerdict === 'boolean'
         ? obj.askBeforeVerdict
         : DEFAULT_APPEARANCE.askBeforeVerdict,
+    handAnswers:
+      typeof obj.handAnswers === 'boolean' ? obj.handAnswers : DEFAULT_APPEARANCE.handAnswers,
     playerName:
       typeof obj.playerName === 'string'
         ? obj.playerName.trim().slice(0, 24)
@@ -576,6 +581,7 @@ export const customThemeSignal = computed(() => appearanceSignal.value.customThe
 export const teacherVoiceSignal = computed(() => appearanceSignal.value.teacherVoice);
 export const confidenceLensSignal = computed(() => appearanceSignal.value.confidenceLens);
 export const askBeforeVerdictSignal = computed(() => appearanceSignal.value.askBeforeVerdict);
+export const handAnswersSignal = computed(() => appearanceSignal.value.handAnswers);
 export const playerNameSignal = computed(() => appearanceSignal.value.playerName);
 export const dailyStudyGoalSignal = computed(() => appearanceSignal.value.dailyStudyGoal);
 export const shortcutsSignal = computed(() => appearanceSignal.value.shortcuts);

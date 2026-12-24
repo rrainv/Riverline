@@ -299,10 +299,6 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
     const known = knownStreetBaseline(payload, decisionSeq);
     if (known) return known;
   }
-  if (!input.skipModelSetup) {
-    if (!isTauriDesktop()) return unavailable('desktop_only');
-    if ((await ensureFlopModelLoaded()) !== 'ready') return unavailable('no_model');
-  }
 
   const flopFrame = input.frames.find((f) => f.street === 'flop' && (f.boardAdded?.length ?? 0) >= 3);
   if (!flopFrame) return unavailable('no_street_frame');
@@ -331,6 +327,12 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
   if (!targetFacts) return unavailable('no_street_frame');
   const decisionIndex = targetFacts.actionSeqs.indexOf(decisionSeq);
   if (decisionIndex < 0) return unavailable('not_postflop_decision');
+
+  // Last, so a hand no solver can answer is not sent to the desktop app or for a model.
+  if (!input.skipModelSetup) {
+    if (!isTauriDesktop()) return unavailable('desktop_only');
+    if ((await ensureFlopModelLoaded()) !== 'ready') return unavailable('no_model');
+  }
 
   const client = input.solverClient ?? getSharedSolverClient();
   try {

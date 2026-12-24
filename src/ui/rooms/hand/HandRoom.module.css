@@ -198,6 +198,25 @@
   min-inline-size: 0;
 }
 
+/* ===== Answers as the hand is entered ===== */
+.answersBar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.answersBar > :first-child {
+  flex: none;
+}
+
+/* Keeps its place while an answer is worked out. */
+.answersBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-block-size: 150px;
+}
+
 /* ===== Live Hand Script & Street Timeline Card ===== */
 .scriptCard {
   position: relative;
