@@ -47,6 +47,25 @@ describe('GuidedTour', () => {
     expect(dialog()?.textContent).toContain('1 / 2');
   });
 
+  it('keeps the whole line after Show all, while the typing timer would still be running', () => {
+    vi.useFakeTimers();
+    document.documentElement.style.setProperty('--dur-1', '120ms');
+    try {
+      act(() => {
+        render(<GuidedTour tour={TOURS.welcome} event={null} onClose={() => undefined} />, host);
+      });
+      const line = () => document.querySelector('[role="dialog"] p[aria-live]')!.textContent;
+      act(() => buttonByText('Show all').click());
+      const full = line();
+      act(() => void vi.advanceTimersByTime(40));
+      expect(line()).toBe(full);
+      expect(buttonByText('Next')).toBeTruthy();
+    } finally {
+      document.documentElement.style.removeProperty('--dur-1');
+      vi.useRealTimers();
+    }
+  });
+
   it('colours card text in the Lamp line and closes on Escape', () => {
     const onClose = vi.fn();
     act(() => {

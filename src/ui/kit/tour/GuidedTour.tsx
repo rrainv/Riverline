@@ -174,6 +174,7 @@ function scrimPath(vw: number, vh: number, hole: Rect | null, radius: number): s
 function useTypedText(text: string, key: number): { shown: string; done: boolean; finish: () => void } {
   const [count, setCount] = useState(0);
   const words = text.split(' ');
+  const timer = useRef(0);
   useEffect(() => {
     if (motionIsInstant()) {
       setCount(words.length);
@@ -187,6 +188,7 @@ function useTypedText(text: string, key: number): { shown: string; done: boolean
       setCount(n);
       if (n >= words.length) window.clearInterval(id);
     }, perWord);
+    timer.current = id;
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, key]);
@@ -194,7 +196,11 @@ function useTypedText(text: string, key: number): { shown: string; done: boolean
   return {
     shown: done ? text : words.slice(0, count).join(' '),
     done,
-    finish: () => setCount(words.length),
+    finish: () => {
+      // The timer must stop too, or its next tick hides the text again.
+      window.clearInterval(timer.current);
+      setCount(words.length);
+    },
   };
 }
 
