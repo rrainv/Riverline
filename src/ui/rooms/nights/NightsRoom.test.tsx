@@ -586,4 +586,38 @@ describe('NightsRoom (/nights)', () => {
     expect(document.body.textContent).toContain('Randomize hero position');
     store.dispose();
   });
+
+  it('puts the keyboard on the cash-out amount, and takes a one-press buy-in back', async () => {
+    const store = createNightsStore({ repository: createStudyRepository(createMemoryStudyBackend()) });
+    await store.createNight({
+      title: 'Friday',
+      unitPreset: 'chips',
+      players: [
+        { displayName: 'Eli', initialBuyInInput: '200' },
+        { displayName: 'Dan', initialBuyInInput: '200' },
+      ],
+    });
+    render(<NightsRoom store={store} onRecordFullHand={vi.fn()} onOpenHandInReview={vi.fn()} />, host);
+    const press = async (name: string, index = 0) => {
+      Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.trim() === name)[index]!.click();
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    };
+
+    for (const player of [0, 1, 1]) {
+      await press('Cash out', player);
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Cash-out amount');
+      (document.activeElement as HTMLElement).blur();
+    }
+
+    await press('+Buy-in');
+    const totalIn = () => store.activeAccountingSignal.value!.totalInMinor;
+    expect(totalIn()).toBeGreaterThan(400);
+    expect(document.body.textContent).toContain('Eli:');
+    await press('Undo');
+    expect(totalIn()).toBe(400);
+    expect(store.toastMessageSignal.value).toBeNull();
+    expect(store.undoableEntryIdSignal.value).toBeNull();
+    store.dispose();
+  });
 });

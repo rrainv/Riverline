@@ -75,6 +75,7 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
   const handNoteDraftSignal: Signal<string> = signal('');
   const errorMessageSignal: Signal<string | null> = signal(null);
   const toastMessageSignal: Signal<string | null> = signal(null);
+  const undoableEntryIdSignal: Signal<string | null> = signal(null);
   const showArchivedSignal: Signal<boolean> = signal(false);
   const createModalOpenSignal: Signal<boolean> = signal(false);
   const isEphemeralPresetSignal: Signal<boolean> = signal(false);
@@ -252,6 +253,8 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
   }
 
   async function refreshFromRepository(preferredNightId?: string): Promise<void> {
+    // Undo belongs to the last ledger change only.
+    if (undoableEntryIdSignal.value) dismissToast();
     const prevActiveId = activeNightIdSignal.value;
     const [nights, hands] = await Promise.all([
       repository.listNightSessions({ includeArchived: true }),
@@ -552,13 +555,19 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
       errorMessageSignal.value = t('nights.err.amountInvalid');
       return false;
     }
-    await repository.appendNightTransaction({
+    const entry = await repository.appendNightTransaction({
       sessionId: night.session.sessionId,
       playerId,
       type: txType,
       amountMinor: parsed.data,
     });
     await refreshFromRepository(night.session.sessionId);
+    const amount = engine.sync.formatHomeGameAmount(parsed.data, night.session.currency);
+    toastMessageSignal.value = t('nights.ledger.buyInAdded', {
+      name: night.session.participants.find((p) => p.playerId === playerId)?.displayName ?? '',
+      amount: amount.ok ? amount.data : String(amountMajor),
+    });
+    undoableEntryIdSignal.value = entry.transactionId;
     return true;
   }
 
@@ -983,6 +992,13 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
 
   function dismissToast(): void {
     toastMessageSignal.value = null;
+    undoableEntryIdSignal.value = null;
+  }
+
+  async function undoLastEntry(): Promise<boolean> {
+    const entryId = undoableEntryIdSignal.value;
+    dismissToast();
+    return entryId ? correctLedgerEntry(entryId) : false;
   }
 
   function clearError(): void {
@@ -1006,7 +1022,7 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
     handNoteDraftSignal.value = '';
     syncHandDefaults(true);
     errorMessageSignal.value = null;
-    toastMessageSignal.value = null;
+    dismissToast();
     createModalOpenSignal.value = false;
   }
 
@@ -1135,6 +1151,7 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
     handNoteDraftSignal,
     errorMessageSignal,
     toastMessageSignal,
+    undoableEntryIdSignal,
     showArchivedSignal,
     createModalOpenSignal,
     isEphemeralPresetSignal,
@@ -1181,6 +1198,7 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
     updateActiveNightNote,
     saveQuickShorthandHand,
     dismissToast,
+    undoLastEntry,
     clearError,
     applyPreset,
     dispose() {

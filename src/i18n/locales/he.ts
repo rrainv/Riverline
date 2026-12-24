@@ -1968,6 +1968,7 @@ export const he: MessageCatalogue = {
   'nights.receipt.copied': 'הועתק',
   'nights.receipt.downloadBtn': 'הורד .txt',
   'nights.pack.importBtn': 'ייבא חבילת לילה',
+  'nights.ledger.buyInAdded': '{name}: נוספו \u2066{amount}\u2069.',
   'nights.pack.importedToast': 'יובא "{title}" ({hands} ידיים).',
   'nights.pack.importError': 'לא ניתן לקרוא את קובץ חבילת הלילה.',
   'nights.receipt.anonPlayer': 'שחקן {index}',

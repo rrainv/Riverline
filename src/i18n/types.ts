@@ -1913,6 +1913,7 @@ export interface MessageCatalogue {
   'nights.receipt.copied': string;
   'nights.receipt.downloadBtn': string;
   'nights.pack.importBtn': string;
+  'nights.ledger.buyInAdded': string;
   'nights.pack.importedToast': string;
   'nights.pack.importError': string;
   'nights.receipt.anonPlayer': string;

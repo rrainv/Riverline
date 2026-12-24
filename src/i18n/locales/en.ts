@@ -1951,6 +1951,7 @@ export const en: MessageCatalogue = {
   'nights.receipt.copied': 'Copied',
   'nights.receipt.downloadBtn': 'Download .txt',
   'nights.pack.importBtn': 'Import Night Pack',
+  'nights.ledger.buyInAdded': '{name}: {amount} added.',
   'nights.pack.importedToast': 'Imported "{title}" ({hands} hands).',
   'nights.pack.importError': 'Could not read that Night Pack file.',
   'nights.receipt.anonPlayer': 'Player {index}',

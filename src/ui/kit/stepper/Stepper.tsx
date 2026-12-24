@@ -72,6 +72,7 @@ export function Stepper({
   return (
     <div
       role="group"
+      data-amount-entry
       aria-label={ariaLabel}
       className={cx(
         styles.stepper,

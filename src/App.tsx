@@ -137,6 +137,8 @@ export function App() {
         if (
           e.defaultPrevented ||
           activeRouteSignal.value === 'training' ||
+          // Digits typed next to an amount are money, not a room.
+          (e.target instanceof Element && e.target.closest('[data-amount-entry]')) ||
           document.querySelector('[role="dialog"]')
         ) {
           return;

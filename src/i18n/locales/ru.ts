@@ -1981,6 +1981,7 @@ export const ru: MessageCatalogue = {
   'nights.receipt.copied': 'Скопировано',
   'nights.receipt.downloadBtn': 'Скачать .txt',
   'nights.pack.importBtn': 'Импорт пакета ночи',
+  'nights.ledger.buyInAdded': '{name}: добавлено {amount}.',
   'nights.pack.importedToast': 'Импортирована ночь "{title}" ({hands} разд.).',
   'nights.pack.importError': 'Не удалось прочитать файл пакета ночи.',
   'nights.receipt.anonPlayer': 'Игрок {index}',
