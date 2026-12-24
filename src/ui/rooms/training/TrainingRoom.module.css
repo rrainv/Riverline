@@ -139,16 +139,6 @@
   min-inline-size: 0;
 }
 
-.duelSetupWrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  inline-size: 100%;
-  max-inline-size: 680px;
-  margin-inline: auto;
-  min-inline-size: 0;
-}
-
 .chipRow {
   display: flex;
   flex-wrap: wrap;
@@ -246,6 +236,12 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+}
+
+.metaNote {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--text3);
 }
 
 .promptText {

@@ -25,6 +25,8 @@ export interface TourStep {
   readonly tryIt?: () => string;
   /** A tour event name: the step waits for the user to do it, then moves on. */
   readonly waitFor?: string;
+  /** The step talks about what an earlier waited-for action produced; skipping that action skips it too. */
+  readonly needsResult?: boolean;
   /** Runs whenever the step opens (navigation, loading the example). */
   readonly enter?: () => void;
   /** Options shown under the text (for example, which tour to take next). */
@@ -174,6 +176,7 @@ function scrimPath(vw: number, vh: number, hole: Rect | null, radius: number): s
 function useTypedText(text: string, key: number): { shown: string; done: boolean; finish: () => void } {
   const [count, setCount] = useState(0);
   const words = text.split(' ');
+  const timer = useRef(0);
   useEffect(() => {
     if (motionIsInstant()) {
       setCount(words.length);
@@ -187,6 +190,7 @@ function useTypedText(text: string, key: number): { shown: string; done: boolean
       setCount(n);
       if (n >= words.length) window.clearInterval(id);
     }, perWord);
+    timer.current = id;
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, key]);
@@ -194,7 +198,11 @@ function useTypedText(text: string, key: number): { shown: string; done: boolean
   return {
     shown: done ? text : words.slice(0, count).join(' '),
     done,
-    finish: () => setCount(words.length),
+    finish: () => {
+      // The timer must stop too, or its next tick hides the text again.
+      window.clearInterval(timer.current);
+      setCount(words.length);
+    },
   };
 }
 
@@ -230,13 +238,16 @@ export function GuidedTour({ tour, event, onClose }: GuidedTourProps) {
   const waiting = Boolean(step?.waitFor);
   const typed = useTypedText(open && step ? step.say() : '', idx);
 
+  /** Moves on; leaving a waiting step undone also passes over the steps about its result. */
   const next = () => {
     if (!typed.done) {
       typed.finish();
       return;
     }
-    if (isLast) onClose();
-    else setIdx((i) => i + 1);
+    let to = idx + 1;
+    if (waiting) while (steps[to]?.needsResult) to += 1;
+    if (to >= steps.length) onClose();
+    else setIdx(to);
   };
   const back = () => setIdx((i) => Math.max(0, i - 1));
 

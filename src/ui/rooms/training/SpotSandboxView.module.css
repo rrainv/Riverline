@@ -110,3 +110,62 @@
   letter-spacing: 0.04em;
   color: var(--text3);
 }
+
+.runSteps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.runStep {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--well);
+  font-size: var(--fs-small);
+  color: var(--text2);
+}
+
+.runStep[data-state='current'] {
+  border-color: var(--accent);
+  background: var(--sel-bg);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.runStep[data-state='matched'],
+.runStep[data-state='missed'] {
+  color: var(--text);
+}
+
+.runTable {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--sp-4);
+  min-block-size: 300px;
+  inline-size: min(100%, 620px);
+  margin-inline: auto;
+  padding: var(--sp-4) var(--sp-6);
+  border: 4px solid var(--felt-rim);
+  border-radius: var(--radius-pill);
+  background: var(--felt);
+}
+
+.runCards {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.runCards:empty {
+  display: none;
+}
+

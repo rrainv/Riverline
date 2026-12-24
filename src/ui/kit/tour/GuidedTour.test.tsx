@@ -47,6 +47,25 @@ describe('GuidedTour', () => {
     expect(dialog()?.textContent).toContain('1 / 2');
   });
 
+  it('keeps the whole line after Show all, while the typing timer would still be running', () => {
+    vi.useFakeTimers();
+    document.documentElement.style.setProperty('--dur-1', '120ms');
+    try {
+      act(() => {
+        render(<GuidedTour tour={TOURS.welcome} event={null} onClose={() => undefined} />, host);
+      });
+      const line = () => document.querySelector('[role="dialog"] p[aria-live]')!.textContent;
+      act(() => buttonByText('Show all').click());
+      const full = line();
+      act(() => void vi.advanceTimersByTime(40));
+      expect(line()).toBe(full);
+      expect(buttonByText('Next')).toBeTruthy();
+    } finally {
+      document.documentElement.style.removeProperty('--dur-1');
+      vi.useRealTimers();
+    }
+  });
+
   it('colours card text in the Lamp line and closes on Escape', () => {
     const onClose = vi.fn();
     act(() => {
@@ -123,5 +142,28 @@ describe('GuidedTour', () => {
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Do it');
     act(() => buttonByText('Skip this step').click());
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('After');
+  });
+});
+
+describe('GuidedTour skipping', () => {
+  it('jumps past the cards about a result the user never produced', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const step = (title: string, extra = {}) => ({
+      section: () => 'Test', targets: [], mood: 'curious' as const, title: () => title, say: () => `${title}.`, ...extra,
+    });
+    const tour: TourDefinition = {
+      id: 'test',
+      steps: [step('Solve it', { waitFor: 'solver.solved' }), step('The strategy', { needsResult: true }), step('Badges')],
+    };
+    act(() => {
+      render(<GuidedTour tour={tour} event={null} onClose={() => undefined} />, host);
+    });
+    act(() => buttonByText('Skip this step').click());
+    const text = document.querySelector('[role="dialog"]')?.textContent;
+    expect(text).toContain('Badges');
+    expect(text).not.toContain('The strategy');
+    render(null, host);
+    host.remove();
   });
 });

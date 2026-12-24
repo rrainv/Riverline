@@ -24,7 +24,7 @@ import { OptionTickets, type OptionTicketItem } from '../../kit/option-tickets/O
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
-import { TeacherStrip } from '../../kit/teacher-strip/TeacherStrip';
+import { plainGuide } from '../../../domain/learn/plainGuide';
 import styles from './LearnRoom.module.css';
 
 type LearnTrackFilter = 'all' | 'foundations' | 'gto' | 'exploits';
@@ -412,6 +412,26 @@ export function LearnPathView({
   const activeGto = selectedGtoId ? getGtoConcept(selectedGtoId) : null;
   const activeFoundationBridge = getFoundationBridge(selectedId);
 
+  const renderPlainGuide = (id: LearnConceptId | GtoConceptId) => {
+    const guide = plainGuide(id);
+    return (
+      <dl className={styles.plainGuide}>
+        {(
+          [
+            [loc('What it is', 'Что это', 'מה זה'), guide.what],
+            [loc('At the table', 'За столом', 'בשולחן'), guide.table],
+            [loc('Common slip', 'Частая ошибка', 'טעות נפוצה'), guide.mistake],
+          ] as const
+        ).map(([name, text]) => (
+          <div key={name} className={styles.plainRow}>
+            <dt>{name}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  };
+
   const renderInteractiveSlider = (kind: 'pot_odds' | 'bluff' | 'spr' | 'mdf_slider' | 'icm_slider') => {
     if (kind === 'spr') {
       const potBb = 10;
@@ -763,61 +783,6 @@ export function LearnPathView({
       </div>
 
       <div className={styles.detailColumn}>
-        <TeacherStrip
-          mood={activeGto ? 'curious' : isUnderstood ? 'approving' : 'speaking'}
-          accent={
-            activeGto
-              ? EXPLOIT_ICM_IDS.includes(activeGto.id)
-                ? 'coral'
-                : 'brass'
-              : 'emerald'
-          }
-          eyebrow={loc('Study Teacher', 'Наставник · Обучение', 'מורה · למידה')}
-          message={
-            activeGto
-              ? activeGto.interactiveKind
-                ? loc(
-                    `Key takeaway: ${activeGto.insightLabel}. Drag the live bar below or load the exact board in Solver to see it in action.`,
-                    `Главное правило: ${activeGto.insightLabel}. Подвигайте ползунок ниже или откройте эту доску в солвере.`,
-                    `כלל מפתח: ${activeGto.insightLabel}. גרור את הסרגל למטה או טען את הלוח בסולבר.`,
-                  )
-                : loc(
-                    `Key takeaway: ${activeGto.insightLabel}. Explore the range shape below or load the exact board in Solver to see it in action.`,
-                    `Главное правило: ${activeGto.insightLabel}. Изучите форму диапазона ниже или откройте эту доску в солвере.`,
-                    `כלל מפתח: ${activeGto.insightLabel}. בחן את צורת הטווח למטה או טען את הלוח בסולבר.`,
-                  )
-              : loc(
-                  `Rule of thumb: memorize the quick anchor numbers below, then test yourself in 1 spot so it becomes automatic at the table.`,
-                  `Правило: запомните базовые ориентиры ниже и проверьте себя на 1 споте, чтобы считать за столом на автомате.`,
-                  `כלל אצבע: זכור את מספרי העוגן למטה ובחן את עצמך בספוט אחד כדי שזה יהפוך לאוטומטי בשולחן.`,
-                )
-          }
-          bullets={[
-            {
-              label: loc('At the table', 'За столом', 'בשולחן'),
-              detail: activeGto
-                ? activeGto.insightLabel
-                : t('learn.concept.keyTerm', { term: t(CONCEPT_KEYS[selectedId].term) }),
-            },
-            {
-              label: loc('Progress', 'Прогресс', 'התקדמות'),
-              detail: loc(
-                `${totalDoneCount} of ${totalConcepts} concepts marked understood`,
-                `Отмечено как понятое: ${totalDoneCount} из ${totalConcepts} тем`,
-                `סומנו כמובנים: ${totalDoneCount} מתוך ${totalConcepts} מושגים`,
-              ),
-            },
-            {
-              label: loc('Apply it', 'Применение', 'יישום'),
-              detail: loc(
-                'Drag the live sandbox bar below or jump straight into Solver / Play to test this concept on a real board.',
-                'Двигайте ползунок песочницы ниже или откройте Солвер / Игру, чтобы проверить концепцию на живой доске.',
-                'גרור את ארגז החול למטה או קפוץ ישר לסולבר / משחק כדי לבדוק את המושג על לוח אמיתי.',
-              ),
-            },
-          ]}
-          compact
-        />
         {activeGto ? (
           <Panel
             label={loc('Solver theory lab', 'Лаборатория теории солвера', 'מעבדת תיאוריית סולבר')}
@@ -836,6 +801,8 @@ export function LearnPathView({
                     : t('learn.concept.markUnderstood')}
                 </ChipButton>
               </div>
+
+              {renderPlainGuide(activeGto.id)}
 
               <div className={styles.exampleBox}>
                 <div className={styles.exampleHeader}>
@@ -923,6 +890,8 @@ export function LearnPathView({
                     : t('learn.concept.markUnderstood')}
                 </ChipButton>
               </div>
+
+              {renderPlainGuide(selectedId)}
 
               <div className={styles.exampleBox}>
                 <div className={styles.exampleHeader}>

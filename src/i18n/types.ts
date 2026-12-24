@@ -1155,7 +1155,6 @@ export interface MessageCatalogue {
   'training.duel.playAgain': string;
   'training.duel.newDuelBtn': string;
   'training.setup.duelIntro': string;
-  'training.setup.duelStart': string;
   'training.setup.orbitIntro': string;
   'training.setup.orbitStart': string;
   'nights.title': string;

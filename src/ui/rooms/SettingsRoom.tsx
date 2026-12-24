@@ -131,6 +131,8 @@ const SECTION_KEYWORDS: Readonly<Record<SettingsSectionId, readonly string[]>> =
     'профиль',
     'מורה',
     'מנורה',
+    'ламп',
+    'לאמפ',
     'קול',
     'פרופיל',
   ],

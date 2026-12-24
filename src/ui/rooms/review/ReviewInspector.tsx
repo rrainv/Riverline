@@ -18,7 +18,6 @@ import { Button } from '../../kit/button/Button';
 import { TierBadge } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
-import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { PokerTerm } from '../../kit/hover-card/SmartHoverCard';
 import { TextField } from '../../kit/input/TextField';
 import { TeacherCallout } from '../../kit/lamp/Lamp';
@@ -196,34 +195,6 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                   />
                 )}
 
-                {currentDecision && !showMultiway && !retryMasked && !verdictGated && !teacherQuiet &&
-                  (explained || evalData.heroEquityPct !== null) && (
-                  <AskTeacherMenu
-                    facts={{
-                      street: currentDecision.street,
-                      heroHand:
-                        record.payload.heroCards.length === 2
-                          ? record.payload.heroCards.join(' ')
-                          : 'Hero',
-                      potBb: Math.max(
-                        1,
-                        currentDecision.callEconomics.actorContestablePotAfterCallMilliBb / 1000,
-                      ),
-                      chosenAction: currentDecision.actionMeta.type,
-                      measuredErrorBb: 0,
-                      tier: explained || evalData.tier !== 'exact' ? 'estimated' : 'exact',
-                      ...explained,
-                      // Only equity against an assumed range is a reason: shown cards are hindsight.
-                      ...(explained && evalData.detailKey !== 'opponent_assumption'
-                        ? {}
-                        : {
-                            heroEquityPct: evalData.heroEquityPct ?? undefined,
-                            requiredEquityPct: evalData.requiredEquityPct ?? undefined,
-                          }),
-                    }}
-                  />
-                )}
-
                 {!typesReplaceRange && (
                   <>
                 <div className={styles.counterfactualBar}>
@@ -378,13 +349,40 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                   </>
                 )}
 
-                {record.payload.heroCards.length === 2 && (
-                  <div className={styles.chipGroup}>
+                <div className={styles.askRow}>
+                {currentDecision && !showMultiway && !retryMasked && !verdictGated && !teacherQuiet &&
+                  (explained || evalData.heroEquityPct !== null) && (
+                  <AskTeacherMenu
+                    facts={{
+                      street: currentDecision.street,
+                      heroHand:
+                        record.payload.heroCards.length === 2
+                          ? record.payload.heroCards.join(' ')
+                          : 'Hero',
+                      potBb: Math.max(
+                        1,
+                        currentDecision.callEconomics.actorContestablePotAfterCallMilliBb / 1000,
+                      ),
+                      chosenAction: currentDecision.actionMeta.type,
+                      measuredErrorBb: 0,
+                      tier: explained || evalData.tier !== 'exact' ? 'estimated' : 'exact',
+                      ...explained,
+                      // Only equity against an assumed range is a reason: shown cards are hindsight.
+                      ...(explained && evalData.detailKey !== 'opponent_assumption'
+                        ? {}
+                        : {
+                            heroEquityPct: evalData.heroEquityPct ?? undefined,
+                            requiredEquityPct: evalData.requiredEquityPct ?? undefined,
+                          }),
+                    }}
+                  />
+                )}
+                  {record.payload.heroCards.length === 2 && (
                     <ChipButton selected={showStory} onToggle={() => setShowStory((v) => !v)}>
                       {loc('Hand story', 'История раздачи', 'סיפור היד')}
                     </ChipButton>
-                  </div>
-                )}
+                  )}
+                </div>
                 {showStory && record.payload.heroCards.length === 2 && (() => {
                   const ps = record.payload.pokerState;
                   const heroPl = ps.players.find((p) => p.playerId === record.payload.heroPlayerId);
@@ -450,17 +448,21 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                     </p>
                   ) : (
                     <>
-                      <FactTileRow>
-                        <FactTile
-                          label={t('review.luck.callVsFoldEv')}
-                          value={luck.callVsFoldEvBb}
-                          decimals={1}
-                          unit={luck.unitLabel}
-                          note={t('review.luck.callVsFoldEvNote', {
+                      {luck.callVsFoldEvBb !== null && (
+                      <p className={styles.evLine}>
+                        <span className={styles.decompLabel}>{t('review.luck.callVsFoldEv')}</span>
+                        <span className={styles.evNote}>
+                          {t('review.luck.callVsFoldEvNote', {
                             invested: formatAmount(priorInvestedBb, luck.unitLabel),
                           })}
-                        />
-                      </FactTileRow>
+                        </span>
+                        <span className={styles.evValue}>
+                          <PokerNotation>
+                            {formatSignedAmount(luck.callVsFoldEvBb, luck.unitLabel)}
+                          </PokerNotation>
+                        </span>
+                      </p>
+                      )}
 
                       <div className={styles.decompList}>
                         {luck.handEvBb !== null && (
