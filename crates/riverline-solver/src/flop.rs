@@ -32,17 +32,6 @@ fn map_each<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync + Send) ->
     items.iter().map(f).collect()
 }
 
-/// Writes `f(i)` to every `out[i]`, shared out like `map_each`.
-fn fill_each(out: &mut [f64], f: impl Fn(usize) -> f64 + Sync + Send) {
-    #[cfg(feature = "parallel")]
-    {
-        use rayon::prelude::*;
-        out.par_iter_mut().with_min_len(32).enumerate().for_each(|(i, o)| *o = f(i));
-    }
-    #[cfg(not(feature = "parallel"))]
-    out.iter_mut().enumerate().for_each(|(i, o)| *o = f(i));
-}
-
 #[inline]
 fn permute_card(card: u8, perm: &[u8; 4]) -> u8 {
     (card / 4) * 4 + perm[(card % 4) as usize]
@@ -124,11 +113,96 @@ pub trait TurnCfvLeafOracle: Send + Sync {
     fn eval_turn_batches_scored(&self, batches: &[Vec<f32>], batch_size: usize) -> Result<Vec<OracleOutput>, String> {
         batches.iter().map(|b| self.eval_turn_batch_scored(b, batch_size)).collect()
     }
+
+    /// Answers every leaf of a pass for the hands in play only. An oracle that can leave the other
+    /// hands out should; the rest get full rows.
+    fn answer_leaves(&self, turns: &TurnQuestions, leaves: &[LeafQuestion]) -> Result<Vec<OracleOutput>, String> {
+        answer_from_full_rows(self, turns, leaves)
+    }
+}
+
+/// `answer_leaves` for an oracle that only takes full rows.
+pub fn answer_from_full_rows<O: TurnCfvLeafOracle + ?Sized>(
+    oracle: &O,
+    turns: &TurnQuestions,
+    leaves: &[LeafQuestion],
+) -> Result<Vec<OracleOutput>, String> {
+    let rows = turns.boards.len();
+    let batches: Vec<Vec<f32>> = leaves.iter().map(|leaf| turns.full_rows(leaf)).collect();
+    let mut answers = oracle.eval_turn_batches_scored(&batches, rows)?;
+    for answer in &mut answers {
+        if answer.cfvs.len() < rows * TURN_CFV_OUTPUT_DIM {
+            return Err(format!("Turn oracle returned {} floats, expected {}", answer.cfvs.len(), rows * TURN_CFV_OUTPUT_DIM));
+        }
+        if answer.cfvs.iter().any(|v| !v.is_finite()) {
+            return Err("Turn oracle returned a non-finite value".to_string());
+        }
+        let mut held = vec![0.0f32; rows * 2 * turns.places];
+        for (r, hands) in turns.hands.iter().enumerate() {
+            for (k, &h) in hands.iter().enumerate() {
+                let (to, from) = (r * 2 * turns.places + k, r * TURN_CFV_OUTPUT_DIM + h as usize);
+                held[to] = answer.cfvs[from];
+                held[to + turns.places] = answer.cfvs[from + NUM_COMBOS_1326];
+            }
+        }
+        answer.cfvs = held;
+    }
+    Ok(answers)
+}
+
+/// The turn boards a flop solve asks about and the hands in play on each, in canonical suits.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TurnQuestions {
+    pub boards: Vec<[u8; 4]>,
+    /// Combo numbers in ascending order, one list per board.
+    pub hands: Vec<Vec<u16>>,
+    /// Length of the longest list; every board gets this many places, spare ones hold zeros.
+    pub places: usize,
+}
+
+/// One leaf, asked about on every board of a `TurnQuestions`.
+pub struct LeafQuestion {
+    /// `ln(1+spr), 1/(1+spr), ln(1+pot)/5, rake_pct, rake_cap/5`
+    pub scalars: [f32; 5],
+    /// `[boards, 2 * places]`: the out of position player's range on that board, then the other's.
+    pub ranges: Vec<f32>,
+}
+
+/// The two scalars that describe a board: whether it is paired, and its largest suit out of four.
+pub fn board_scalars(board: &[u8; 4]) -> [f32; 2] {
+    let (mut ranks, mut suits) = ([0u8; 13], [0u8; 4]);
+    for &c in board {
+        ranks[(c / 4) as usize] += 1;
+        suits[(c % 4) as usize] += 1;
+    }
+    let paired = ranks.iter().any(|&n| n >= 2);
+    [if paired { 1.0 } else { 0.0 }, suits.into_iter().max().unwrap_or(1) as f32 / 4.0]
+}
+
+impl TurnQuestions {
+    /// A leaf in the network's full layout, `[boards, 2711]`.
+    fn full_rows(&self, leaf: &LeafQuestion) -> Vec<f32> {
+        let mut out = vec![0.0f32; self.boards.len() * TURN_CFV_INPUT_DIM];
+        for (r, row) in out.chunks_exact_mut(TURN_CFV_INPUT_DIM).enumerate() {
+            let ranges = &leaf.ranges[r * 2 * self.places..(r + 1) * 2 * self.places];
+            for (k, &h) in self.hands[r].iter().enumerate() {
+                row[h as usize] = ranges[k];
+                row[NUM_COMBOS_1326 + h as usize] = ranges[self.places + k];
+            }
+            let (cards, scalars) = row[2 * NUM_COMBOS_1326..].split_at_mut(52);
+            for &c in &self.boards[r] {
+                cards[c as usize] = 1.0;
+            }
+            scalars[..5].copy_from_slice(&leaf.scalars);
+            scalars[5..].copy_from_slice(&board_scalars(&self.boards[r]));
+        }
+        out
+    }
 }
 
 /// Result of one batched oracle call.
 pub struct OracleOutput {
-    /// `[batch, 2652]` pot-normalized CFVs.
+    /// Pot-normalized CFVs: `[batch, 2652]`, or `[boards, 2 * places]` from `answer_leaves`.
     pub cfvs: Vec<f32>,
     /// Optional `[batch]` out-of-distribution scores (higher = further from training data).
     pub ood: Option<Vec<f32>>,
@@ -166,12 +240,13 @@ pub struct FlopNeuralStats {
 }
 
 struct LeafCacheEntry {
-    /// The leaf priced for the pass that asked for it, until that pass has read it.
-    value: Option<Vec<f64>>,
+    /// Asked for by the pass under way, which has not read it yet.
+    fresh: bool,
     oop_snap: Vec<f64>,
     ip_snap: Vec<f64>,
-    /// `[n_turns, 2652]` raw oracle output.
-    preds: Vec<f32>,
+    /// For each player, `[hands, 52]`: what the hand is worth in bb from the start of the flop if that
+    /// card comes, zero when it cannot.
+    worth: [Vec<f32>; 2],
 }
 
 /// How far the ranges at a leaf may move, times the share of play that gets there, before the network
@@ -195,10 +270,31 @@ fn rel_l1(a: &[f64], b: &[f64]) -> f64 {
     }
 }
 
+/// Lists the hands in play on every board asked about, and notes in each turn card's cache where its
+/// hands stand in the list.
+fn list_questions(turns: &mut [TurnCardCache], asked: &[usize]) -> TurnQuestions {
+    let mut hands = vec![Vec::new(); asked.len()];
+    for tc in turns.iter() {
+        hands[tc.rep_idx].extend(tc.live_canon_1326.iter().map(|&c| c as u16));
+    }
+    for list in &mut hands {
+        list.sort_unstable();
+        list.dedup();
+    }
+    for tc in turns.iter_mut() {
+        let list = &hands[tc.rep_idx];
+        tc.place = tc.live_canon_1326.iter().map(|&c| list.partition_point(|&h| (h as usize) < c)).collect();
+    }
+    TurnQuestions {
+        boards: asked.iter().map(|&t| turns[t].canon_board).collect(),
+        places: hands.iter().map(Vec::len).max().unwrap_or(0),
+        hands,
+    }
+}
+
 struct TurnCardCache {
+    turn_card: u8,
     canon_board: [u8; 4],
-    paired: f32,
-    max_suit_frac: f32,
     /// Index into `FlopNeuralSolverCore::unique_turn_indices` (symmetry orbit representative).
     rep_idx: usize,
     /// Indices into `flop_card0`/`flop_card1` that are not blocked by `turn_card`.
@@ -207,8 +303,8 @@ struct TurnCardCache {
     live_canon_1326: Vec<usize>,
     /// Canonical 1326 combo index in this turn card's own standalone canonical frame (used if orbit collapse is disabled).
     own_canon_1326: Vec<usize>,
-    live_c0: Vec<u8>,
-    live_c1: Vec<u8>,
+    /// Where each live hand stands in the representative's list of `TurnQuestions::hands`.
+    place: Vec<usize>,
 }
 
 pub struct FlopNeuralSolverCore {
@@ -229,6 +325,7 @@ pub struct FlopNeuralSolverCore {
     turn_caches: Vec<TurnCardCache>,
     /// Indices into `turn_caches` that are canonical symmetry orbit representatives (`<= 49`).
     unique_turn_indices: Vec<usize>,
+    questions: TurnQuestions,
     /// Non-identity symmetry generators mapping flop combo index `i -> sym_combo_maps[g][i]`.
     sym_combo_maps: Vec<Vec<usize>>,
     /// Hands that are the same hand with the suits renamed, in groups of two or more.
@@ -421,20 +518,9 @@ impl FlopNeuralSolverCore {
             let perm = compose_suit_perm(&rep_canon_perm[rep_card as usize], &to_rep);
             let (own_perm, _) = canonical_suit_perm([board[0], board[1], board[2], turn_card]);
 
-            let mut rank_counts = [0u8; 13];
-            let mut suit_counts = [0u8; 4];
-            for &c in &canon_board {
-                rank_counts[(c / 4) as usize] += 1;
-                suit_counts[(c % 4) as usize] += 1;
-            }
-            let paired = if rank_counts.iter().any(|&cnt| cnt >= 2) { 1.0f32 } else { 0.0f32 };
-            let max_suit_frac = (*suit_counts.iter().max().unwrap_or(&1) as f32) / 4.0f32;
-
             let mut live_flop_indices = Vec::with_capacity(r_flop);
             let mut live_canon_1326 = Vec::with_capacity(r_flop);
             let mut own_canon_1326 = Vec::with_capacity(r_flop);
-            let mut live_c0 = Vec::with_capacity(r_flop);
-            let mut live_c1 = Vec::with_capacity(r_flop);
 
             for i in 0..r_flop {
                 let c0 = flop_card0[i];
@@ -449,22 +535,19 @@ impl FlopNeuralSolverCore {
                 live_flop_indices.push(i);
                 live_canon_1326.push(combo_idx_1326(pc0, pc1));
                 own_canon_1326.push(combo_idx_1326(oc0, oc1));
-                live_c0.push(c0);
-                live_c1.push(c1);
             }
 
             turn_caches.push(TurnCardCache {
+                turn_card,
                 canon_board,
-                paired,
-                max_suit_frac,
                 rep_idx,
                 live_flop_indices,
                 live_canon_1326,
                 own_canon_1326,
-                live_c0,
-                live_c1,
+                place: Vec::new(),
             });
         }
+        let questions = list_questions(&mut turn_caches, &unique_turn_indices);
 
         let mut regrets = Vec::with_capacity(nodes.len());
         let mut cum_strat = Vec::with_capacity(nodes.len());
@@ -502,6 +585,7 @@ impl FlopNeuralSolverCore {
             nodes,
             turn_caches,
             unique_turn_indices,
+            questions,
             sym_combo_maps,
             sym_orbits,
             allin_eq_matrix: None,
@@ -557,7 +641,9 @@ impl FlopNeuralSolverCore {
         for (b_idx, tc) in self.turn_caches.iter_mut().enumerate() {
             tc.rep_idx = b_idx;
             tc.live_canon_1326 = tc.own_canon_1326.clone();
+            tc.canon_board = canonical_suit_perm([self.board[0], self.board[1], self.board[2], tc.turn_card]).1;
         }
+        self.questions = list_questions(&mut self.turn_caches, &self.unique_turn_indices);
         self.sym_combo_maps.clear();
         self.sym_orbits.clear();
         for slot in &mut self.leaf_cache {
@@ -609,112 +695,60 @@ impl FlopNeuralSolverCore {
                 deck.push(c);
             }
         }
-        // Accumulate `2 * wins + ties` in u16 (max value = 2 * 990 = 1,980, fits easily in u16).
-        let mut acc = vec![0u16; r * r];
+        // `2 * wins + ties` of each hand against the hands before it (at most 2 * 990, fits in u16).
+        let runouts: Vec<(u8, u8)> =
+            deck.iter().enumerate().flat_map(|(i, &t)| deck[i + 1..].iter().map(move |&rc| (t, rc))).collect();
         let board = self.board;
-        let flop_card0 = &self.flop_card0;
-        let flop_card1 = &self.flop_card1;
-        let deck_ref = &deck;
-
-        let process_ti = |ti: usize, local_acc: &mut [u16], scores: &mut [u64], live: &mut Vec<usize>| {
-            let tc = deck_ref[ti];
-            for &rc in &deck_ref[(ti + 1)..] {
-                live.clear();
+        let (card0, card1) = (&self.flop_card0, &self.flop_card1);
+        let count = |runouts: &&[(u8, u8)]| {
+            const DEAD: u16 = u16::MAX;
+            let mut acc = vec![0u16; r * r];
+            let (mut scores, mut order, mut places) = (vec![0u64; r], Vec::with_capacity(r), vec![DEAD; r]);
+            for &(tc, rc) in runouts.iter() {
+                order.clear();
+                places.fill(DEAD);
                 for i in 0..r {
-                    let c0 = flop_card0[i];
-                    let c1 = flop_card1[i];
-                    if c0 == tc || c1 == tc || c0 == rc || c1 == rc {
-                        continue;
+                    let (c0, c1) = (card0[i], card1[i]);
+                    if c0 != tc && c1 != tc && c0 != rc && c1 != rc {
+                        scores[i] = evaluate_seven_codes([c0, c1, board[0], board[1], board[2], tc, rc]);
+                        order.push(i);
                     }
-                    scores[i] = evaluate_seven_codes([
-                        c0, c1, board[0], board[1], board[2], tc, rc,
-                    ]);
-                    live.push(i);
                 }
-                live.sort_unstable_by_key(|&i| scores[i]);
-                let m = live.len();
-                let mut cur = 0;
-                while cur < m {
-                    let s_cur = scores[live[cur]];
-                    let mut end = cur + 1;
-                    while end < m && scores[live[end]] == s_cur {
-                        end += 1;
+                // Equal hands get equal places, so whole rows can be compared at once.
+                order.sort_unstable_by_key(|&i| scores[i]);
+                let mut place = 0u16;
+                for (k, &i) in order.iter().enumerate() {
+                    if k > 0 && scores[i] != scores[order[k - 1]] {
+                        place += 1;
                     }
-                    // Every combo `i` in `cur..end` beats every combo `j` in `0..cur` (+2)
-                    // and ties every combo `j` in `cur..end` (+1).
-                    for &i in &live[cur..end] {
-                        let row = &mut local_acc[i * r..(i + 1) * r];
-                        for &j in &live[..cur] {
-                            row[j] += 2;
-                        }
-                        for &j in &live[cur..end] {
-                            row[j] += 1;
-                        }
+                    places[i] = place;
+                }
+                for i in (0..r).filter(|&i| places[i] != DEAD) {
+                    let mine = places[i];
+                    for (a, &p) in acc[i * r..i * r + i].iter_mut().zip(&places) {
+                        *a += u16::from(p < mine) + u16::from(p <= mine);
                     }
-                    cur = end;
                 }
             }
+            acc
         };
-
-        let n_threads = if cfg!(target_arch = "wasm32") || r < 32 {
-            1
-        } else {
-            std::thread::available_parallelism()
-                .map(|n| n.get())
-                .unwrap_or(1)
-                .min(deck.len())
-                .min(16)
-        };
-
-        if n_threads <= 1 {
-            let mut scores = vec![0u64; r];
-            let mut live = Vec::with_capacity(r);
-            for ti in 0..deck.len() {
-                process_ti(ti, &mut acc, &mut scores, &mut live);
-            }
-        } else {
-            let next_ti = std::sync::atomic::AtomicUsize::new(0);
-            let partials: Vec<Vec<u16>> = std::thread::scope(|s| {
-                let mut handles = Vec::with_capacity(n_threads);
-                for _ in 0..n_threads {
-                    handles.push(s.spawn(|| {
-                        let mut local_acc = vec![0u16; r * r];
-                        let mut scores = vec![0u64; r];
-                        let mut live = Vec::with_capacity(r);
-                        loop {
-                            let ti = next_ti.fetch_add(1, Ordering::Relaxed);
-                            if ti >= deck_ref.len() {
-                                break;
-                            }
-                            process_ti(ti, &mut local_acc, &mut scores, &mut live);
-                        }
-                        local_acc
-                    }));
-                }
-                handles.into_iter().map(|h| h.join().unwrap()).collect()
-            });
-            for p in partials {
-                for (dst, src) in acc.iter_mut().zip(p.iter()) {
-                    *dst += *src;
-                }
-            }
+        let shares: Vec<&[(u8, u8)]> = runouts.chunks(runouts.len().div_ceil(16)).collect();
+        let mut acc = vec![0u16; r * r];
+        for part in map_each(&shares, count) {
+            acc.iter_mut().zip(&part).for_each(|(a, p)| *a += p);
         }
 
-        // Convert to exact f32 equity in [0, 1], zeroing colliding pairs (same card in hero & villain).
-        const INV_TWO_RUNOUTS: f32 = 1.0 / (2.0 * 990.0);
+        // To exact f32 equity in [0, 1]; pairs that share a card stay zero.
+        const POINTS: u16 = 2 * 990;
         let mut eq = vec![0.0f32; r * r];
         for i in 0..r {
-            let ic0 = self.flop_card0[i];
-            let ic1 = self.flop_card1[i];
-            let row_in = &acc[i * r..(i + 1) * r];
-            let row_out = &mut eq[i * r..(i + 1) * r];
-            for j in 0..r {
-                let jc0 = self.flop_card0[j];
-                let jc1 = self.flop_card1[j];
-                if ic0 == jc0 || ic0 == jc1 || ic1 == jc0 || ic1 == jc1 {
-                    continue;
+            for j in 0..i {
+                let shared = [card0[j], card1[j]].iter().any(|&c| c == card0[i] || c == card1[i]);
+                if !shared {
+                    let points = acc[i * r + j];
+                    eq[i * r + j] = f32::from(points) / f32::from(POINTS);
+                    eq[j * r + i] = f32::from(POINTS - points) / f32::from(POINTS);
                 }
-                row_out[j] = (row_in[j] as f32) * INV_TWO_RUNOUTS;
             }
         }
         self.allin_eq_matrix = Some(eq);
@@ -778,9 +812,8 @@ impl FlopNeuralSolverCore {
         }
     }
 
-    /// The `[n_turns, 2711]` network input for one non-all-in flop showdown leaf: every distinct
-    /// turn card in one batch.
-    fn leaf_features(&self, node_id: usize, oop_reach: &[f64], ip_reach: &[f64]) -> Vec<f32> {
+    /// What to ask the network about one non-all-in flop showdown leaf.
+    fn leaf_question(&self, node_id: usize, oop_reach: &[f64], ip_reach: &[f64]) -> LeafQuestion {
         let commit = self.nodes[node_id].invest0;
         let pot_at_turn = self.pot_bb + commit * 2.0;
         let rem_stack = (self.eff_stack_bb - commit).max(0.0);
@@ -795,12 +828,12 @@ impl FlopNeuralSolverCore {
         } else {
             (0.0f32, 0.0f32)
         };
-        let n_unique = self.unique_turn_indices.len();
-        let mut buf = vec![0.0f32; n_unique * TURN_CFV_INPUT_DIM];
+        let places = self.questions.places;
+        let mut ranges = vec![0.0f32; self.unique_turn_indices.len() * 2 * places];
 
         for (u_idx, &tc_idx) in self.unique_turn_indices.iter().enumerate() {
             let tc = &self.turn_caches[tc_idx];
-            let row = &mut buf[u_idx * TURN_CFV_INPUT_DIM..(u_idx + 1) * TURN_CFV_INPUT_DIM];
+            let row = &mut ranges[u_idx * 2 * places..(u_idx + 1) * 2 * places];
             let mut oop_sum = 0.0f64;
             let mut ip_sum = 0.0f64;
             for &fi in &tc.live_flop_indices {
@@ -828,26 +861,12 @@ impl FlopNeuralSolverCore {
                 (self.ip_prior.as_slice(), if ps > 1e-12 { 1.0 / ps } else { 0.0 })
             };
 
-            for (k, &fi) in tc.live_flop_indices.iter().enumerate() {
-                let c_idx = tc.live_canon_1326[k];
-                row[c_idx] = (oop_src[fi] * inv_oop) as f32;
-                row[NUM_COMBOS_1326 + c_idx] = (ip_src[fi] * inv_ip) as f32;
+            for (&fi, &at) in tc.live_flop_indices.iter().zip(&tc.place) {
+                row[at] = (oop_src[fi] * inv_oop) as f32;
+                row[places + at] = (ip_src[fi] * inv_ip) as f32;
             }
-            let board_off = 2 * NUM_COMBOS_1326;
-            for &bc in &tc.canon_board {
-                row[board_off + bc as usize] = 1.0;
-            }
-            let sc_off = board_off + 52;
-            row[sc_off] = s0;
-            row[sc_off + 1] = s1;
-            row[sc_off + 2] = s2;
-            row[sc_off + 3] = s3;
-            row[sc_off + 4] = s4;
-            row[sc_off + 5] = tc.paired;
-            row[sc_off + 6] = tc.max_suit_frac;
         }
-
-        buf
+        LeafQuestion { scalars: [s0, s1, s2, s3, s4], ranges }
     }
 
     /// Checks one oracle answer, counts it and keeps it as the leaf's values.
@@ -867,11 +886,12 @@ impl FlopNeuralSolverCore {
             }
         }
         let n_unique = self.unique_turn_indices.len();
-        if out.cfvs.len() < n_unique * TURN_CFV_OUTPUT_DIM {
+        let places = self.questions.places;
+        if out.cfvs.len() < n_unique * 2 * places {
             return Err(format!(
                 "Turn oracle returned {} floats, expected {}",
                 out.cfvs.len(),
-                n_unique * TURN_CFV_OUTPUT_DIM
+                n_unique * 2 * places
             ));
         }
         if out.cfvs.iter().any(|v| !v.is_finite()) {
@@ -891,11 +911,26 @@ impl FlopNeuralSolverCore {
                 }
             }
         }
+        // Keep each value physically possible, `[-stack behind, pot + stack behind]`, then count from
+        // the start of the flop.
+        let behind = (self.eff_stack_bb - commit).max(0.0);
+        let r = self.r_flop;
+        let worth = [0, places].map(|player| {
+            let mut worth = vec![0.0f32; r * 52];
+            for tc in &self.turn_caches {
+                let answers = &out.cfvs[tc.rep_idx * 2 * places + player..][..places];
+                for (&fi, &at) in tc.live_flop_indices.iter().zip(&tc.place) {
+                    let value = (answers[at] as f64 * pot_at_turn).clamp(-behind, pot_at_turn + behind) - commit;
+                    worth[fi * 52 + tc.turn_card as usize] = value as f32;
+                }
+            }
+            worth
+        });
         self.leaf_cache[node_id] = Some(LeafCacheEntry {
             oop_snap: oop_reach.to_vec(),
             ip_snap: ip_reach.to_vec(),
-            preds: out.cfvs,
-            value: None,
+            fresh: true,
+            worth,
         });
         Ok(())
     }
@@ -911,24 +946,13 @@ impl FlopNeuralSolverCore {
         let reg = &self.regrets[node_id];
         let sig = &mut self.sigma[node_id];
         let uniform = 1.0 / (na as f64);
-        for i in 0..r {
-            let mut pos_sum = 0.0;
-            for a in 0..na {
-                let v = reg[a * r + i];
-                if v > 0.0 {
-                    pos_sum += v;
-                }
-            }
-            if pos_sum < f64::MIN_POSITIVE {
-                for a in 0..na {
-                    sig[a * r + i] = uniform;
-                }
-            } else {
-                let inv = 1.0 / pos_sum;
-                for a in 0..na {
-                    let v = reg[a * r + i];
-                    sig[a * r + i] = if v > 0.0 { v * inv } else { 0.0 };
-                }
+        let mut sums = vec![0.0f64; r];
+        for row in reg.chunks_exact(r.max(1)) {
+            sums.iter_mut().zip(row).for_each(|(s, v)| *s += v.max(0.0));
+        }
+        for (out, row) in sig.chunks_exact_mut(r.max(1)).zip(reg.chunks_exact(r.max(1))) {
+            for ((o, v), sum) in out.iter_mut().zip(row).zip(&sums) {
+                *o = if *sum < f64::MIN_POSITIVE { uniform } else { v.max(0.0) / sum };
             }
         }
     }
@@ -1002,28 +1026,19 @@ impl FlopNeuralSolverCore {
             stale.clear();
             self.collect_stale_leaves(0, traverser, oop_reach, ip_reach, &mut stale);
         }
-        let batches = map_each(&stale, |(id, oop, ip)| self.leaf_features(*id, oop, ip));
-        let outputs = oracle.eval_turn_batches_scored(&batches, self.unique_turn_indices.len())?;
+        let leaves = map_each(&stale, |(id, oop, ip)| self.leaf_question(*id, oop, ip));
+        let outputs = oracle.answer_leaves(&self.questions, &leaves)?;
         if outputs.len() != stale.len() {
             return Err(format!("Turn oracle answered {} of {} batches", outputs.len(), stale.len()));
         }
         for ((id, oop, ip), out) in stale.iter().zip(outputs) {
             self.store_leaf(*id, oop, ip, out)?;
         }
-        let values = map_each(&stale, |(id, oop, ip)| {
-            let entry = self.leaf_cache[*id].as_ref()?;
-            Some(self.neural_leaf_value(*id, traverser, &entry.preds, if traverser == 0 { ip } else { oop }))
-        });
-        for ((id, _, _), value) in stale.iter().zip(values) {
-            if let Some(entry) = &mut self.leaf_cache[*id] {
-                entry.value = value;
-            }
-        }
         Ok(())
     }
 
-    /// One neural turn leaf for `traverser`: the value `refresh_leaves` worked out for this pass, or
-    /// the kept network answer priced against the current reaches when it was close enough to reuse.
+    /// One neural turn leaf for `traverser`, priced against the ranges as they are now. The answer is
+    /// from this pass, or an earlier one that was close enough to reuse.
     fn eval_neural_turn_leaf(
         &mut self,
         node_id: usize,
@@ -1033,67 +1048,50 @@ impl FlopNeuralSolverCore {
         out_cfv: &mut [f64],
     ) -> Result<(), String> {
         let entry = self.leaf_cache[node_id].as_mut().ok_or("leaf cache missing")?;
-        if let Some(value) = entry.value.take() {
-            out_cfv.copy_from_slice(&value);
-            return Ok(());
+        if !std::mem::take(&mut entry.fresh) {
+            self.stats.cache_hits += 1;
         }
-        self.stats.cache_hits += 1;
         let entry = self.leaf_cache[node_id].as_ref().ok_or("leaf cache missing")?;
         let opp_reach = if traverser == 0 { ip_reach } else { oop_reach };
-        out_cfv.copy_from_slice(&self.neural_leaf_value(node_id, traverser, &entry.preds, opp_reach));
+        self.price_leaf(&entry.worth[traverser as usize], opp_reach, out_cfv);
         Ok(())
     }
 
-    /// Prices a network answer (which covers both players) for `traverser` against `opp_reach`.
-    fn neural_leaf_value(&self, node_id: usize, traverser: u8, preds: &[f32], opp_reach: &[f64]) -> Vec<f64> {
-        let commit = self.nodes[node_id].invest0;
-        let pot_at_turn = self.pot_bb + commit * 2.0;
-        let rem_stack = (self.eff_stack_bb - commit).max(0.0);
-        let ev_lo = -rem_stack;
-        let ev_hi = pot_at_turn + rem_stack;
-        let mut out_cfv = vec![0.0f64; self.r_flop];
-        // Exact chance weight (F2): every disjoint (hero, villain) pair leaves exactly
-        // 52 - 3 (flop) - 2 (hero) - 2 (villain) = 45 live turn cards, matching fold weight 1.0.
-        const INV_LIVE_TURNS: f64 = 1.0 / 45.0;
-        let out_offset = if traverser == 0 { 0 } else { NUM_COMBOS_1326 };
-
-        for tc in &self.turn_caches {
-            let pred_row = &preds[tc.rep_idx * TURN_CFV_OUTPUT_DIM + out_offset
-                ..tc.rep_idx * TURN_CFV_OUTPUT_DIM + out_offset + NUM_COMBOS_1326];
-
-            // Compute exact valid opponent reach per live combo on this turn card
-            let mut card_sum = [0.0f64; 52];
-            let mut total_x = 0.0f64;
-            for (k, &fi) in tc.live_flop_indices.iter().enumerate() {
-                let x = opp_reach[fi];
-                if x <= 0.0 {
-                    continue;
-                }
-                total_x += x;
-                card_sum[tc.live_c0[k] as usize] += x;
-                card_sum[tc.live_c1[k] as usize] += x;
-            }
-            if total_x <= 1e-12 {
-                continue;
-            }
-
-            for (k, &fi) in tc.live_flop_indices.iter().enumerate() {
-                let valid_opp = total_x
-                    - card_sum[tc.live_c0[k] as usize]
-                    - card_sum[tc.live_c1[k] as usize]
-                    + opp_reach[fi];
-                if valid_opp <= 0.0 {
-                    continue;
-                }
-                // Clamp neural Turn EV to physically possible `[-rem_stack, pot_at_turn + rem_stack]`
-                // before shifting into the root-relative bb frame.
-                let turn_ev_bb = ((pred_row[tc.live_canon_1326[k]] as f64) * pot_at_turn)
-                    .clamp(ev_lo, ev_hi);
-                let pred_ev_bb = turn_ev_bb - commit;
-                out_cfv[fi] += pred_ev_bb * valid_opp * INV_LIVE_TURNS;
-            }
+    /// Sums `worth` over the turn cards, each times the opponent's hands that can still be there.
+    fn price_leaf(&self, worth: &[f32], opp_reach: &[f64], out_cfv: &mut [f64]) {
+        // Every disjoint (hero, villain) pair leaves exactly 52 - 3 (flop) - 2 (hero) - 2 (villain) = 45
+        // live turn cards, matching fold weight 1.0.
+        const LIVE_TURNS: f64 = 45.0;
+        let mut total = 0.0f64;
+        let mut by_card = [0.0f64; 52];
+        let mut by_cards = [[0.0f64; 52]; 52];
+        for ((&x, &c0), &c1) in opp_reach.iter().zip(&self.flop_card0).zip(&self.flop_card1) {
+            let (c0, c1) = (c0 as usize, c1 as usize);
+            total += x;
+            by_card[c0] += x;
+            by_card[c1] += x;
+            by_cards[c0][c1] += x;
+            by_cards[c1][c0] += x;
         }
-        out_cfv
+        if total <= 1e-12 {
+            out_cfv.fill(0.0);
+            return;
+        }
+        for (i, (out, worth)) in out_cfv.iter_mut().zip(worth.chunks_exact(52)).enumerate() {
+            let (c0, c1) = (self.flop_card0[i] as usize, self.flop_card1[i] as usize);
+            let unblocked = total - by_card[c0] - by_card[c1] + opp_reach[i];
+            // The turn card takes away the hands that hold it; those that also hold one of the hero's
+            // cards were gone already. Four sums side by side, which the compiler can do at once.
+            let (with0, with1) = (&by_cards[c0], &by_cards[c1]);
+            let mut sums = [0.0f64; 4];
+            for (quad, w) in worth.chunks_exact(4).enumerate() {
+                for k in 0..4 {
+                    let card = quad * 4 + k;
+                    sums[k] += w[k] as f64 * (unblocked - by_card[card] + with0[card] + with1[card]);
+                }
+            }
+            *out = (sums[0] + sums[1] + sums[2] + sums[3]) / LIVE_TURNS;
+        }
     }
 
     /// Exact all-in showdown over all C(45, 2) = 990 disjoint turn+river runouts per pair (F2 & F3).
@@ -1129,24 +1127,29 @@ impl FlopNeuralSolverCore {
             return;
         }
 
+        // Two hands that can meet share the pot, so what the hero wins is what each opponent does not:
+        // adding up the opponents' rows reads the table in order and skips hands nobody holds.
         let r = self.r_flop;
-        let eq = self.allin_eq_matrix.as_ref().unwrap();
-        let (card0, card1) = (&self.flop_card0, &self.flop_card1);
-        fill_each(out_cfv, |i| {
-            let valid_opp = total_x - card_sum[card0[i] as usize] - card_sum[card1[i] as usize] + opp_reach[i];
-            if valid_opp <= 0.0 {
-                return 0.0;
+        let Some(eq) = self.allin_eq_matrix.as_ref() else { return };
+        let mut theirs = vec![0.0f64; r];
+        let held: Vec<usize> = (0..r).filter(|&j| opp_reach[j] > 0.0).collect();
+        let row = |j: usize| &eq[j * r..(j + 1) * r];
+        // Four rows at a time: the running sums are read and written a quarter as often.
+        let mut fours = held.chunks_exact(4);
+        for four in &mut fours {
+            let [x0, x1, x2, x3] = [0, 1, 2, 3].map(|k| opp_reach[four[k]]);
+            let rows = row(four[0]).iter().zip(row(four[1])).zip(row(four[2])).zip(row(four[3]));
+            for (t, (((e0, e1), e2), e3)) in theirs.iter_mut().zip(rows) {
+                *t += x0 * f64::from(*e0) + x1 * f64::from(*e1) + x2 * f64::from(*e2) + x3 * f64::from(*e3);
             }
-            let row = &eq[i * r..(i + 1) * r];
-            let mut weighted_eq = 0.0f64;
-            for j in 0..r {
-                let x = opp_reach[j];
-                if x > 0.0 {
-                    weighted_eq += (row[j] as f64) * x;
-                }
-            }
-            valid_opp * lose_payoff + span * weighted_eq
-        });
+        }
+        for &j in fours.remainder() {
+            theirs.iter_mut().zip(row(j)).for_each(|(t, e)| *t += opp_reach[j] * f64::from(*e));
+        }
+        for (i, out) in out_cfv.iter_mut().enumerate() {
+            let valid_opp = total_x - card_sum[self.flop_card0[i] as usize] - card_sum[self.flop_card1[i] as usize] + opp_reach[i];
+            *out = if valid_opp <= 0.0 { 0.0 } else { valid_opp * win_payoff - span * theirs[i] };
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1829,7 +1832,8 @@ mod tests {
             .expect("check-check leaf");
         s.refresh_leaves(0, &oop, &ip, &UniformZeroSumOracle).unwrap();
         let answer = s.leaf_cache[cc_node].as_ref().expect("answer kept");
-        let out = s.neural_leaf_value(cc_node, 0, &answer.preds, &ip);
+        let mut out = vec![0.0; n];
+        s.price_leaf(&answer.worth[0], &ip, &mut out);
         for i in 0..n {
             let mut valid_opp = 0.0;
             for j in 0..n {

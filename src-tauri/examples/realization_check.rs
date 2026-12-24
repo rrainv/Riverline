@@ -147,8 +147,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (mut model, mut out) = (String::new(), String::from("realization.tsv"));
     let (mut nflops, mut iters, mut only) = (24usize, 60u32, String::new());
-    let mut seed0 = 7u64;
-    let mut cfg = PreflopConfig { share: Some(PotShare::measured()), three_way: true, iterations: 100, ..PreflopConfig::default() };
+    let (mut seed0, mut trace) = (7u64, 1e-4);
+    let cfg = PreflopConfig { share: Some(PotShare::measured()), three_way: true, iterations: 100, ..PreflopConfig::default() };
     let mut i = 1;
     while i < args.len() {
         let flag = args[i].clone();
@@ -159,6 +159,7 @@ fn main() {
             "--flops" => nflops = next().parse().unwrap(),
             "--iters" => iters = next().parse().unwrap(),
             "--story" => only = next(),
+            "--trace" => trace = next().parse().unwrap(),
             "--seed" => seed0 = next().parse().unwrap(),
             other => { eprintln!("unknown flag {other}"); std::process::exit(1); }
         }
@@ -200,7 +201,7 @@ fn main() {
                     class.push(h);
                     for seat in 0..2 {
                         // A hand nobody holds learns no strategy, so every hand keeps a trace.
-                        w[seat].push(story.ranges[seat][h].max(1e-4));
+                        w[seat].push(story.ranges[seat][h].max(trace));
                     }
                 }
             }

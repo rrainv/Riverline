@@ -16,7 +16,7 @@
   "oodThreshold": 90.2962588566649,
   "oodOutput": true,
   "zeroSum": "valid_opp",
-  "exporter": "export_split_onnx 1",
+  "exporter": "export_split_onnx 2",
   "distilledFrom": "teacher3.pt",
   "int8Variant": "split",
   "exportValidation": {

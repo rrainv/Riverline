@@ -1,24 +1,33 @@
 //! The two-part turn network (`tools/train_turn_split.py`, `tools/export_split_onnx.py`).
 //!
 //! A flop solve asks about the same turn boards on every pass; only the ranges and stacks change.
-//! The board part runs once per set of boards and its answer is kept; the pass part is a few matrix
-//! products on top. All leaves of a pass go through together, so each board's tables are read from
+//! The board part runs once per set of boards and its answer is kept, for the hands somebody holds:
+//! the others change nothing and nobody asks about them. The pass part is a few matrix products on
+//! top. All leaves of a pass go through together, so each board's tables are read from
 //! memory once per pass instead of once per leaf.
 
 use crate::onnx_slot::{ort_session, NUM_COMBOS};
 use rayon::prelude::*;
-use riverline_solver::flop::{OracleOutput, TURN_CFV_INPUT_DIM, TURN_CFV_OUTPUT_DIM};
+use riverline_solver::flop::{board_scalars, LeafQuestion, OracleOutput, TurnQuestions, TURN_CFV_INPUT_DIM};
 use riverline_solver::runouts::river_places;
 use std::sync::Mutex;
 
 const BOARD_OFFSET: usize = 2 * NUM_COMBOS;
-/// The last two of the seven scalars describe the board, not the situation.
-const BOARD_SCALARS_OFFSET: usize = TURN_CFV_INPUT_DIM - 2;
+const SCALARS_OFFSET: usize = BOARD_OFFSET + 52;
+/// How many scalars describe the situation.
+const PASS_SCALARS: usize = 5;
 const BOARD_OUTPUTS: [&str; 4] = ["keys", "readout", "context", "unblocked"];
 
 struct EncodedBoards {
-    boards: Vec<[u8; 4]>,
+    turns: TurnQuestions,
+    /// `BOARD_OUTPUTS` for those hands, then which two cards each one is.
     tables: Vec<ort::value::DynValue>,
+}
+
+/// The two cards of every combo, in combo order.
+fn combo_cards() -> &'static [(u8, u8)] {
+    static CARDS: std::sync::OnceLock<Vec<(u8, u8)>> = std::sync::OnceLock::new();
+    CARDS.get_or_init(|| (0..52u8).flat_map(|a| (a + 1..52).map(move |b| (a, b))).collect())
 }
 
 pub struct SplitParts {
@@ -48,16 +57,18 @@ impl SplitParts {
         })
     }
 
-    fn encode(&self, rows: &[f32], boards: Vec<[u8; 4]>) -> Result<EncodedBoards, String> {
-        let n = boards.len();
-        let mut one_hot = Vec::with_capacity(n * 52);
-        let mut scalars = Vec::with_capacity(n * 2);
-        for row in rows.chunks_exact(TURN_CFV_INPUT_DIM) {
-            one_hot.extend_from_slice(&row[BOARD_OFFSET..BOARD_OFFSET + 52]);
-            scalars.extend_from_slice(&row[BOARD_SCALARS_OFFSET..]);
+    fn encode(&self, turns: &TurnQuestions) -> Result<EncodedBoards, String> {
+        let (n, longest) = (turns.boards.len(), turns.places);
+        let mut one_hot = vec![0.0f32; n * 52];
+        for (row, board) in one_hot.chunks_exact_mut(52).zip(&turns.boards) {
+            board.iter().for_each(|&c| row[c as usize] = 1.0);
         }
+        let scalars = turns.boards.iter().flat_map(board_scalars).collect();
         let mut places = vec![0.0f32; n * NUM_COMBOS * 52];
-        places.par_chunks_exact_mut(NUM_COMBOS * 52).zip(&boards).for_each(|(out, &b)| out.copy_from_slice(&river_places(b)));
+        places
+            .par_chunks_exact_mut(NUM_COMBOS * 52)
+            .zip(&turns.boards)
+            .for_each(|(out, &b)| out.copy_from_slice(&river_places(b)));
         let mut session = self.board.lock().map_err(|_| "ORT session mutex poisoned".to_string())?;
         let mut outputs = session
             .run(ort::inputs![
@@ -66,14 +77,40 @@ impl SplitParts {
                 "places" => tensor([n, NUM_COMBOS, 52], places)?,
             ])
             .map_err(|e| format!("ORT inference error: {e}"))?;
-        let tables = BOARD_OUTPUTS
-            .iter()
-            .map(|name| outputs.remove(*name).ok_or_else(|| format!("The board part has no output `{name}`")))
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(EncodedBoards { boards, tables })
+        let mut tables = Vec::with_capacity(BOARD_OUTPUTS.len() + 1);
+        for name in BOARD_OUTPUTS {
+            let table = outputs.remove(name).ok_or_else(|| format!("The board part has no output `{name}`"))?;
+            if name == "context" {
+                tables.push(table);
+                continue;
+            }
+            let (_, all) = table.try_extract_tensor::<f32>().map_err(|e| format!("Unexpected ORT output: {e}"))?;
+            let width = all.len() / (n * NUM_COMBOS);
+            if width == 0 || all.len() != n * NUM_COMBOS * width {
+                return Err(format!("`{name}` has {} values for {n} boards", all.len()));
+            }
+            let mut held = vec![0.0f32; n * longest * width];
+            for (b, list) in turns.hands.iter().enumerate() {
+                for (k, &h) in list.iter().enumerate() {
+                    let (to, from) = ((b * longest + k) * width, (b * NUM_COMBOS + h as usize) * width);
+                    held[to..to + width].copy_from_slice(&all[from..from + width]);
+                }
+            }
+            tables.push(if width == 1 { tensor([n, longest], held)? } else { tensor([n, longest, width], held)? });
+        }
+        let mut cards = vec![0.0f32; n * longest * 52];
+        for (b, list) in turns.hands.iter().enumerate() {
+            for (k, &h) in list.iter().enumerate() {
+                let (c0, c1) = combo_cards()[h as usize];
+                cards[(b * longest + k) * 52 + c0 as usize] = 1.0;
+                cards[(b * longest + k) * 52 + c1 as usize] = 1.0;
+            }
+        }
+        tables.push(tensor([n, longest, 52], cards)?);
+        Ok(EncodedBoards { turns: turns.clone(), tables })
     }
 
-    /// Answers every batch; all of them ask about the same `rows` boards in the same order.
+    /// Answers full rows; every batch asks about the same `rows` boards in the same order.
     pub fn eval(&self, batches: &[&[f32]], rows: usize) -> Result<Vec<OracleOutput>, String> {
         if batches.is_empty() {
             return Ok(Vec::new());
@@ -89,20 +126,59 @@ impl SplitParts {
                 }
             }
         }
+        let everyone = vec![(0..NUM_COMBOS as u16).collect(); rows];
+        let turns = TurnQuestions { boards, hands: everyone, places: NUM_COMBOS };
+        let mut answers: Vec<OracleOutput> = Vec::with_capacity(batches.len());
+        for batch in batches {
+            let scalars: Vec<&[f32]> =
+                batch.chunks_exact(TURN_CFV_INPUT_DIM).map(|row| &row[SCALARS_OFFSET..SCALARS_OFFSET + PASS_SCALARS]).collect();
+            let ranges = batch.chunks_exact(TURN_CFV_INPUT_DIM).flat_map(|row| &row[..2 * NUM_COMBOS]).copied().collect();
+            let (cfvs, ood) = self.run(&turns, 1, ranges, scalars.concat())?;
+            answers.push(OracleOutput { cfvs, ood: Some(ood) });
+        }
+        Ok(answers)
+    }
+
+    pub fn answer(&self, turns: &TurnQuestions, leaves: &[LeafQuestion]) -> Result<Vec<OracleOutput>, String> {
+        let (rows, count, width) = (turns.boards.len(), leaves.len(), 2 * turns.places);
+        if turns.hands.len() != rows
+            || turns.hands.iter().any(|h| h.len() > turns.places || h.iter().any(|&h| h as usize >= NUM_COMBOS))
+            || leaves.iter().any(|l| l.ranges.len() != rows * width)
+        {
+            return Err("Invalid question for the two-part network".to_string());
+        }
+        if count == 0 || width == 0 {
+            return Ok(Vec::new());
+        }
+        let mut ranges = Vec::with_capacity(rows * count * width);
+        let mut scalars = Vec::with_capacity(rows * count * PASS_SCALARS);
+        for r in 0..rows {
+            for leaf in leaves {
+                ranges.extend_from_slice(&leaf.ranges[r * width..(r + 1) * width]);
+                scalars.extend_from_slice(&leaf.scalars);
+            }
+        }
+        let (cfvs, ood) = self.run(turns, count, ranges, scalars)?;
+        Ok((0..count)
+            .map(|l| {
+                OracleOutput {
+                    cfvs: cfvs.chunks_exact(width).skip(l).step_by(count).flatten().copied().collect(),
+                    ood: Some(ood[l..].iter().step_by(count).copied().collect()),
+                }
+            })
+            .collect())
+    }
+
+    /// `[boards, leaves, 2 * places]` ranges to values of the same shape, and `[boards, leaves]` scores.
+    fn run(&self, turns: &TurnQuestions, leaves: usize, ranges: Vec<f32>, scalars: Vec<f32>) -> Result<(Vec<f32>, Vec<f32>), String> {
         let mut slot = self.encoded.lock().map_err(|_| "Board table mutex poisoned".to_string())?;
-        if slot.as_ref().is_none_or(|e| e.boards != boards) {
-            *slot = Some(self.encode(batches[0], boards)?);
+        if slot.as_ref().is_none_or(|e| e.turns != *turns) {
+            *slot = Some(self.encode(turns)?);
         }
         let Some(encoded) = slot.as_ref() else {
             return Err("Board tables missing after encoding".to_string());
         };
-
-        let leaves = batches.len();
-        let mut x = vec![0.0f32; rows * leaves * TURN_CFV_INPUT_DIM];
-        x.par_chunks_exact_mut(TURN_CFV_INPUT_DIM).enumerate().for_each(|(k, out)| {
-            let (r, l) = (k / leaves, k % leaves);
-            out.copy_from_slice(&batches[l][r * TURN_CFV_INPUT_DIM..(r + 1) * TURN_CFV_INPUT_DIM]);
-        });
+        let (rows, width) = (turns.boards.len(), 2 * turns.places);
         let mut session = self.pass.lock().map_err(|_| "ORT session mutex poisoned".to_string())?;
         let outputs = session
             .run(ort::inputs![
@@ -110,28 +186,18 @@ impl SplitParts {
                 "readout" => &encoded.tables[1],
                 "context" => &encoded.tables[2],
                 "unblocked" => &encoded.tables[3],
-                "x" => tensor([rows, leaves, TURN_CFV_INPUT_DIM], x)?,
+                "cards" => &encoded.tables[4],
+                "ranges" => tensor([rows, leaves, width], ranges)?,
+                "scalars" => tensor([rows, leaves, PASS_SCALARS], scalars)?,
             ])
             .map_err(|e| format!("ORT inference error: {e}"))?;
-        let read = |name: &str, want: usize| -> Result<&[f32], String> {
+        let read = |name: &str, want: usize| -> Result<Vec<f32>, String> {
             let (_, data) = outputs[name].try_extract_tensor::<f32>().map_err(|e| format!("Unexpected ORT output: {e}"))?;
             if data.len() != want {
                 return Err(format!("`{name}` has {} values, expected {want}", data.len()));
             }
-            Ok(data)
+            Ok(data.to_vec())
         };
-        let cfvs = read("cfvs", rows * leaves * TURN_CFV_OUTPUT_DIM)?;
-        let ood = read("ood", rows * leaves)?;
-        Ok((0..leaves)
-            .into_par_iter()
-            .map(|l| {
-                let mut out = Vec::with_capacity(rows * TURN_CFV_OUTPUT_DIM);
-                for r in 0..rows {
-                    let at = (r * leaves + l) * TURN_CFV_OUTPUT_DIM;
-                    out.extend_from_slice(&cfvs[at..at + TURN_CFV_OUTPUT_DIM]);
-                }
-                OracleOutput { cfvs: out, ood: Some((0..rows).map(|r| ood[r * leaves + l]).collect()) }
-            })
-            .collect())
+        Ok((read("cfvs", rows * leaves * width)?, read("ood", rows * leaves)?))
     }
 }

@@ -3,7 +3,8 @@
 
     <out>.onnx         board part, once per solve:  board [B,52], board_scalars [B,2], places [B,1326,52]
                                                     -> keys, readout, context, unblocked
-    <out>.pass.onnx    pass part, every pass:       those four, x [B,L,2711] -> cfvs [B,L,2652], ood [B,L]
+    <out>.pass.onnx    pass part, every pass:       those four for H hands of each board, cards [B,H,52],
+                                                    ranges [B,L,2H], scalars [B,L,5] -> cfvs [B,L,2H], ood [B,L]
     <out>.manifest.json
 
     python tools/export_split_onnx.py --ckpt split.pt --out model.onnx [--validate-shard val.rtsd]
@@ -42,13 +43,31 @@ class PassPart(nn.Module):
         self.familiar = nn.Linear(*precision.shape, bias=False)
         self.familiar.weight = nn.Parameter(torch.from_numpy(precision))  # symmetric
 
-    def forward(self, keys, readout, context, unblocked, x):
-        oop, ip = x[:, :, :NUM_COMBOS], x[:, :, NUM_COMBOS : 2 * NUM_COMBOS]
-        po, pi, _, emb = self.net.passes(keys, readout, context, unblocked, x, oop, ip)
+    def forward(self, keys, readout, context, unblocked, cards, ranges, scalars):
+        """Only the hands somebody holds need an answer, so the tables, `cards` and the ranges may list any
+        hands, in one order per board; `cards` marks the two cards of each. Spare places are all zeros."""
+        n, l, hands = ranges.shape[0], ranges.shape[1], keys.shape[1]
+
+        def unblocked_mass(opp):
+            held = opp.view(n, l, hands)
+            shared = torch.bmm(torch.bmm(held, cards), cards.transpose(1, 2)).view(n * l, hands)
+            return opp.sum(1, keepdim=True) - shared + opp
+
+        self.net._valid_opp_mass = unblocked_mass
+        oop, ip = ranges[:, :, :hands], ranges[:, :, hands:]
+        po, pi, _, emb = self.net.passes(keys, readout, context, unblocked, scalars, oop, ip)
         c = emb - self.mean
         ood = torch.sqrt(torch.clamp((self.familiar(c) * c).sum(1), min=0.0))
-        n, l = x.shape[0], x.shape[1]
-        return torch.cat([po, pi], 1).view(n, l, 2 * NUM_COMBOS), ood.view(n, l)
+        return torch.cat([po, pi], 1).view(n, l, 2 * hands), ood.view(n, l)
+
+
+def pass_inputs(x, encoded, net, pick):
+    """Pass part inputs for the hands `pick` `[B,H]` of full rows `x` `[B,L,2711]`."""
+    b = torch.arange(len(pick))[:, None]
+    keys, readout, context, unblocked = encoded
+    cards = net.card_inc.float()[pick]
+    ranges = torch.cat([x[:, :, off : off + NUM_COMBOS].gather(2, pick[:, None].expand(-1, x.shape[1], -1)) for off in (0, NUM_COMBOS)], 2)
+    return keys[b, pick], readout[b, pick], context, unblocked[b, pick], cards, ranges, x[:, :, SCALAR_OFF : SCALAR_OFF + NUM_SCALARS - BOARD_SCALARS]
 
 
 def quantize(path: Path, layers: tuple[str, ...]) -> None:
@@ -101,27 +120,41 @@ def main() -> int:
     x[:, :, 2 * NUM_COMBOS : SCALAR_OFF] = oh[:, None]
     x[:, :, SCALAR_OFF:] = torch.tensor([1.0, 0.5, 0.5, 0.01, 0.2, 0.0, 0.5])
     board_in = (oh, x[:, 0, SCALAR_OFF + NUM_SCALARS - BOARD_SCALARS :], river_places(boards))
+    # Every fourth hand holds the ranges; the answer for them must not depend on listing the others.
+    pick = torch.arange(0, NUM_COMBOS, 4).expand(2, -1)
+    kept = torch.zeros(NUM_COMBOS).index_fill_(0, pick[0], 1.0)
+    for off in (0, NUM_COMBOS):
+        x[:, :, off : off + NUM_COMBOS] *= kept
+    everyone = torch.arange(NUM_COMBOS).expand(2, -1)
     with torch.no_grad():
         encoded = board_part(*board_in)
-        want = pass_part(*encoded, x)
+        few = pass_inputs(x, encoded, net, pick)
+        want = pass_part(*few)
+        alone = pass_part(*pass_inputs(x, encoded, net, everyone))[0][:, :, torch.cat([pick[0], pick[0] + NUM_COMBOS])]
+    print(f"listing only the hands in play moves an answer by at most {(alone - want[0]).abs().max():.2e} of the pot")
     pass_path = out.with_suffix(".pass.onnx")
-    axes = lambda names, l=(): {n: ({0: "boards", 1: "situations"} if n in l else {0: "boards"}) for n in names}
+    axes = lambda names: {n: {0: "boards"} for n in names}
     common = dict(opset_version=17, do_constant_folding=True, dynamo=False)
     out.parent.mkdir(parents=True, exist_ok=True)
     b_in = ["board", "board_scalars", "places"]
     torch.onnx.export(board_part, board_in, str(out), input_names=b_in, output_names=BOARD_OUT, dynamic_axes=axes(b_in + BOARD_OUT), **common)
-    p_in, p_out = BOARD_OUT + ["x"], ["cfvs", "ood"]
-    torch.onnx.export(
-        pass_part, (*encoded, x), str(pass_path), input_names=p_in, output_names=p_out,
-        dynamic_axes=axes(p_in + p_out, ("x", "cfvs", "ood")), **common,
-    )
+    p_in, p_out = BOARD_OUT + ["cards", "ranges", "scalars"], ["cfvs", "ood"]
+    p_axes = {
+        **{n: {0: "boards", 1: "hands"} for n in ("keys", "readout", "unblocked", "cards")}, "context": {0: "boards"},
+        **{n: {0: "boards", 1: "situations", 2: "both_ranges"} for n in ("ranges", "cfvs")},
+        **{n: {0: "boards", 1: "situations"} for n in ("scalars", "ood")},
+    }
+    torch.onnx.export(pass_part, few, str(pass_path), input_names=p_in, output_names=p_out, dynamic_axes=p_axes, **common)
 
     import onnxruntime as ort
 
     run_board = ort.InferenceSession(str(out), providers=["CPUExecutionProvider"])
     run_pass = ort.InferenceSession(str(pass_path), providers=["CPUExecutionProvider"])
     enc = run_board.run(None, dict(zip(b_in, (t.numpy() for t in board_in))))
-    got = run_pass.run(None, dict(zip(p_in, (*enc, x.numpy()))))
+    answer = lambda session, enc, x, pick: session.run(
+        None, dict(zip(p_in, (t.numpy() for t in pass_inputs(x, tuple(map(torch.from_numpy, enc)), net, pick))))
+    )
+    got = answer(run_pass, enc, x, pick)
     for name, g, w in zip(p_out, got, want):
         print(f"parity {name}: largest difference {np.abs(g - w.numpy()).max():.2e} on a scale of {np.abs(w.numpy()).max():.2f}")
 
@@ -134,7 +167,7 @@ def main() -> int:
         run_board = ort.InferenceSession(str(out), providers=["CPUExecutionProvider"])
         enc = run_board.run(None, dict(zip(b_in, (t.numpy() for t in board_in))))
         run_pass = ort.InferenceSession(str(pass_path), providers=["CPUExecutionProvider"])
-        got = run_pass.run(None, dict(zip(p_in, (*enc, x.numpy()))))
+        got = answer(run_pass, enc, x, pick)
         print(f"8-bit layers move an answer by {np.abs(got[0] - fp32[0]).mean():.2e} of the pot on average")
     report = None
     if a.validate_shard:
@@ -144,7 +177,7 @@ def main() -> int:
             v = vx[s : s + 32]
             pl = river_places(torch.from_numpy(v[:, 2 * NUM_COMBOS : SCALAR_OFF]).topk(4, 1).indices).numpy()
             enc = run_board.run(None, dict(zip(b_in, (v[:, 2 * NUM_COMBOS : SCALAR_OFF], v[:, SCALAR_OFF + NUM_SCALARS - BOARD_SCALARS :], pl))))
-            preds.append(run_pass.run(None, dict(zip(p_in, (*enc, v[:, None]))))[0][:, 0])
+            preds.append(answer(run_pass, enc, torch.from_numpy(v[:, None]), everyone[:1].expand(len(v), -1))[0][:, 0])
         report = {"spots": len(vx), "w_mae_pct": weighted_mae_pct(np.concatenate(preds), orr, irr, oy, iy)}
         print("exact held-out spots:", report)
 
@@ -155,7 +188,7 @@ def main() -> int:
         "arch": "split", "trainedSprMin": r["spr_min"], "trainedSprMax": r["spr_max"],
         "trainedPotMin": r["pot_min"], "trainedPotMax": r["pot_max"], "trainSpots": int(meta["seed_spots"]),
         "labelIters": int(meta["label_iters"] or 0), "valWMaePct": report and report["w_mae_pct"],
-        "oodThreshold": meta["ood_threshold"], "oodOutput": True, "zeroSum": "valid_opp", "exporter": "export_split_onnx 1",
+        "oodThreshold": meta["ood_threshold"], "oodOutput": True, "zeroSum": "valid_opp", "exporter": "export_split_onnx 2",
         "distilledFrom": meta["distilled_from"], "int8Variant": "split" if a.int8 else None, "exportValidation": report, "solverVersion": meta["solver_version"],
     }
     out.with_suffix(".manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")

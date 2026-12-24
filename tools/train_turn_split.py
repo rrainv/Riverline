@@ -199,16 +199,15 @@ class TurnSplitNet(TurnCfvBase):
         """`N` boards with `L` situations each: x `[N,L,2711]`, ranges `[N,L,1326]`."""
         first = x[:, 0, SCALAR_OFF : SCALAR_OFF + NUM_SCALARS]
         encoded = self.encode(board_oh, first[:, NUM_SCALARS - BOARD_SCALARS :], places)
-        return self.passes(*encoded, x, oop_r, ip_r)
+        return self.passes(*encoded, x[:, :, SCALAR_OFF : SCALAR_OFF + NUM_SCALARS], oop_r, ip_r)
 
-    def passes(self, keys, readout, bctx, unb, x, oop_r, ip_r):
+    def passes(self, keys, readout, bctx, unb, scal, oop_r, ip_r):
         """The part that runs every solver pass, on boards already encoded."""
-        N, L = x.shape[0], x.shape[1]
-        scal = x[:, :, SCALAR_OFF : SCALAR_OFF + NUM_SCALARS]
+        N, L = scal.shape[0], scal.shape[1]
         o = oop_r / oop_r.sum(2, keepdim=True).clamp_min(1e-8)
         i = ip_r / ip_r.sum(2, keepdim=True).clamp_min(1e-8)
         keys, readout = keys.float(), readout.float()
-        with torch.autocast(x.device.type, enabled=False):
+        with torch.autocast(scal.device.type, enabled=False):
             # Both players in one product: the board tables are larger than any cache, so read them once.
             both = torch.bmm(torch.cat([o, i], dim=1).float(), keys)
             po, pi = both[:, :L].flatten(0, 1), both[:, L:].flatten(0, 1)
@@ -217,12 +216,12 @@ class TurnSplitNet(TurnCfvBase):
         )
         K = keys.shape[2]
         c = coef.view(N, L, 2, K)
-        with torch.autocast(x.device.type, enabled=False):
+        with torch.autocast(scal.device.type, enabled=False):
             raw = torch.bmm(torch.cat([c[:, :, 0], c[:, :, 1]], dim=1), readout.transpose(1, 2))
             raw_o = raw[:, :L].flatten(0, 1) + bias[:, :1]
             raw_i = raw[:, L:].flatten(0, 1) + bias[:, 1:]
         ub = unb[:, None].expand(-1, L, -1).flatten(0, 1)
-        return (*self._project(raw_o, raw_i, x.flatten(0, 1), oop_r.flatten(0, 1), ip_r.flatten(0, 1), ub, emb), emb)
+        return (*self._project(raw_o, raw_i, scal.flatten(0, 1), oop_r.flatten(0, 1), ip_r.flatten(0, 1), ub, emb), emb)
 
     def forward(self, x, oop_r, ip_r, unblocked, return_embedding: bool = False, return_rake: bool = False):
         board = x[:, 2 * NUM_COMBOS : 2 * NUM_COMBOS + 52]
