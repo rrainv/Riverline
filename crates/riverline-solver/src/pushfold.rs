@@ -321,6 +321,8 @@ pub struct PushFoldResult {
     pub assumptions: Vec<String>,
 }
 
+/// Seat names in acting order, as the app names them (`engine/positions.ts`); heads-up the button is
+/// called the small blind here.
 pub fn default_seat_labels(n: usize) -> Vec<String> {
     match n {
         2 => vec!["SB".into(), "BB".into()],
@@ -357,7 +359,7 @@ pub fn default_seat_labels(n: usize) -> Vec<String> {
         9 => vec![
             "UTG".into(),
             "UTG+1".into(),
-            "UTG+2".into(),
+            "MP".into(),
             "LJ".into(),
             "HJ".into(),
             "CO".into(),
@@ -1653,6 +1655,24 @@ pub fn solve_pushfold(req: &PushFoldRequest) -> Result<PushFoldResult, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The names `engine/positions.ts` gives each seat, in acting order.
+    #[test]
+    fn seats_have_the_names_the_app_uses() {
+        let app = [
+            "SB BB",
+            "BTN SB BB",
+            "CO BTN SB BB",
+            "HJ CO BTN SB BB",
+            "UTG HJ CO BTN SB BB",
+            "UTG LJ HJ CO BTN SB BB",
+            "UTG UTG+1 LJ HJ CO BTN SB BB",
+            "UTG UTG+1 MP LJ HJ CO BTN SB BB",
+        ];
+        for (i, names) in app.iter().enumerate() {
+            assert_eq!(default_seat_labels(i + 2).join(" "), *names);
+        }
+    }
 
     /// Naive recursive Malmuth-Harville reference to verify bitmask DP exactness.
     fn recursive_mh(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
