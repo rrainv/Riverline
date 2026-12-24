@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildRiverTree } from './river-subgame';
 
-const labels = (pot: number) =>
-  buildRiverTree(pot, 50, { betPcts: [0.33, 0.75], raisePcts: [1], raiseCap: 1, includeAllIn: false })[0]!.actions.map(
-    (a) => `${a.label} = ${a.amountBb}`,
-  );
+const labels = (pot: number) => {
+  const root = buildRiverTree(pot, 50, { betPcts: [0.33, 0.75], raisePcts: [1], raiseCap: 1, includeAllIn: false })[0]!;
+  return root.terminal ? [] : root.actions.map((a) => `${a.label} = ${a.amountBb}`);
+};
 
 describe('bet labels', () => {
   it('names the size really bet when a small pot rounds it far off the preset', () => {
