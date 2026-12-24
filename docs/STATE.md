@@ -1,6 +1,6 @@
 # State
 
-**Read first:** unfinished branches and the order of work are in `docs/plans/2026-12-24-next.md`.
+**Read first:** the order of work and the handoff notes are in `docs/plans/2026-12-24-next.md`.
 
 A snapshot, not a log: what is true now and what is next. Keep it under about 8 KB; when something is finished, replace its line instead of appending. History up to 2026-12-20 is in `docs/archive/STATE_HISTORY_2026-11-14_to_2026-12-20.md`.
 
@@ -11,6 +11,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 **Product.** Desktop app (Tauri, Windows only) and a browser build. Nine rooms: Home, Play, Solver (with Equity), Review (with Record a hand), Nights, Learn, Settings. Three languages (EN, RU, HE with RTL), seven themes. Everything is local; no accounts.
 
 **Recent waves (merged unless said):**
+- **2026-12-24, later:** every desktop solve is kept, listed in Solver, with the exact space used in Settings (`AL-38`); Review's answers street by street while a hand is entered (off until turned on); wrong answers and broken links from a walkthrough fixed; hands told in plain words; plans and drills at 4 and 5 players too (tables carry bug 109); an exact three-player river solver, not in the interface yet.
 - Stable update channel (`AK-17`, `docs/RELEASING.md`): tags publish pre-release audit builds; `npm run release:promote` makes one the stable build installed copies update to. v0.3.3 is the current stable.
 - Feature tours (`AK-19`): the guided tour is a runner for short tours you do yourself (a step waits for the real action). Five tours: Deal a hand, Solve a spot, Record and Review, Equity with ranges, Run a game night. Started from Show me, the top-bar Help button, the palette or Learn's Guides; the welcome tour is 7 steps and ends in a tour chooser. Never-opened rooms and sub-tabs carry a dot on fresh installs (Settings, Teacher, to turn off).
 - **Night run (2026-12-23, `AL-9` to `AL-27`).** A hand can be told in plain words in three languages, with your own cards in the sentence; a line that cannot be read stays with its reason. Review says what each action is worth and solves show progress and time left; the Solver room and Review give one answer. Saved library finds the hands worth a look; missed drills return on Home after 1, 3 and 7 days. Main screens fit a laptop (bug 74 for the rest). Russian says «вы» everywhere; leftover English was translated. Daily spot at Home's centre (60 spots). Ideas for later: `docs/FUTURE.md`.
@@ -29,12 +30,12 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 | Gate | Result |
 |---|---|
 | `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy` | exit 0 (2026-12-24) |
-| `npm test` | 146 files, 636 tests passed (2026-12-24) |
+| `npm test` | 152 files, 754 tests passed (2026-12-24) |
 | `npm run golden` | exit 0 (2026-12-24) |
-| `npm run audit:layout` (full) | 1858 states, 0 failures (2026-12-24) |
-| `npm run audit:theme` (full) | 42 of 42 runs clean (2026-12-24) |
-| `cargo test` | solver crate 40, desktop app 39 passed (2026-12-24) |
-| Solver benchmark | 16 of 16 (2026-12-24) |
+| `npm run audit:layout` | per merged room, 0 failures (2026-12-24); full run is CI's |
+| `npm run audit:theme` | per merged room, clean (2026-12-24); full run is CI's |
+| `cargo test` | solver crate 54, desktop app 45 passed (2026-12-24) |
+| Solver benchmark | 16 of 16 (2026-12-24, before these merges) |
 
 ## What is next
 
