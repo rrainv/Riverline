@@ -289,6 +289,7 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                   >
                     {loc('Play this spot', 'Сыграть этот спот', 'שחק את הספוט')}
                   </Button>
+                  {solver.locksApplySignal.value && (
                   <ChipButton
                     selected={nodeLockOpen || nodeLocks.length > 0}
                     onToggle={() => setNodeLockOpen((v) => !v)}
@@ -299,9 +300,10 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                         ? loc('Hide opponent mistakes', 'Скрыть ошибки соперника', 'הסתר טעויות יריב')
                         : loc('Opponent mistakes', 'Ошибки соперника', 'טעויות יריב')}
                   </ChipButton>
+                  )}
                 </div>
 
-                {(nodeLockOpen || nodeLocks.length > 0) && (
+                {solver.locksApplySignal.value && (nodeLockOpen || nodeLocks.length > 0) && (
                   <PanelSection label={t('strategy.solver.exploit.heading')}>
                   {exploitPreset !== 'gto' && (
                     <p className={styles.panelDesc}>

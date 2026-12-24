@@ -210,3 +210,32 @@ describe('solverStore', () => {
     expect(store.evSummarySignal.value).toBeNull();
   });
 });
+
+describe('what the solver can honestly answer', () => {
+  it('keeps no locked hands on a desktop turn, where the native solver would ignore them', async () => {
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: { invoke: () => Promise.resolve(null) } });
+    try {
+      const store = createSolverStore(makeStubClient());
+      store.streetSignal.value = 'turn';
+      store.boardSignal.value = ['Ks', 'Qd', '7c', '2h'];
+      expect(store.locksApplySignal.value).toBe(false);
+      await store.setCustomNodeLock(0, [1, 0, 0]);
+      expect(store.nodeLocksSignal.value).toEqual([]);
+      store.streetSignal.value = 'river';
+      expect(store.locksApplySignal.value).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('solves a spot from Review with the rake and bet sizes Review used', () => {
+    const store = createSolverStore(makeStubClient());
+    store.rakePctSignal.value = 5;
+    store.loadExternalSpot({
+      sourceRoomLabel: 'Review', board: ['Ks', 'Qd', '7c'], oopRangeText: 'AA', ipRangeText: 'KK',
+      potBb: 10, effectiveStackBb: 50, summaryLine: 'x', asReviewed: true,
+    });
+    expect(store.rakePctSignal.value).toBe(0);
+    expect(store.betMenuPresetSignal.value).toBe('standard');
+  });
+});

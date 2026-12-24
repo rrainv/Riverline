@@ -16,6 +16,7 @@ import type {
 import {
   getSharedEngineClient,
   getSharedSolverClient,
+  GOLDEN_V2_BET_MENU,
   GOLDEN_V2_FLOP_MENU,
   HOLDEM_COMBOS,
   HOLDEM_DECK,
@@ -42,6 +43,8 @@ export interface ExternalSolverSpotInput {
   readonly potBb: number;
   readonly effectiveStackBb: number;
   readonly summaryLine: string;
+  /** A spot from Review: solve it without rake and with the bet sizes Review's verdict came from. */
+  readonly asReviewed?: boolean;
 }
 
 export interface SolverPendingConfirmation {
@@ -88,8 +91,9 @@ const BET_MENUS: Readonly<Record<SolverBetMenuPresetId, { readonly menu: RiverBe
     menu: { betPcts: [0.5, 1.0], raisePcts: [0.75], raiseCap: 1, includeAllIn: true },
     label: '50% / 100% / All-in',
   },
+  // The sizes the flop network learned and Review solves with.
   standard: {
-    menu: { betPcts: [0.33, 0.75, 1.25], raisePcts: [0.75], raiseCap: 2, includeAllIn: true },
+    menu: GOLDEN_V2_BET_MENU,
     label: '33% / 75% / 125% / All-in',
   },
   rich: {
@@ -163,6 +167,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   const lockBucketScopeSignal = signal<SolverLockBucketScopeId>('all');
   const nodeLocksSignal = signal<readonly SolverNodeLock[]>([]);
   const exploitPresetSignal = signal<SolverExploitPresetId>('gto');
+  /** The desktop's native turn solver and flop network take no locked hands; its river solver does. */
+  const locksApplySignal = computed(() => !isTauriDesktop() || streetSignal.value === 'river');
   const baselineGtoEvSignal = signal<{ readonly oopEvBb: number; readonly ipEvBb: number } | null>(null);
   const baselineGtoInspectionsSignal = signal<Readonly<Record<number, SolvedNodeInspection>>>({});
   let conditionedRiverOverride: {
@@ -265,6 +271,10 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       ipRangeTextSignal.value = input.ipRangeText;
       potBbSignal.value = Math.max(1, Math.round(input.potBb * 2) / 2);
       effectiveStackBbSignal.value = Math.max(1, Math.round(input.effectiveStackBb * 2) / 2);
+      const rules = activeGameSettingsSignal.value;
+      rakePctSignal.value = input.asReviewed ? 0 : rules.rakePct;
+      rakeCapBbSignal.value = input.asReviewed ? 0 : rules.rakeCapBb;
+      if (input.asReviewed) betMenuPresetSignal.value = 'standard';
       pendingConfirmationSignal.value = {
         sourceRoomLabel: input.sourceRoomLabel,
         summaryLine: input.summaryLine,
@@ -350,6 +360,11 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       return;
     }
 
+    // A kept solve can carry locks its solver never applied.
+    if (!locksApplySignal.value && nodeLocksSignal.value.length > 0) {
+      nodeLocksSignal.value = [];
+      exploitPresetSignal.value = 'gto';
+    }
     const question = currentQuestion();
     const menuCfg = BET_MENUS[betMenuPresetSignal.value];
     let native = isTauriDesktop();
@@ -709,6 +724,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     actionFrequencies: readonly number[],
     bucketScope: SolverLockBucketScopeId = 'all',
   ) {
+    if (!locksApplySignal.value) return;
     const existing = nodeLocksSignal.value.find((l) => l.nodeId === nodeId);
     const rest = nodeLocksSignal.value.filter((l) => l.nodeId !== nodeId);
     if (bucketScope === 'all') {
@@ -740,6 +756,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   }
 
   async function applyExploitPreset(preset: SolverExploitPresetId) {
+    if (!locksApplySignal.value) return;
     exploitPresetSignal.value = preset;
     if (preset === 'gto') {
       await clearNodeLocks();
@@ -816,6 +833,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     lockBucketScopeSignal,
     nodeLocksSignal,
     exploitPresetSignal,
+    locksApplySignal,
     baselineGtoEvSignal,
     baselineGtoInspectionsSignal,
     setBoardCard,
