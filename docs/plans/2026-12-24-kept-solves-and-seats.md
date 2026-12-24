@@ -1,6 +1,6 @@
 # Every solve kept, and hands with the seats they really had
 
-For the owner to decide: both change what is stored (`AGENTS.md` 6). Nothing here is built. Sizes marked "estimate" get measured first.
+Approved by the owner on 2026-12-24 (`AL-38`, `AL-39`), with one addition: Riverline shows exactly how much space it uses. Sizes marked "estimate" get measured first.
 
 ## 1. Every solve kept
 
@@ -19,14 +19,14 @@ For the owner to decide: both change what is stored (`AGENTS.md` 6). Nothing her
 A turn solve holds a strategy for each of up to 48 rivers, about a thousand times the turn itself (estimate). A river solves quickly from the kept turn, so it is not worth the space. One kept street should take 50 to 300 KB (estimate).
 
 **Rules**
-- Kept solves live in a database of their own, next to the study data and not in it. Hands, nights and evidence are not migrated or touched. If the solves are lost, nothing you recorded is.
+- Each kept solve is one file in the app's own folder, apart from the study data. Files can be counted to the byte and give their space back when removed; a database inside the app can do neither. Hands, nights and evidence are not migrated or touched. If the solves are lost, nothing you recorded is.
 - The same question opens the kept answer. Any difference in ranges, sizes, rake or locks is another question.
 - Each solve carries its solver and network version. After an update an old one still opens, says it is from an older version, and offers to solve again. Old and new numbers are never mixed.
 - Stopped solves are not kept. Next cards solved ahead are kept only once you open them.
 - Solver, Review and street by street use the same store, so a spot solved in one is ready in the others.
 - When the space limit is reached, the oldest full strategies go first and pinned ones stay. The question and headline stay, so the spot is still listed and can be solved again.
 
-**On screen:** a list in Solver, searched by board, street and date, with pin and remove. Settings shows the space used and can clear it. Kit components that exist; no new visual pattern.
+**On screen:** a list in Solver, searched by board, street and date, with pin and remove. Settings shows exactly how much space Riverline uses, in parts (program and networks, study data and the app's own cache, kept solves), and can clear the solves. Kit components that exist; no new visual pattern.
 
 **Out:** sharing solves, syncing them, a solve library in the download.
 
@@ -46,7 +46,7 @@ A turn solve holds a strategy for each of up to 48 rivers, about a thousand time
 ## Order
 Seats first: it is smaller and makes the 4 and 5 player tables useful. Kept solves come after next cards solved ahead, because both need the same way of writing a solve down.
 
-## Questions
+## Answered: yes to all three
 1. **How much space may kept solves take?** Recommended: 1 GB, changeable in Settings.
 2. **Do backups include solves?** Recommended: no, only pinned questions and headlines, so backups stay small.
 3. **Any seat count from 2 to 8 for recorded hands, with nine later?** Recommended: yes.
