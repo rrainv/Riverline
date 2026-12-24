@@ -105,8 +105,8 @@ export function SettingsTeacherSection() {
             <span className={styles.previewPill}>{activeSpeedLabel}</span>
             <span className={styles.previewPill}>
               {prefs.showLamp
-                ? loc('Lamp on', 'Лампа вкл.', 'מנורה פעילה')
-                : loc('Lamp off', 'Лампа выкл.', 'מנורה כבויה')}
+                ? loc('Lamp on', 'Ламп вкл.', 'לאמפ פעיל')
+                : loc('Lamp off', 'Ламп выкл.', 'לאמפ כבוי')}
             </span>
             <Button
               variant="secondary"
@@ -175,7 +175,7 @@ export function SettingsTeacherSection() {
       <Panel as="div">
         <div className={styles.sectionFirst}>
           <div className={styles.sectionLabel}>
-            {loc('Lamp companion', 'Компаньон Лампа', 'מנורת המורה')}
+            {loc('Lamp companion', 'Ламп, ваш помощник', 'לאמפ המלווה')}
           </div>
           <div className={styles.toggleRow}>
             <button
