@@ -1,3 +1,4 @@
+pub mod kept_solves;
 pub mod lan_companion;
 pub mod onnx_slot;
 pub mod request_guard;
@@ -26,6 +27,8 @@ pub fn run() {
             if let Some(win) = app.get_webview_window("main") {
                 window_state::restore_window_state(app.handle(), &win);
             }
+            let solves = app.path().app_local_data_dir()?.join("solves");
+            app.manage(kept_solves::KeptSolves::new(solves));
             Ok(())
         })
         .on_window_event(|win, event| {
@@ -53,6 +56,14 @@ pub fn run() {
             solver_commands::compute_runouts_native,
             solver_commands::cancel_native_solve,
             solver_commands::native_solve_progress,
+            kept_solves::list_kept_solves,
+            kept_solves::describe_kept_solve,
+            kept_solves::open_kept_solve,
+            kept_solves::restore_kept_solve,
+            kept_solves::pin_kept_solve,
+            kept_solves::remove_kept_solves,
+            kept_solves::set_kept_solves_limit,
+            kept_solves::space_used,
             storage_commands::get_default_models_dir,
             storage_commands::get_bundled_models_dir,
             storage_commands::pick_sync_folder,

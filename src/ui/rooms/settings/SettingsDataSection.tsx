@@ -35,6 +35,8 @@ import { Button } from '../../kit/button/Button';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { Dialog } from '../../kit/overlay/Overlay';
 import { Panel } from '../../kit/panel/Panel';
+import { SettingsSpacePanel } from './SettingsSpacePanel';
+import { removeKeptSolves, restoreKeptSpots, withKeptSpots } from '../../../domain/solver/keptSolves';
 import styles from '../SettingsRoom.module.css';
 
 export interface SettingsDataSectionProps {
@@ -162,7 +164,7 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
   const handleDesktopFolderBackup = async () => {
     if (!syncFolder) return;
     try {
-      const bundle = await repo.exportBundle();
+      const bundle = await withKeptSpots(await repo.exportBundle());
       const writtenPath = await writeDesktopBackup(syncFolder, JSON.stringify(bundle, null, 2));
       if (mountedRef.current) {
         setBackupFeedback({ kind: 'ok', message: loc(`Backup saved to ${writtenPath}`, `Копия сохранена: ${writtenPath}`, `הגיבוי נשמר: ${writtenPath}`) });
@@ -191,6 +193,7 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
         return;
       }
       const result = await repo.importBundle(raw);
+      if (result.ok) await restoreKeptSpots(raw);
       if (!mountedRef.current) return;
       if (result.ok) {
         resetAllSharedStores();
@@ -216,7 +219,7 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
   };
 
   const handleExport = async () => {
-    const bundle = await repo.exportBundle();
+    const bundle = await withKeptSpots(await repo.exportBundle());
     const json = JSON.stringify(bundle, null, 2);
     const dateStamp = new Date().toISOString().slice(0, 10);
     if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
@@ -249,6 +252,7 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
     try {
       const text = await readFileAsText(file);
       const result = await repo.importBundle(text);
+      if (result.ok) await restoreKeptSpots(text);
       if (!mountedRef.current) return;
       if (result.ok) {
         resetAllSharedStores();
@@ -305,6 +309,7 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
     setWiping(true);
     try {
       await repo.clearAllData();
+      if (isDesktop) await removeKeptSolves();
       clearPinnedNotes();
       updateAppearance({ playerName: '', dailyStudyGoal: 10 });
       bumpSessionPadVersion();
@@ -406,6 +411,8 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
           )}
         </div>
       </Panel>
+
+      {isDesktop && <SettingsSpacePanel />}
 
       {isDesktop && (
         <Panel

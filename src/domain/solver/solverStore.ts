@@ -24,6 +24,7 @@ import {
 } from '../../engine-api';
 import { parsePlayerHandInput } from '../shorthand';
 import { loc } from '../../i18n';
+import { allowKeptSolve, describeKeptSolve, type KeptQuestion, type KeptSolve } from './keptSolves';
 import { isValidBoard } from './spotCode';
 
 export type SolverBetMenuPresetId = 'lean' | 'standard' | 'rich';
@@ -230,6 +231,43 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     pendingConfirmationSignal.value = null;
   }
 
+  /** What is asked now, so that a kept solve can be loaded again. */
+  function currentQuestion(): KeptQuestion {
+    return {
+      street: streetSignal.value,
+      board: boardSignal.value,
+      deadCards: deadCardsSignal.value,
+      potBb: potBbSignal.value,
+      effectiveStackBb: effectiveStackBbSignal.value,
+      oopRange: oopRangeTextSignal.value,
+      ipRange: ipRangeTextSignal.value,
+      rakePct: rakePctSignal.value,
+      rakeCapBb: rakeCapBbSignal.value,
+      betMenu: betMenuPresetSignal.value,
+      nodeLocks: nodeLocksSignal.value,
+    };
+  }
+
+  /** Loads a kept spot and shows its answer: from its file, or solved again when only the question is left. */
+  async function openKeptSolve(kept: KeptSolve) {
+    const q = kept.question;
+    streetSignal.value = q.street;
+    boardSignal.value = q.board;
+    deadCardsSignal.value = q.deadCards;
+    potBbSignal.value = q.potBb;
+    effectiveStackBbSignal.value = q.effectiveStackBb;
+    oopRangeTextSignal.value = q.oopRange;
+    ipRangeTextSignal.value = q.ipRange;
+    rakePctSignal.value = q.rakePct;
+    rakeCapBbSignal.value = q.rakeCapBb;
+    betMenuPresetSignal.value = q.betMenu;
+    nodeLocksSignal.value = q.nodeLocks as readonly SolverNodeLock[];
+    turnAccuracySignal.value = 'exact';
+    conditionedRiverOverride = null;
+    await allowKeptSolve(kept.id);
+    await confirmAndSolve();
+  }
+
   async function confirmAndSolve() {
     pendingConfirmationSignal.value = null;
     const board = boardSignal.value;
@@ -266,7 +304,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       return;
     }
 
+    const question = currentQuestion();
     const menuCfg = BET_MENUS[betMenuPresetSignal.value];
+    let native = isTauriDesktop();
     const mySeq = ++activeSolveSeq;
     statusSignal.value = 'running';
     errorMessageSignal.value = null;
@@ -285,6 +325,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
         const neural =
           isTauriDesktop() && nodeLocksSignal.value.length === 0 && (await ensureFlopModelLoaded()) === 'ready';
         if (mySeq !== activeSolveSeq) return;
+        native = neural;
         const flopIters = 120;
         progressSignal.value = { iteration: 0, maxIterations: flopIters, elapsedMs: 0, exploitabilityPctPot: null };
         const res = await client.startFlopSolve(
@@ -481,6 +522,10 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
         } else {
           activeInspectionSignal.value = null;
         }
+      }
+      // A river opened from a turn has ranges no text describes, so it cannot be asked again by hand.
+      if (native && !useConditionedOverride && statusSignal.value === 'solved' && holdsShownSolve()) {
+        void describeKeptSolve(question);
       }
     } catch (err) {
       if (mySeq !== activeSolveSeq) return;
@@ -731,6 +776,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     loadExternalSpot,
     dismissConfirmation,
     confirmAndSolve,
+    openKeptSolve,
     openRiverRunout,
     cancelSolve,
     navigateToChild,
