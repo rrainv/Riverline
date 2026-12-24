@@ -118,15 +118,16 @@ def tables(p):
 
 # A stronger hand must collect more than a plainly weaker one; measured noise is not allowed to say otherwise.
 AGAINST_ANY = (EQ * COMBOS).sum(1) / COMBOS.sum()
-KEPT_GAP = 0.5  # of the equity difference
+# Of the equity difference. A higher pair's correction is never below a lower pair's.
+PAIR_GAP, SUIT_GAP = 1.0, 0.5
 
 
 def orderings():
-    """(weaker, stronger): each pair and the next one up, and each offsuit hand with its suited twin."""
+    """(weaker, stronger, gap kept): each pair and the next one up, and each offsuit hand with its suited twin."""
     at = {l: i for i, l in enumerate(LABELS)}
     pairs = [(at[a * 2], at[b * 2]) for a, b in zip(RANKS, RANKS[1:])]
     suits = [(at[l], at[l[:2] + "s"]) for l in LABELS if l.endswith("o")]
-    return pairs + suits
+    return [(lo, hi, PAIR_GAP) for lo, hi in pairs] + [(lo, hi, SUIT_GAP) for lo, hi in suits]
 
 
 def in_order(flat, hand):
@@ -138,8 +139,8 @@ def in_order(flat, hand):
             own = hand[d, seat]
             for _ in range(2000):
                 worst = 0.0
-                for lo, hi in orderings():
-                    short = KEPT_GAP * (AGAINST_ANY[hi] - AGAINST_ANY[lo]) - (value[hi] + own[hi] - value[lo] - own[lo])
+                for lo, hi, kept in orderings():
+                    short = kept * (AGAINST_ANY[hi] - AGAINST_ANY[lo]) - (value[hi] + own[hi] - value[lo] - own[lo])
                     if short > 1e-6:
                         own[lo] -= short * COMBOS[hi] / (COMBOS[lo] + COMBOS[hi])
                         own[hi] += short * COMBOS[lo] / (COMBOS[lo] + COMBOS[hi])
