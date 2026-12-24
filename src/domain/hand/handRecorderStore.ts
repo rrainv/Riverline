@@ -17,6 +17,7 @@ import {
 } from '../shorthand';
 import {
   compileShorthandTokensToState,
+  findUnread,
   seatLabelAt,
   type ShorthandCompileError,
 } from './shorthandCompiler';
@@ -33,6 +34,7 @@ import {
   type ThinkingReasonId,
 } from '../storage';
 import { createSaveOnce } from '../storage/saveOnce';
+import { RECORDER_BLIND_PRESETS } from './types';
 import type {
   ImportedHand,
   AvailableSeatPosition,
@@ -172,7 +174,7 @@ function takeHeroFacts(tokens: readonly string[]): {
   // "hero AsKd, co opens" only introduces hero; "hero AsKd raises" is also hero's turn.
   const acts = (i: number) => {
     const next = kindsLeft[i + 1];
-    return next !== undefined && next?.kind !== 'position' && next?.kind !== 'street_sep' && next?.kind !== 'fold_rest';
+    return next !== undefined && next !== null && !['position', 'together', 'both', 'street_sep', 'fold_rest', 'lead'].includes(next.kind);
   };
   return {
     tokens: left.filter((token, i) => token !== 'hero' || acts(i)),
@@ -236,6 +238,8 @@ export function createHandRecorderStore(
   const handIdSignal: Signal<string> = signal(nextHandId());
   /** The hand being edited came from the sandbox, a duel or an orbit: it stays out of Observed Play. */
   let simulatedHand = false;
+  /** The stakes named for this hand, as their shorthand code. */
+  let stakesSaid: string | null = null;
 
   const rulesCache = new Map<string, GameRulesSnapshot>();
 
@@ -603,6 +607,8 @@ export function createHandRecorderStore(
   }
 
   function syncShorthandTokensFromSteps(): void {
+    // What was left of a line that could not be read goes with it.
+    if (shorthandErrorSignal.value !== null) shorthandDraftSignal.value = '';
     shorthandTokensSignal.value = stepsToShorthandTokens(stepsSignal.value);
   }
 
@@ -628,6 +634,7 @@ export function createHandRecorderStore(
 
   function resetHandStateOnly(): void {
     simulatedHand = false;
+    stakesSaid = null;
     handIdSignal.value = nextHandId();
     stepsSignal.value = [];
     heroNotesSignal.value = [];
@@ -761,6 +768,8 @@ export function createHandRecorderStore(
 
   function setInputMode(mode: RecorderInputMode): void {
     inputModeSignal.value = mode;
+    // A line that could not be read is brought along, to be corrected there.
+    if (mode === 'shorthand' && shorthandErrorSignal.value !== null) return;
     if (mode === 'shorthand') {
       syncShorthandTokensFromSteps();
     }
@@ -1022,8 +1031,17 @@ export function createHandRecorderStore(
     return true;
   }
 
+  /** The words as typed, and the tokens they were read as. Commas and earlier words decide what a later one means. */
+  let typedWords: readonly string[] = [];
+  let typedRead: readonly string[] = [];
+
   function setShorthandTokens(tokens: readonly string[]): void {
-    shorthandTokensSignal.value = plainWordsToShorthand(tokens);
+    const shown = shorthandTokensSignal.value;
+    // A word added at the end is read with everything typed before it. Any other change starts from what is on screen.
+    const added = shown === typedRead && shown.length > 0 && shown.every((token, i) => tokens[i] === token);
+    typedWords = added ? [...typedWords, ...tokens.slice(shown.length)] : [...tokens];
+    typedRead = plainWordsToShorthand(typedWords);
+    shorthandTokensSignal.value = typedRead as string[];
     shorthandErrorSignal.value = null;
     shorthandErrorDetailSignal.value = null;
   }
@@ -1035,11 +1053,25 @@ export function createHandRecorderStore(
   }
 
   function applyShorthandLine(): boolean {
-    const draftExtra = shorthandDraftSignal.value.trim()
-      ? tokenizeActionShorthandLine(shorthandDraftSignal.value)
-      : [];
-    const tokens = [...shorthandTokensSignal.value, ...draftExtra];
-    if (draftExtra.length > 0) {
+    const draft = shorthandDraftSignal.value.trim();
+    const typed = shorthandTokensSignal.value;
+    // What is already recorded is in big blinds; a line that goes on with the hand is still in the stakes said before.
+    const goesOn = stakesSaid !== null && draft !== '' && ![...typed, ...tokenizeActionShorthandLine(draft)].some((token) => token.startsWith('stakes='));
+    const before = goesOn
+      ? [stakesSaid, ...typed.map((token) => (/^[br]~?\d+(?:\.\d+)?$/.test(token) ? `${token}bb` : token))]
+      : typed;
+    const tokens = draft ? tokenizeActionShorthandLine([...before, draft].join(' ')) : typed;
+    const unread = findUnread(tokens);
+    if (unread) {
+      // The part that was read stays as it is; the rest goes back to be corrected.
+      const at = tokens.indexOf(unread.failedToken);
+      shorthandTokensSignal.value = tokens.slice(0, at);
+      shorthandDraftSignal.value = tokens.slice(at).join(' ');
+      shorthandErrorSignal.value = unread.failedToken;
+      shorthandErrorDetailSignal.value = unread;
+      return false;
+    }
+    if (draft) {
       shorthandTokensSignal.value = tokens;
       shorthandDraftSignal.value = '';
     }
@@ -1056,7 +1088,9 @@ export function createHandRecorderStore(
       handIdSignal.value,
     );
     const compiled = compileShorthandTokensToState(engine, baseState, told.tokens);
-    if (!compiled.ok) {
+    // "I had AsKs on the button" is a start: the cards and the seat are set, and nobody has acted.
+    const onlyFacts = told.tokens.length === 0 && (told.heroCards !== null || told.position !== null);
+    if (!compiled.ok && !onlyFacts) {
       shorthandErrorSignal.value = compiled.failedToken || compiled.message;
       shorthandErrorDetailSignal.value = compiled;
       return false;
@@ -1065,7 +1099,10 @@ export function createHandRecorderStore(
     heroSeatIndexSignal.value = heroSeat;
     heroCardsSignal.value = heroCards;
     shorthandTokensSignal.value = told.tokens;
-    changeSteps([...compiled.steps]);
+    stakesSaid = tokens.find((token) => token.startsWith('stakes=')) ?? stakesSaid;
+    const blinds = RECORDER_BLIND_PRESETS.find((preset) => `stakes=${preset}` === stakesSaid);
+    if (blinds) blindPresetSignal.value = blinds;
+    changeSteps(compiled.ok ? [...compiled.steps] : []);
     clearEphemeralInteraction();
     emitTourEvent('recorder.applied');
     return true;
@@ -1440,6 +1477,7 @@ export function createHandRecorderStore(
 
   function loadSavedHand(record: SavedHandRecord): void {
     const p = adaptSavedPayloadForRecorder(record.payload);
+    stakesSaid = null;
     tablePresetSignal.value = p.tablePreset;
     seatCountSignal.value = p.seatCount === 8 ? 8 : 6;
     heroSeatIndexSignal.value = p.heroSeat;
@@ -1475,6 +1513,7 @@ export function createHandRecorderStore(
 
   function applyPreset(preset: RecorderPresetId): void {
     simulatedHand = false;
+    stakesSaid = null;
     tablePresetSignal.value = 'six_max_100bb';
     seatCountSignal.value = 6;
     startingStackOverrideBbSignal.value = null;

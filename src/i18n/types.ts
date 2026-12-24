@@ -657,9 +657,17 @@ export interface MessageCatalogue {
   'recorder.shorthand.errBounds': string;
   'recorder.shorthand.errStillToAct': string;
   'recorder.shorthand.errNeedsSize': string;
+  'recorder.shorthand.errSuitsMissing': string;
   'recorder.shorthand.errNeedsSuits': string;
+  'recorder.shorthand.errUnread': string;
+  'recorder.shorthand.errWhichSeat': string;
+  'recorder.shorthand.errMoney': string;
+  'recorder.shorthand.errStack': string;
+  'recorder.shorthand.errWhoAreBoth': string;
+  'recorder.shorthand.errUnderBigBlind': string;
+  'recorder.shorthand.errSmallBlind': string;
+  'recorder.shorthand.readSoFar': string;
   'recorder.shorthand.errCardInHand': string;
-  'recorder.shorthand.errUnknownWord': string;
   'recorder.shorthand.errBoardTiming': string;
   'recorder.shorthand.errBoardCount': string;
   'recorder.shorthand.errFolded': string;

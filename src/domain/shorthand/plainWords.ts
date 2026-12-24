@@ -1,9 +1,11 @@
+import { cardsWithoutSuits, HOLDING, readCardWords } from './cardWords';
+
 /** Words people write around the action, in the three languages. They carry nothing the hand needs. */
 const FILLER = new Set(
   (
-    'to the a an and then with on comes is goes go for it who has have holds holding just only back else behind came dealt playing now again so when but still got cold preflop pre-flop ' +
-    'до на и с со из в у просто потом затем приходит вышел открывается выходит держу идёт идет префлоп ' +
-    'ל על עם יש רק ואז ו פריפלופ'
+    'to the a an and then with on comes is goes go for it who has have had hold holds holding held was were dealt sitting just only back else behind came playing now again so when but still got cold preflop pre-flop ' +
+    'до на и с со из в у просто потом затем приходит вышел открывается выходит держу имею был была было были идёт идет префлоп ' +
+    'ל על עם יש היה היו הייתי מחזיק רק ואז ו פריפלופ'
   ).split(' '),
 );
 
@@ -11,13 +13,13 @@ const WORDS: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries({
     f: 'folds folded fold mucks gives_up фолд сфолдил сфолдила сфолдили сбросил сбросила сбросили сбрасываю сбрасывает сбрасывают фолжу пасую упали падают фолдит фолдят пас пасует пасуют падает פולד מקפל מקפלת מקפלים קיפל',
     x: 'checks checked check checking чек чекаю чекнул чекнула чекают чекает צ׳ק צ\'ק צק',
-    c: 'calls called call limps limp limped completes completed flat flats flatted flatcalls defends defend defended floats float peels peel peeled floated колл коллировал коллировала коллирую коллируют защищаю защищает уравниваю уравнивают уравнял уравняла коллирует уравнивает лимп קול משווה השווה לימפ',
+    c: 'calls called call limps limp limped completes completed flat flats flatted flatcalls defends defend defended floats float peels peel peeled floated колл коллировал коллировала коллирую коллируют защищаю защищает уравниваю уравнивают уравнял уравняла коллирует уравнивает лимп קול משווה משווים השווה השוו לימפ',
     allin: 'shoves shove shoved jams jam jammed all-in allin all_in оллин олл-ин олл_ин пуш пушит אולאין אול-אין אול_אין',
     '/': 'flop turn river флоп терн тёрн ривер פלופ טרן ריבר',
     hero: "hero i me i'm im i’m my we герой я меня мне הירו לי אליי אלי אני",
     btn: 'button dealer bu бтн баттон баттоне баттона кнопка кнопке кнопки באטן כפתור',
     co: 'cutoff cut-off ко катофф катоффе катоффа',
-    bb: 'бб ביג',
+    bb: 'seat=bb бб ביג',
     sb: 'мб сб',
     utg: 'утг',
     hj: 'hijack хайджек',
@@ -49,14 +51,116 @@ const BLINDS = new Set('blinds блайнды הבליינדים בליינדי�
 const OTHER = new Set('he she they villain opponent он она оппонент соперник הוא היא היריב'.split(' '));
 /** Words before a seat that say where someone sits: "on the button", "I'm in the bb". */
 const SITS = new Set("on in from at is am i'm im i’m на с со из в".split(' '));
+/** Two players doing the same thing: "both call". */
+const BOTH = new Set('both оба обе שניהם שתיהן'.split(' '));
+const AND = new Set('and & и'.split(' '));
+/** Words around the stakes: "a 5/10 game", "playing 1/2 live". */
+const GAME = new Set('game games live cash nl nlh holdem stakes blinds table игра игре игру игры играем играю играл играла играли кэш стол столе блайнды משחק משחקים שיחקתי שיחקנו שולחן בליינדים בלינדים'.split(' '));
+const PLAYING = new Set('we are мы אנחנו playing play played in at a an the в на с'.split(' '));
+/** A "no" is never skipped and never taken for a name. */
+const NOT = /^(?:not|no|never|nobody|не|ни|нет|никто|לא|אף|\p{L}+n['’]t)$/iu;
+const STAKES = /^(?:stakes=)?[$€£₪]?(\d+(?:\.\d+)?)\/[$€£₪]?(\d+(?:\.\d+)?)$/;
+const MONEY_WORDS = /^(?:dollars?|bucks|euros?|shekels?|доллар(?:а|ов)?|рубл(?:я|ей)|шекел(?:я|ей)|דולר|שקל(?:ים)?)$/i;
+const MONEY = /^[$€£₪](?=~?\d)|(?<=\d)[$€£₪]$/g;
+/** Before a seat, words that say who sits there. */
+export const LEADS: ReadonlySet<string> = new Set('on in from at на с со из в'.split(' '));
 const POT_WORDS = new Set(['pot', 'of', 'the', 'банка', 'от', 'קופה', 'מהקופה', 'הקופה']);
 
 const AMOUNT = /^(?:ל-?)?(~?\d+(?:[.,]\d+)?~?)(?:bb|бб)?$/i;
+const UNIT_END = /(?:bb|бб)$/i;
 const SIZED_CODE = /^~?[br]~?\d/i;
 const ACTION_CODES = new Set(['f', 'x', 'k', 'c', 'ai', 'allin']);
 
 const SEATS = new Set('hero btn sb bb utg utg+1 mp lj hj co'.split(' '));
 const CARDS = /^(?:(?:10|[2-9tjqka])[shdc])+$/i;
+
+const known = (word: string): boolean => {
+  const lower = word.toLowerCase();
+  return (
+    [WORDS, SIZED, SHARES].some((words) => words[lower] !== undefined) ||
+    [FILLER, SITS, EVERYONE, BLINDS, OTHER, BOTH, AND, GAME, PLAYING, POT_WORDS, SEATS, ACTION_CODES].some((words) => words.has(lower)) ||
+    NOT.test(word) ||
+    CARDS.test(word) ||
+    cardsWithoutSuits(word) !== null
+  );
+};
+
+/** The stakes said anywhere in the line, moved to its front as one code: "stakes=5/10". */
+function readStakes(words: readonly string[]): string[] {
+  const at = words.findIndex((word, i) => {
+    if (word.startsWith('stakes=')) return true;
+    const [, small, big] = STAKES.exec(word) ?? [];
+    if (!small || !big || Number(small) <= 0 || Number(small) > Number(big)) return false;
+    const [before, after] = [words[i - 1], words[i + 1]].map((w) => (w ?? '').toLowerCase());
+    if (GAME.has(after!) || GAME.has(before!) || /^play/.test(before!)) return true;
+    // "1/2" is also half a pot, so away from the start of the line it needs a word about the game.
+    return i === 0 || (SHARES[word] === undefined && !/^[1-3]\/[2-4]$/.test(word) && SIZED[before!] === undefined);
+  });
+  if (at < 0) return [...words];
+  let from = at;
+  let to = at + 1;
+  while (GAME.has((words[to] ?? '').toLowerCase())) to += 1;
+  while (from > 0 && (GAME.has(words[from - 1]!.toLowerCase()) || PLAYING.has(words[from - 1]!.toLowerCase()))) from -= 1;
+  const [, small, big] = STAKES.exec(words[at]!)!;
+  const rest = [...words.slice(0, from), ...words.slice(to)].filter(
+    (word, i, all) => !/^(?:game|cash|live|nlh?|игра|игре|משחק)$/i.test(word) && !(MONEY_WORDS.test(word) && /\d$/.test(all[i - 1] ?? '')),
+  );
+  return [`stakes=${small}/${big}`, ...rest.map((word) => word.replace(MONEY, ''))];
+}
+
+/** A name said once with its seat, "Mike (CO)" or "Dan on the cutoff", is that seat from then on. */
+function readNames(words: readonly string[]): string[] {
+  const seats = new Map<string, string>();
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i]!;
+    if (/^\p{Lu}[\p{L}'’]+$/u.test(word) && !known(word) && !known(unjoined(word))) {
+      let at = i + 1;
+      while (/^(?:is|was|sits|sitting|on|in|at|from|the|на|в|с|из)$/i.test(words[at] ?? '')) at += 1;
+      const seat = at > i + 1 ? seatOf(words[at]) : null;
+      if (seat) {
+        seats.set(word, seat);
+        i = at;
+      }
+      out.push(seats.get(word) ?? word);
+    } else out.push(word);
+  }
+  return out;
+}
+
+/** "sb and bb both call" is one action for each, "sb&bb=c"; read as one it would leave the first of them folding. */
+function readTogether(words: readonly string[]): string[] {
+  const out: string[] = [];
+  const who = (word: string | undefined) => (WORDS[(word ?? '').toLowerCase()] === 'hero' ? 'hero' : seatOf(word));
+  for (let i = 0; i < words.length; i += 1) {
+    // "raises 3 bb and sb calls": that bb is the size's unit.
+    if (isUnit(words[i]) && (AMOUNT.test(words[i - 1] ?? '') || SIZED_CODE.test(words[i - 1] ?? ''))) {
+      out.push(words[i]!);
+      continue;
+    }
+    const named: string[] = [];
+    let together = false;
+    let next = i;
+    for (let seat = who(words[next]); seat; seat = who(words[next])) {
+      named.push(seat);
+      next += 1;
+      if (AND.has((words[next] ?? '').toLowerCase()) && who(words[next + 1])) {
+        together = true;
+        next += 1;
+      } else if (/^ו/.test(words[next] ?? '') && who(words[next])) together = true;
+    }
+    if (BOTH.has((words[next] ?? '').toLowerCase())) {
+      together = true;
+      next += 1;
+    }
+    const code = WORDS[(words[next] ?? '').toLowerCase()] ?? words[next] ?? '';
+    if (named.length > 1 && together && /^[fxc]$/.test(code)) {
+      out.push(`${named.join('&')}=${code}`);
+      i = next;
+    } else out.push(words[i]!);
+  }
+  return out;
+}
 
 const isUnit = (word: string | undefined) => word !== undefined && /^(?:bb|бб)$/i.test(word);
 const bare = (word: string) => (word === '/' ? word : word.replace(/^[,;:.()]+|[,;:.()!]+$/g, ''));
@@ -74,7 +178,10 @@ function seatOf(word: string | undefined): string | null {
 /** The last seat named that is not hero's and has not folded. */
 function otherSeat(said: readonly string[]): string | null {
   const gone = new Set(said.filter((_, i) => said[i + 1] === 'f').map((w) => w.toLowerCase()));
-  return [...said].reverse().find((w) => seatOf(w) !== null && !gone.has(w.toLowerCase())) ?? null;
+  // After "btn and bb call", "he" could be either.
+  const latest = [...said].reverse();
+  if (latest.find((w) => w.includes('&') || seatOf(w) !== null)?.includes('&')) return null;
+  return latest.find((w) => seatOf(w) !== null && !gone.has(w.toLowerCase())) ?? null;
 }
 
 /** Whether a word is a bet or raise that needs its size said. */
@@ -115,6 +222,8 @@ export function plainWordsToShorthand(rawWords: readonly string[]): string[] {
     .flatMap((word, i) => {
       // "Hero SB, 7h7s": a seat said right after hero, with nothing between, is hero's.
       if (WORDS[word.toLowerCase()] === 'hero' && seatOf(bare(rawWords[i + 1] ?? ''))) return [word, 'at'];
+      // "2.5, bb calls": after a comma, bb is the seat and not the unit.
+      if (/^bb\b/i.test(word) && /\d[,;.]$/.test(rawWords[i - 1] ?? '')) return ['seat=bb'];
       // "hero (BTN)" says where hero sits.
       const aside = /^\(([^()]+)\)[,.;:]?$/.exec(word)?.[1];
       return seatOf(aside) ? ['at', aside!] : [word];
@@ -123,6 +232,7 @@ export function plainWordsToShorthand(rawWords: readonly string[]): string[] {
     .filter(Boolean)
     .join(' ')
     .replace(/(^|\s)(all|олл|אול)\s(in|ин|אין)(?=\s|$)/gi, '$1$2_$3')
+    .replace(/(^|\s)ו(?=ה?(?:ביג|סמול) בליינד)/g, '$1and ')
     .replace(/(^|\s)(?:big blind|больш(?:ой|ом|ого) блайнд[еа]?|ה?ביג בליינד)(?=\s|$)/gi, '$1bb')
     .replace(/(^|\s)ב(?:ביג|סמול) בליינד(?=\s|$)/g, (m, lead: string) => `${lead}at ${m.includes('ביג') ? 'bb' : 'sb'}`)
     .replace(/(^|\s)under the gun(?=\s|$)/gi, '$1at utg')
@@ -134,13 +244,15 @@ export function plainWordsToShorthand(rawWords: readonly string[]): string[] {
     .replace(/\s+/g, ' ')
     .replace(/(^|\s)at at(?=\s)/g, '$1at')
     .trim();
-  const words = joined ? joined.split(' ') : [];
+  const words = joined ? readTogether(readNames(readCardWords(readStakes(joined.split(' ')), startsAction))) : [];
+  // With the stakes said, sizes are in chips, and one said in big blinds keeps its unit.
+  const unit = words[0]?.startsWith('stakes=') ? 'bb' : '';
   const out: string[] = [];
   for (let i = 0; i < words.length; i += 1) {
     const joinedOn = words[i]!.toLowerCase();
-    const known = (w: string) => WORDS[w] !== undefined || SIZED[w] !== undefined || BLINDS.has(w);
+    const says = (w: string) => WORDS[w] !== undefined || SIZED[w] !== undefined || BLINDS.has(w) || BOTH.has(w);
     // "and calls", "the button" in Hebrew are one word each.
-    const word = /^[הו]/.test(joinedOn) && !known(joinedOn) && known(unjoined(joinedOn)) ? unjoined(joinedOn) : words[i]!;
+    const word = /^[הו]/.test(joinedOn) && !says(joinedOn) && says(unjoined(joinedOn)) ? unjoined(joinedOn) : words[i]!;
     const lower = word.toLowerCase();
     // "hero is co", "I raise from the button": where hero sits. After anyone else it just names the seat.
     if (SITS.has(lower) || lower.startsWith('ב')) {
@@ -154,7 +266,19 @@ export function plainWordsToShorthand(rawWords: readonly string[]): string[] {
         continue;
       }
     }
+    if (BOTH.has(lower)) {
+      if (BLINDS.has((words[i + 1] ?? '').toLowerCase())) continue;
+      const code = WORDS[(words[i + 1] ?? '').toLowerCase()] ?? words[i + 1] ?? '';
+      if (/^[fxc]$/.test(code)) {
+        // "we both check" is hero and the other one.
+        if (out.at(-1) === 'hero') out.pop();
+        out.push(`both=${code}`);
+        i += 1;
+        continue;
+      }
+    }
     if (EVERYONE.has(lower) || BLINDS.has(lower)) {
+      if (BLINDS.has(lower) && BOTH.has((words[i + 1] ?? '').toLowerCase())) words.splice(i + 1, 1);
       const next = words[i + 1]?.toLowerCase() === 'else' ? i + 2 : i + 1;
       const code = WORDS[(words[next] ?? '').toLowerCase()] ?? '';
       const goesOn = /^(?:to|до|עד|אליי|אלי)$/i.test(words[next + 1] ?? '') || /^(?:around|back) to$/i.test(words.slice(next + 1, next + 3).join(' '));
@@ -185,6 +309,24 @@ export function plainWordsToShorthand(rawWords: readonly string[]): string[] {
         continue;
       }
     }
+    // The word boxes read a line as it is typed: "have" at its end still has to tell "99" from a size of 99, "on" that
+    // a seat is hero's, and
+    // "and" between two seats that both of them do what comes next.
+    const last = words.slice(i + 1).every((w) => /^(?:the|a|an)$/i.test(w));
+    if (last && (LEADS.has(lower) || (HOLDING.has(lower) && (FILLER.has(lower) || WORDS[lower] === 'hero')))) {
+      out.push(lower);
+      continue;
+    }
+    const saidByHero = out.at(-1) === 'hero';
+    if (
+      AND.has(lower) &&
+      (saidByHero || seatOf(out.at(-1)) !== null) &&
+      (last || !(startsAction(words[i + 1]) || (saidByHero && WORDS[words[i + 1]!.toLowerCase()] === 'hero')))
+    ) {
+      out.push('and');
+      continue;
+    }
+    if (POT_WORDS.has(lower) && /^b\d+%$/.test(out.at(-1) ?? '')) continue;
     if (FILLER.has(lower)) continue;
 
     if (/^min-?raises?$|^мин-?рейз$/.test(lower) || (lower === 'min' && SIZED[(words[i + 1] ?? '').toLowerCase()] === 'r')) {
@@ -231,26 +373,38 @@ export function plainWordsToShorthand(rawWords: readonly string[]): string[] {
         out.push(word);
         continue;
       }
-      out.push(`${verb}${amount.replace(',', '.')}`);
       i = next;
-      if (isUnit(words[i + 1]) && !startsAction(words[i + 2])) i += 1;
+      const nextIsUnit = isUnit(words[i + 1]) && !startsAction(words[i + 2]);
+      out.push(`${verb}${amount.replace(',', '.')}${nextIsUnit || UNIT_END.test(words[next]!) ? unit : ''}`);
+      if (nextIsUnit) i += 1;
       continue;
     }
 
     const sizedWithUnit = /^(~?[br]~?\d+(?:\.\d+)?~?)(?:bb|бб)$/i.exec(word);
     if (sizedWithUnit) {
-      out.push(sizedWithUnit[1]!);
+      out.push(`${sizedWithUnit[1]!}${unit}`);
       continue;
     }
     // "co 2.5, btn 8": a size right after a seat.
     const alone = SEATS.has((out.at(-1) ?? '').toLowerCase()) ? AMOUNT.exec(word)?.[1] : undefined;
+    // "I have 100 bb" is a stack, not a raise.
+    if (alone && HOLDING.has((words[i - 1] ?? '').toLowerCase())) {
+      const nextIsUnit = isUnit(words[i + 1]) && (words[i + 2] === undefined || !startsAction(words[i + 2]));
+      out.push(`${alone}bb?`);
+      if (nextIsUnit) i += 1;
+      continue;
+    }
     if (alone) {
-      out.push(`${sizeAlone(out)}${alone.replace(',', '.')}`);
-      if (isUnit(words[i + 1]) && !startsAction(words[i + 2])) i += 1;
+      const nextIsUnit = isUnit(words[i + 1]) && !startsAction(words[i + 2]);
+      out.push(`${sizeAlone(out)}${alone.replace(',', '.')}${nextIsUnit || UNIT_END.test(word) ? unit : ''}`);
+      if (nextIsUnit) i += 1;
       continue;
     }
     out.push(WORDS[lower] ?? word);
-    if (SIZED_CODE.test(word) && isUnit(words[i + 1]) && !startsAction(words[i + 2])) i += 1;
+    if (SIZED_CODE.test(word) && isUnit(words[i + 1]) && !startsAction(words[i + 2])) {
+      out[out.length - 1] += unit;
+      i += 1;
+    }
   }
   // A street name after its own separator, or two in a row, is one separator.
   // Hero named and then another seat: hero was only being introduced.
