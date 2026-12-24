@@ -2080,6 +2080,7 @@ export const en: MessageCatalogue = {
   'strategy.postflop.notePlaceholder': 'When to adjust sizing or frequency...',
   'strategy.solver.heading': 'Solved river spots',
   'strategy.solver.tierDetail': 'Solved within bet menu · exploitability {pct}% pot',
+  'strategy.solver.outsideTraining': 'Parts of this flop are unlike anything the network learned from, often because the stacks are very deep or very short for the pot. Treat the mix as a rough guide.',
   'strategy.solver.potLabel': 'Pot',
   'strategy.solver.rakePctLabel': 'Rake',
   'strategy.solver.rakeCapLabel': 'Cap',

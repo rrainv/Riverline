@@ -42,6 +42,8 @@ export interface SolverCompletionResult {
   readonly samplingMode?: RiverSamplingMode | 'custom_subset';
   readonly riverRunouts?: readonly TurnRiverRunoutImpact[];
   readonly usedNeuralLeaf?: boolean;
+  /** The flop asked about positions the network was not trained on, so its answer is less sure. */
+  readonly outsideTraining?: boolean;
   /** Which solve of a shared client this was; see `latestSolveId`. */
   readonly solveId?: number;
 }

@@ -65,6 +65,7 @@ export interface SolverEvSummary {
   readonly ipEvBb: number;
   readonly exploitabilityPctPot: number | null;
   readonly abstractionLabel: string;
+  readonly outsideTraining?: boolean;
   readonly riverCardsEvaluated?: number;
   readonly rawRiverCount?: number;
   readonly compressedRiverCount?: number;
@@ -432,6 +433,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           oopEvBb: res.oopEvBb,
           ipEvBb: res.ipEvBb,
           exploitabilityPctPot: res.exploitabilityPctPot,
+          outsideTraining: res.outsideTraining === true,
           abstractionLabel: neural
             ? `${NEURAL_FLOP_MENU_LABEL} · ${loc('neural network from the turn on', 'с тёрна считает нейросеть', 'מהטרן והלאה רשת נוירונים')}`
             : `${menuCfg.label} · ${loc('rough estimate from the turn on', 'с тёрна грубая оценка', 'מהטרן והלאה הערכה גסה')}`,

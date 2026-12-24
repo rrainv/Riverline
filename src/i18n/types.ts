@@ -2042,6 +2042,7 @@ export interface MessageCatalogue {
   'strategy.postflop.notePlaceholder': string;
   'strategy.solver.heading': string;
   'strategy.solver.tierDetail': string;
+  'strategy.solver.outsideTraining': string;
   'strategy.solver.potLabel': string;
   'strategy.solver.rakePctLabel': string;
   'strategy.solver.rakeCapLabel': string;

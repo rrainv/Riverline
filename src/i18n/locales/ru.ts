@@ -2110,6 +2110,7 @@ export const ru: MessageCatalogue = {
   'strategy.postflop.notePlaceholder': 'Когда менять сайзинг или частоту...',
   'strategy.solver.heading': 'Решённые споты ривера',
   'strategy.solver.tierDetail': 'Решено в меню ставок · уязвимость {pct}% банка',
+  'strategy.solver.outsideTraining': 'Часть ситуаций на этом флопе не похожа на то, чему училась сеть: часто из-за слишком глубоких или слишком коротких для банка стеков. Считайте частоты грубым ориентиром.',
   'strategy.solver.potLabel': 'Банк',
   'strategy.solver.rakePctLabel': 'Рейк',
   'strategy.solver.rakeCapLabel': 'Кэп',

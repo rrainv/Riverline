@@ -2097,6 +2097,7 @@ export const he: MessageCatalogue = {
   'strategy.postflop.notePlaceholder': 'מתי להתאים גודל הימור או תדירות...',
   'strategy.solver.heading': 'ספוטי ריבר פתורים',
   'strategy.solver.tierDetail': 'פתור בתוך תפריט ההימורים · ניצול {pct}% מהקופה',
+  'strategy.solver.outsideTraining': 'חלק מהמצבים בפלופ הזה לא דומים למה שהרשת למדה, לרוב כי הערימות עמוקות מדי או קצרות מדי ביחס לקופה. התייחסו לתדירויות כהכוונה גסה.',
   'strategy.solver.potLabel': 'קופה',
   'strategy.solver.rakePctLabel': 'רייק',
   'strategy.solver.rakeCapLabel': 'תקרה',
