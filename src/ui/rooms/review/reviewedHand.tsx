@@ -358,7 +358,7 @@ export function deriveReviewedHand(model: ReviewRoomState) {
       if (flopBaselineRun.current === run) setFlopBaseline({ key, state });
     });
   };
-  const { preflopVerdict, multiwaySpot, showMultiway } = currentDecision
+  const { decisionState, preflopVerdict, multiwaySpot, showMultiway } = currentDecision
     ? baselinesForDecision(store.engine, snap, currentDecision, typesByHand[record.objectId])
     : NO_BASELINES;
   // One set of assumptions on screen: the player types replace the assumed-range panel. Shown cards keep
@@ -696,6 +696,7 @@ export function deriveReviewedHand(model: ReviewRoomState) {
     neededPlainText,
     decisionKey,
     preflopVerdict,
+    decisionState,
     runStreetBaseline,
     multiwaySpot,
     showMultiway,
