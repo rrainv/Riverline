@@ -1,5 +1,5 @@
 import { batch, computed, effect, signal } from '@preact/signals';
-import { isTauriDesktop } from '../desktop/desktopBridge';
+import { desktopNoteSolveFinished, isTauriDesktop } from '../desktop/desktopBridge';
 import { ensureFlopModelLoaded } from '../desktop/flopModel';
 import { classifyComboAgainstBoard } from '../equity/rangeBreakdown';
 import { activeGameSettingsSignal } from '../gameSettings';
@@ -369,6 +369,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     const question = currentQuestion();
     const menuCfg = BET_MENUS[betMenuPresetSignal.value];
     let native = isTauriDesktop();
+    const startedAt = Date.now();
     const mySeq = ++activeSolveSeq;
     statusSignal.value = 'running';
     errorMessageSignal.value = null;
@@ -590,6 +591,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       if (native && !useConditionedOverride && statusSignal.value === 'solved' && holdsShownSolve()) {
         void describeKeptSolve(question);
       }
+      if (statusSignal.value === 'solved') desktopNoteSolveFinished(startedAt);
     } catch (err) {
       if (mySeq !== activeSolveSeq) return;
       if (err instanceof Error && err.message === 'Solve cancelled') {
@@ -598,6 +600,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       }
       statusSignal.value = 'error';
       errorMessageSignal.value = err instanceof Error ? err.message : String(err);
+      desktopNoteSolveFinished(startedAt);
     }
   }
 
