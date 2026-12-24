@@ -226,7 +226,7 @@ function buildPreflopState(
   const positions = positionsForTableSize(tableSize);
   const heroIdx = positions.indexOf(heroPosition);
   const openerIdx = openerPosition ? positions.indexOf(openerPosition) : -1;
-  // positions[0] is UTG (first after BB); BTN is at positions.length - 3 (or 0 in 2p, here 6 or 8)
+  // Seats are in acting order, so the first is the one after the big blind.
   const btnIndex = positions.indexOf('BTN');
   const buttonSeat = btnIndex >= 0 ? btnIndex : 0;
 
@@ -371,7 +371,7 @@ function computeBaselineMix(
   const verdict = buildPreflopVerdict({
     actions,
     decisionIndex: actions.length - 1,
-    seatCount: tableSize === 8 ? 8 : 6,
+    seatCount: tableSize,
     stackBb: stackDepthBb,
     heroCards,
     poolStyle,
@@ -400,7 +400,7 @@ export function generateTrainingDrill(
   request: TrainingDrillRequest = {},
 ): TrainingDrillExercise {
   const seed = Number.isInteger(request.seed) ? (request.seed as number) : 42;
-  const tableSize: StrategyTableSize = request.tableSize === 8 ? 8 : 6;
+  const tableSize: StrategyTableSize = request.tableSize ?? 6;
   const stackDepthBb: StrategyStackDepthBb =
     request.stackDepthBb === 30 ||
     request.stackDepthBb === 40 ||

@@ -317,6 +317,7 @@ export {
   LEARN_WEAKNESS_SPECS,
   minorToMajorNumber,
   playersBehindForPosition,
+  POSITIONS_BY_TABLE_SIZE,
   POKER_ACTION_SCHEMA_VERSION,
   positionsForTableSize,
   PREFLOP_HAND_CLASSES,
@@ -327,6 +328,7 @@ export {
   STRATEGY_FAMILIES,
   STRATEGY_STACK_DEPTHS,
   STRATEGY_TABLE_SIZES,
+  strategyTableSizeFor,
   strategyContextKey,
   WEIGHTED_EQUITY_REQUEST_VERSION,
 } from '../../engine/index';

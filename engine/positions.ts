@@ -1,8 +1,9 @@
+/** Seat names by player count, in the order the seats act before the flop. */
 export const POSITIONS_BY_TABLE_SIZE: Readonly<Record<number, readonly string[]>> = Object.freeze({
   2: Object.freeze(['BTN', 'BB']),
   3: Object.freeze(['BTN', 'SB', 'BB']),
-  4: Object.freeze(['BTN', 'CO', 'SB', 'BB']),
-  5: Object.freeze(['BTN', 'HJ', 'CO', 'SB', 'BB']),
+  4: Object.freeze(['CO', 'BTN', 'SB', 'BB']),
+  5: Object.freeze(['HJ', 'CO', 'BTN', 'SB', 'BB']),
   6: Object.freeze(['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB']),
   7: Object.freeze(['UTG', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']),
   8: Object.freeze(['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']),

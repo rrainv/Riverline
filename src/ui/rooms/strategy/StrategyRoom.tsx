@@ -1,5 +1,6 @@
 import {
   STRATEGY_STACK_DEPTHS,
+  STRATEGY_TABLE_SIZES,
   type StrategyFamilyId,
   type StrategyStackDepthBb,
   type StrategyTableSize,
@@ -40,10 +41,10 @@ export function StrategyRoom({ store, onDrillSpot, onDrillTexture }: StrategyRoo
   const stackDepthBb = store.stackDepthBbSignal.value;
 
   const gs = activeGameSettingsSignal.value;
-  const tableOptions: Array<{ value: `${StrategyTableSize}`; label: string }> = [
-    { value: '6', label: t('strategy.rules.table6') },
-    { value: '8', label: t('strategy.rules.table8') },
-  ];
+  const tableOptions = STRATEGY_TABLE_SIZES.map((size) => ({
+    value: `${size}` as const,
+    label: t('strategy.rules.tableMax', { count: size }),
+  }));
 
   const showCashRulesBar =
     activeView !== 'playbook' &&

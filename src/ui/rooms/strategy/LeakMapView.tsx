@@ -94,9 +94,9 @@ export function LeakMapView({ store, onDrillSpot }: LeakMapViewProps) {
             family: t(`strategy.family.${selectedCell.familyId}`),
             position: selectedCell.position,
           })
-        : t('strategy.leakMap.unavailableNote', { stack: leakMap.stackDepthBb })
+        : t('strategy.leakMap.unavailableNote')
     : leakMap.tier === 'unavailable'
-      ? t('strategy.leakMap.unavailableNote', { stack: leakMap.stackDepthBb })
+      ? t('strategy.leakMap.unavailableNote')
       : t('strategy.leakMap.teacherPick');
 
   const teacherText = selectedPosReal
@@ -131,7 +131,7 @@ export function LeakMapView({ store, onDrillSpot }: LeakMapViewProps) {
         <p className={styles.footnote}>
           {leakMap.tier === 'estimated'
             ? t('strategy.leakMap.note', { count: sampleHandsCount })
-            : t('strategy.leakMap.unavailableNote', { stack: leakMap.stackDepthBb })}
+            : t('strategy.leakMap.unavailableNote')}
         </p>
 
         <div className={styles.realPlayOverlay}>

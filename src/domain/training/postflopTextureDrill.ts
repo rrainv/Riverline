@@ -114,11 +114,12 @@ export function generatePostflopTextureDrill(options: {
   }
 
   const positions = positionsForTableSize(tableSize);
-  const heroPos = 'BTN';
-  const openerPos = 'CO';
+  // The cutoff opens and hero calls on the button; without a cutoff the button opens into hero's big blind.
+  const openerPos = positions.includes('CO') ? 'CO' : 'BTN';
+  const heroPos = openerPos === 'CO' ? 'BTN' : 'BB';
   const heroIdx = positions.indexOf(heroPos);
   const openerIdx = positions.indexOf(openerPos);
-  const buttonSeat = heroIdx >= 0 ? heroIdx : 0;
+  const buttonSeat = positions.indexOf('BTN');
 
   const rulesRes = engine.sync.createGameRulesSnapshot({
     source: { kind: 'direct' },
@@ -192,6 +193,7 @@ export function generatePostflopTextureDrill(options: {
   if (!dealFlopRes.ok) throw new Error(dealFlopRes.error.message);
   state = dealFlopRes.data;
 
+  if (state.actingPlayerId === 'hero') act('check');
   const cbetFractions = [0.33, 0.5, 0.75] as const;
   const chosenFrac = cbetFractions[Math.floor(rand() * cbetFractions.length) % cbetFractions.length]!;
   const rawCbetMilliBb = Math.round((state.potMilliBb * chosenFrac) / 100) * 100;

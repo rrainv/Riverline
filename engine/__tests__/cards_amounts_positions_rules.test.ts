@@ -144,6 +144,11 @@ describe('positions and clockwise seat geometry', () => {
       expect(new Set(names).size).toBe(count);
     }
     expect(POSITIONS_BY_TABLE_SIZE[2]).toEqual(['BTN', 'BB']);
+    // Acting order: the button acts just before the blinds.
+    for (let count = 3; count <= 10; count += 1) {
+      expect(POSITIONS_BY_TABLE_SIZE[count]!.slice(-3)).toEqual(['BTN', 'SB', 'BB']);
+    }
+    expect(POSITIONS_BY_TABLE_SIZE[9]!.slice(0, 4)).toEqual(['UTG', 'UTG+1', 'MP', 'LJ']);
     expect(POSITIONS_BY_TABLE_SIZE[6]).toEqual(['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB']);
 
     const players = makePlayers(6);

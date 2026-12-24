@@ -14,7 +14,8 @@ export type StrategySpotRowId =
 
 export type StrategyActionType = 'fold' | 'check' | 'call' | 'raise' | 'all_in';
 
-export type StrategyTableSize = 6 | 8;
+/** Players at the table. `STRATEGY_TABLE_SIZES` lists the ones the solved tables hold. */
+export type StrategyTableSize = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 export type StrategyStackDepthBb = 30 | 40 | 50 | 60 | 100;
 

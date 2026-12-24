@@ -4,10 +4,13 @@ import {
   defaultOpenerForSpotRow,
   getStrategyFamily,
   isPreflopHandClass,
+  isSpotMapCellPossible,
+  positionsForTableSize,
   PREFLOP_HAND_CLASSES,
   PREFLOP_MATRIX_RANKS,
   strategyContextKey,
   STRATEGY_FAMILIES,
+  STRATEGY_TABLE_SIZES,
   type StrategyActionType,
   type StrategyEvidenceEntry,
   type StrategyFamilyId,
@@ -94,7 +97,7 @@ export interface StrategyPackParseResult {
   readonly totalRules: number;
 }
 
-const VALID_POSITIONS = new Set(['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']);
+const VALID_POSITIONS = new Set(STRATEGY_TABLE_SIZES.flatMap(positionsForTableSize));
 const RANK_ORDER = PREFLOP_MATRIX_RANKS;
 
 function expandHandClassToken(rawToken: string): readonly string[] {
@@ -266,10 +269,7 @@ export function buildStarterSeedEvidence(input: {
     }
   }
 
-  const positions =
-    input.tableSize === 8
-      ? ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB']
-      : ['UTG', 'HJ', 'CO', 'BTN', 'SB'];
+  const positions = positionsForTableSize(input.tableSize);
 
   const entries: StrategyEvidenceEntry[] = [];
   let idx = 0;
@@ -327,12 +327,14 @@ export function buildEvidenceFromStrategyPack(input: {
   const entries: StrategyEvidenceEntry[] = [];
   let seq = 0;
   for (const spot of input.spots) {
+    // A pack made for a bigger table names seats and spots this one does not have.
+    if (!isSpotMapCellPossible(input.tableSize, spot.rowId, spot.position)) continue;
     const ctx = createStrategyContext({
       tableSize: input.tableSize,
       stackDepthBb: input.stackDepthBb,
       decisionFamily: decisionFamilyForSpotRow(spot.rowId),
       position: spot.position,
-      openerPosition: defaultOpenerForSpotRow(spot.rowId),
+      openerPosition: defaultOpenerForSpotRow(spot.rowId, input.tableSize),
     });
     const contextKey = strategyContextKey(ctx);
     const raiseSet = new Set(spot.raiseHands);
@@ -383,10 +385,7 @@ export function exportStrategyPackJson(input: {
     handMap.set(ev.handClass, ev.action);
   }
 
-  const positions =
-    input.tableSize === 8
-      ? ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']
-      : ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+  const positions = positionsForTableSize(input.tableSize);
   const rowIds: readonly StrategySpotRowId[] = [
     'first_in',
     'facing_early_open',
@@ -402,7 +401,7 @@ export function exportStrategyPackJson(input: {
         stackDepthBb: input.stackDepthBb,
         decisionFamily: decisionFamilyForSpotRow(rowId),
         position,
-        openerPosition: defaultOpenerForSpotRow(rowId),
+        openerPosition: defaultOpenerForSpotRow(rowId, input.tableSize),
       });
       const handMap = latestBySpotHand.get(strategyContextKey(ctx));
       if (!handMap || handMap.size === 0) continue;

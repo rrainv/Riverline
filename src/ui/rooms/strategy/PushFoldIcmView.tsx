@@ -5,6 +5,7 @@ import {
   type NativePushFoldResponse,
 } from '../../../domain/desktop/desktopBridge';
 import { lookupPushFoldRow } from '../../../../engine/personal-strategy/pushfold-table';
+import { POSITIONS_BY_TABLE_SIZE } from '../../../engine-api';
 import { formatNumber, loc } from '../../../i18n';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
@@ -58,14 +59,9 @@ const PRESETS: readonly PushFoldPreset[] = [
 ];
 
 const SEAT_LABELS_BY_N: Record<number, readonly string[]> = {
+  ...POSITIONS_BY_TABLE_SIZE,
+  // The jam-or-fold solver names the heads-up button by its blind.
   2: ['SB', 'BB'],
-  3: ['BTN', 'SB', 'BB'],
-  4: ['CO', 'BTN', 'SB', 'BB'],
-  5: ['HJ', 'CO', 'BTN', 'SB', 'BB'],
-  6: ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
-  7: ['UTG', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
-  8: ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
-  9: ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
 };
 
 function parseNumberList(raw: string): number[] {

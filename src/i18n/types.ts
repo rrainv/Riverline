@@ -947,8 +947,7 @@ export interface MessageCatalogue {
   'strategy.commitment.geoPlanLabel': string;
   'strategy.commitment.geoTwoStreet': string;
   'strategy.commitment.geoThreeStreet': string;
-  'strategy.rules.table6': string;
-  'strategy.rules.table8': string;
+  'strategy.rules.tableMax': string;
   'strategy.rules.stackBb': string;
   'strategy.spotMap.eyebrow': string;
   'strategy.spotMap.title': string;

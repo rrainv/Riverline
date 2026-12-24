@@ -7,6 +7,7 @@ import {
   preflopLadderDepthRange,
   preflopLadderWorstExploitabilityBb,
 } from './preflop-ladder';
+import { positionsForTableSize, STRATEGY_TABLE_SIZES } from './context';
 import { queryMultidimensionalPreflop } from './preflop-interpolator';
 
 interface RawConfig { tableSize: number; format: string; stackBb: number; spots: Record<string, string> }
@@ -29,14 +30,28 @@ function rawMix(tableSize: number, format: string, stack: number, kind: string, 
 }
 
 describe('preflop ladder', () => {
-  it('has trees for the table sizes and formats the app asks for', () => {
-    for (const size of [2, 3, 6, 8]) {
+  it('holds exactly the table sizes the app offers, in every format', () => {
+    expect([...new Set(configs.map((c) => c.tableSize))].sort((a, b) => a - b)).toEqual([...STRATEGY_TABLE_SIZES]);
+    for (const size of STRATEGY_TABLE_SIZES) {
       for (const fmt of ['cash', 'cash_norake', 'tourney_bba'] as const) {
         expect(hasPreflopLadder(size, fmt), `${size} ${fmt}`).toBe(true);
       }
     }
     expect(preflopLadderDepthRange(6, 'cash_norake')).toEqual({ min: 10, max: 200 });
     expect(preflopLadderDepthRange(8, 'cash_norake')).toEqual({ min: 10, max: 100 });
+  });
+
+  it('names every seat as the app does', () => {
+    for (const cfg of configs) {
+      // Heads-up the tables call the button by its blind.
+      const seats = cfg.tableSize === 2 ? ['SB', 'BB'] : positionsForTableSize(cfg.tableSize as 6);
+      const named = new Set<string>();
+      for (const name of Object.keys(cfg.spots)) {
+        const [, position, line] = name.split('|');
+        for (const p of [position!, ...line!.split('>').filter(Boolean)]) named.add(p.replace(/[!*]/g, ''));
+      }
+      expect([...named].sort(), `${cfg.tableSize} ${cfg.format} ${cfg.stackBb}`).toEqual([...seats].sort());
+    }
   });
 
   it('every solved tree is nearly unexploitable', () => {
@@ -72,7 +87,7 @@ describe('preflop ladder', () => {
 
   it('says nothing when the ladder does not hold the spot', () => {
     expect(lookupPreflopLadder({ tableSize: 6, format: 'cash_norake', stackBb: 100, kind: 'facing_open', position: 'UTG', raisers: ['UTG'] })).toBeNull();
-    expect(lookupPreflopLadder({ tableSize: 7, format: 'cash_norake', stackBb: 100, kind: 'rfi', position: 'UTG', raisers: [] })).toBeNull();
+    expect(lookupPreflopLadder({ tableSize: 10, format: 'cash_norake', stackBb: 100, kind: 'rfi', position: 'UTG', raisers: [] })).toBeNull();
   });
 });
 
@@ -94,6 +109,30 @@ describe('solved preflop shape', () => {
     expect(open('UTG')).toBeLessThan(open('HJ'));
     expect(open('HJ')).toBeLessThan(open('CO'));
     expect(open('CO')).toBeLessThan(open('BTN'));
+  });
+
+  it('opens at least as wide with fewer players behind, and alike with the same number, at every table size', () => {
+    for (const format of ['cash', 'cash_norake', 'tourney_bba'] as const) {
+      for (const stackBb of [30, 40, 60, 100]) {
+        /** Share opened by players behind, one entry per table size that has the seat. */
+        const byBehind = new Map<number, number[]>();
+        for (const tableSize of STRATEGY_TABLE_SIZES.filter((n) => n > 2)) {
+          const seats = positionsForTableSize(tableSize);
+          let previous = 0;
+          // The small blind is left out: it opens to a bigger size, out of position.
+          for (const [i, position] of seats.slice(0, -2).entries()) {
+            const open = pct(lookupPreflopLadder({ tableSize, format, stackBb, kind: 'rfi', position, raisers: [] })!.frequencies, (x) => x.raise);
+            expect(open, `${tableSize} ${format} ${stackBb} ${position}`).toBeGreaterThan(previous);
+            previous = open;
+            const behind = seats.length - 1 - i;
+            byBehind.set(behind, [...(byBehind.get(behind) ?? []), open]);
+          }
+        }
+        for (const [behind, opens] of byBehind) {
+          expect(Math.max(...opens) - Math.min(...opens), `${format} ${stackBb}, ${behind} behind: ${opens.map((o) => o.toFixed(1)).join(' ')}`).toBeLessThan(3);
+        }
+      }
+    }
   });
 
   it('3-bets a narrower set of hands than it defends', () => {
@@ -162,6 +201,35 @@ describe('pots with more than two players', () => {
     const caller = ask('facing_3bet', 'BTN', ['CO', 'BB'], ['CO', 'BTN*', 'BB']);
     expect(caller['72o']!.fold).toBeGreaterThan(0.9);
     expect(caller.AA!.fold).toBeLessThan(0.05);
+  });
+});
+
+describe('every table size answers what the app can ask', () => {
+  it.each([...STRATEGY_TABLE_SIZES])('%i players', (tableSize) => {
+    const seats = positionsForTableSize(tableSize);
+    const missing: string[] = [];
+    for (const stackDepthBb of [20, 45, 100]) {
+      const ask = (spotClass: 'preflop_rfi' | 'preflop_facing_open' | 'preflop_facing_3bet' | 'preflop_facing_4bet', position: string, line: string[]) => {
+        const raisers = line.filter((p) => !p.endsWith('*'));
+        const r = queryMultidimensionalPreflop({ tableSize, stackDepthBb, spotClass, position, openerPosition: raisers[0] ?? null, raisers, line });
+        const callersCounted = raisers.length === line.length || r.countsCallers === true;
+        if (!r.available || r.source !== 'ladder' || !callersCounted) missing.push(`${stackDepthBb} ${position} ${line.join('>')}`);
+      };
+      seats.slice(0, -1).forEach((opener, o) => {
+        ask('preflop_rfi', opener, []);
+        seats.slice(o + 1).forEach((second, k) => {
+          ask('preflop_facing_open', second, [opener]);
+          ask('preflop_facing_3bet', opener, [opener, second]);
+          ask('preflop_facing_4bet', second, [opener, second, opener]);
+          for (const third of seats.slice(o + k + 2)) {
+            ask('preflop_facing_open', third, [opener, `${second}*`]);
+            ask('preflop_facing_3bet', third, [opener, second]);
+            ask('preflop_facing_3bet', opener, [opener, `${second}*`, third]);
+          }
+        });
+      });
+    }
+    expect(missing).toEqual([]);
   });
 });
 

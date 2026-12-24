@@ -58,6 +58,7 @@ import {
   LEARN_CONCEPT_IDS,
   STRATEGY_FAMILIES,
   STRATEGY_STACK_DEPTHS,
+  strategyTableSizeFor,
   type StrategyFamilyId,
   type StrategyStackDepthBb,
   type TrainingDrillTarget,
@@ -1219,7 +1220,7 @@ export function App() {
           }}
           onDrillDecision={({ position, heroCards }) => {
             const rec = reviewStore.activeRecordSignal.value;
-            const tableSize = rec.payload.seatCount === 8 ? 8 : 6;
+            const tableSize = strategyTableSizeFor(rec.payload.seatCount);
             const closestStack = (STRATEGY_STACK_DEPTHS as readonly StrategyStackDepthBb[]).reduce<StrategyStackDepthBb>(
               (best: StrategyStackDepthBb, cand: StrategyStackDepthBb) =>
                 Math.abs(cand - rec.payload.startingStackBb) <
