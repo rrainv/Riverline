@@ -215,7 +215,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
 }
 
 .ladderCell {
@@ -277,7 +277,7 @@
   flex-direction: column;
   gap: 2px;
   block-size: auto;
-  min-inline-size: 84px;
+  min-inline-size: 80px;
   min-block-size: 44px;
   padding-block: var(--sp-2);
   padding-inline: var(--sp-5);
@@ -403,6 +403,9 @@
 }
 
 .costSummary {
+  /* Shares the header row, so the confirm button stays in view on a laptop. */
+  flex: 1 1 240px;
+  min-inline-size: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

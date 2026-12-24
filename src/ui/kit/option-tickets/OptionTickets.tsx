@@ -256,6 +256,25 @@ export function OptionTickets({
         <div className={styles.ladderBox} role="group" aria-label={ladderLabel ?? t('kit.tickets.ladderLabel')}>
           <div className={styles.ladderHeader}>
             <span className={styles.ladderTitle}>{ladderLabel ?? t('kit.tickets.ladderLabel')}</span>
+            {activeSize && (
+              <div className={styles.costSummary}>
+                <span>
+                  {tNodes('kit.tickets.costLine', {
+                    size: (
+                      <PokerNotation>
+                        {activeSize.displayAmount
+                          ? activeSize.label
+                            ? `${activeSize.displayAmount} (${activeSize.label})`
+                            : activeSize.displayAmount
+                          : `${formatNumber(activeSize.value, { maximumFractionDigits: 1 })} ${activeSize.unit ?? 'bb'}`}
+                      </PokerNotation>
+                    ),
+                    detail: activeSize.costDetail,
+                  })}
+                </span>
+                {activeSize.costTier && <TierBadge {...activeSize.costTier} />}
+              </div>
+            )}
             {onResetSizes && (
               <button type="button" className={styles.resetBtn} onClick={onResetSizes}>
                 {t('kit.tickets.resetSizes')}
@@ -355,26 +374,6 @@ export function OptionTickets({
               );
             })}
           </div>
-
-          {activeSize && (
-            <div className={styles.costSummary}>
-              <span>
-                {tNodes('kit.tickets.costLine', {
-                  size: (
-                    <PokerNotation>
-                      {activeSize.displayAmount
-                        ? activeSize.label
-                          ? `${activeSize.displayAmount} (${activeSize.label})`
-                          : activeSize.displayAmount
-                        : `${formatNumber(activeSize.value, { maximumFractionDigits: 1 })} ${activeSize.unit ?? 'bb'}`}
-                    </PokerNotation>
-                  ),
-                  detail: activeSize.costDetail,
-                })}
-              </span>
-              {activeSize.costTier && <TierBadge {...activeSize.costTier} />}
-            </div>
-          )}
         </div>
       )}
 

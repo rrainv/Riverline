@@ -77,6 +77,14 @@ describe('TrainingRoom UI integration', () => {
     // Heads-up duel flop ladder preset
     await store.applyPreset('duel_flop_ladder');
     render(<TrainingRoom store={store} onOpenReview={onOpenReview} />, host);
+    // Sizes are asked for only once a bet is picked.
+    const ladder = () => host.querySelector('[role="group"][aria-label="Bet sizing presets"]');
+    expect(ladder()).not.toBeNull();
+    store.selectDuelTicket('check');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ladder()).toBeNull();
+    store.selectDuelTicket('bet');
+    await new Promise((r) => setTimeout(r, 20));
     expect(host.textContent).toContain('Astra');
     expect(host.textContent).toContain('50%');
     expect(host.textContent).toContain('All-in');

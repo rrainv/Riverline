@@ -420,16 +420,65 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
 
   return (
     <div className={styles.column}>
-      <div className={styles.filterGroup}>
-        <ChipButton selected={setupOpen} onToggle={() => setSetupOpen((v) => !v)}>
-          {loc('Setup and packs', 'Настройки и наборы', 'הגדרות וחבילות')}
-        </ChipButton>
-        <ChipButton
-          selected={equityOverlayOpen}
-          onToggle={() => setEquityOverlayOpen((prev) => !prev)}
-        >
-          {t('equityOverlay.trigger')} <Kbd>{shortcuts.inlineEquity}</Kbd>
-        </ChipButton>
+      <div className={styles.duelTopRow}>
+        <div className={styles.filterGroup}>
+          <ChipButton selected={setupOpen} onToggle={() => setSetupOpen((v) => !v)}>
+            {loc('Setup and packs', 'Настройки и наборы', 'הגדרות וחבילות')}
+          </ChipButton>
+          <ChipButton
+            selected={equityOverlayOpen}
+            onToggle={() => setEquityOverlayOpen((prev) => !prev)}
+          >
+            {t('equityOverlay.trigger')} <Kbd>{shortcuts.inlineEquity}</Kbd>
+          </ChipButton>
+        </div>
+        {(sessionStats.answeredCount > 0 || missedQueue.length > 0 || warmUpTarget !== null) && (
+          <>
+            <div className={styles.duelBadges}>
+              {warmUpTarget !== null && (
+                <Chip>
+                  {sessionStats.answeredCount >= warmUpTarget
+                    ? t('training.drill.warmUpDone', {
+                        aligned: formatNumber(sessionStats.baselineAlignedCount),
+                        total: formatNumber(warmUpTarget),
+                      })
+                    : t('training.drill.warmUpProgress', {
+                        current: formatNumber(sessionStats.answeredCount),
+                        total: formatNumber(warmUpTarget),
+                      })}
+                </Chip>
+              )}
+              {sessionStats.answeredCount > 0 && (
+                <Chip>
+                  {t('training.drill.sessionProgress', {
+                    aligned: formatNumber(sessionStats.baselineAlignedCount),
+                    total: formatNumber(sessionStats.answeredCount),
+                  })}
+                </Chip>
+              )}
+              {sessionStats.retryingMissed && (
+                <Chip>{t('training.drill.retryingMissed')}</Chip>
+              )}
+            </div>
+            <div className={styles.duelBadges}>
+              {missedQueue.length > 0 && (
+                <Button variant="secondary" onClick={() => store.retryMissedSpot()}>
+                  {t('training.drill.retryMissedBtn', { count: formatNumber(missedQueue.length) })}
+                </Button>
+              )}
+              {sessionStats.answeredCount > 0 && (
+                <Button
+                  variant="secondary"
+                  onClick={() => store.setDrillReportOpen(!reportOpen)}
+                >
+                  {reportOpen
+                    ? t('training.drill.hideReportBtn')
+                    : t('training.drill.finishReportBtn')}
+                </Button>
+              )}
+            </div>
+          </>
+        )}
       </div>
       {setupOpen && (
         <>
@@ -553,54 +602,6 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
           })}
         </Chip>
       ) : null}
-
-      {(sessionStats.answeredCount > 0 || missedQueue.length > 0 || warmUpTarget !== null) && (
-        <div className={styles.drillSessionBar}>
-          <div className={styles.duelBadges}>
-            {warmUpTarget !== null && (
-              <Chip>
-                {sessionStats.answeredCount >= warmUpTarget
-                  ? t('training.drill.warmUpDone', {
-                      aligned: formatNumber(sessionStats.baselineAlignedCount),
-                      total: formatNumber(warmUpTarget),
-                    })
-                  : t('training.drill.warmUpProgress', {
-                      current: formatNumber(sessionStats.answeredCount),
-                      total: formatNumber(warmUpTarget),
-                    })}
-              </Chip>
-            )}
-            {sessionStats.answeredCount > 0 && (
-              <Chip>
-                {t('training.drill.sessionProgress', {
-                  aligned: formatNumber(sessionStats.baselineAlignedCount),
-                  total: formatNumber(sessionStats.answeredCount),
-                })}
-              </Chip>
-            )}
-            {sessionStats.retryingMissed && (
-              <Chip>{t('training.drill.retryingMissed')}</Chip>
-            )}
-          </div>
-          <div className={styles.duelBadges}>
-            {missedQueue.length > 0 && (
-              <Button variant="secondary" onClick={() => store.retryMissedSpot()}>
-                {t('training.drill.retryMissedBtn', { count: formatNumber(missedQueue.length) })}
-              </Button>
-            )}
-            {sessionStats.answeredCount > 0 && (
-              <Button
-                variant="secondary"
-                onClick={() => store.setDrillReportOpen(!reportOpen)}
-              >
-                {reportOpen
-                  ? t('training.drill.hideReportBtn')
-                  : t('training.drill.finishReportBtn')}
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
 
       {reportOpen && sessionStats.answeredCount > 0 && (
         <Panel
@@ -727,8 +728,8 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
                       void store.confirmDrillAnswer(confidence);
                     }
                   }}
-                  ladderLabel={selectedTicket === 'raise' ? t('training.drill.ladderLabel') : undefined}
-                  sizes={selectedTicket === 'raise' ? raiseSizes : undefined}
+                  ladderLabel={t('training.drill.ladderLabel')}
+                  sizes={selectedTicket === 'raise' && grade === null ? raiseSizes : undefined}
                   selectedSizeId={selectedSizeId ?? undefined}
                   onSelectSize={(sizeId) => store.selectDrillSize(sizeId)}
                   onAdjustSize={(sizeId, val) => store.adjustDrillSize(sizeId, val)}
@@ -738,8 +739,8 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
                     playTableSound('confirm');
                     void store.confirmDrillAnswer(confidence);
                   }}
-                  confirmDisabled={!selectedTicket || grade !== null}
-                  confirmed={grade !== null}
+                  confirmDisabled={!selectedTicket}
+                  showConfirm={grade === null}
                 />
 
                 {grade === null && (
