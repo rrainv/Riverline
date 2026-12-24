@@ -92,7 +92,7 @@ function readStakes(words: readonly string[]): string[] {
     const [, small, big] = STAKES.exec(word) ?? [];
     if (!small || !big || Number(small) <= 0 || Number(small) > Number(big)) return false;
     const [before, after] = [words[i - 1], words[i + 1]].map((w) => (w ?? '').toLowerCase());
-    if (GAME.has(after!) || GAME.has(before!) || /^play/.test(before!)) return true;
+    if (GAME.has(after!) || GAME.has(before!) || before!.startsWith('play')) return true;
     // "1/2" is also half a pot, so away from the start of the line it needs a word about the game.
     return i === 0 || (SHARES[word] === undefined && !/^[1-3]\/[2-4]$/.test(word) && SIZED[before!] === undefined);
   });
@@ -147,7 +147,7 @@ function readTogether(words: readonly string[]): string[] {
       if (AND.has((words[next] ?? '').toLowerCase()) && who(words[next + 1])) {
         together = true;
         next += 1;
-      } else if (/^ו/.test(words[next] ?? '') && who(words[next])) together = true;
+      } else if ((words[next] ?? '').startsWith('ו') && who(words[next])) together = true;
     }
     if (BOTH.has((words[next] ?? '').toLowerCase())) {
       together = true;
