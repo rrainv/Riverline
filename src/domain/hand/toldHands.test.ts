@@ -159,8 +159,7 @@ describe('hands told the way people tell them', () => {
   });
 
   it('reads the same words typed one at a time, as the word boxes do', () => {
-    // A name is tied to its seat only when the line is told in one go.
-    for (const [line] of [...READ.filter(([said]) => !/^(?:Mike|Dan)/.test(said) && !said.includes('bb and sb')), ...ASKED]) {
+    for (const [line] of [...READ, ...ASKED, ['co raises to 2.5, bb and sb call']]) {
       const whole = tell(line).store;
       const boxes = newStore();
       for (const word of line.split(' ')) boxes.setShorthandTokens([...boxes.shorthandTokensSignal.value, word]);

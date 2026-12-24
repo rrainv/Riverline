@@ -1031,8 +1031,17 @@ export function createHandRecorderStore(
     return true;
   }
 
+  /** The words as typed, and the tokens they were read as. Commas and earlier words decide what a later one means. */
+  let typedWords: readonly string[] = [];
+  let typedRead: readonly string[] = [];
+
   function setShorthandTokens(tokens: readonly string[]): void {
-    shorthandTokensSignal.value = plainWordsToShorthand(tokens);
+    const shown = shorthandTokensSignal.value;
+    // A word added at the end is read with everything typed before it. Any other change starts from what is on screen.
+    const added = shown === typedRead && shown.length > 0 && shown.every((token, i) => tokens[i] === token);
+    typedWords = added ? [...typedWords, ...tokens.slice(shown.length)] : [...tokens];
+    typedRead = plainWordsToShorthand(typedWords);
+    shorthandTokensSignal.value = typedRead as string[];
     shorthandErrorSignal.value = null;
     shorthandErrorDetailSignal.value = null;
   }
