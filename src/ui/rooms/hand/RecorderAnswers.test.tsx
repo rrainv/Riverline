@@ -88,9 +88,9 @@ describe('answers in Record a hand', () => {
     await shows('You played Raise.');
   });
 
-  it('says why a cold four-bet pot has no baseline, and still gives the hand its equity', async () => {
+  it('says why a five-bet pot has no baseline, and still gives the hand its equity', async () => {
     button('Show answers').click();
-    await tell('r2.5 f r8 r20 f f f c / Qh7c2d x');
+    await tell('r2.5 f f r8 f f r20 r45 c / Qh7c2d x');
     await shows('preflop action in this hand is not covered');
     await shows(/Your hand.*%/);
   });
