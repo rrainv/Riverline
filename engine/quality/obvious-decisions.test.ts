@@ -54,9 +54,7 @@ describe('obvious preflop decisions', () => {
     const formula = evaluateObviousSuite(suite, policy(true));
     const solved = evaluateObviousSuite(suite, policy(false));
     // Print-free: failures are asserted by count so a regression names itself in the diff.
-    // One known fault, the same at every table size: the tables like to open 32o from late seats when deep.
-    // Four-handed the cutoff is the first seat, so only there does this suite ask about it.
-    expect(solved.failures.map((f) => f.decision.id)).toEqual(['rfi-trash-4-100-CO-32o']);
+    expect(solved.failures.map((f) => f.decision.id)).toEqual([]);
     expect(solved.unanswered).toBe(0);
     expect(formula.answered).toBeGreaterThan(0);
   }, 20_000);

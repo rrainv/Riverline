@@ -125,6 +125,9 @@ function adjustForOpenSize(
   for (const hc of missing < 0 ? [...hands].reverse() : hands) {
     if (Math.abs(missing) < 1e-9) break;
     const m = frequencies[hc]!;
+    // A bigger open never turns a slow-played aces or kings, or a hand that mostly re-raises, into folds:
+    // its flat calls are the other half of a raising hand, and re-raises are left as solved.
+    if (missing < 0 && (hc === 'AA' || hc === 'KK' || m.raise >= m.call)) continue;
     const combos = classCombos(hc);
     const moved =
       missing < 0 ? -Math.min(m.call, -missing / combos) : Math.min(m.fold, missing / combos);
