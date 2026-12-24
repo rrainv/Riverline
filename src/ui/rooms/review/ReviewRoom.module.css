@@ -545,6 +545,36 @@
   margin-block: 0;
 }
 
+.askRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* One line, not a tile: the panel has to fit a 1080p screen without scrolling. */
+.evLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--sp-3);
+  margin: 0;
+}
+
+.evNote {
+  font-size: var(--fs-caption);
+  color: var(--text2);
+}
+
+.evValue {
+  margin-inline-start: auto;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--head-w);
+  font-size: var(--fs-lead);
+  color: var(--text);
+}
+
 .luckBlock {
   display: flex;
   flex-direction: column;
