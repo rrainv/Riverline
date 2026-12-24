@@ -406,6 +406,9 @@ fn narrow_to_the_raisers(s: &mut St, p: usize) {
 /// third of the iteration count).
 const UNREACHED_SUM: f64 = 0.5;
 
+/// How often an opponent slips, while training, into an action chosen at random.
+const TREMBLE: f64 = 0.001;
+
 /// Suffix on a caller's position in `SpotExport::line`.
 pub const CALL_MARK: char = '*';
 
@@ -647,9 +650,12 @@ impl Solver<'_> {
         let sig = self.sigma(node, if matches!(mode, Mode::Train) { Mode::Train } else { Mode::Eval });
         let saved = reach[p];
         let mut vals: Vec<[f64; NC]> = Vec::with_capacity(na);
+        // While training, opponents now and then take an action their strategy never does. Without it a
+        // line nobody takes is never learned from, and its "strategy" is noise that screens show as advice.
+        let slip = if mode == Mode::Train && p != trav { TREMBLE } else { 0.0 };
         for a in 0..na {
             for h in 0..NC {
-                reach[p][h] = saved[h] * sig[a * NC + h];
+                reach[p][h] = saved[h] * (sig[a * NC + h] * (1.0 - slip) + slip / na as f64);
             }
             // Nothing an opponent never does can be worth anything to the player being updated.
             if p != trav && reach[p].iter().all(|&w| w == 0.0) {
@@ -1201,5 +1207,22 @@ mod tests {
         };
         let (measured, equity) = (fold_pct(Some(PotShare::measured())), fold_pct(None));
         assert!(measured > equity + 5.0, "{measured} vs {equity}");
+    }
+
+    #[test]
+    fn lines_the_solve_never_takes_still_keep_premium_hands() {
+        let cfg = PreflopConfig { n_players: 6, stack_bb: 15.0, open_size_bb: 2.0, sb_open_size_bb: 2.0, rake_pct: 0.05, rake_cap_bb: 2.5, share: Some(PotShare::measured()), three_way: true, iterations: 800, ..PreflopConfig::default() };
+        let sol = solve_preflop(&cfg).unwrap();
+        let labels: Vec<String> = ["UTG", "HJ", "CO", "BTN", "SB", "BB"].iter().map(|s| s.to_string()).collect();
+        let mut folded = Vec::new();
+        for s in sol.export_spots(&labels).iter().filter(|s| s.kind == "facing_open") {
+            for hand in ["AA", "KK"] {
+                let fold = f64::from(s.freq_u8[class(hand)]) / 255.0;
+                if fold > 0.05 {
+                    folded.push(format!("{hand} {} {:?} {fold:.2}", s.position, s.line));
+                }
+            }
+        }
+        assert!(folded.is_empty(), "{} spots, first: {:?}", folded.len(), &folded[..folded.len().min(5)]);
     }
 }

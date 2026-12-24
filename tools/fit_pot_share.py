@@ -116,6 +116,39 @@ def tables(p):
     return flat, hand
 
 
+# A stronger hand must collect more than a plainly weaker one; measured noise is not allowed to say otherwise.
+AGAINST_ANY = (EQ * COMBOS).sum(1) / COMBOS.sum()
+KEPT_GAP = 0.5  # of the equity difference
+
+
+def orderings():
+    """(weaker, stronger): each pair and the next one up, and each offsuit hand with its suited twin."""
+    at = {l: i for i, l in enumerate(LABELS)}
+    pairs = [(at[a * 2], at[b * 2]) for a, b in zip(RANKS, RANKS[1:])]
+    suits = [(at[l], at[l[:2] + "s"]) for l in LABELS if l.endswith("o")]
+    return pairs + suits
+
+
+def in_order(flat, hand):
+    """`hand` moved as little as needed (by combos) so that every ordering holds at every depth and seat."""
+    hand = hand.copy()
+    for d in range(2):
+        value = (1 + flat[d, 0]) * AGAINST_ANY
+        for seat in range(2):
+            own = hand[d, seat]
+            for _ in range(2000):
+                worst = 0.0
+                for lo, hi in orderings():
+                    short = KEPT_GAP * (AGAINST_ANY[hi] - AGAINST_ANY[lo]) - (value[hi] + own[hi] - value[lo] - own[lo])
+                    if short > 1e-6:
+                        own[lo] -= short * COMBOS[hi] / (COMBOS[lo] + COMBOS[hi])
+                        own[hi] += short * COMBOS[lo] / (COMBOS[lo] + COMBOS[hi])
+                        worst = max(worst, short)
+                if worst < 1e-4:
+                    break
+    return hand
+
+
 def rust_depth(flat, hand):
     lines = lambda v: ",\n".join("            " + ", ".join(f"{x + 0.0:.3f}" for x in v[k : k + 13]) for k in range(0, 169, 13))
     return (f"Depth {{\n        edge: {flat[0]:.4f}, seat: {flat[1]:.4f}, raiser: {flat[2]:.4f},\n"
@@ -141,6 +174,10 @@ def main():
         print(f"{path.name}: held hands off by {100 * np.mean(err):.1f}% of the pot (equity alone {100 * np.mean(equity):.1f}%), "
               f"22 to 55 lean {100 * np.mean(np.abs(lean)):.1f}%")
     flat, hand = tables(fit(sum(rounds, [])))
+    ordered = in_order(flat, hand)
+    print(f"orderings moved a hand by at most {100 * np.abs(ordered - hand).max():.1f}% of the pot, "
+          f"{100 * (np.abs(ordered - hand) * COMBOS / 1326).sum(2).mean():.2f}% on average")
+    hand = ordered
     if a.write:
         text = RUST.read_text(encoding="utf-8")
         for name, d in (("SHALLOW", 0), ("DEEP", 1)):
