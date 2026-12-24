@@ -10,7 +10,6 @@ import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { TextField } from '../../kit/input/TextField';
-import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { Lamp } from '../../kit/lamp/Lamp';
 import { Panel } from '../../kit/panel/Panel';
 import { PlayingCard } from '../../kit/playing-card/PlayingCard';
@@ -209,68 +208,37 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
         tier={{ tier: spot.tier }}
       >
         <div className={styles.colStack}>
-          <div className={styles.barRow}>
-            {onBack && (
-              <Button variant="secondary" onClick={onBack}>
-                {loc('← Back', '← Назад', 'חזרה →')}
-              </Button>
-            )}
-            {activeChallenge && (
-              <Chip>
-                {activeChallenge.challengerScore !== null
-                  ? loc(`Friend: ${activeChallenge.challengerScore} of ${activeChallenge.totalSpots}`, `Друг: ${activeChallenge.challengerScore} из ${activeChallenge.totalSpots}`, `חבר: ${activeChallenge.challengerScore} מתוך ${activeChallenge.totalSpots}`)
-                  : loc('From a friend', 'От друга', 'מחבר')}
-              </Chip>
-            )}
-            <Button
-              variant="secondary"
-              onClick={() => {
-                playTableSound('confirm');
-                copyChallengeCode(false);
-              }}
-            >
-              {challengeNotice ?? loc('Share code', 'Поделиться кодом', 'שתף קוד')}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setJoinOpen((prev) => !prev);
-                setJoinDraft('');
-              }}
-            >
-              {joinOpen ? loc('Cancel', 'Отмена', 'ביטול') : loc('Enter code', 'Ввести код', 'הזן קוד')}
-            </Button>
-          </div>
-
-          {joinOpen && (
-            <div className={styles.barRow}>
-              <TextField
-                ariaLabel={loc('Code from a friend', 'Код от друга', 'קוד מחבר')}
-                value={joinDraft}
-                placeholder={loc('Paste the code', 'Вставьте код', 'הדבק את הקוד')}
-                ltrInput
-                onValueChange={setJoinDraft}
-              />
-              <Button variant="primary" onClick={applyChallengeCode}>
-                {loc('Play', 'Играть', 'שחק')}
-              </Button>
+          <ol className={styles.runSteps}>
+            {spots.map((sp) => {
+              const rec = allAnswers.find((entry) => entry.spotIndex === sp.index);
+              const state = rec ? (rec.isCorrect ? 'matched' : 'missed') : sp.index === idx ? 'current' : 'todo';
+              const stateLabel = {
+                matched: loc('Matched', 'Совпало', 'תואם'),
+                missed: loc('Missed', 'Промах', 'החמצה'),
+                current: loc('Now', 'Сейчас', 'עכשיו'),
+                todo: loc('To come', 'Впереди', 'בהמשך'),
+              }[state];
+              return (
+                <li key={sp.index} className={styles.runStep} data-state={state}>
+                  <bdi dir="ltr">{sp.index + 1}</bdi>
+                  <span>{stateLabel}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <div className={styles.runTable}>
+            <div className={styles.runCards} dir="ltr">
+              {spot.board.map((card) => (
+                <PlayingCard key={card} card={card} size="large" />
+              ))}
             </div>
-          )}
-
-          <FactTileRow>
-            <FactTile label={loc('Spot', 'Спот', 'ספוט')} value={idx + 1} decimals={0} unit={`/ ${spots.length}`} instant />
-            <FactTile label={loc('Matched', 'Совпало', 'תואם')} value={alignedCount} decimals={0} instant />
-          </FactTileRow>
-          <div className={styles.barRow} dir="ltr">
-            {heroCardsFor(spot.handClass).map((card) => (
-              <PlayingCard key={card} card={card} size="small" />
-            ))}
-            {spot.board.length > 0 && <Chip>{loc('Board', 'Борд', 'בורד')}</Chip>}
-            {spot.board.map((card) => (
-              <PlayingCard key={card} card={card} size="small" />
-            ))}
+            <div className={styles.runCards} dir="ltr">
+              {heroCardsFor(spot.handClass).map((card) => (
+                <PlayingCard key={card} card={card} size="large" />
+              ))}
+            </div>
           </div>
-          <p className={styles.wellBody}>{t(spot.promptKey as never, spot.promptParams)}</p>
+          <p className={room.promptText}>{t(spot.promptKey as never, spot.promptParams)}</p>
 
           <div className={styles.barRow}>
             {spot.options.map((opt) => (
@@ -321,6 +289,54 @@ export function GauntletView({ onBack }: { readonly onBack?: () => void } = {}) 
                   </Button>
                 )}
               </div>
+            </div>
+          )}
+
+          <div className={styles.barRow}>
+            {onBack && (
+              <Button variant="secondary" onClick={onBack}>
+                {loc('← Back', '← Назад', 'חזרה →')}
+              </Button>
+            )}
+            {activeChallenge && (
+              <Chip>
+                {activeChallenge.challengerScore !== null
+                  ? loc(`Friend: ${activeChallenge.challengerScore} of ${activeChallenge.totalSpots}`, `Друг: ${activeChallenge.challengerScore} из ${activeChallenge.totalSpots}`, `חבר: ${activeChallenge.challengerScore} מתוך ${activeChallenge.totalSpots}`)
+                  : loc('From a friend', 'От друга', 'מחבר')}
+              </Chip>
+            )}
+            <Button
+              variant="secondary"
+              onClick={() => {
+                playTableSound('confirm');
+                copyChallengeCode(false);
+              }}
+            >
+              {challengeNotice ?? loc('Share code', 'Поделиться кодом', 'שתף קוד')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setJoinOpen((prev) => !prev);
+                setJoinDraft('');
+              }}
+            >
+              {joinOpen ? loc('Cancel', 'Отмена', 'ביטול') : loc('Enter code', 'Ввести код', 'הזן קוד')}
+            </Button>
+          </div>
+
+          {joinOpen && (
+            <div className={styles.barRow}>
+              <TextField
+                ariaLabel={loc('Code from a friend', 'Код от друга', 'קוד מחבר')}
+                value={joinDraft}
+                placeholder={loc('Paste the code', 'Вставьте код', 'הדבק את הקוד')}
+                ltrInput
+                onValueChange={setJoinDraft}
+              />
+              <Button variant="primary" onClick={applyChallengeCode}>
+                {loc('Play', 'Играть', 'שחק')}
+              </Button>
             </div>
           )}
         </div>
