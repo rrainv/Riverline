@@ -305,6 +305,7 @@ export {
   getHoldemCombosForHandClass,
   getStrategyFamily,
   HAND_CATEGORIES,
+  GOLDEN_V2_BET_MENU,
   GOLDEN_V2_FLOP_MENU,
   HOLDEM_DECK,
   HOME_GAME_CURRENCY_PRESETS,
