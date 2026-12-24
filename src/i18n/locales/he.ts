@@ -1608,7 +1608,6 @@ export const he: MessageCatalogue = {
   'review.notes.handSummaryAria': 'סיכום והערת יד',
   'review.actions.openInEquity': 'פתח באקוויטי',
   'review.actions.drillThis': 'תרגל מצב זה',
-  'review.actions.playAgainBtn': 'שחק שוב בדו קרב',
   'recorder.rules.syncGameRulesBtn': 'סנכרן מכללי המשחק ({name})',
   'review.whatIf.toggle': 'מה אם והד',
   'review.whatIf.heading': 'ענפי מה-אם (מחיר בלבד)',

@@ -30,8 +30,12 @@ export interface ExternalSandboxSpotInput {
   readonly heroCards?: readonly [string, string];
   readonly handClass?: string;
   readonly board?: readonly string[];
+  /** The pot as it stands, with any bet waiting for an answer in it. */
   readonly potBb?: number;
+  /** Each player's stack before the bet waiting for an answer. */
   readonly stackBb?: number;
+  /** A bet the hero has to answer, already in the pot. */
+  readonly toCallBb?: number;
   readonly position?: string;
   readonly poolStyle?: PreflopPoolStyle;
   readonly bbAnte?: boolean;
@@ -237,6 +241,8 @@ export function createSandboxStore() {
   const userHasActedSignal = signal<boolean>(false);
   const revealVillainSignal = signal<boolean>(false);
   const actionsSignal = signal<readonly SandboxActionRecord[]>([]);
+  /** A bet that was there when the spot was loaded: starting over keeps it. */
+  let openingActions: readonly SandboxActionRecord[] = [];
   const simResultSignal = signal<SpotSimulationResult | null>(null);
   const simSeedSignal = signal<number>(101);
 
@@ -318,11 +324,14 @@ export function createSandboxStore() {
     bbAnteSignal.value = p.bbAnte;
     bubbleFactorSignal.value = p.bubbleFactor;
     playersInPotSignal.value = p.playersInPot;
+    openingActions = [];
     actionsSignal.value = [];
     userHasActedSignal.value = false;
     revealVillainSignal.value = false;
     simResultSignal.value = null;
   }
+
+  const openingOnThisStreet = () => openingActions.filter((a) => a.street === streetSignal.value);
 
   function rewindToStreet(target: SandboxStreetId) {
     const order: readonly SandboxStreetId[] = ['preflop', 'flop', 'turn', 'river'];
@@ -336,8 +345,8 @@ export function createSandboxStore() {
 
   /** Same spot, cards and opponent, played from its first decision again. */
   function rewindToStart() {
-    streetSignal.value = actionsSignal.value[0]?.street ?? streetSignal.value;
-    actionsSignal.value = [];
+    streetSignal.value = (openingActions[0] ?? actionsSignal.value[0])?.street ?? streetSignal.value;
+    actionsSignal.value = openingActions;
     userHasActedSignal.value = false;
     simResultSignal.value = null;
   }
@@ -412,7 +421,7 @@ export function createSandboxStore() {
     heroCardsSignal.value = currentHero;
     fullBoardSignal.value = nextBoard;
     villainCardsSignal.value = nextVillain;
-    actionsSignal.value = [];
+    actionsSignal.value = openingOnThisStreet();
     simResultSignal.value = null;
   }
 
@@ -437,7 +446,7 @@ export function createSandboxStore() {
 
     fullBoardSignal.value = nextBoard;
     villainCardsSignal.value = nextVillain;
-    actionsSignal.value = [];
+    actionsSignal.value = openingOnThisStreet();
     simResultSignal.value = null;
   }
 
@@ -488,14 +497,27 @@ export function createSandboxStore() {
             ? 'flop'
             : 'preflop');
     streetSignal.value = inferredStreet;
-    basePotBbSignal.value = Math.max(1.5, round1(input.potBb ?? 6.5));
+    const toCallBb = round1(input.toCallBb ?? 0);
+    basePotBbSignal.value = Math.max(1.5, round1((input.potBb ?? 6.5) - toCallBb));
     stackBbSignal.value = Math.max(4, round1(input.stackBb ?? activeGameSettingsSignal.value.defaultStackBb));
     positionSignal.value = input.position ?? 'BTN';
     poolStyleSignal.value = input.poolStyle ?? activeGameSettingsSignal.value.poolStyle ?? 'standard';
     bbAnteSignal.value = input.bbAnte ?? activeGameSettingsSignal.value.anteMode === 'bb_ante';
     bubbleFactorSignal.value = Math.max(1, input.bubbleFactor ?? 1);
     playersInPotSignal.value = Math.max(2, Math.round(input.playersInPot ?? 2));
-    actionsSignal.value = [];
+    openingActions =
+      toCallBb > OWED_EPSILON_BB
+        ? [
+            {
+              street: inferredStreet,
+              actor: 'villain',
+              label: `Bet ${toCallBb} bb`,
+              amountBb: toCallBb,
+              potAfterBb: round1(basePotBbSignal.value + toCallBb),
+            },
+          ]
+        : [];
+    actionsSignal.value = openingActions;
     userHasActedSignal.value = false;
     revealVillainSignal.value = false;
     simResultSignal.value = null;
@@ -821,6 +843,7 @@ export function createSandboxStore() {
     villainCardsSignal.value = [deck[2]!, deck[3]!];
     fullBoardSignal.value = [deck[4]!, deck[5]!, deck[6]!, deck[7]!, deck[8]!];
     streetSignal.value = 'flop';
+    openingActions = [];
     actionsSignal.value = [];
     userHasActedSignal.value = false;
     revealVillainSignal.value = false;

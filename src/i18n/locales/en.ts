@@ -1591,7 +1591,6 @@ export const en: MessageCatalogue = {
   'review.notes.handSummaryAria': 'Hand summary note',
   'review.actions.openInEquity': 'Open in Equity',
   'review.actions.drillThis': 'Drill this',
-  'review.actions.playAgainBtn': 'Play it again',
   'recorder.rules.syncGameRulesBtn': 'Sync from game rules ({name})',
   'review.whatIf.toggle': 'What if & Echo',
   'review.whatIf.heading': 'What-if branches (price only)',

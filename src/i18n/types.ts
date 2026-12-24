@@ -1557,7 +1557,6 @@ export interface MessageCatalogue {
   'review.notes.handSummaryAria': string;
   'review.actions.openInEquity': string;
   'review.actions.drillThis': string;
-  'review.actions.playAgainBtn': string;
   'recorder.rules.syncGameRulesBtn': string;
   'review.whatIf.toggle': string;
   'review.whatIf.heading': string;

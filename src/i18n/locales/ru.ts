@@ -1621,7 +1621,6 @@ export const ru: MessageCatalogue = {
   'review.notes.handSummaryAria': 'Общая заметка по раздаче',
   'review.actions.openInEquity': 'Открыть в Эквити',
   'review.actions.drillThis': 'Тренировать',
-  'review.actions.playAgainBtn': 'Переиграть в дуэли',
   'recorder.rules.syncGameRulesBtn': 'Синхронизировать с правилами ({name})',
   'review.whatIf.toggle': 'Что если и эхо',
   'review.whatIf.heading': 'Ветки «что если» (только цена)',

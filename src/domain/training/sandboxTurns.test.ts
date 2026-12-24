@@ -60,4 +60,19 @@ describe('sandbox turn order', () => {
     expect(s.streetSignal.value).toBe('flop');
     expect(s.actionsSignal.value).toHaveLength(0);
   });
+
+  it('opens a spot with a bet waiting: the hero answers it, and starting over brings it back', () => {
+    const s = createSandboxStore();
+    s.applyExternalSpot({ heroCards: ['Ah', 'Kh'], board: ['Qh', '7c', '2h'], potBb: 15, stackBb: 60, toCallBb: 5, position: 'BTN' });
+    expect(s.currentPotBbSignal.value).toBe(15);
+    expect(s.villainRemainingStackBbSignal.value).toBe(55);
+    expect(s.bettingSignal.value).toMatchObject({ canCall: true, canCheckOrBet: false, toCallBb: 5 });
+    s.submitHeroAction('call');
+    expect(s.currentPotBbSignal.value).toBe(20);
+    s.rewindToStart();
+    expect(s.bettingSignal.value).toMatchObject({ canCall: true, toCallBb: 5 });
+    s.loadPreset('pagum-top-pair-dry');
+    s.rewindToStart();
+    expect(s.actionsSignal.value).toEqual([]);
+  });
 });
