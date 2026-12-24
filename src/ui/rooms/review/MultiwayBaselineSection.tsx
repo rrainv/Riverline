@@ -27,6 +27,10 @@ interface MultiwayBaselineSectionProps {
   readonly heroCards: readonly string[];
   /** The price of a call, shown as the first equity row when hero faces a bet. */
   readonly requiredEquityPct: number | null;
+  /** The action is not chosen yet: price the options and mark none as played. */
+  readonly pending?: boolean;
+  /** Wait this long for the spot to stay the same before sampling it. */
+  readonly settleMs?: number;
 }
 
 const TYPE_KEY: Readonly<Record<OpponentType, MessageKey>> = {
@@ -53,7 +57,7 @@ const round = (value: number): string => formatNumber(Math.round(value * 10) / 1
  * chosen. Numbers come from the engine; this only lays them out.
  */
 export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
-  const { spot, decision, onType, engine, heroPlayerId, heroCards, requiredEquityPct } = props;
+  const { spot, decision, onType, engine, heroPlayerId, heroCards, requiredEquityPct, pending = false, settleMs = 0 } = props;
   const heading = t('review.multiway.heading');
   // The request is rebuilt on every render; its content is what decides whether to sample again.
   const key = spot.status === 'ready' ? JSON.stringify(spot.request) : spot.reason;
@@ -63,22 +67,27 @@ export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
   useEffect(() => {
     if (spot.status !== 'ready') return undefined;
     let stale = false;
-    multiwayEquity(spot, heroPlayerId, engine).then(
-      (value) => {
-        if (!stale) setEquity({ key, value });
-      },
-      () => undefined,
-    );
-    judgeMultiway(spot).then(
-      (verdict) => {
-        if (!stale) setState({ key, verdict });
-      },
-      () => {
-        if (!stale) setFailedKey(key);
-      },
-    );
+    const sample = () => {
+      multiwayEquity(spot, heroPlayerId, engine).then(
+        (value) => {
+          if (!stale) setEquity({ key, value });
+        },
+        () => undefined,
+      );
+      judgeMultiway(spot).then(
+        (verdict) => {
+          if (!stale) setState({ key, verdict });
+        },
+        () => {
+          if (!stale) setFailedKey(key);
+        },
+      );
+    };
+    const timer = settleMs > 0 ? setTimeout(sample, settleMs) : undefined;
+    if (!timer) sample();
     return () => {
       stale = true;
+      clearTimeout(timer);
     };
     // `key` stands for `spot` by content; the objects themselves change on every render.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -103,7 +112,7 @@ export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
     const marks: string[] = [];
     if (verdict.tooClose.length > 1 && verdict.tooClose.includes(index)) marks.push(t('review.multiway.tooClose'));
     else if (index === verdict.bestIndex) marks.push(t('review.multiway.best'));
-    if (index === verdict.playedIndex) marks.push(t('review.baseline.you'));
+    if (!pending && index === verdict.playedIndex) marks.push(t('review.baseline.you'));
     return marks.join(' · ') || null;
   };
 
@@ -134,7 +143,7 @@ export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
               <EquityRow
                 id="required"
                 density="dense"
-                who={t('review.decision.neededRow')}
+                who={t(pending ? 'recorder.answers.needed' : 'review.decision.neededRow')}
                 whoMeta={t('review.decision.neededMeta')}
                 hideCards
                 barTone="brass"
@@ -144,7 +153,7 @@ export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
             <EquityRow
               id="hero"
               density="dense"
-              who={t('review.decision.hadRow')}
+              who={t(pending ? 'recorder.answers.yourHand' : 'review.decision.hadRow')}
               isHero
               cards={heroCards.map((card) => ({ card, state: 'face' as const }))}
               barTone="accent"
@@ -195,7 +204,7 @@ export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
           </p>
         </div>
       ))}
-      {verdict && verdict.playedIndex < 0 && <p className={styles.note}>{t('review.multiway.notPriced')}</p>}
+      {verdict && !pending && verdict.playedIndex < 0 && <p className={styles.note}>{t('review.multiway.notPriced')}</p>}
       <p className={styles.note}>
         {t(spot.request.kind === 'preflop' ? 'review.multiway.assumePreflop' : 'review.multiway.assumePostflop')}
       </p>

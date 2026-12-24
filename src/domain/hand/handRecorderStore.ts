@@ -1518,6 +1518,15 @@ export function createHandRecorderStore(
       return;
     }
 
+    if (preset === 'flop_facing_bet' || preset === 'flop_three_way') {
+      inputModeSignal.value = 'tap';
+      const callers = preset === 'flop_three_way' ? ['c', 'c'] : ['f', 'c'];
+      const flop = preset === 'flop_three_way' ? ['x', 'x'] : ['b3'];
+      setShorthandTokens(['f', 'f', 'f', 'r2.5', ...callers, '/', 'Qh7c2d', ...flop]);
+      applyShorthandLine();
+      return;
+    }
+
     if (preset === 'typed_error') {
       inputModeSignal.value = 'shorthand';
       stepsSignal.value = [

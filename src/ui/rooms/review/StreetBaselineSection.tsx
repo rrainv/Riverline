@@ -16,6 +16,8 @@ interface StreetBaselineSectionProps {
   readonly onRun: () => void;
   readonly onCancel: () => void;
   readonly wipeKey?: number;
+  /** The action is not chosen yet: show the mix and say nothing about a played action. */
+  readonly pending?: boolean;
 }
 
 const KIND_KEY: Readonly<Record<string, MessageKey>> = {
@@ -61,6 +63,9 @@ const UNAVAILABLE_KEY: Readonly<Record<StreetBaselineUnavailableReason, MessageK
   solve_failed: 'review.baseline.street.unavailable.solve_failed',
 };
 
+/** Trying again can only help where the solver or its model was the problem. */
+const WORTH_RETRYING: ReadonlySet<StreetBaselineUnavailableReason> = new Set(['no_model', 'no_strategy', 'solve_failed']);
+
 function actionLabel(kind: string, amountBb: number | null): string {
   const key = KIND_KEY[kind] ?? 'review.baseline.street.kind.check';
   return t(key, { amount: amountBb === null ? '' : formatNumber(Math.round(amountBb * 10) / 10) });
@@ -71,7 +76,7 @@ function actionLabel(kind: string, amountBb: number | null): string {
  * where the action you played sits in it. User-started, because a solve can take a minute.
  * Numbers come from the engine; nothing is computed here beyond layout.
  */
-export function StreetBaselineSection({ street, state, handClass, onRun, onCancel, wipeKey = 0 }: StreetBaselineSectionProps) {
+export function StreetBaselineSection({ street, state, handClass, onRun, onCancel, wipeKey = 0, pending = false }: StreetBaselineSectionProps) {
   const [elapsed, setElapsed] = useState(0);
   const loading = state.status === 'loading';
   const phase = state.status === 'loading' ? (state.phase ?? street) : null;
@@ -145,9 +150,11 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
       <section className={styles.section} aria-label={headingText}>
         <div className={styles.head}>
           {heading}
-          <Button variant="secondary" onClick={onRun}>
-            {t('review.baseline.street.run')}
-          </Button>
+          {WORTH_RETRYING.has(state.reason) && (
+            <Button variant="secondary" onClick={onRun}>
+              {t('review.baseline.street.run')}
+            </Button>
+          )}
         </div>
         <p className={styles.note}>
           {t(UNAVAILABLE_KEY[state.reason], { detail: state.detail ?? '' })}
@@ -179,7 +186,7 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
       label: `${actionLabel(option.kind, option.amountBb)}: ${formatNumber(Math.round(option.freqPct))}%`,
       tone,
     });
-    if (i === state.playedIndex) playedMid = cursor + option.freqPct / 2;
+    if (!pending && i === state.playedIndex) playedMid = cursor + option.freqPct / 2;
     cursor += option.freqPct;
   });
   const played = state.options[state.playedIndex]!;
@@ -212,12 +219,14 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
         youLabel={t('review.baseline.you')}
         wipeKey={wipeKey}
       />
-      <p className={styles.verdict}>
-        {t(VERDICT_KEY[state.band], {
-          action: actionLabel(played.kind, played.amountBb),
-          pct: formatNumber(Math.round(state.playedPct)),
-        })}
-      </p>
+      {!pending && (
+        <p className={styles.verdict}>
+          {t(VERDICT_KEY[state.band], {
+            action: actionLabel(played.kind, played.amountBb),
+            pct: formatNumber(Math.round(state.playedPct)),
+          })}
+        </p>
+      )}
       {best !== null && (
         <div className={styles.worth}>
           <span className={styles.note}>{t('review.baseline.street.worth')}</span>
@@ -225,7 +234,7 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
             {state.options.map((option, i) => {
               const below = Math.round((best - (option.evBb ?? best)) * 100) / 100;
               return (
-                <li key={option.label} className={i === state.playedIndex ? styles.worthPlayed : undefined}>
+                <li key={option.label} className={!pending && i === state.playedIndex ? styles.worthPlayed : undefined}>
                   <span>{actionLabel(option.kind, option.amountBb)}</span>
                   <bdi dir="ltr">
                     {below < 0.01 ? t('review.baseline.street.worthBest') : `-${formatNumber(below)} bb`}

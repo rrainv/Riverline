@@ -27,7 +27,7 @@ export interface ImportedHand {
   readonly revealedCardsByPosition?: Readonly<Record<string, readonly [string, string]>>;
 }
 
-export type RecorderPresetId = 'raise' | 'flop_grid' | 'typed_error' | 'done';
+export type RecorderPresetId = 'raise' | 'flop_grid' | 'typed_error' | 'done' | 'flop_facing_bet' | 'flop_three_way';
 export type RecorderInputMode = 'tap' | 'shorthand';
 export type RecorderSideTab = 'record' | 'saved';
 export type TicketChoiceId = 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'all_in';

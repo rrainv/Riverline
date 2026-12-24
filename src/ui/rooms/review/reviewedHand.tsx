@@ -12,15 +12,12 @@ import type {
   CounterfactualRangeId,
   ReplayFrameMeta,
 } from '../../../domain/review';
-import {
-  preflopJudgementForDecision,
-  preflopVerdictForDecision,
-} from '../../../domain/review/preflopBaseline';
+import { baselinesForDecision, NO_BASELINES } from '../../../domain/review/decisionBaselines';
+import { preflopJudgementForDecision } from '../../../domain/review/preflopBaseline';
 import { mixFromPreflop, mixFromStreet } from '../../../domain/review/explanationFacts';
 import { cancelStreetBaseline, computeStreetBaseline, knownStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { unwrap } from '../../../domain/review/reviewHelpers';
 import { assumedRangeFromPlay, assumedRangeText, solverSpotForStreet, type AssumedRangeId } from '../../../domain/review/assumedRange';
-import { buildMultiwaySpot, isMultiwayDecision } from '../../../domain/review/multiwayBaseline';
 import { formatLocaleFixed, formatNumber, formatPercent, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { type TierBadgeProps } from '../../kit/chip/Chip';
@@ -344,10 +341,6 @@ export function deriveReviewedHand(model: ReviewRoomState) {
   const decisionKey = currentDecision
     ? `${record.objectId}:${currentDecision.decisionIndex}`
     : null;
-  const preflopVerdict =
-    currentDecision && currentDecision.street === 'preflop'
-      ? preflopVerdictForDecision(record.payload, currentDecision.actionMeta.seq)
-      : null;
   const runStreetBaseline = () => {
     if (!currentDecision || !decisionKey) return;
     const key = decisionKey;
@@ -365,18 +358,9 @@ export function deriveReviewedHand(model: ReviewRoomState) {
       if (flopBaselineRun.current === run) setFlopBaseline({ key, state });
     });
   };
-  // Several players: the two-player solvers do not apply, so the options are priced against player types.
-  const decisionState = currentDecision
-    ? unwrap(store.engine.sync.projectReplayState(snap.replaySource, currentDecision.preActionFrameIndex), 'projectReplayState')
-    : null;
-  const multiwaySpot =
-    currentDecision &&
-    decisionState &&
-    isMultiwayDecision(decisionState, record.payload.recordedActions, record.payload.heroPlayerId)
-      ? buildMultiwaySpot(record.payload, currentDecision.actionMeta.seq, decisionState, typesByHand[record.objectId])
-      : null;
-  // A limped pot the sampler does not price keeps only the preflop baseline.
-  const showMultiway = Boolean(multiwaySpot && (currentDecision?.street !== 'preflop' || multiwaySpot.status === 'ready'));
+  const { preflopVerdict, multiwaySpot, showMultiway } = currentDecision
+    ? baselinesForDecision(store.engine, snap, currentDecision, typesByHand[record.objectId])
+    : NO_BASELINES;
   // One set of assumptions on screen: the player types replace the assumed-range panel. Shown cards keep
   // that panel, because it also carries the hindsight view.
   const typesReplaceRange =
@@ -713,7 +697,6 @@ export function deriveReviewedHand(model: ReviewRoomState) {
     decisionKey,
     preflopVerdict,
     runStreetBaseline,
-    decisionState,
     multiwaySpot,
     showMultiway,
     typesReplaceRange,

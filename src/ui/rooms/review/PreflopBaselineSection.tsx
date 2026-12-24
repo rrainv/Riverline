@@ -9,6 +9,8 @@ interface PreflopBaselineSectionProps {
   readonly verdict: PreflopVerdict;
   /** Increment to replay the bar wipe when the decision changes. */
   readonly wipeKey?: number;
+  /** The action is not chosen yet: show the mix and say nothing about a played action. */
+  readonly pending?: boolean;
 }
 
 type Played = 'raise' | 'call' | 'fold';
@@ -61,7 +63,7 @@ const UNSUPPORTED_KEY: Readonly<Record<string, MessageKey>> = {
  * baseline mix for this exact hand. Facts first, then the source, then the limits.
  * The numbers come from the engine; nothing is computed here.
  */
-export function PreflopBaselineSection({ verdict, wipeKey = 0 }: PreflopBaselineSectionProps) {
+export function PreflopBaselineSection({ verdict, wipeKey = 0, pending = false }: PreflopBaselineSectionProps) {
   if (verdict.status === 'unsupported') {
     return (
       <section className={styles.section} aria-label={t('review.baseline.aria')}>
@@ -91,7 +93,7 @@ export function PreflopBaselineSection({ verdict, wipeKey = 0 }: PreflopBaseline
       label: `${t(ACTION_KEY[kind])} ${formatNumber(Math.round(pct))}%`,
       tone: kind === 'fold' ? 'fold' : kind === 'call' ? 'call' : 'raise1',
     });
-    if (kind === verdict.played) playedMid = cursor + pct / 2;
+    if (!pending && kind === verdict.played) playedMid = cursor + pct / 2;
     cursor += pct;
   }
 
@@ -115,12 +117,14 @@ export function PreflopBaselineSection({ verdict, wipeKey = 0 }: PreflopBaseline
         youLabel={t('review.baseline.you')}
         wipeKey={wipeKey}
       />
-      <p className={styles.verdict}>
-        {t(VERDICT_KEY[verdict.band], {
-          action: t(ACTION_KEY[verdict.played]),
-          pct: formatNumber(Math.round(verdict.playedBaselinePct)),
-        })}
-      </p>
+      {!pending && (
+        <p className={styles.verdict}>
+          {t(VERDICT_KEY[verdict.band], {
+            action: t(ACTION_KEY[verdict.played]),
+            pct: formatNumber(Math.round(verdict.playedBaselinePct)),
+          })}
+        </p>
+      )}
       {verdict.closeCall && <p className={styles.note}>{t('review.baseline.closeCall')}</p>}
       {verdict.callersIgnored > 0 && (
         <p className={styles.note}>
