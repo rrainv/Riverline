@@ -35,6 +35,8 @@ import { Button } from '../../kit/button/Button';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
 import { Dialog } from '../../kit/overlay/Overlay';
 import { Panel } from '../../kit/panel/Panel';
+import { SettingsSpacePanel } from './SettingsSpacePanel';
+import { removeKeptSolves } from '../../../domain/solver/keptSolves';
 import styles from '../SettingsRoom.module.css';
 
 export interface SettingsDataSectionProps {
@@ -305,6 +307,7 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
     setWiping(true);
     try {
       await repo.clearAllData();
+      if (isDesktop) await removeKeptSolves();
       clearPinnedNotes();
       updateAppearance({ playerName: '', dailyStudyGoal: 10 });
       bumpSessionPadVersion();
@@ -406,6 +409,8 @@ export function SettingsDataSection({ repository }: SettingsDataSectionProps) {
           )}
         </div>
       </Panel>
+
+      {isDesktop && <SettingsSpacePanel />}
 
       {isDesktop && (
         <Panel

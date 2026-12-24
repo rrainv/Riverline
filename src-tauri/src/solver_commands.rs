@@ -6,12 +6,13 @@
 use crate::onnx_slot::{default_onnx_status, OnnxSlotStatus, TractTurnOracle};
 use crate::solve_progress::{Estimator, ProgressSlot, SolveProgress};
 use crate::request_guard::{
-    fingerprint_river, fingerprint_turn, validate_flop, validate_pushfold_request, validate_river,
+    fingerprint_flop, fingerprint_river, fingerprint_turn, validate_flop, validate_pushfold_request, validate_river,
     validate_runouts_request, validate_turn,
 };
 use riverline_solver::flop::{FlopNeuralSolverCore, TrainedBox};
 use riverline_solver::river::{RiverNodeFlat, RiverSolverCore};
 use riverline_solver::runouts::compute_next_card_runouts;
+use crate::kept_solves::{KeptNode, KeptNodes, KeptSolves, Street};
 use riverline_solver::turn::{build_grouped_river_branches, TurnSolverCore, TurnStop};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -35,10 +36,45 @@ struct CachedTurnEntry {
     response: NativeRiverSolveResponse,
 }
 
+/// The solve on screen: just solved, or read back from its file.
+pub enum Shown<T> {
+    Solved(Arc<T>),
+    Kept(Arc<KeptNodes>),
+}
+
+impl<T> Clone for Shown<T> {
+    fn clone(&self) -> Self {
+        match self {
+            Shown::Solved(core) => Shown::Solved(Arc::clone(core)),
+            Shown::Kept(nodes) => Shown::Kept(Arc::clone(nodes)),
+        }
+    }
+}
+
+fn kept_node(nodes: &KeptNodes, node_id: usize) -> Result<&KeptNode, String> {
+    nodes.get(node_id).ok_or_else(|| format!("Node {node_id} is out of range (0..{})", nodes.len()))
+}
+
+/// Writes a solve down on its own thread; the answer is already on screen. A solve that cannot be
+/// written is only solved again next time.
+fn keep_in_background<R, F>(kept: &KeptSolves, street: Street, fp: Vec<u8>, model: Option<String>, response: R, nodes: F)
+where
+    R: Serialize + Send + 'static,
+    F: FnOnce() -> KeptNodes + Send + 'static,
+{
+    kept.begin(street, &fp);
+    let kept = kept.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(e) = kept.keep(street, &fp, model.as_deref(), &response, &nodes()) {
+            eprintln!("{e}");
+        }
+    });
+}
+
 pub struct NativeSolverState {
-    pub active_river: Mutex<Option<Arc<RiverSolverCore>>>,
-    pub active_turn: Mutex<Option<Arc<TurnSolverCore>>>,
-    pub active_flop: Mutex<Option<Arc<FlopNeuralSolverCore>>>,
+    pub active_river: Mutex<Option<Shown<RiverSolverCore>>>,
+    pub active_turn: Mutex<Option<Shown<TurnSolverCore>>>,
+    pub active_flop: Mutex<Option<Shown<FlopNeuralSolverCore>>>,
     pub active_oracle: Mutex<Option<Arc<TractTurnOracle>>>,
     river_lru: Mutex<VecDeque<CachedRiverEntry>>,
     turn_lru: Mutex<VecDeque<CachedTurnEntry>>,
@@ -157,7 +193,7 @@ pub struct NativeRiverProgressPayload {
     pub exploitability_pct_pot: Option<f64>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeRiverSolveResponse {
     pub stop_reason: String,
@@ -214,7 +250,8 @@ pub fn inspect_native_river_node(
         .map_err(|_| "Native solver state lock poisoned".to_string())?;
     match guard.as_ref() {
         None => Ok(None),
-        Some(core) => {
+        Some(Shown::Kept(nodes)) => kept_node(nodes, node_id).map(|n| Some(n.strategy.clone())),
+        Some(Shown::Solved(core)) => {
             if node_id >= core.nodes.len() {
                 return Err(format!(
                     "River node_id {node_id} is out of range (0..{})",
@@ -230,6 +267,7 @@ pub fn inspect_native_river_node(
 pub async fn solve_river_native(
     app: tauri::AppHandle,
     state: State<'_, NativeSolverState>,
+    kept: State<'_, KeptSolves>,
     request: NativeRiverSolveRequest,
 ) -> Result<NativeRiverSolveResponse, String> {
     validate_river(&request)?;
@@ -242,10 +280,17 @@ pub async fn solve_river_native(
             let core_arc = Arc::clone(&entry.core);
             lru.push_front(entry);
             if let Ok(mut active) = state.active_river.lock() {
-                *active = Some(core_arc);
+                *active = Some(Shown::Solved(core_arc));
             }
+            kept.begin(Street::River, &fp);
             return Ok(resp);
         }
+    }
+    if let Some((mut resp, nodes)) = kept.find::<NativeRiverSolveResponse>(Street::River, &fp, None) {
+        resp.elapsed_ms = 0.2;
+        resp.root_avg_strategy.clone_from(&nodes[0].strategy);
+        *state.active_river.lock().map_err(|_| "Native solver state lock poisoned".to_string())? = Some(Shown::Kept(Arc::new(nodes)));
+        return Ok(resp);
     }
 
     let token = state.begin_solve();
@@ -352,6 +397,15 @@ pub async fn solve_river_native(
 
     let core_arc = Arc::new(core);
     if response.stop_reason != "cancelled" {
+        let core = Arc::clone(&core_arc);
+        let headline = NativeRiverSolveResponse { root_avg_strategy: Vec::new(), ..response.clone() };
+        keep_in_background(&kept, Street::River, fp.clone(), None, headline, move || {
+            core.nodes
+                .iter()
+                .enumerate()
+                .map(|(i, n)| if n.is_terminal { KeptNode::default() } else { KeptNode { strategy: core.avg_strategy_for_node(i), values: None } })
+                .collect()
+        });
         if let Ok(mut lru) = state.river_lru.lock() {
             if lru.len() >= SOLVER_LRU_CAPACITY {
                 lru.pop_back();
@@ -368,7 +422,7 @@ pub async fn solve_river_native(
         .active_river
         .lock()
         .map_err(|_| "Native solver state lock poisoned".to_string())?;
-    *guard = Some(core_arc);
+    *guard = Some(Shown::Solved(core_arc));
 
     Ok(response)
 }
@@ -421,7 +475,8 @@ pub fn inspect_native_turn_node(
         .map_err(|_| "Native solver state lock poisoned".to_string())?;
     match guard.as_ref() {
         None => Ok(None),
-        Some(core) => {
+        Some(Shown::Kept(nodes)) => kept_node(nodes, node_id).map(|n| Some(n.strategy.clone())),
+        Some(Shown::Solved(core)) => {
             if node_id >= core.turn_nodes.len() {
                 return Err(format!(
                     "Turn node_id {node_id} is out of range (0..{})",
@@ -444,7 +499,11 @@ pub async fn inspect_native_turn_node_evs(
         .lock()
         .map_err(|_| "Native solver state lock poisoned".to_string())?
         .clone();
-    let Some(core) = core else { return Ok(None) };
+    let core = match core {
+        None => return Ok(None),
+        Some(Shown::Kept(nodes)) => return kept_node(&nodes, node_id).map(|n| n.values.clone()),
+        Some(Shown::Solved(core)) => core,
+    };
     tauri::async_runtime::spawn_blocking(move || Some(core.action_evs_for_node(node_id)))
         .await
         .map_err(|e| format!("Reading the turn solve failed: {e}"))
@@ -454,6 +513,7 @@ pub async fn inspect_native_turn_node_evs(
 pub async fn solve_turn_native(
     app: tauri::AppHandle,
     state: State<'_, NativeSolverState>,
+    kept: State<'_, KeptSolves>,
     request: NativeTurnSolveRequest,
 ) -> Result<NativeRiverSolveResponse, String> {
     validate_turn(&request)?;
@@ -466,10 +526,17 @@ pub async fn solve_turn_native(
             let core_arc = Arc::clone(&entry.core);
             lru.push_front(entry);
             if let Ok(mut active) = state.active_turn.lock() {
-                *active = Some(core_arc);
+                *active = Some(Shown::Solved(core_arc));
             }
+            kept.begin(Street::Turn, &fp);
             return Ok(resp);
         }
+    }
+    if let Some((mut resp, nodes)) = kept.find::<NativeRiverSolveResponse>(Street::Turn, &fp, None) {
+        resp.elapsed_ms = 0.2;
+        resp.root_avg_strategy.clone_from(&nodes[0].strategy);
+        *state.active_turn.lock().map_err(|_| "Native solver state lock poisoned".to_string())? = Some(Shown::Kept(Arc::new(nodes)));
+        return Ok(resp);
     }
 
     let token = state.begin_solve();
@@ -585,6 +652,15 @@ pub async fn solve_turn_native(
 
     let core_arc = Arc::new(core);
     if response.stop_reason != "cancelled" {
+        let core = Arc::clone(&core_arc);
+        let headline = NativeRiverSolveResponse { root_avg_strategy: Vec::new(), ..response.clone() };
+        keep_in_background(&kept, Street::Turn, fp.clone(), None, headline, move || {
+            core.turn_nodes
+                .iter()
+                .enumerate()
+                .map(|(i, n)| if n.is_terminal { KeptNode::default() } else { KeptNode { strategy: core.avg_turn_strategy_for_node(i), values: Some(core.action_evs_for_node(i)) } })
+                .collect()
+        });
         if let Ok(mut lru) = state.turn_lru.lock() {
             if lru.len() >= SOLVER_LRU_CAPACITY {
                 lru.pop_back();
@@ -601,7 +677,7 @@ pub async fn solve_turn_native(
         .active_turn
         .lock()
         .map_err(|_| "Native solver state lock poisoned".to_string())?;
-    *guard = Some(core_arc);
+    *guard = Some(Shown::Solved(core_arc));
 
     Ok(response)
 }
@@ -713,7 +789,7 @@ pub struct NativeFlopNeuralSolveRequest {
     pub abstraction: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeFlopNeuralSolveResponse {
     pub iterations: u32,
@@ -743,6 +819,7 @@ pub struct NativeFlopNeuralSolveResponse {
 pub async fn solve_flop_neural_native(
     request: NativeFlopNeuralSolveRequest,
     state: State<'_, NativeSolverState>,
+    kept: State<'_, KeptSolves>,
 ) -> Result<NativeFlopNeuralSolveResponse, String> {
     validate_flop(&request)?;
     let oracle = state
@@ -790,6 +867,15 @@ pub async fn solve_flop_neural_native(
                 ));
             }
         }
+    }
+
+    let fp = fingerprint_flop(&request);
+    let model = oracle.model_name().to_string();
+    if let Some((mut resp, nodes)) = kept.find::<NativeFlopNeuralSolveResponse>(Street::Flop, &fp, Some(&model)) {
+        resp.elapsed_ms = 0.2;
+        resp.root_avg_strategy.clone_from(&nodes[0].strategy);
+        *state.active_flop.lock().map_err(|_| "Native flop solver lock poisoned".to_string())? = Some(Shown::Kept(Arc::new(nodes)));
+        return Ok(resp);
     }
 
     let token = state.begin_solve();
@@ -893,8 +979,20 @@ pub async fn solve_flop_neural_native(
     .await
     .map_err(|e| format!("Neural flop solver thread failed: {e}"))??;
 
+    let core = Arc::new(core);
+    if !resp.cancelled {
+        let core = Arc::clone(&core);
+        let headline = NativeFlopNeuralSolveResponse { root_avg_strategy: Vec::new(), ..resp.clone() };
+        keep_in_background(&kept, Street::Flop, fp, Some(model), headline, move || {
+            core.nodes
+                .iter()
+                .enumerate()
+                .map(|(i, n)| if n.is_terminal { KeptNode::default() } else { KeptNode { strategy: core.avg_strategy_for_node(i), values: core.action_values_for_node(i).map(<[f64]>::to_vec) } })
+                .collect()
+        });
+    }
     if let Ok(mut guard) = state.active_flop.lock() {
-        *guard = Some(Arc::new(core));
+        *guard = Some(Shown::Solved(core));
     }
     Ok(resp)
 }
@@ -910,7 +1008,8 @@ pub fn inspect_native_flop_node(
         .map_err(|_| "Native flop solver lock poisoned".to_string())?;
     match guard.as_ref() {
         None => Ok(None),
-        Some(core) => {
+        Some(Shown::Kept(nodes)) => kept_node(nodes, node_id).map(|n| Some(n.strategy.clone())),
+        Some(Shown::Solved(core)) => {
             if node_id >= core.nodes.len() {
                 return Err(format!(
                     "Flop node_id {node_id} is out of range (0..{})",
@@ -932,7 +1031,11 @@ pub fn inspect_native_flop_node_evs(
         .active_flop
         .lock()
         .map_err(|_| "Native flop solver lock poisoned".to_string())?;
-    Ok(guard.as_ref().and_then(|core| core.action_values_for_node(node_id)).map(<[f64]>::to_vec))
+    match guard.as_ref() {
+        None => Ok(None),
+        Some(Shown::Kept(nodes)) => kept_node(nodes, node_id).map(|n| n.values.clone()),
+        Some(Shown::Solved(core)) => Ok(core.action_values_for_node(node_id).map(<[f64]>::to_vec)),
+    }
 }
 
 #[derive(Debug, Deserialize)]

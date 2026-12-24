@@ -1,5 +1,7 @@
 # State
 
+**Read first:** unfinished branches and the order of work are in `docs/plans/2026-12-24-next.md`.
+
 A snapshot, not a log: what is true now and what is next. Keep it under about 8 KB; when something is finished, replace its line instead of appending. History up to 2026-12-20 is in `docs/archive/STATE_HISTORY_2026-11-14_to_2026-12-20.md`.
 
 **Last updated:** 2026-12-24 (v0.4.1, pre-release). Tags publish pre-release audit builds; installed copies are offered v0.3.3, the latest stable. No public release yet.

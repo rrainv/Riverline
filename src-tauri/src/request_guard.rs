@@ -523,6 +523,23 @@ pub fn fingerprint_turn(req: &NativeTurnSolveRequest) -> Vec<u8> {
     f.0
 }
 
+/// `abstraction` is left out: the loaded network decides it, and its name is part of a kept solve's version.
+pub fn fingerprint_flop(req: &NativeFlopNeuralSolveRequest) -> Vec<u8> {
+    let mut f = Fingerprint::default();
+    f.tag(3);
+    f.bytes(&req.board);
+    for v in [req.pot_bb, req.eff_stack_bb, req.rake_pct, req.rake_cap_bb, req.leaf_refresh_tolerance.unwrap_or(0.0)] {
+        f.f64(v);
+    }
+    f.u64(u64::from(req.iterations));
+    f.bytes(&req.card0);
+    f.bytes(&req.card1);
+    f.f64s(&req.oop_prior);
+    f.f64s(&req.ip_prior);
+    f.nodes(&req.nodes);
+    f.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

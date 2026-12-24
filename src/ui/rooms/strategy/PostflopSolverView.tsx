@@ -28,6 +28,7 @@ import styles from './StrategyRoom.module.css';
 import { type PostflopSolverViewProps, localizeSolverLabel, usePostflopSolver } from './postflopSolverModel';
 import { SolverModelPanel } from './SolverModelPanel';
 import { SolverConfigPanel } from './SolverConfigPanel';
+import { KeptSolvesPanel } from './KeptSolvesPanel';
 import { SolverHandPanel } from './SolverHandPanel';
 import { SolverNodePanel } from './SolverNodePanel';
 import { IcmRiverPanels } from './IcmRiverPanels';
@@ -47,6 +48,7 @@ export function PostflopSolverView(props: PostflopSolverViewProps) {
           <div className={styles.colStack}>
             <SolverConfigPanel model={model} />
             {!quizStore.openSignal.value && <SolverHandPanel model={model} />}
+            <KeptSolvesPanel solver={solver} />
           </div>
 
           <div className={styles.colStack}>

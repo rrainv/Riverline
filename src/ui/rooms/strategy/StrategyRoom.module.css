@@ -1360,3 +1360,45 @@
   background: var(--ok);
   border-color: var(--accent);
 }
+
+.keptRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.keptOpen {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  min-block-size: var(--h-control);
+  padding-inline: var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.keptOpen:hover {
+  background: var(--hover);
+}
+
+.keptOpen:active {
+  background: var(--sel-bg);
+}
+
+.keptOpen:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.keptOpen:disabled {
+  color: var(--text3);
+  cursor: default;
+}
