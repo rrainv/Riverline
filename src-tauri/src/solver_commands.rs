@@ -12,7 +12,7 @@ use crate::request_guard::{
 use riverline_solver::flop::{FlopNeuralSolverCore, TrainedBox};
 use riverline_solver::river::{RiverNodeFlat, RiverSolverCore};
 use riverline_solver::runouts::compute_next_card_runouts;
-use riverline_solver::turn::{RiverBranchSpec, TurnSolverCore};
+use riverline_solver::turn::{build_grouped_river_branches, TurnSolverCore, TurnStop};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -375,13 +375,9 @@ pub async fn solve_river_native(
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct NativeTurnBranchInput {
+pub struct NativeTurnRiverInput {
+    pub card: u8,
     pub weight: f64,
-    pub card0: Vec<u8>,
-    pub card1: Vec<u8>,
-    pub river_to_turn_idx: Vec<usize>,
-    pub bucket_starts: Vec<usize>,
-    pub bucket_ends: Vec<usize>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -406,7 +402,9 @@ pub struct NativeTurnSolveRequest {
     pub oop_prior: Vec<f64>,
     pub ip_prior: Vec<f64>,
     pub turn_nodes: Vec<NativeRiverNodeInput>,
-    pub branches: Vec<NativeTurnBranchInput>,
+    pub board: [u8; 4],
+    /// The river cards to solve for and how likely each is.
+    pub rivers: Vec<NativeTurnRiverInput>,
     pub river_templates: Vec<Option<NativeTurnRiverTemplateInput>>,
     pub max_iterations: u32,
     pub target_exploitability_pct: f64,
@@ -496,19 +494,15 @@ pub async fn solve_turn_native(
         };
 
         let turn_nodes = map_nodes(request.turn_nodes);
-        let branches: Vec<RiverBranchSpec> = request
-            .branches
-            .into_iter()
-            .map(|b| RiverBranchSpec {
-                weight: b.weight,
-                card0: b.card0,
-                card1: b.card1,
-                river_to_turn_idx: b.river_to_turn_idx,
-                bucket_starts: b.bucket_starts,
-                bucket_ends: b.bucket_ends,
-                iso_perms: Vec::new(),
-            })
-            .collect();
+        let rivers: Vec<(u8, f64)> = request.rivers.iter().map(|r| (r.card, r.weight)).collect();
+        let branches = build_grouped_river_branches(
+            request.board,
+            &rivers,
+            &request.turn_card0,
+            &request.turn_card1,
+            &request.oop_prior,
+            &request.ip_prior,
+        );
         let templates: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = request
             .river_templates
             .into_iter()
@@ -534,52 +528,34 @@ pub async fn solve_turn_native(
         );
 
         let max_iter = request.max_iterations.max(1);
-        let chunk = 10u32;
-        // Exploitability is measured every 25 iterations; the final one is measured once, after the loop.
-        let check_every = 25u32;
-        let mut stop_reason = "max_iterations".to_string();
+        let pct_of_pot = |bb: f64| bb / pot_bb.max(1e-6) * 100.0;
         let mut estimate = Estimator::new(max_iter, request.target_exploitability_pct);
         progress.set(Some(SolveProgress::default()));
 
-        while core.iteration() < max_iter {
-            if cancel.load(Ordering::Relaxed) {
-                stop_reason = "cancelled".to_string();
-                break;
+        let target_bb = request.target_exploitability_pct / 100.0 * pot_bb;
+        let stop = core.solve_until(target_bb, max_iter, |passes, loss_bb| {
+            let loss_pct = loss_bb.map(pct_of_pot);
+            if let Some(pct) = loss_pct {
+                estimate.record_check(passes, pct);
             }
-            let iter_before = core.iteration();
-            let step = (max_iter - iter_before).min(chunk);
-            core.step_iterations(step);
-
-            let iter_now = core.iteration();
-            let check_br = iter_now < max_iter && iter_now / check_every > iter_before / check_every;
-            let expl_pct = if check_br {
-                let (_, _, expl_bb) = core.compute_best_response();
-                Some((expl_bb / pot_bb.max(1e-6)) * 100.0)
-            } else {
-                None
-            };
-            if let Some(pct) = expl_pct {
-                estimate.record_check(iter_now, pct);
-            }
-            progress.set(Some(estimate.update(iter_now, t0.elapsed().as_secs_f64())));
-
+            progress.set(Some(estimate.update(passes, t0.elapsed().as_secs_f64())));
             let _ = app_for_events.emit(
                 "solver-progress",
                 NativeRiverProgressPayload {
-                    iteration: iter_now,
+                    iteration: passes,
                     max_iterations: max_iter,
                     elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
-                    exploitability_pct_pot: expl_pct,
+                    exploitability_pct_pot: loss_pct,
                 },
             );
-
-            if let Some(pct) = expl_pct {
-                if pct <= request.target_exploitability_pct {
-                    stop_reason = "converged".to_string();
-                    break;
-                }
-            }
+            !cancel.load(Ordering::Relaxed)
+        });
+        let stop_reason = match stop {
+            TurnStop::Converged => "converged",
+            TurnStop::MaxPasses => "max_iterations",
+            TurnStop::Cancelled => "cancelled",
         }
+        .to_string();
 
         // Range EVs weight each combo by its unblocked opponent mass (zero-sum with no rake).
         let report = core.compute_root_report();
@@ -589,7 +565,7 @@ pub async fn solve_turn_native(
         let expl_bb = report.exploitability_bb;
         let oop_ev_bb = report.oop_ev_bb;
         let ip_ev_bb = report.ip_ev_bb;
-        let exploitability_pct_pot = (expl_bb / pot_bb.max(1e-6)) * 100.0;
+        let exploitability_pct_pot = pct_of_pot(expl_bb);
 
         let response = NativeRiverSolveResponse {
             stop_reason,

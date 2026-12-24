@@ -20,7 +20,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 - Test evening (v0.3.3): 800 random hands through the app's own code; what it found is fixed except bug 69.
 - Tooling (2026-12-20): Vite 8, Vitest 5, Preact 11, TypeScript 7; oxlint and knip are gates. Decisions review: `docs/DECISIONS_REVIEW_2026-12-20.md`.
 
-**Solver.** `docs/SOLVER_PLAN.md` holds every number. Turn and river are solved exactly, the flop with a two-part neural network at the turn (`AL-35`, 15.9 MB). Turn bet sizes were compared with an independent solver on 12 turns: ours gives up 0.002 to 0.179% of the pot. A flop strategy loses 0.26% of the pot on average against perfect play on 18 exactly scored flops, 0.55% on the worst. Speed on the owner's machine: flop about 2 to 4 s, hard turns 8 to 16 s (stopping at 1% of the pot), river under 1 s.
+**Solver.** `docs/SOLVER_PLAN.md` holds every number. Turn and river are solved exactly, the flop with a two-part neural network at the turn (`AL-35`, 15.9 MB). Turn bet sizes were compared with an independent solver on 12 turns: ours gives up 0.002 to 0.179% of the pot. A flop strategy loses 0.26% of the pot on average against perfect play on 18 exactly scored flops, 0.55% on the worst. Speed on the owner's machine: flop about 2 to 4 s, hard turns 2 to 5 s, up to 7 s with two flush draws (stopping at 1% of the pot, `AL-37`, on `main` after v0.4.1), river under 1 s.
 
 ## Gates (last full runs)
 
@@ -38,7 +38,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 
 Owner order `AL-30` (2026-12-24), plan `docs/plans/2026-12-24-turns-preflop-multiway.md`:
 
-1. **Turns** as fast as flops, then flops towards 1 s.
+1. **Turns** as fast as flops: done (`AL-37`). Next, flops towards 1 s, then next cards solved ahead and weaker computers.
 2. **Preflop complete:** every table size from 2 to 9, limps, several callers, cold 4-bets.
 3. **Multiway postflop:** exact three-player rivers as the reference, then turns, a small training test, then a cost to the owner.
 4. Alongside: whole hands against the solver (`AL-8`), street by street study, every solve kept, a polish stretch with a finish line before friends get it.

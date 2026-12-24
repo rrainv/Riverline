@@ -304,6 +304,13 @@ describe('Dedicated SolverClient & Worker Runtime', () => {
     };
     const turnRes = await tauriClient.startTurnSolve(turnSpec);
     expect(turnRes.rootInspection).not.toBeNull();
+    // The native side builds the river hands itself, from the board and the cards that can come.
+    const sent = invoke.mock.calls.find(([cmd]) => cmd === 'solve_turn_native')![1] as {
+      request: { board: number[]; rivers: { card: number; weight: number }[] };
+    };
+    expect(sent.request.board).toHaveLength(4);
+    expect(sent.request.rivers.length).toBeGreaterThan(0);
+    expect(sent.request.rivers.every((r) => r.weight > 0 && !sent.request.board.includes(r.card))).toBe(true);
     const callsBeforeTurnInspect = inspectCalls.length;
     const tChildA = await tauriClient.inspectNode(1);
     const tChildB = await tauriClient.inspectNode(1);
