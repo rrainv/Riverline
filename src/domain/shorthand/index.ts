@@ -1,4 +1,5 @@
 export { formatRangeText } from './formatRange';
+export { toggleRangeClass } from './toggleRangeClass';
 export {
   buildRangeMatrixMask,
   normalizeDeadCardSet,

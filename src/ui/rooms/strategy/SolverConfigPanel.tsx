@@ -11,6 +11,9 @@ import {
 import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { decodeSpotCode, encodeSpotCode } from '../../../domain/solver/spotCode';
+import { parsePlayerHandInput, toggleRangeClass } from '../../../domain/shorthand';
+import { getSharedEngineClient, PREFLOP_MATRIX_RANKS } from '../../../engine-api';
+import { HeatGrid } from '../../kit/heat-grid/HeatGrid';
 import { Button } from '../../kit/button/Button';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { FactTile, FactTileRow } from '../../kit/fact-tile/FactTile';
@@ -32,6 +35,38 @@ const READY_SPOTS = [
   { street: 'river', board: ['As', 'Kc', '8d', '3h', '6s'], oop: 'AA, KK, AKs, AQs, KQs, QJs', ip: 'QQ, JJ, TT, AQs, AJs, KJs, T9s', potBb: 24, stackBb: 76 },
   { street: 'river', board: ['Qc', '8h', '4d', '4s', '2c'], oop: 'AQo, KQo, JJ, TT, 99', ip: 'QQ, 88, AQs, KQs, JTs, 76s, 65s', potBb: 20, stackBb: 30 },
 ] as const;
+
+/** The range as written, shown as the 13 by 13 grid. A click adds or removes a hand. */
+function RangeGrid({ label, text, deadCards, onChange }: {
+  readonly label: string;
+  readonly text: string;
+  readonly deadCards: readonly string[];
+  readonly onChange: (next: string) => void;
+}) {
+  const parsed = parsePlayerHandInput(text, { engine: getSharedEngineClient(), deadCards: [...deadCards] });
+  const inRange: ReadonlySet<string> = parsed.ok && parsed.kind === 'range' ? parsed.handClasses : new Set();
+  const rows = PREFLOP_MATRIX_RANKS.map((rowRank, r) => ({
+    id: rowRank,
+    cells: PREFLOP_MATRIX_RANKS.map((colRank, c) => {
+      const id = r === c ? `${rowRank}${colRank}` : r < c ? `${rowRank}${colRank}s` : `${colRank}${rowRank}o`;
+      return {
+        id,
+        label: id,
+        ariaLabel: `${label}: ${id}`,
+        matrixState: inRange.has(id) ? ('yours' as const) : undefined,
+      };
+    }),
+  }));
+  return (
+    <HeatGrid
+      variant="matrix13"
+      compact
+      ariaLabel={label}
+      rows={rows}
+      onActivateCell={(cell) => onChange(toggleRangeClass(text, cell.id, inRange))}
+    />
+  );
+}
 
 /** The spot to solve: board, ranges, sizes and the run controls. */
 export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
@@ -189,7 +224,7 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                             onClick={() => setBoardPickerSlot(idx)}
                           >
                             {card ? (
-                              <PlayingCard card={card} size="small" />
+                              <PlayingCard card={card} size="large" />
                             ) : (
                               <span className={styles.solverEmptySlot}>+</span>
                             )}
@@ -268,6 +303,25 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                     ? loc('Hide options', 'Скрыть', 'הסתר')
                     : loc('Options', 'Настройки', 'אפשרויות')}
                 </Button>
+              </div>
+
+              <div className={`${styles.rangePair} ${styles.rangeGrids}`}>
+                  <RangeGrid
+                    label={t('strategy.solver.oopRangeLabel')}
+                    text={solver.oopRangeTextSignal.value}
+                    deadCards={board}
+                    onChange={(v) => {
+                      solver.oopRangeTextSignal.value = v;
+                    }}
+                  />
+                  <RangeGrid
+                    label={t('strategy.solver.ipRangeLabel')}
+                    text={solver.ipRangeTextSignal.value}
+                    deadCards={board}
+                    onChange={(v) => {
+                      solver.ipRangeTextSignal.value = v;
+                    }}
+                  />
               </div>
 
               {advancedOpen && (
