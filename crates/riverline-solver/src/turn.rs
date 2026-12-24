@@ -292,7 +292,7 @@ struct IterParams {
 }
 
 #[inline]
-fn compute_rake_free(rake_pct: f64, rake_cap_bb: f64, total_pot: f64, has_action: bool) -> f64 {
+pub(crate) fn compute_rake_free(rake_pct: f64, rake_cap_bb: f64, total_pot: f64, has_action: bool) -> f64 {
     if rake_pct > 0.0 && has_action {
         let cap = if rake_cap_bb > 0.0 { rake_cap_bb } else { total_pot };
         (total_pot * rake_pct).min(cap)
@@ -304,7 +304,7 @@ fn compute_rake_free(rake_pct: f64, rake_cap_bb: f64, total_pot: f64, has_action
 /// Unit-stride regret matching: `sigma[a*r + i]` from `reg[a*r + i]` (positive regrets normalised,
 /// uniform where no regret is positive). Same arithmetic order as the per-combo form.
 #[inline]
-fn regret_match_f32(reg: &[f32], na: usize, r: usize, inv_pos: &mut [f32], sigma: &mut [f32]) {
+pub(crate) fn regret_match_f32(reg: &[f32], na: usize, r: usize, inv_pos: &mut [f32], sigma: &mut [f32]) {
     let ps = &mut inv_pos[..r];
     ps.fill(0.0);
     for a in 0..na {
@@ -1837,7 +1837,7 @@ impl TurnSolverCore {
 
 /// After how many passes to check again how exact a solve is: exactness improves roughly with the
 /// square of the passes, so a check long before the target is due only costs time.
-fn next_check(passes: u32, exploitability: f64, target: f64) -> u32 {
+pub(crate) fn next_check(passes: u32, exploitability: f64, target: f64) -> u32 {
     let due = f64::from(passes) * (exploitability / target.max(1e-9)).max(1.0).powf(0.5);
     // A little early, so that a guess that is off does not overshoot by much.
     ((due * 0.97) as u32).clamp(passes + 5, passes * 2)

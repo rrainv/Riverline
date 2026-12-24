@@ -7,6 +7,7 @@ pub mod pot_share;
 pub mod preflop;
 pub mod pushfold;
 pub mod river;
+pub mod river_multiway;
 pub mod runouts;
 pub mod threeway;
 pub mod turn;
