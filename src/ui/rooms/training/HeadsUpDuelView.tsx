@@ -22,6 +22,7 @@ import { Button } from '../../kit/button/Button';
 import { Chip, Kbd } from '../../kit/chip/Chip';
 import { ChipButton, SegmentedControl } from '../../kit/choice/Choice';
 import { EquityList, EquityRow } from '../../kit/equity-row/EquityRow';
+import { ModeTile } from '../../kit/mode-tile/ModeTile';
 import { FeltTable, type TableCardSpec, type TableSeat } from '../../kit/felt-table/FeltTable';
 import { HistoryRail, type HistoryStreetGroup } from '../../kit/history-rail/HistoryRail';
 import { TeacherStrip } from '../../kit/teacher-strip/TeacherStrip';
@@ -98,9 +99,79 @@ export function formatDuelBubble(bubble: DuelActionBubble | null) {
   return label;
 }
 
+/** How far each style moves from the balanced bot: it rates every hand a notch up or down. */
+const DUEL_STYLES = [
+  { style: 'balanced', suit: '\u2660', raises: 'same', calls: 'same' },
+  { style: 'loose_aggressive', suit: '\u2665', raises: 'more', calls: 'more' },
+  { style: 'tight_aggressive', suit: '\u2663', raises: 'less', calls: 'less' },
+] as const;
+
+/** One card per opponent; picking a card deals the first hand. */
+function DuelOpponentPicker({ store }: { readonly store: TrainingStore }) {
+  const level = {
+    same: loc('Baseline', 'Базово', 'בסיס'),
+    more: loc('More often', 'Чаще', 'יותר'),
+    less: loc('Less often', 'Реже', 'פחות'),
+  };
+  const about = {
+    balanced: loc(
+      'Plays its hand strength and the price it is offered.',
+      'Играет от силы руки и предложенной цены.',
+      'משחק לפי חוזק היד והמחיר שמוצע לו.',
+    ),
+    loose_aggressive: loc(
+      'Rates every hand a notch stronger, so it keeps the pressure on.',
+      'Оценивает каждую руку на ступень сильнее и постоянно давит.',
+      'מעריך כל יד כחזקה יותר בדרגה, ולכן לוחץ כל הזמן.',
+    ),
+    tight_aggressive: loc(
+      'Rates every hand a notch weaker, so its bets carry more.',
+      'Оценивает каждую руку на ступень слабее, и его ставки весомее.',
+      'מעריך כל יד כחלשה יותר בדרגה, ולכן להימורים שלו יש משקל.',
+    ),
+  };
+  return (
+    <div className={`${styles.column} ${styles.screen}`}>
+      <p className={styles.promptText}>{t('training.setup.duelIntro')}</p>
+      <div className={styles.choiceGrid}>
+        {DUEL_STYLES.map((opponent) => (
+          <ModeTile
+            key={opponent.style}
+            icon={<span aria-hidden="true">{opponent.suit}</span>}
+            title={t(`training.duel.style.${opponent.style}`)}
+            sub={about[opponent.style]}
+            onOpen={() => {
+              void store.startHeadsUpDuel(undefined, opponent.style);
+            }}
+            visual={
+              <ul className={styles.roster}>
+                {([
+                  [loc('Raises and bets', 'Рейзы и ставки', 'העלאות והימורים'), opponent.raises],
+                  [loc('Calls', 'Коллы', 'קריאות'), opponent.calls],
+                ] as const).map(([name, value]) => (
+                  <li key={name}>
+                    <strong>{name}</strong>
+                    <span>{level[value]}</span>
+                  </li>
+                ))}
+              </ul>
+            }
+          />
+        ))}
+      </div>
+      <p className={styles.metaNote}>
+        {loc(
+          'These opponents follow fixed rules. They are not a solver.',
+          'Соперники играют по фиксированным правилам. Это не солвер.',
+          'היריבים פועלים לפי כללים קבועים. זה לא סולבר.',
+        )}
+      </p>
+    </div>
+  );
+}
+
 export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
   const live = store.duelStateSignal.value;
-  const [setupStyle, setSetupStyle] = useState<DuelBotStyleId>('balanced');
   const [equityOverlayOpen, setEquityOverlayOpen] = useState(false);
   const [inspectedHandNumber, setInspectedHandNumber] = useState<number | null>(null);
   const [tiltDismissedAtHand, setTiltDismissedAtHand] = useState<number | null>(null);
@@ -249,39 +320,7 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [canHeroActInDuel, live?.legalSpec, store]);
 
-  if (!live) {
-    return (
-      <div className={styles.duelSetupWrap}>
-        <Panel title={t('training.duel.heading')}>
-          <div className={styles.spotSummary}>
-            <p className={styles.promptText}>{t('training.setup.duelIntro')}</p>
-            <PanelSection label={t('training.duel.style.label')}>
-              <SegmentedControl<DuelBotStyleId>
-                ariaLabel={t('training.duel.style.label')}
-                value={setupStyle}
-                onChange={setSetupStyle}
-                options={[
-                  { value: 'balanced', label: t('training.duel.style.balanced') },
-                  { value: 'loose_aggressive', label: t('training.duel.style.loose_aggressive') },
-                  { value: 'tight_aggressive', label: t('training.duel.style.tight_aggressive') },
-                ]}
-              />
-            </PanelSection>
-            <div className={styles.actionRow}>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  void store.startHeadsUpDuel(undefined, setupStyle);
-                }}
-              >
-                {t('training.setup.duelStart')}
-              </Button>
-            </div>
-          </div>
-        </Panel>
-      </div>
-    );
-  }
+  if (!live) return <DuelOpponentPicker store={store} />;
 
   const allowCardMotion = motionSignal.value !== 'reduced' && !minimalCardsSignal.value;
   const shortcuts = shortcutsSignal.value;
