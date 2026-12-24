@@ -20,6 +20,11 @@ export function must<T>(res: EngineResponse<T>): T {
   return res.data;
 }
 
+/** A size is named by what it really is when rounding or a minimum bet moved it off the preset. */
+export function percentLabel(actual: number, preset: number): string {
+  return `${Math.round((Math.abs(actual - preset) > 0.04 ? actual : preset) * 100)}%`;
+}
+
 export function roundTenth(n: number): number {
   return Math.round(n * 10) / 10;
 }
@@ -210,7 +215,7 @@ export function buildDuelSizePresets(
       id: preset.id,
       pctLabel: state.street === 'preflop' && state.currentBetMilliBb <= state.game.bigBlindMilliBb
         ? `${amountBb} bb`
-        : preset.label,
+        : percentLabel((amountBb - state.currentBetMilliBb / 1000 - callDiffBb) / potAfterCallBb, preset.pct),
       amountBb,
       adjustable: true,
       costLineValues: computeCostFacts(amountBb),
