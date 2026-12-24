@@ -39,7 +39,7 @@ calculated fact (engine, tier Exact) · observed action (recorded play, with its
 - Frequency statistics come only from dealt hands, never from drills, and show "watching" with a count below the evidence threshold.
 - Equity is not EV; say so where both could be confused.
 - No fake authority: no "GTO says", "optimal", mastery scores, EV loss from heuristics, personality labels.
-- No streaks, urgency, casino styling or praise for nothing.
+- No urgency, casino styling or praise for nothing. Streak counts are allowed (`AL-40`).
 - No real-time assistance. No language model at runtime; optional on-demand local Web Worker postflop solver is allowed per DECISIONS.md G1b (no multiway or RTA). Nothing leaves the device.
 - Source identity, a hash or plausible output never establishes licensing, validation or acceptance of data.
 
@@ -154,7 +154,7 @@ Both `audit:layout` and `audit:theme` accept `--room=<room[,room2]>` and `--only
 
 ## 13. Hard nos (reasons in `docs/DECISIONS.md`)
 
-Equity Layout B · poker maths in UI · a second engine for anything · porting the old `logic.js`, stylesheet or markup · source-shape tests · fake GTO, mastery, EV loss, personality labels, numeric confidence · streaks and engagement theatre · casino styling · real-time assistance · runtime LLM (local Web Worker postflop solver allowed per G1b/AMD-3) · synthesized placeholder sounds · a playful mascot or star-shaped bot marks · phone-first design · automatically changing the user's plan · cloud accounts or social features early · cutting the dock, the table-as-menu, or the Lamp's moods · a ticket per bug.
+Equity Layout B · poker maths in UI · a second engine for anything · porting the old `logic.js`, stylesheet or markup · source-shape tests · fake GTO, mastery, EV loss, personality labels, numeric confidence · urgency and engagement theatre · casino styling · real-time assistance · runtime LLM (local Web Worker postflop solver allowed per G1b/AMD-3) · synthesized placeholder sounds · a playful mascot or star-shaped bot marks · phone-first design · automatically changing the user's plan · cloud accounts or social features early · cutting the dock, the table-as-menu, or the Lamp's moods · a ticket per bug.
 
 ## 14. Where things are
 
