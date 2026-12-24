@@ -1472,6 +1472,52 @@ mod tests {
         )
     }
 
+    /// Lines an equilibrium hardly ever takes must still get a reply no one could fault: a hand that
+    /// beats everything the bettor started with never folds, and one that beats none of it never calls.
+    #[test]
+    fn replies_on_lines_nobody_takes_are_still_learned() {
+        let mut faults = Vec::new();
+        for (seed, text) in [(3, "8c8d4h3s2c"), (7, "JcQsKh3d2h"), (11, "Td8cJh5c4s"), (13, "As7d2c9h4s")] {
+            let mut rng = Rng(seed);
+            let s = Spot { stacks: [100.0; 3], ..spot(board(text), random_ranges(&mut rng, &board(text), 160)) };
+            let mut core = two_player_core(&s, &sizes(&[0.33, 0.75], &[1.0], 2, true));
+            core.step_iterations(150);
+            for node in 0..core.nodes.len() {
+                if core.nodes[node].is_terminal {
+                    continue;
+                }
+                let (player, kids) = (core.nodes[node].player as usize, core.nodes[node].action_next.clone());
+                // Terminal reason 0 is a fold; any other end after facing a bet is a showdown.
+                let fold = kids.iter().position(|&k| core.nodes[k].is_terminal && core.nodes[k].terminal_reason == 0);
+                let Some(fold) = fold else { continue };
+                let call = kids.iter().position(|&k| core.nodes[k].is_terminal && core.nodes[k].terminal_reason != 0);
+                let Some(call) = call else { continue };
+                let strategy = core.avg_strategy_for_node(node);
+                let r = core.r;
+                let theirs = if player == 0 { &core.ip_prior } else { &core.oop_prior };
+                let mine = if player == 0 { &core.oop_prior } else { &core.ip_prior };
+                for i in 0..r {
+                    if mine[i] == 0.0 {
+                        continue;
+                    }
+                    let others: Vec<f64> = (0..r)
+                        .filter(|&j| theirs[j] > 0.0 && [core.card0[j], core.card1[j]].iter().all(|c| *c != core.card0[i] && *c != core.card1[i]))
+                        .map(|j| core.scores[j])
+                        .collect();
+                    let folds = strategy[fold * r + i];
+                    let calls = strategy[call * r + i];
+                    if folds > 0.05 && others.iter().all(|&o| o < core.scores[i]) {
+                        faults.push((text, node, "folds a sure winner", folds));
+                    }
+                    if calls > 0.05 && others.iter().all(|&o| o > core.scores[i]) {
+                        faults.push((text, node, "calls a sure loser", calls));
+                    }
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{} faults, first {:?}", faults.len(), &faults[..faults.len().min(5)]);
+    }
+
     /// Two ranges that leave 2c and 3c alone, and a third player who holds just those.
     fn two_and_a_bystander(rake_pct: f64) -> Spot {
         let mut rng = Rng(21);
