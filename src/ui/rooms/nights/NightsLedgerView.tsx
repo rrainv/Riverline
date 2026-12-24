@@ -115,7 +115,11 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
       <div className={styles.column}>
         <Panel
           label={t('nights.rail.ledger')}
-          tier={{ tier: 'exact', detail: t('nights.summary.tierDetail') }}
+          tier={
+            gateIsDanger
+              ? { tier: 'unavailable', detail: t('nights.settle.waitingBadge') }
+              : { tier: 'exact', detail: t('nights.summary.tierDetail') }
+          }
         >
           <PanelSection>
             <div

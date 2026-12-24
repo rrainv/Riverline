@@ -72,6 +72,11 @@ function isolateNotation(text: string): ComponentChildren {
   return parts;
 }
 
+/** Coloured cards for a sentence in the reading font; in Hebrew, notation also stays left-to-right. */
+export function renderSentence(text: string): ComponentChildren {
+  return HEBREW_RE.test(text) ? isolateNotation(text) : renderColorizedCards(text);
+}
+
 function mapStrings(children: ComponentChildren, render: (text: string) => ComponentChildren): ComponentChildren {
   if (typeof children === 'string') return render(children);
   if (Array.isArray(children)) return children.map((child) => (typeof child === 'string' ? render(child) : child));

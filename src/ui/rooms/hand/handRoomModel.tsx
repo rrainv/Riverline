@@ -27,7 +27,7 @@ import { formatCategoryLabel } from '../equity/equityFormatters';
 
 import { useHandMotion } from './useHandMotion';
 
-import { copyTextToClipboard, CardPickerTarget, HandRoomProps, RANKS_HIGH_TO_LOW, SCRIPT_STREETS, SEAT_EMBLEMS, STREET_BADGE_CODES, SUITS_LIST, ScriptStreet, formatActionWord, formatAmountWithUnit, formatCardGlyph, formatCompactActionCode, formatCostDetail, getStreetBoardSlice } from './handRoomFormat';
+import { copyTextToClipboard, CardPickerTarget, HandRoomProps, RANKS_HIGH_TO_LOW, SCRIPT_STREETS, SEAT_EMBLEMS, SUITS_LIST, ScriptStreet, formatActionWord, formatAmountWithUnit, formatCardGlyph, formatCompactActionCode, formatCostDetail, getStreetBoardSlice } from './handRoomFormat';
 export function useHandRoom({ store, onReturnToNight, onOpenInEquity }: HandRoomProps) {
   const tablePreset = store.tablePresetSignal.value;
   const seatCount = store.seatCountSignal.value;
@@ -271,7 +271,7 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity }: HandRoom
         : idx < currentStreetIndex;
     return {
       street: st,
-      badge: STREET_BADGE_CODES[st],
+      badge: t(`recorder.street.${st}`),
       actions,
       boardCards,
       isCurrent,

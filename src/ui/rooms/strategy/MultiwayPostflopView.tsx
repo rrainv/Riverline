@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { computeHonestMultiwayPostflop } from '../../../engine-api';
-import { formatNumber, loc } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { Chip } from '../../kit/chip/Chip';
 import { ChipButton } from '../../kit/choice/Choice';
 import { Panel } from '../../kit/panel/Panel';
@@ -264,7 +264,7 @@ export function MultiwayPostflopView() {
             >
               <div className={styles.col}>
                 <div className={styles.presetRow}>
-                  <Chip>{`${computed.res.playersInPot}-way · ${computed.res.street.toUpperCase()}`}</Chip>
+                  <Chip>{`${computed.res.playersInPot}-way · ${t(`recorder.street.${computed.res.street}`)}`}</Chip>
                   <Chip>
                     {`${loc('Fair share', 'Равная доля', 'חלק שווה')}: ${formatNumber(computed.res.fairSharePct, { maximumFractionDigits: 1 })}%`}
                   </Chip>

@@ -409,6 +409,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
           exploitabilityPctPot: null,
           rootInspection,
           usedNeuralLeaf: true,
+          outsideTraining: solve.stats.trust === 'out_of_distribution',
         };
       }
       activeMode = 'fallback';

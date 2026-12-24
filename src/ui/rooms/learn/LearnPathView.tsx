@@ -556,7 +556,7 @@ export function LearnPathView({
           <span className={styles.microLabel}>
             {loc('Live bet-size sandbox', 'Сайзинг-песочница', 'ארגז חול לגודל הימור')}
           </span>
-          <PokerNotation>{`${betPctSlider}% pot`}</PokerNotation>
+          <PokerNotation>{loc(`${betPctSlider}% pot`, `${betPctSlider}% банка`, `${betPctSlider}% מהקופה`)}</PokerNotation>
         </div>
         <div className={styles.visualBarTrack} aria-hidden="true">
           <div className={styles.visualSegEmerald} style={{ width: `${mdf}%` }} />

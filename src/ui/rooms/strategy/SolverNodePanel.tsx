@@ -33,6 +33,7 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                   detail: evSummary?.abstractionLabel ?? loc('River, solved', 'Ривер, решено', 'ריבר, נפתר'),
                 }}
               >
+                {evSummary?.outsideTraining && <p className={styles.panelDesc}>{t('strategy.solver.outsideTraining')}</p>}
                 <div className={styles.rulesBar}>
                   <div className={styles.chipGroup}>
                     {nodePath.map((step, idx) => (

@@ -1,4 +1,5 @@
 import { playTableSound } from '../../../domain/audio/tableAudio';
+import { percentLabel } from '../../../domain/training/trainingHelpers';
 import {
   parseHandHistoryText,
   splitMultiHandHistory,
@@ -109,7 +110,7 @@ export function RecorderInput({ model }: { model: HandRoomModel }) {
                           >
                             {pct === 1
                               ? t('recorder.tickets.potFull')
-                              : `${Math.round(pct * 100)}%`}
+                              : percentLabel((clampedBb * 1000) / state.potMilliBb, pct)}
                           </Button>
                         );
                       })}
