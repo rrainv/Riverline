@@ -2,7 +2,7 @@ import { deepFreeze } from '../freeze';
 import { PREFLOP_HAND_CLASSES } from '../hand-class';
 import { classCombos } from '../multiway/opponents';
 import { PREFLOP_EQUITY_VS_RANDOM } from '../multiway/preflop-order';
-import { positionsForTableSize } from './context';
+import { POSITIONS_BY_TABLE_SIZE } from '../positions';
 import {
   buildPreflopAnchorRow,
   PREFLOP_ANCHOR_STACKS,
@@ -54,34 +54,19 @@ export interface MultidimensionalPreflopResult {
   readonly closeCallHandClasses: readonly string[];
 }
 
-const TEN_MAX_POSITIONS = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'] as const;
-const NINE_MAX_POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'] as const;
-
 export function resolvePlayersBehindForTable(tableSizeRaw: number, position: string): {
   readonly playersBehind: number;
   readonly mappedTableSize: boolean;
 } {
   const tableSize = Math.max(2, Math.min(10, Math.round(tableSizeRaw)));
-  if (tableSize === 2) {
-    return {
-      playersBehind: position === 'BTN' || position === 'SB' ? 1 : 0,
-      mappedTableSize: false,
-    };
-  }
-  if (tableSize === 6 || tableSize === 8) {
-    const seats = positionsForTableSize(tableSize);
-    const idx = seats.indexOf(position);
-    const behind = idx >= 0 ? seats.length - 1 - idx : 3;
-    return { playersBehind: behind, mappedTableSize: tableSize === 8 };
-  }
-  if (tableSize === 9) {
-    const idx = NINE_MAX_POSITIONS.indexOf(position as (typeof NINE_MAX_POSITIONS)[number]);
-    const behind = idx >= 0 ? 8 - idx : 4;
-    return { playersBehind: behind, mappedTableSize: false };
-  }
-  const idx = TEN_MAX_POSITIONS.indexOf(position as (typeof TEN_MAX_POSITIONS)[number]);
-  const behind = idx >= 0 ? 9 - idx : 4;
-  return { playersBehind: behind, mappedTableSize: true };
+  const seats = POSITIONS_BY_TABLE_SIZE[tableSize]!;
+  // Heads-up the button is also the small blind.
+  const index = seats.indexOf(tableSize === 2 && position === 'SB' ? 'BTN' : position);
+  return {
+    playersBehind: index >= 0 ? seats.length - 1 - index : Math.floor(tableSize / 2),
+    // The formula anchors were written for these three tables.
+    mappedTableSize: tableSize !== 2 && tableSize !== 6 && tableSize !== 9,
+  };
 }
 
 function normalizeMix(raise: number, call: number, fold: number): PreflopHandActionMix {

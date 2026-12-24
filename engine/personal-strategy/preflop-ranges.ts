@@ -9,10 +9,11 @@ import {
 } from './preflop-verdict';
 import type { PreflopLadderFormat } from './preflop-ladder';
 import type { PreflopPoolStyle } from './preflop-pack';
+import type { StrategyTableSize } from './types';
 
 export interface PreflopRangesInput {
   readonly actions: readonly PreflopVerdictAction[];
-  readonly seatCount: 2 | 6 | 8;
+  readonly seatCount: StrategyTableSize;
   readonly stackBb: number;
   readonly heroPositionLabel: string;
   readonly heroCards: readonly [string, string];
@@ -47,7 +48,7 @@ export type PreflopRanges = PreflopRangesReady | PreflopRangesUnsupported;
 export const HERO_OUTSIDE_RANGE_WEIGHT = 0.02;
 
 /** Postflop acting order, earliest first. The later of two live players is in position. */
-const POSTFLOP_ORDER = ['SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN'] as const;
+const POSTFLOP_ORDER = ['SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'MP', 'LJ', 'HJ', 'CO', 'BTN'] as const;
 
 /** Whether the player at `a` acts after the player at `b` on the flop, turn and river. */
 export function actsLaterAfterFlop(a: string, b: string): boolean {

@@ -2,17 +2,21 @@ import { describe, expect, it } from 'vitest';
 import {
   compareStrategyWithBaseline,
   createStrategyContext,
+  defaultOpenerForSpotRow,
   deriveFamilyCutoffFromProjection,
   getEstimatedBaselineCutoff,
   getStrategyFamily,
   interpolateFamilyCutoff,
   isSpotMapCellPossible,
   playersBehindForPosition,
+  positionsForTableSize,
   projectStrategyLeakMap,
   projectStrategyMatrix,
   projectStrategySpotMap,
   querySpotBaselineRegistry,
+  STRATEGY_TABLE_SIZES,
   strategyContextKey,
+  strategyTableSizeFor,
   type StrategyEvidenceEntry,
 } from './index';
 
@@ -45,6 +49,26 @@ describe('personal-strategy clean-room engine', () => {
     expect(projection.openCombos).toBe(0);
     expect(projection.setHandCount).toBe(0);
     expect(projection.cells.every((c) => c.status === 'unknown' && c.dominantAction === null)).toBe(true);
+  });
+
+  it('uses the table of the exact size wherever one is solved', () => {
+    for (const size of STRATEGY_TABLE_SIZES) expect(strategyTableSizeFor(size)).toBe(size);
+    expect(strategyTableSizeFor(10)).toBe(STRATEGY_TABLE_SIZES.at(-1));
+  });
+
+  it('gives every table size an opener for its spot-map rows, or says the row cannot happen', () => {
+    for (const size of STRATEGY_TABLE_SIZES) {
+      const seats = positionsForTableSize(size);
+      expect(playersBehindForPosition(size, seats[0]!)).toBe(size - 1);
+      for (const row of ['facing_early_open', 'facing_late_open'] as const) {
+        const opener = defaultOpenerForSpotRow(row, size);
+        const possible = seats.filter((p) => isSpotMapCellPossible(size, row, p));
+        expect(possible).toEqual(opener === null ? [] : seats.slice(seats.indexOf(opener) + 1));
+      }
+    }
+    expect(defaultOpenerForSpotRow('facing_early_open', 5)).toBeNull();
+    expect(defaultOpenerForSpotRow('facing_late_open', 4)).toBe('CO');
+    expect(defaultOpenerForSpotRow('facing_late_open', 3)).toBe('BTN');
   });
 
   it('isolates contexts by stack depth and table size', () => {

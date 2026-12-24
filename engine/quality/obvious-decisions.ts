@@ -1,4 +1,6 @@
 import type { PreflopSpotClass } from '../personal-strategy/preflop-pack';
+import { positionsForTableSize, STRATEGY_TABLE_SIZES } from '../personal-strategy/context';
+import type { StrategyTableSize } from '../personal-strategy/types';
 import type { ActionMix, MixAction } from './blunder';
 
 /**
@@ -9,7 +11,7 @@ import type { ActionMix, MixAction } from './blunder';
 export interface ObviousPreflopDecision {
   readonly id: string;
   readonly rule: string;
-  readonly tableSize: 6 | 8;
+  readonly tableSize: StrategyTableSize;
   readonly stackBb: number;
   readonly spotClass: PreflopSpotClass;
   readonly position: string;
@@ -22,21 +24,22 @@ export interface ObviousPreflopDecision {
   readonly maxForbiddenPct: number;
 }
 
-const SEATS: Readonly<Record<6 | 8, readonly string[]>> = {
-  6: ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
-  8: ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
-};
-
 const DEPTHS = [20, 30, 40, 60, 100] as const;
 const PREMIUMS = ['AA', 'KK', 'QQ', 'AKs', 'AKo'] as const;
 const TOP_TWO = ['AA', 'KK'] as const;
 const TRASH = ['72o', '82o', '92o', '32o', '42o', '83o'] as const;
-const EARLY_SEATS: Readonly<Record<6 | 8, readonly string[]>> = { 6: ['UTG'], 8: ['UTG', 'UTG+1'] };
+
+/** Seats with so many players behind that trash is a fold: none at two or three players. */
+function earlySeats(seats: readonly string[]): readonly string[] {
+  return seats.slice(0, seats.length >= 8 ? 2 : seats.length >= 4 ? 1 : 0);
+}
 
 export function buildPreflopObviousSuite(): readonly ObviousPreflopDecision[] {
   const out: ObviousPreflopDecision[] = [];
-  for (const tableSize of [6, 8] as const) {
-    const seats = SEATS[tableSize];
+  for (const tableSize of STRATEGY_TABLE_SIZES) {
+    const seats = positionsForTableSize(tableSize);
+    // Everyone who opens into at least two players, and the heads-up button.
+    const openers = seats.slice(0, tableSize === 2 ? -1 : -2);
     for (const stackBb of DEPTHS) {
       // 1. A premium hand never folds when it is first in or facing a single open.
       for (const hand of PREMIUMS) {
@@ -48,7 +51,7 @@ export function buildPreflopObviousSuite(): readonly ObviousPreflopDecision[] {
             forbidden: ['fold'], maxForbiddenPct: 2,
           });
         }
-        for (const opener of seats.slice(0, -2)) {
+        for (const opener of openers) {
           const later = seats.slice(seats.indexOf(opener) + 1);
           for (const position of later) {
             out.push({
@@ -62,7 +65,7 @@ export function buildPreflopObviousSuite(): readonly ObviousPreflopDecision[] {
       }
       // 2. Trash never opens from the earliest seats.
       for (const hand of TRASH) {
-        for (const position of EARLY_SEATS[tableSize]) {
+        for (const position of earlySeats(seats)) {
           out.push({
             id: `rfi-trash-${tableSize}-${stackBb}-${position}-${hand}`,
             rule: 'trash never opens from the earliest seats',
@@ -74,7 +77,7 @@ export function buildPreflopObviousSuite(): readonly ObviousPreflopDecision[] {
       // 3. Aces and kings never fold to a 3-bet as the opener.
       if (stackBb >= 30) {
         for (const hand of TOP_TWO) {
-          for (const opener of seats.slice(0, -2)) {
+          for (const opener of openers) {
             for (const threeBettor of seats.slice(seats.indexOf(opener) + 1)) {
               out.push({
                 id: `3bet-top-${tableSize}-${stackBb}-${opener}-${threeBettor}-${hand}`,

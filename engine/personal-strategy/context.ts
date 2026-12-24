@@ -11,7 +11,18 @@ export const STRATEGY_STACK_DEPTHS: readonly StrategyStackDepthBb[] = Object.fre
   30, 40, 50, 60, 100,
 ]);
 
-export const STRATEGY_TABLE_SIZES: readonly StrategyTableSize[] = Object.freeze([6, 8]);
+/**
+ * Table sizes with solved preflop tables, and so the ones the app offers. A test keeps this list equal
+ * to what `data/preflop-ladder-v2.json` holds.
+ */
+export const STRATEGY_TABLE_SIZES: readonly StrategyTableSize[] = Object.freeze([2, 3, 4, 5, 6, 8]);
+
+/** The table size to use for a player count: the same number where it is solved, else the nearest one. */
+export function strategyTableSizeFor(players: number): StrategyTableSize {
+  return STRATEGY_TABLE_SIZES.reduce((best, size) =>
+    Math.abs(size - players) < Math.abs(best - players) ? size : best,
+  );
+}
 
 export const STRATEGY_DECISION_FAMILIES: readonly StrategyDecisionFamily[] = Object.freeze([
   'preflop_rfi',
@@ -45,8 +56,8 @@ export function playersBehindForPosition(
 /**
  * Determines whether a spot-map cell is structurally possible in Hold'em:
  * - First in (RFI): BB never opens first-in.
- * - Facing an early open (UTG/UTG+1/LJ): UTG cannot face an early open (and at 6-max, UTG is the only early opener so UTG cannot face it).
- * - Facing a late open (CO/BTN): early seats (UTG, UTG+1, LJ, HJ) act before CO/BTN and cannot face a late open first.
+ * - Facing an early open (UTG): UTG cannot face it, and a table of five or fewer has no early seat at all.
+ * - Facing a late open (CO, or the button where there is no CO): only the seats after the opener can.
  * - Facing a 3-bet: BB cannot open-then-face-3bet in a standard unopened pot (BB only 3-bets or defends).
  */
 export function isSpotMapCellPossible(
@@ -60,13 +71,9 @@ export function isSpotMapCellPossible(
   if (rowId === 'first_in') {
     return position !== 'BB';
   }
-  if (rowId === 'facing_early_open') {
-    return position !== 'UTG';
-  }
-  if (rowId === 'facing_late_open') {
-    const coIndex = positions.indexOf('CO');
-    const posIndex = positions.indexOf(position);
-    return posIndex > coIndex;
+  if (rowId === 'facing_early_open' || rowId === 'facing_late_open') {
+    const opener = defaultOpenerForSpotRow(rowId, tableSize);
+    return opener !== null && positions.indexOf(position) > positions.indexOf(opener);
   }
   if (rowId === 'facing_3bet') {
     return position !== 'BB';
@@ -74,9 +81,14 @@ export function isSpotMapCellPossible(
   return true;
 }
 
-export function defaultOpenerForSpotRow(rowId: StrategySpotRowId): string | null {
-  if (rowId === 'facing_early_open') return 'UTG';
-  if (rowId === 'facing_late_open') return 'CO';
+/** The opener a spot-map row stands for at this table size; null when the row has none there. */
+export function defaultOpenerForSpotRow(
+  rowId: StrategySpotRowId,
+  tableSize: StrategyTableSize,
+): string | null {
+  const seats = positionsForTableSize(tableSize);
+  if (rowId === 'facing_early_open') return seats.includes('UTG') ? 'UTG' : null;
+  if (rowId === 'facing_late_open') return seats.includes('CO') ? 'CO' : 'BTN';
   return null;
 }
 

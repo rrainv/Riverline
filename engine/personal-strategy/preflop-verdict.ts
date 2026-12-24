@@ -6,6 +6,7 @@ import {
 } from './preflop-interpolator';
 import { LADDER_CALL_MARK, type PreflopLadderFormat } from './preflop-ladder';
 import type { PreflopHandActionMix, PreflopPoolStyle, PreflopSpotClass } from './preflop-pack';
+import type { StrategyTableSize } from './types';
 
 /** One recorded preflop action, in order. Blinds are not actions. */
 export interface PreflopVerdictAction {
@@ -20,7 +21,7 @@ export interface PreflopVerdictInput {
   readonly actions: readonly PreflopVerdictAction[];
   /** Index into `actions` of the decision being judged. */
   readonly decisionIndex: number;
-  readonly seatCount: 2 | 6 | 8;
+  readonly seatCount: StrategyTableSize;
   readonly stackBb: number;
   /** Hero's two hole cards, for example `['As', 'Kd']`. */
   readonly heroCards: readonly [string, string];

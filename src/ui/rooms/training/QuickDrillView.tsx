@@ -7,7 +7,9 @@ import {
 } from '../../../domain/appearance';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
+  positionsForTableSize,
   STRATEGY_STACK_DEPTHS,
+  STRATEGY_TABLE_SIZES,
   type StrategyStackDepthBb,
   type StrategyTableSize,
   type TrainingDrillTarget,
@@ -243,10 +245,10 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
     { value: 'postflop_texture', label: t('training.drill.targetPostflop') },
   ];
 
-  const tableOptions: Array<{ value: `${StrategyTableSize}`; label: string }> = [
-    { value: '6', label: t('strategy.rules.table6') },
-    { value: '8', label: t('strategy.rules.table8') },
-  ];
+  const tableOptions = STRATEGY_TABLE_SIZES.map((size) => ({
+    value: `${size}` as const,
+    label: t('strategy.rules.tableMax', { count: size }),
+  }));
 
   const heroCommittedBb = ex
     ? (ex.pokerState.players.find((p) => p.playerId === 'hero')?.streetContributionMilliBb ?? 0) / 1000
@@ -571,7 +573,7 @@ export function QuickDrillView({ store, isLeakLab = false }: QuickDrillViewProps
 
       {filters.target !== 'postflop_texture' && (
         <div className={styles.filterGroup} role="group" aria-label={t('training.drill.positionFilterAria')}>
-          {([null, 'UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'] as const).map((pos) => (
+          {[null, ...positionsForTableSize(filters.tableSize)].map((pos) => (
             <ChipButton
               key={pos ?? 'any'}
               selected={filters.focusPosition === pos}

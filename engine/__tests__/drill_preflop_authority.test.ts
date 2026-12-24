@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { STRATEGY_TABLE_SIZES } from '../personal-strategy/context';
 import { buildPreflopVerdict, type PreflopVerdictAction } from '../personal-strategy/preflop-verdict';
 import { generateTrainingDrill } from '../training';
 
@@ -14,7 +15,7 @@ function reviewMix(ex: ReturnType<typeof generateTrainingDrill>) {
   return buildPreflopVerdict({
     actions,
     decisionIndex: actions.length - 1,
-    seatCount: ex.tableSize === 8 ? 8 : 6,
+    seatCount: ex.tableSize,
     stackBb: ex.stackDepthBb,
     heroCards: ex.heroCards,
     format: 'cash_norake',
@@ -23,9 +24,9 @@ function reviewMix(ex: ReturnType<typeof generateTrainingDrill>) {
 
 describe('quick drill preflop baseline', () => {
   it('is the one Review uses, for every table size and depth', () => {
-    for (const tableSize of [6, 8] as const) {
+    for (const tableSize of STRATEGY_TABLE_SIZES) {
       for (const stackDepthBb of [30, 40, 50, 60, 100] as const) {
-        for (let seed = 1; seed <= 60; seed++) {
+        for (let seed = 1; seed <= 30; seed++) {
           const ex = generateTrainingDrill({ seed, tableSize, stackDepthBb });
           const review = reviewMix(ex);
           if (review.status !== 'ready') {

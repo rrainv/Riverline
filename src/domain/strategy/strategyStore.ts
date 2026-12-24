@@ -8,6 +8,7 @@ import {
   isSpotMapCellPossible,
   positionsForTableSize,
   strategyContextKey,
+  strategyTableSizeFor,
   type EngineClient,
   type StrategyActionType,
   type StrategyBaselineComparison,
@@ -132,7 +133,7 @@ export function createStrategyStore(options: StrategyStoreOptions = {}): Strateg
   const repository = options.repository ?? getDefaultStudyRepository();
 
   const gs = activeGameSettingsSignal.value;
-  const initialTableSize: StrategyTableSize = gs.tableSize >= 8 ? 8 : 6;
+  const initialTableSize: StrategyTableSize = strategyTableSizeFor(gs.tableSize);
   const STACK_DEPTH_CHOICES: readonly StrategyStackDepthBb[] = [30, 40, 50, 60, 100];
   const initialStackDepth = STACK_DEPTH_CHOICES.reduce((best, cand) =>
     Math.abs(cand - gs.defaultStackBb) < Math.abs(best - gs.defaultStackBb) ? cand : best,
@@ -144,7 +145,7 @@ export function createStrategyStore(options: StrategyStoreOptions = {}): Strateg
   const stackDepthBbSignal = signal<StrategyStackDepthBb>(initialStackDepth);
   const selectedSpotSignal = signal<SelectedStrategySpot>({
     rowId: 'first_in',
-    position: 'UTG',
+    position: positionsForTableSize(initialTableSize)[0]!,
   });
   const selectedFamilyIdSignal = signal<StrategyFamilyId>('suited_kings');
   const paintActionSignal = signal<StrategyPaintAction>('raise');
@@ -160,13 +161,13 @@ export function createStrategyStore(options: StrategyStoreOptions = {}): Strateg
     const spot = selectedSpotSignal.value;
     const tableSize = tableSizeSignal.value;
     const positions = positionsForTableSize(tableSize);
-    const validPos = positions.includes(spot.position) ? spot.position : 'UTG';
+    const validPos = positions.includes(spot.position) ? spot.position : positions[0]!;
     return createStrategyContext({
       tableSize,
       stackDepthBb: stackDepthBbSignal.value,
       decisionFamily: decisionFamilyForSpotRow(spot.rowId),
       position: validPos,
-      openerPosition: defaultOpenerForSpotRow(spot.rowId),
+      openerPosition: defaultOpenerForSpotRow(spot.rowId, tableSize),
     });
   });
 
@@ -281,7 +282,7 @@ export function createStrategyStore(options: StrategyStoreOptions = {}): Strateg
       tableSizeSignal.value = tableSize;
       const spot = selectedSpotSignal.value;
       if (!isSpotMapCellPossible(tableSize, spot.rowId, spot.position)) {
-        selectedSpotSignal.value = { rowId: 'first_in', position: 'UTG' };
+        selectedSpotSignal.value = { rowId: 'first_in', position: positionsForTableSize(tableSize)[0]! };
       }
       baselineRevealedSignal.value = false;
     },
@@ -480,7 +481,7 @@ export function createStrategyStore(options: StrategyStoreOptions = {}): Strateg
         stackDepthBb: stackDepthBbSignal.value,
         decisionFamily: decisionFamilyForSpotRow(rowId),
         position,
-        openerPosition: defaultOpenerForSpotRow(rowId),
+        openerPosition: defaultOpenerForSpotRow(rowId, tableSizeSignal.value),
       });
       await appendEvidence([
         {

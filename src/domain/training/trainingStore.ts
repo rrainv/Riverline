@@ -5,6 +5,7 @@ import {
   HOLDEM_DECK,
   POKER_ACTION_SCHEMA_VERSION,
   SPOT_COLLECTIONS,
+  strategyTableSizeFor,
   WEIGHTED_EQUITY_REQUEST_VERSION,
   type ActionType,
   type DuelBotStyleId,
@@ -183,7 +184,7 @@ export function createTrainingStore(options: TrainingStoreOptions = {}): Trainin
   const trainingSessionsSignal = signal<readonly TrainingSessionPayload[]>([]);
 
   const gs = activeGameSettingsSignal.value;
-  const initTableSize: StrategyTableSize = gs.tableSize >= 8 ? 8 : 6;
+  const initTableSize: StrategyTableSize = strategyTableSizeFor(gs.tableSize);
   const STACK_CHOICES: readonly StrategyStackDepthBb[] = [30, 40, 50, 60, 100];
   const initStackDepth = STACK_CHOICES.reduce((best, cand) =>
     Math.abs(cand - gs.defaultStackBb) < Math.abs(best - gs.defaultStackBb) ? cand : best,

@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { getSharedEngineClient } from '../../engine-api';
+import { getSharedEngineClient, STRATEGY_TABLE_SIZES } from '../../engine-api';
 import { classifyBoardTexture } from '../equity/boardTexture';
 import { generatePostflopTextureDrill } from './postflopTextureDrill';
 
 describe('postflopTextureDrill', () => {
+  it('deals a flop where hero faces a bet at every table size', () => {
+    for (const tableSize of STRATEGY_TABLE_SIZES) {
+      const { exercise } = generatePostflopTextureDrill({
+        engine: getSharedEngineClient(),
+        seed: 7,
+        tableSize,
+        stackDepthBb: 100,
+        textureFilter: 'any',
+      });
+      expect(exercise.pokerState.players).toHaveLength(tableSize);
+      expect(exercise.pokerState.actingPlayerId).toBe('hero');
+      expect(exercise.legalSpec.call.available).toBe(true);
+      expect(exercise.heroPosition).toBe(tableSize >= 4 ? 'BTN' : 'BB');
+    }
+  });
+
   it('generates deterministic flop spots matching each texture filter', () => {
     const engine = getSharedEngineClient();
 

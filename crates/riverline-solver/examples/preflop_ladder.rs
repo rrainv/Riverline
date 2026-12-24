@@ -2,9 +2,10 @@
 //! every tree to one JSON file. Deterministic: same code and arguments give the same bytes.
 //!
 //!   cargo run --release --manifest-path crates/riverline-solver/Cargo.toml --example preflop_ladder -- \
-//!     --out engine/personal-strategy/data/preflop-ladder-v2.json --sizes 2,3,6,8 --threads 6
+//!     --out engine/personal-strategy/data/preflop-ladder-v2.json --threads 6
 //!
-//! Optional: `--formats cash,cash_norake,tourney_bba`, `--depths 10,20,40,100`, `--iters 300`.
+//! `--add` keeps the trees already in the output file and solves only what it lacks, for example
+//! `--add --sizes 7,9`. Optional: `--formats cash,cash_norake,tourney_bba`, `--depths 10,20,40,100`, `--iters 300`.
 
 use riverline_solver::pot_share::PotShare;
 use riverline_solver::preflop::{solve_preflop, PreflopConfig, SpotExport, CALL_MARK};
@@ -49,6 +50,26 @@ fn pack_mix(s: &SpotExport) -> String {
         start = end;
     }
     out
+}
+
+/// The trees of a file this program wrote, as `(table size, format, stack)` and JSON text.
+fn trees_in(json: &str) -> Vec<((usize, String, f64), String)> {
+    const HEAD: &str = "{\"tableSize\":";
+    let field = |tree: &str, name: &str| -> String {
+        let from = tree.find(&format!("\"{name}\":")).unwrap_or_else(|| panic!("a tree without {name}")) + name.len() + 3;
+        let to = from + tree[from..].find(',').expect("end of field");
+        tree[from..to].trim_matches('"').to_string()
+    };
+    let Some(start) = json.find(HEAD) else { return Vec::new() };
+    let body = json[start..].trim_end().strip_suffix("]}").expect("end of the file");
+    body.split(&format!(",{HEAD}"))
+        .enumerate()
+        .map(|(i, t)| if i == 0 { t.to_string() } else { format!("{HEAD}{t}") })
+        .map(|t| {
+            let key = (field(&t, "tableSize").parse().expect("table size"), field(&t, "format"), field(&t, "stackBb").parse().expect("stack"));
+            (key, t)
+        })
+        .collect()
 }
 
 /// Sizes by depth.
@@ -122,12 +143,13 @@ fn num(v: f64) -> String {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut out_path = String::from("engine/personal-strategy/data/preflop-ladder-v2.json");
-    let mut sizes: Vec<usize> = vec![2, 3, 6, 8];
+    let mut sizes: Vec<usize> = (2..=9).collect();
     let mut formats = vec!["cash".to_string(), "cash_norake".to_string(), "tourney_bba".to_string()];
     let mut depths: Vec<f64> = vec![10.0, 12.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 80.0, 100.0];
     // Deep stacks (150 and 200 bb) only for the smaller tables, where they matter and cost little.
-    let mut deep_sizes: Vec<usize> = vec![2, 3, 6];
-    let mut iters = 300u32;
+    let mut deep_sizes: Vec<usize> = vec![2, 3, 4, 5, 6];
+    let mut add = false;
+    let mut iters = 800u32;
     let mut threads = 4usize;
     // Each finished tree is written here at once, and trees already there are not solved again,
     // so an interrupted run loses at most the trees that were in progress.
@@ -142,6 +164,7 @@ fn main() {
             "--deep-sizes" => { i += 1; deep_sizes = args[i].split(',').filter(|v| !v.is_empty()).map(|v| v.parse().unwrap()).collect(); }
             "--iters" => { i += 1; iters = args[i].parse().unwrap(); }
             "--cache-dir" => { i += 1; cache_dir = args[i].clone(); }
+            "--add" => { add = true; }
             "--threads" => { i += 1; threads = args[i].parse().unwrap(); }
             other => { eprintln!("unknown flag {other}"); std::process::exit(1); }
         }
@@ -165,6 +188,8 @@ fn main() {
             }
         }
     }
+    let kept = if add { trees_in(&std::fs::read_to_string(&out_path).expect("read the file to add to")) } else { Vec::new() };
+    jobs.retain(|j| !kept.iter().any(|((n, f, s), _)| *n == j.n && f == j.format && *s == j.stack));
     // Biggest trees first so the threads finish together.
     let mut order: Vec<usize> = (0..jobs.len()).collect();
     order.sort_by_key(|&k| std::cmp::Reverse((jobs[k].n, jobs[k].stack as u64)));
@@ -222,24 +247,30 @@ fn main() {
             });
         }
     });
-    let mut results = results.into_inner().unwrap();
-    results.sort_by_key(|(k, _)| *k);
+    let results = results.into_inner().unwrap();
+    // By table size, then in the order of the formats and depths.
+    let mut trees = kept;
+    trees.extend(results.iter().map(|(k, o)| ((jobs[*k].n, jobs[*k].format.to_string(), jobs[*k].stack), o.text.clone())));
+    let format_rank = |f: &str| ["cash", "cash_norake", "tourney_bba"].iter().position(|x| *x == f);
+    trees.sort_by(|((n1, f1, s1), _), ((n2, f2, s2), _)| {
+        n1.cmp(n2).then(format_rank(f1).cmp(&format_rank(f2))).then(s1.total_cmp(s2))
+    });
 
     let mut json = String::new();
     json.push_str("{\"schema\":\"riverline-preflop-ladder/v2\",\"solver\":\"riverline-solver preflop v2 (vector DCFR, up to three players to a flop)\",");
     json.push_str("\"classOrder\":[");
     json.push_str(&HAND_CLASS_LABELS.iter().map(|l| format!("\"{l}\"")).collect::<Vec<_>>().join(","));
     json.push_str("],\"configs\":[");
-    for (idx, (_, o)) in results.iter().enumerate() {
+    for (idx, (_, text)) in trees.iter().enumerate() {
         if idx > 0 { json.push(','); }
-        json.push_str(&o.text);
+        json.push_str(text);
     }
     json.push_str("]}");
     std::fs::write(&out_path, &json).expect("write output");
     let worst = results.iter().map(|(_, o)| o.exploitability).fold(0.0, f64::max);
     let total: f64 = results.iter().map(|(_, o)| o.seconds).sum();
     eprintln!(
-        "wrote {} ({:.2} MB): {} configs, worst exploitability {:.5} bb/hand, {:.0} s wall, {:.0} s solving",
-        out_path, json.len() as f64 / 1e6, results.len(), worst, t_all.elapsed().as_secs_f64(), total
+        "wrote {} ({:.2} MB): {} trees, {} of them new, worst new exploitability {:.5} bb/hand, {:.0} s wall, {:.0} s solving",
+        out_path, json.len() as f64 / 1e6, trees.len(), results.len(), worst, t_all.elapsed().as_secs_f64(), total
     );
 }

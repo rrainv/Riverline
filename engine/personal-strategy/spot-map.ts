@@ -42,7 +42,7 @@ export function projectStrategySpotMap(
 
   const rows = SPOT_ROWS.map((rowId) => {
     const decisionFamily = decisionFamilyForSpotRow(rowId);
-    const openerPosition = defaultOpenerForSpotRow(rowId);
+    const openerPosition = defaultOpenerForSpotRow(rowId, tableSize);
 
     const cells: StrategySpotSummary[] = positions.map((position) => {
       const ctx = createStrategyContext({

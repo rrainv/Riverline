@@ -17,7 +17,7 @@ try {
     stdin: {
       contents: `
         export { queryMultidimensionalPreflop } from './engine/personal-strategy/preflop-interpolator.ts';
-        export { hasPreflopLadder } from './engine/personal-strategy/preflop-ladder.ts';
+        export { positionsForTableSize, STRATEGY_TABLE_SIZES } from './engine/personal-strategy/context.ts';
         export { summarizeBlunders, summarizeByGroup } from './engine/quality/blunder.ts';
         export { buildPreflopObviousSuite, evaluateObviousSuite } from './engine/quality/obvious-decisions.ts';
         export { classCombos } from './engine/multiway/opponents.ts';
@@ -35,19 +35,14 @@ try {
   });
   const m = await import(pathToFileURL(bundle).href);
 
-  const SEATS = {
-    6: ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
-    8: ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
-  };
   const DEPTHS = [30, 40, 50, 60, 100];
   const query = (tableSize, stackBb, spotClass, position, raisers, disableLadder) => ({
     tableSize, stackDepthBb: stackBb, spotClass, position, openerPosition: raisers[0] ?? null, raisers, disableLadder,
   });
 
   const cases = [];
-  for (const tableSize of [6, 8]) {
-    if (!m.hasPreflopLadder(tableSize, 'cash_norake')) continue;
-    const seats = SEATS[tableSize];
+  for (const tableSize of m.STRATEGY_TABLE_SIZES) {
+    const seats = m.positionsForTableSize(tableSize);
     for (const stackBb of DEPTHS) {
       const spots = [];
       for (const p of seats.slice(0, -1)) spots.push(['preflop_rfi', p, [], 'rfi']);
