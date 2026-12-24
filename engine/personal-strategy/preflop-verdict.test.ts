@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { queryMultidimensionalPreflop } from './preflop-interpolator';
 import { BASELINE_CLOSE_MIN_PCT } from '../baseline-band';
 import { buildPreflopVerdict, handClassOfCards, type PreflopVerdictAction } from './preflop-verdict';
+import { judgePreflop } from '../narrative/judge';
+import { preflopRangeByClass } from './preflop-ranges';
 
 const f = (positionLabel: string): PreflopVerdictAction => ({ positionLabel, type: 'fold' });
 const raise = (positionLabel: string, bb: number): PreflopVerdictAction => ({
@@ -77,6 +79,22 @@ describe('buildPreflopVerdict', () => {
     if (v.status !== 'ready') return;
     expect(v.spotClass).toBe('preflop_facing_limp');
     expect(v.limpersCount).toBe(2);
+  });
+
+  it('has no baseline for the big blind option, where a fold would throw away a free check', () => {
+    for (const [seatCount, stackBb, before] of [
+      [2, 100, [call('SB')]],
+      [2, 12, [call('SB')]],
+      [6, 100, [f('UTG'), call('HJ'), f('CO'), call('BTN'), call('SB')]],
+    ] as const) {
+      const actions: PreflopVerdictAction[] = [...before, { positionLabel: 'BB', type: 'check' }];
+      for (const heroCards of [['Qs', '3d'], ['As', 'Ad']] as const) {
+        const v = buildPreflopVerdict({ actions, decisionIndex: actions.length - 1, seatCount, stackBb, heroCards });
+        expect(v).toEqual({ status: 'unsupported', reason: 'big_blind_option' });
+        expect(judgePreflop({ actions, decisionIndex: actions.length - 1, seatCount, stackBb, heroCards })).toBeNull();
+      }
+      expect(preflopRangeByClass({ actions, seatCount, stackBb, positionLabel: 'BB' })).toBeNull();
+    }
   });
 
   it('counts the callers of an open, and says so when there are more than a solved spot holds', () => {

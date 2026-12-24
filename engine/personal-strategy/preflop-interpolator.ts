@@ -243,7 +243,10 @@ export function queryMultidimensionalPreflop(
   }
   // The formulas only know the opener's side of a 3-bet: nobody else gets an answer from them.
   const opener = query.raisers?.[0];
-  if (query.spotClass === 'preflop_facing_3bet' && opener !== undefined && opener !== query.position) {
+  const coldThreeBet = query.spotClass === 'preflop_facing_3bet' && opener !== undefined && opener !== query.position;
+  // Nothing here models the big blind option: every other table counts not playing as a fold, and here
+  // not playing is a free check.
+  if (coldThreeBet || query.spotClass === 'preflop_bb_option') {
     return deepFreeze({
       available: false,
       tier: 'estimated',
@@ -334,10 +337,7 @@ export function queryMultidimensionalPreflop(
   const openSize = query.openSizeBb ?? 2.5;
   const mdfAnchor = 1.5 / (1.5 + 2.5);
   const mdfTarget = 1.5 / (1.5 + Math.max(1.5, openSize));
-  const sizingShift =
-    query.spotClass === 'preflop_facing_open' || query.spotClass === 'preflop_bb_option'
-      ? mdfTarget - mdfAnchor
-      : 0;
+  const sizingShift = query.spotClass === 'preflop_facing_open' ? mdfTarget - mdfAnchor : 0;
 
   // Future-ready pool-style adjustment hook (Tweak #2)
   const poolFoldShift =

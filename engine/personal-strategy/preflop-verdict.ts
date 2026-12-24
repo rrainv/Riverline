@@ -38,6 +38,7 @@ export type PreflopVerdictUnsupportedReason =
   | 'cold_four_bet'
   | 'five_bet_or_more'
   | 'facing_all_in'
+  | 'big_blind_option'
   | 'bad_input';
 
 export interface PreflopVerdictReady {
@@ -216,6 +217,7 @@ export function buildPreflopVerdict(input: PreflopVerdictInput): PreflopVerdict 
   const sized = classifyPreflopSpot(actions, input.decisionIndex) as PreflopSpotClassification;
   const result = queryPreflopSpot(sized, input.seatCount, input.stackBb, input.poolStyle, input.format);
   if (!result.available && spot.spotClass === 'preflop_facing_3bet') return { status: 'unsupported', reason: 'cold_three_bet' };
+  if (!result.available && spot.spotClass === 'preflop_bb_option') return { status: 'unsupported', reason: 'big_blind_option' };
   const mix = result.frequencies[handClass];
   if (!result.available || !mix) return { status: 'unsupported', reason: 'bad_input' };
   // A spot solved with a sized raise must not answer an all-in: it would advise raising a jam.

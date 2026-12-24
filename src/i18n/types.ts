@@ -735,7 +735,6 @@ export interface MessageCatalogue {
   'review.baseline.spot.facing_3bet': string;
   'review.baseline.spot.facing_4bet': string;
   'review.baseline.spot.facing_limp': string;
-  'review.baseline.spot.bb_option': string;
   'review.baseline.action.raise': string;
   'review.baseline.action.call': string;
   'review.baseline.action.fold': string;
@@ -783,6 +782,7 @@ export interface MessageCatalogue {
   'review.baseline.derivation.push_fold': string;
   'review.baseline.unsupported.cold_three_bet': string;
   'review.baseline.unsupported.cold_four_bet': string;
+  'review.baseline.unsupported.big_blind_option': string;
   'review.baseline.unsupported.facing_all_in': string;
   'review.baseline.unsupported.five_bet_or_more': string;
   'review.baseline.unsupported.bad_input': string;
