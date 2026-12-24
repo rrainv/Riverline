@@ -1,15 +1,14 @@
 import { useState } from 'preact/hooks';
 import { minorToMajorNumber } from '../../../engine-api';
-import { t, tNodes } from '../../../i18n';
+import { formatNumber, loc, t, tNodes } from '../../../i18n';
 import type { NightsStore } from '../../../domain/nights';
 import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
-import { FactTile } from '../../kit/fact-tile/FactTile';
 import { TextField } from '../../kit/input/TextField';
 import { PhoneSheet } from '../../kit/overlay/Overlay';
 import { Panel, PanelSection } from '../../kit/panel/Panel';
 import { cx } from '../../kit/state';
-import { majorDecimals, NightAmount } from './nightsFormatters';
+import { NightAmount } from './nightsFormatters';
 import { NightsEmptyState } from './NightsEmptyState';
 import { NightsPlayerSheetContent } from './NightsPlayerSheetContent';
 import styles from './NightsRoom.module.css';
@@ -42,13 +41,6 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
     .filter((p) => p.status !== 'cashed_out')
     .map((p) => p.displayName);
 
-  const totalInMajor = minorToMajorNumber(acc.totalInMinor, currency.minorUnit);
-  const totalOutMajor = minorToMajorNumber(acc.totalOutMinor, currency.minorUnit);
-  const onTableMinor = Math.abs(acc.totalInMinor - acc.totalOutMinor);
-  const onTableMajor = minorToMajorNumber(onTableMinor, currency.minorUnit);
-  const totalInDecimals = majorDecimals(acc.totalInMinor, currency.minorUnit);
-  const totalOutDecimals = majorDecimals(acc.totalOutMinor, currency.minorUnit);
-  const onTableDecimals = majorDecimals(onTableMinor, currency.minorUnit);
   const maxMinor = 1_000_000 * (currency.minorUnit === 2 ? 100 : 1);
   const cleanAddName = newPlayerName.trim();
   const duplicateAddName = Boolean(
@@ -123,7 +115,6 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
       <div className={styles.column}>
         <Panel
           label={t('nights.rail.ledger')}
-          title={night.session.title}
           tier={{ tier: 'exact', detail: t('nights.summary.tierDetail') }}
         >
           <PanelSection>
@@ -145,33 +136,23 @@ export function NightsLedgerView({ store }: NightsLedgerViewProps) {
                 </span>
                 <p className={styles.gateText}>{gateText}</p>
               </div>
-            </div>
-          </PanelSection>
-
-          <PanelSection>
-            <div className={styles.factGrid}>
-              <FactTile
-                label={t('nights.gate.totalIn')}
-                value={totalInMajor}
-                decimals={totalInDecimals}
-                unit={currency.label}
-                unitPosition={currency.unitPreset === 'ils' ? 'prefix' : 'suffix'}
-              />
-              <FactTile
-                label={t('nights.gate.totalOut')}
-                value={totalOutMajor}
-                decimals={totalOutDecimals}
-                unit={currency.label}
-                unitPosition={currency.unitPreset === 'ils' ? 'prefix' : 'suffix'}
-              />
-              <FactTile
-                label={gateLabel}
-                value={onTableMajor}
-                decimals={onTableDecimals}
-                unit={currency.label}
-                unitPosition={currency.unitPreset === 'ils' ? 'prefix' : 'suffix'}
-                tier="exact"
-              />
+              <p className={styles.gateTotals}>
+                <span>
+                  {t('nights.gate.totalIn')}{' '}
+                  <NightAmount engine={store.engine} amountMinor={acc.totalInMinor} currency={currency} />
+                </span>
+                <span>
+                  {t('nights.gate.totalOut')}{' '}
+                  <NightAmount engine={store.engine} amountMinor={acc.totalOutMinor} currency={currency} />
+                </span>
+                <span>
+                  {loc(
+                    `Hands logged: ${formatNumber(night.linkedHands.length)}`,
+                    `Записано раздач: ${formatNumber(night.linkedHands.length)}`,
+                    `ידיים מתועדות: ${formatNumber(night.linkedHands.length)}`,
+                  )}
+                </span>
+              </p>
             </div>
           </PanelSection>
 
