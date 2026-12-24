@@ -1875,6 +1875,8 @@ export interface MessageCatalogue {
   'recorder.rules.resetStacks': string;
   'training.duel.report.varianceNote': string;
   'training.duel.report.biggestSpotBtn': string;
+  'training.duel.report.won': string;
+  'training.duel.report.bestStreak': string;
   'training.duel.report.handStripHeading': string;
   'training.duel.report.keyMomentsHeading': string;
   'training.duel.report.momentLine': string;
