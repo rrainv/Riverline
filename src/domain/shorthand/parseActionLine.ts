@@ -1,5 +1,6 @@
 import type { MessageKey } from '../../i18n/types';
-import { plainWordsToShorthand } from './plainWords';
+import { cardsWithoutSuits, HOLDING } from './cardWords';
+import { LEADS, plainWordsToShorthand } from './plainWords';
 
 /**
  * Single action-line shorthand parser & validator shared by Hand Recorder (`TokenInput`)
@@ -11,6 +12,7 @@ export type ActionShorthandErrorCode =
   | 'invalid_amount'
   | 'invalid_card'
   | 'duplicate_card'
+  | 'missing_suits'
   | 'invalid_token';
 
 export type ParsedShorthandToken =
@@ -25,8 +27,16 @@ export type ParsedShorthandToken =
       readonly kind: 'bet' | 'raise';
       readonly amountMilliBb: number;
       readonly approximate: boolean;
+      /** Said in big blinds in a line that also names the stakes. */
+      readonly inBigBlinds?: true;
       readonly canonical: string;
     }
+  | { readonly ok: true; readonly kind: 'both'; readonly action: 'fold' | 'check' | 'call'; readonly canonical: string }
+  /** Several named seats doing the same thing, in any order: "sb&bb=c". */
+  | { readonly ok: true; readonly kind: 'together'; readonly positions: readonly string[]; readonly action: 'f' | 'x' | 'c'; readonly canonical: string }
+  /** The end of a line still being typed: "I have", "sb and". */
+  | { readonly ok: true; readonly kind: 'lead'; readonly canonical: string }
+  | { readonly ok: true; readonly kind: 'stakes'; readonly smallBlind: number; readonly bigBlind: number; readonly canonical: string }
   | { readonly ok: true; readonly kind: 'bet_share'; readonly share: number; readonly canonical: string }
   | { readonly ok: true; readonly kind: 'raise_times'; readonly times: number; readonly canonical: string }
   | { readonly ok: true; readonly kind: 'street_sep'; readonly canonical: '/' }
@@ -108,6 +118,25 @@ export function parseActionShorthandToken(rawToken: string): ParsedShorthandToke
   if (heroSeat) {
     return { ok: true, kind: 'hero_seat', position: heroSeat, canonical: `hero=${heroSeat}` };
   }
+  const both = /^both=([fxc])$/.exec(lower)?.[1] as 'f' | 'x' | 'c' | undefined;
+  if (both) {
+    return { ok: true, kind: 'both', action: ({ f: 'fold', x: 'check', c: 'call' } as const)[both], canonical: lower };
+  }
+  const together = /^([^=]+&[^=]+)=([fxc])$/.exec(lower);
+  const positions = together?.[1]!.split('&').map((seat) => (seat === 'hero' ? seat : POSITION_CANONICAL[seat]));
+  if (together && positions?.every((seat) => seat !== undefined)) {
+    return { ok: true, kind: 'together', positions, action: together[2] as 'f' | 'x' | 'c', canonical: lower };
+  }
+  const stakes = /^stakes=(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(lower);
+  if (stakes && Number(stakes[2]) > 0) {
+    return { ok: true, kind: 'stakes', smallBlind: Number(stakes[1]), bigBlind: Number(stakes[2]), canonical: lower };
+  }
+  if (lower === 'and' || HOLDING.has(lower) || LEADS.has(lower)) {
+    return { ok: true, kind: 'lead', canonical: lower };
+  }
+  if (cardsWithoutSuits(normalized)) {
+    return { ok: false, errorCode: 'missing_suits', detail: rawToken };
+  }
   if (lower === 'f*') {
     return { ok: true, kind: 'fold_rest', canonical: 'f*' };
   }
@@ -136,9 +165,9 @@ export function parseActionShorthandToken(rawToken: string): ParsedShorthandToke
   }
 
   // Bet or raise with optional ~ approximate marker: b12, r2.5, r~8, ~r8, b12~, etc.
-  const aggroMatch = /^(~?)([br])(~?)([+-]?\d*(?:\.\d+)?)(~?)$/i.exec(normalized);
+  const aggroMatch = /^(~?)([br])(~?)([+-]?\d*(?:\.\d+)?)(~?)(bb)?$/i.exec(normalized);
   if (aggroMatch && aggroMatch[4]) {
-    const [, leadTilde, verbRaw, midTilde, numText, tailTilde] = aggroMatch;
+    const [, leadTilde, verbRaw, midTilde, numText, tailTilde, unit] = aggroMatch;
     const approximate = Boolean(leadTilde || midTilde || tailTilde);
     const num = Number(numText);
     if (!Number.isFinite(num) || num <= 0) {
@@ -149,12 +178,13 @@ export function parseActionShorthandToken(rawToken: string): ParsedShorthandToke
       return { ok: false, errorCode: 'invalid_amount', detail: rawToken };
     }
     const verb = verbRaw!.toLowerCase() as 'b' | 'r';
-    const canonical = `${verb}${approximate ? '~' : ''}${formatShorthandAmount(amountMilliBb)}`;
+    const canonical = `${verb}${approximate ? '~' : ''}${formatShorthandAmount(amountMilliBb)}${unit ? 'bb' : ''}`;
     return {
       ok: true,
       kind: verb === 'b' ? 'bet' : 'raise',
       amountMilliBb,
       approximate,
+      ...(unit ? { inBigBlinds: true as const } : {}),
       canonical,
     };
   }
@@ -210,6 +240,9 @@ export function validateActionShorthandToken(rawToken: string): {
   if (res.errorCode === 'invalid_amount') {
     return { valid: false, reasonKey: 'recorder.shorthand.errAmount', detail: res.detail };
   }
+  if (res.errorCode === 'missing_suits') {
+    return { valid: false, reasonKey: 'recorder.shorthand.errSuitsMissing', detail: res.detail };
+  }
   if (res.errorCode === 'invalid_card' || res.errorCode === 'duplicate_card') {
     return { valid: false, reasonKey: 'recorder.shorthand.errCard', detail: res.detail };
   }
@@ -217,5 +250,38 @@ export function validateActionShorthandToken(rawToken: string): {
 }
 
 export function tokenizeActionShorthandLine(rawLine: string): readonly string[] {
-  return plainWordsToShorthand(rawLine.replace(/(^|\s)w\/\s?/gi, '$1with ').replace(/(?<![\w/])[1-3]\/[2-4](?![\w/])|\//g, (m) => (m === '/' ? ' / ' : m)).split(/\s+/));
+  // A slash ends a street, except inside a share of the pot ("2/3") or the stakes ("5/10", "$1/$2").
+  return plainWordsToShorthand(rawLine.replace(/(^|\s)w\/\s?/gi, '$1with ').replace(/(?<![\w/.=])[$€£₪]?\d+(?:\.\d+)?\/[$€£₪]?\d+(?:\.\d+)?(?![\w/])|(?<=stakes=)\S+|\//g, (m) => (m === '/' ? ' / ' : m)).split(/\s+/));
+}
+
+export type SizesInBigBlinds =
+  | { readonly ok: true; readonly tokens: readonly string[] }
+  | { readonly ok: false; readonly reason: 'under_big_blind' | 'small_blind'; readonly token: string; readonly stakes: string };
+
+/**
+ * With the stakes said, sizes are chips: "5/10, raises to 30" is 3 bb. Sizes marked bb stay as said. A size that is
+ * not a whole tenth of a big blind is rounded to one and marked approximate, as a share of the pot is.
+ */
+export function sizesInBigBlinds(tokens: readonly string[]): SizesInBigBlinds {
+  const parsed = tokens.map((token) => parseActionShorthandToken(token));
+  const stakes = parsed.find((p) => p.ok && p.kind === 'stakes');
+  if (!stakes?.ok || stakes.kind !== 'stakes') return { ok: true, tokens };
+  const { smallBlind, bigBlind } = stakes;
+  const said = `${smallBlind}/${bigBlind}`;
+  // The recorder plays every hand with a small blind of half the big one; 2/5 is a table it already offers.
+  if (smallBlind * 2 !== bigBlind && said !== '2/5') return { ok: false, reason: 'small_blind', token: said, stakes: said };
+  const out: string[] = [];
+  for (const [i, p] of parsed.entries()) {
+    if (p.ok && p.kind === 'stakes') continue;
+    if (!p.ok || (p.kind !== 'bet' && p.kind !== 'raise')) {
+      out.push(tokens[i]!);
+      continue;
+    }
+    const inBb = p.inBigBlinds ? p.amountMilliBb / 1000 : p.amountMilliBb / 1000 / bigBlind;
+    if (inBb < 1) return { ok: false, reason: 'under_big_blind', token: tokens[i]!, stakes: said };
+    const tenths = p.inBigBlinds ? inBb * 10 : Math.round(inBb * 10);
+    const approximate = p.approximate || Math.abs(inBb * 10 - tenths) > 1e-6;
+    out.push(`${p.kind === 'bet' ? 'b' : 'r'}${approximate ? '~' : ''}${tenths / 10}`);
+  }
+  return { ok: true, tokens: out };
 }

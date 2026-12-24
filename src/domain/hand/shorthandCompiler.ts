@@ -5,9 +5,11 @@ import {
 } from '../../engine-api';
 import { formatNumber, type t as translateFn } from '../../i18n';
 import {
-  parseActionShorthandToken,
-  validateActionShorthandToken,
+  cardsWithoutSuits,
   needsSize,
+  parseActionShorthandToken,
+  sizesInBigBlinds,
+  type CardsWithoutSuits,
 } from '../shorthand';
 import type {
   EquityStreet,
@@ -36,7 +38,10 @@ export type ShorthandCompileErrorKind =
   | 'board_count'
   | 'position_folded'
   | 'out_of_turn'
-  | 'hand_closed';
+  | 'hand_closed'
+  | 'who_are_both'
+  | 'under_big_blind'
+  | 'small_blind';
 
 export interface ShorthandCompileError {
   readonly ok: false;
@@ -47,6 +52,86 @@ export interface ShorthandCompileError {
   readonly maxBb?: number;
   readonly actorPosition?: string;
   readonly expectedCards?: number;
+  /** For a line that could not be read: the words nobody could place, names without a seat, cards without suits, and the rest. */
+  readonly unread?: readonly string[];
+  readonly names?: readonly string[];
+  readonly missingSuits?: readonly CardsWithoutSuits[];
+  readonly readSoFar?: string;
+  readonly stakes?: string;
+}
+
+/** A name in front of an action: "Mike raises". Capitals are the only sign of it, so other words are not guessed at. */
+function isNameAt(tokens: readonly string[], i: number): boolean {
+  if (!/^\p{Lu}[\p{L}'’]+$/u.test(tokens[i]!) || needsSize(tokens[i]!)) return false;
+  const next = parseActionShorthandToken(tokens[i + 1] ?? '');
+  return needsSize(tokens[i + 1] ?? '') || (next.ok && ['fold', 'check', 'call', 'all_in', 'bet', 'raise', 'raise_times', 'bet_share'].includes(next.kind));
+}
+
+/** What in a line cannot be read, all of it at once, with the part that can. Null when every word is known. */
+export function findUnread(tokens: readonly string[]): ShorthandCompileError | null {
+  const unread: string[] = [];
+  const names: string[] = [];
+  const missingSuits: CardsWithoutSuits[] = [];
+  const taken = new Set<string>(
+    tokens.flatMap((token) => {
+      const parsed = parseActionShorthandToken(token);
+      return parsed.ok && parsed.kind === 'board_cards' ? parsed.cards : [];
+    }),
+  );
+  const read: string[] = [];
+  let failedToken: string | undefined;
+  for (const [i, token] of tokens.entries()) {
+    const parsed = parseActionShorthandToken(token);
+    // Such a word only waits for the next one. "btn and bb raise" never says who does what, so it is not read.
+    const cutShort = parsed.ok && parsed.kind === 'lead' && (token === 'and' || i < tokens.length - 1);
+    if (parsed.ok && parsed.kind === 'lead' && !cutShort) continue;
+    if (parsed.ok && !cutShort) {
+      read.push(
+        parsed.kind === 'hero_seat'
+          ? `(${parsed.position})`
+          : parsed.kind === 'stakes'
+            ? `${parsed.smallBlind}/${parsed.bigBlind}`
+            : token.replace('&', ' & ').replace('=', ' '),
+      );
+      continue;
+    }
+    failedToken ??= token;
+    if (read.at(-1) !== '…') read.push('…');
+    const cards = cardsWithoutSuits(token, taken);
+    if (cards) missingSuits.push(cards);
+    else (isNameAt(tokens, i) ? names : unread).push(token);
+  }
+  if (failedToken === undefined) return null;
+  return {
+    ok: false,
+    failedToken,
+    message: failedToken,
+    errorKind: 'syntax',
+    unread,
+    names,
+    missingSuits,
+    ...(read.some((part) => part !== '…') ? { readSoFar: read.join(' ') } : {}),
+  };
+}
+
+function formatUnread(error: ShorthandCompileError, translate: typeof translateFn): string {
+  const unread = error.unread ?? [];
+  const money = unread.filter((word) => /^[$€£₪]\d|\d[$€£₪]$/.test(word));
+  const verbs = unread.filter((word) => needsSize(word));
+  const cards = unread.filter((word) => /^(?:(?:10|[2-9tjqka])[shdcx])+$/i.test(word));
+  const stacks = unread.filter((word) => /^\d.*bb\?$/.test(word));
+  const words = unread.filter((word) => !cards.includes(word) && !stacks.includes(word) && !(error.names ?? []).includes(word) && !money.includes(word) && !verbs.includes(word));
+  const list = [...new Set(words)].map((word) => `"${word}"`).join(', ');
+  return [
+    ...[...new Set(error.names ?? [])].map((name) => translate('recorder.shorthand.errWhichSeat', { name })),
+    ...(words.length > 0 ? [translate('recorder.shorthand.errUnread', { words: list })] : []),
+    ...stacks.map((token) => translate('recorder.shorthand.errStack', { token: token.replace('?', '') })),
+    ...cards.map((token) => `"${token}": ${translate('recorder.shorthand.errCard')}`),
+    ...[...new Set(verbs)].map((token) => translate('recorder.shorthand.errNeedsSize', { token })),
+    ...(money.length > 0 ? [translate('recorder.shorthand.errMoney', { token: money[0]! })] : []),
+    ...(error.missingSuits ?? []).map(({ said, example }) => translate('recorder.shorthand.errNeedsSuits', { token: said, example })),
+    ...(error.readSoFar ? [translate('recorder.shorthand.readSoFar', { read: error.readSoFar })] : []),
+  ].join(' ');
 }
 
 function roundTenthBb(milliBb: number): number {
@@ -62,14 +147,18 @@ export function formatCompiledShorthandError(
     case 'empty':
       return translate('recorder.shorthand.errEmpty');
     case 'syntax':
-      if (/^\p{L}[\p{L}'’-]*$/u.test(token) && !needsSize(token) && !/^(?:10|[2-9tjqka]){2}[so]?$/i.test(token)) {
-        return translate('recorder.shorthand.errUnknownWord', { token });
-      }
-      if (needsSize(token)) return translate('recorder.shorthand.errNeedsSize', { token });
-      if (/^(?:10|[2-9tjqka]){2}[so]?$/i.test(token)) return translate('recorder.shorthand.errNeedsSuits', { token });
-      return error.failedToken || translate('recorder.shorthand.errToken');
+      return formatUnread(error, translate);
     case 'card_in_hand':
       return translate('recorder.shorthand.errCardInHand', { token });
+    case 'who_are_both':
+      return translate('recorder.shorthand.errWhoAreBoth');
+    case 'under_big_blind':
+      return translate('recorder.shorthand.errUnderBigBlind', {
+        stakes: error.stakes ?? '',
+        size: token.replace(/^[br]~?/i, ''),
+      });
+    case 'small_blind':
+      return translate('recorder.shorthand.errSmallBlind', { stakes: error.stakes ?? '' });
     case 'bounds':
       return translate('recorder.shorthand.errBounds', {
         token,
@@ -199,9 +288,9 @@ export function seatLabelAt(position: string, seatCount: number): string {
 export function compileShorthandTokensToState(
   engine: EngineClient,
   baseState: PokerState,
-  tokens: readonly string[],
+  saidTokens: readonly string[],
 ): ShorthandCompileResult | ShorthandCompileError {
-  if (tokens.length === 0) {
+  if (saidTokens.length === 0) {
     return {
       ok: false,
       failedToken: '',
@@ -210,12 +299,13 @@ export function compileShorthandTokensToState(
     };
   }
 
-  for (const tok of tokens) {
-    const validRes = validateActionShorthandToken(tok);
-    if (!validRes.valid) {
-      return { ok: false, failedToken: tok, message: tok, errorKind: 'syntax' };
-    }
+  const unread = findUnread(saidTokens);
+  if (unread) return unread;
+  const sized = sizesInBigBlinds(saidTokens);
+  if (!sized.ok) {
+    return { ok: false, failedToken: sized.token, message: sized.token, errorKind: sized.reason, stakes: sized.stakes };
   }
+  const tokens = [...sized.tokens];
 
   let cur = baseState;
   const parsedSteps: RecordedStep[] = [];
@@ -366,6 +456,29 @@ export function compileShorthandTokensToState(
     return null;
   };
 
+  /** Who acts before the betting closes or `before` has a turn, if nobody raises. */
+  const stillToAct = (before: string | undefined): readonly string[] => {
+    const order: string[] = [];
+    let ahead = cur;
+    while (ahead.phase === 'betting' && ahead.street === cur.street && ahead.actingPlayerId && !order.includes(ahead.actingPlayerId)) {
+      const legal = engine.sync.legalActions(ahead);
+      if (!legal.ok) break;
+      const next = engine.sync.applyAction(ahead, {
+        schemaVersion: 'poker-action/v1',
+        playerId: ahead.actingPlayerId,
+        type: legal.data.check.available ? 'check' : legal.data.call.available ? 'call' : 'fold',
+        amountToMilliBb: null,
+      });
+      if (!next.ok) break;
+      order.push(ahead.actingPlayerId);
+      ahead = next.data;
+    }
+    const until = before === undefined ? -1 : order.indexOf(before);
+    return until < 0 ? order : order.slice(0, until);
+  };
+  const playerAt = (position: string) =>
+    cur.players.find((p) => (position === 'hero' ? p.playerId === 'hero' : p.position === seatLabelAt(position, cur.players.length)));
+
   for (const [index, tok] of tokens.entries()) {
     const parsed = parseActionShorthandToken(tok);
     if (!parsed.ok) {
@@ -379,6 +492,18 @@ export function compileShorthandTokensToState(
     if (parsed.kind === 'board_cards' && cur.street !== 'preflop' && stagedCards.length === 0) {
       const err = closeUnbetStreet(tok);
       if (err) return err;
+    }
+
+    // Stakes are taken out before the line is played, and "I have" with nothing after it says nothing.
+    if (parsed.kind === 'stakes' || parsed.kind === 'lead') continue;
+
+    if (parsed.kind === 'together') {
+      // People name players in any order; they act in the order of the table.
+      const order = stillToAct(undefined);
+      const turn = (position: string) => order.indexOf(playerAt(position)?.playerId ?? '');
+      const inTurn = [...parsed.positions].sort((a, b) => turn(a) - turn(b));
+      tokens.splice(index + 1, 0, ...inTurn.flatMap((position) => [position, parsed.action]));
+      continue;
     }
 
     if (parsed.kind === 'hero_seat') {
@@ -414,9 +539,7 @@ export function compileShorthandTokensToState(
     }
 
     if (parsed.kind === 'position') {
-      const target = cur.players.find((p) =>
-        parsed.position === 'hero' ? p.playerId === 'hero' : p.position === seatLabelAt(parsed.position, cur.players.length),
-      );
+      const target = playerAt(parsed.position);
       if (!target) {
         return { ok: false, failedToken: tok, message: tok, errorKind: 'out_of_turn', actorPosition: parsed.position };
       }
@@ -496,6 +619,18 @@ export function compileShorthandTokensToState(
           { kind: 'action', playerId: open.data.playerId, type: 'fold', amountToMilliBb: null, approximate: false },
           tok,
         );
+        if (err) return err;
+      }
+      continue;
+    }
+
+    if (parsed.kind === 'both') {
+      const next = parseActionShorthandToken(tokens[index + 1] ?? '');
+      const pair = stillToAct(next.ok && next.kind === 'position' ? playerAt(next.position)?.playerId : undefined);
+      // With three or more left to act, "both" does not say which two.
+      if (pair.length !== 2) return { ok: false, failedToken: tok, message: tok, errorKind: 'who_are_both' };
+      for (const playerId of pair) {
+        const err = applyActionStep({ kind: 'action', playerId, type: parsed.action, amountToMilliBb: null, approximate: false }, tok);
         if (err) return err;
       }
       continue;

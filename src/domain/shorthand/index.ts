@@ -12,6 +12,7 @@ export {
 } from './parseHandInput';
 export {
   parseActionShorthandToken,
+  sizesInBigBlinds,
   tokenizeActionShorthandLine,
   validateActionShorthandToken,
   type ActionShorthandErrorCode,
@@ -19,4 +20,5 @@ export {
   type ParsedShorthandTokenError,
   type ParsedShorthandTokenResult,
 } from './parseActionLine';
+export { cardsWithoutSuits, type CardsWithoutSuits } from './cardWords';
 export { needsSize, plainWordsToShorthand } from './plainWords';
