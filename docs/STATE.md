@@ -11,6 +11,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 **Product.** Desktop app (Tauri, Windows only) and a browser build. Nine rooms: Home, Play, Solver (with Equity), Review (with Record a hand), Nights, Learn, Settings. Three languages (EN, RU, HE with RTL), seven themes. Everything is local; no accounts.
 
 **Recent waves (merged unless said):**
+- **2026-12-24, the owner's nine screen findings:** Review, Home, Solver (both ranges as grids), Nights, Learn (each concept in plain words), Pokerdle, duel and Gauntlet start screens reworked; the lamp is Ламп / לאמפ; tour Show all and Skip fixed. Not yet seen by the owner.
 - **2026-12-24, later:** every desktop solve is kept, listed in Solver, with the exact space used in Settings (`AL-38`); Review's answers street by street while a hand is entered (off until turned on); wrong answers and broken links from a walkthrough fixed; hands told in plain words; plans and drills at 4 and 5 players too (tables carry bug 109); an exact three-player river solver, not in the interface yet.
 - Stable update channel (`AK-17`, `docs/RELEASING.md`): tags publish pre-release audit builds; `npm run release:promote` makes one the stable build installed copies update to. v0.5.0 is the current stable.
 - Feature tours (`AK-19`): the guided tour is a runner for short tours you do yourself (a step waits for the real action). Five tours: Deal a hand, Solve a spot, Record and Review, Equity with ranges, Run a game night. Started from Show me, the top-bar Help button, the palette or Learn's Guides; the welcome tour is 7 steps and ends in a tour chooser. Never-opened rooms and sub-tabs carry a dot on fresh installs (Settings, Teacher, to turn off).
@@ -30,7 +31,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 | Gate | Result |
 |---|---|
 | `npm run typecheck`, `lint`, `knip`, `check:raw`, `check:copy` | exit 0 (2026-12-24) |
-| `npm test` | 152 files, 754 tests passed (2026-12-24) |
+| `npm test` | 153 files, 760 tests passed (2026-12-24) |
 | `npm run golden` | exit 0 (2026-12-24) |
 | `npm run audit:layout` | per merged room, 0 failures (2026-12-24); full run is CI's |
 | `npm run audit:theme` | per merged room, clean (2026-12-24); full run is CI's |
