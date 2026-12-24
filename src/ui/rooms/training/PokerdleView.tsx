@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import {
   buildPokerdleShareGrid,
@@ -11,6 +11,7 @@ import {
   recordPokerdleResult,
   type PokerdleCategory,
   type PokerdleGuessRow,
+  type PokerdleSlotResult,
   type PokerdleStats,
 } from '../../../domain/training/pokerdleStore';
 import { loc } from '../../../i18n';
@@ -19,6 +20,7 @@ import { Button } from '../../kit/button/Button';
 import { Chip } from '../../kit/chip/Chip';
 import { Lamp } from '../../kit/lamp/Lamp';
 import { Panel } from '../../kit/panel/Panel';
+import { PlayingCard } from '../../kit/playing-card/PlayingCard';
 import { cx } from '../../kit/state';
 import { formatCardGlyph } from '../equity/equityFormatters';
 import styles from './PokerdleView.module.css';
@@ -40,6 +42,54 @@ function formatCategoryName(cat: PokerdleCategory): string {
       return loc('Three of a Kind', 'Сет / Трипс', 'שלישייה');
   }
 }
+
+type Mark = 'exact' | 'present' | 'rank' | 'suit' | 'miss';
+
+const MARK_CLASS: Record<Mark, string | undefined> = {
+  exact: styles.markExact,
+  present: styles.markPresent,
+  rank: styles.markRank,
+  suit: styles.markSuit,
+  miss: styles.markMiss,
+};
+
+function markOf(slot: PokerdleSlotResult): Mark {
+  if (slot.status === 'exact' || slot.status === 'present') return slot.status;
+  if (slot.status === 'rank_only') return 'rank';
+  return slot.suitMatch ? 'suit' : 'miss';
+}
+
+function markName(mark: Mark): string {
+  switch (mark) {
+    case 'exact':
+      return loc('Right', 'Верно', 'נכון');
+    case 'present':
+      return loc('Move', 'Не там', 'להזיז');
+    case 'rank':
+      return loc('Rank', 'Ранг', 'דרגה');
+    case 'suit':
+      return loc('Suit', 'Масть', 'צורה');
+    case 'miss':
+      return loc('No', 'Нет', 'לא');
+  }
+}
+
+function markMeaning(mark: Mark): string {
+  switch (mark) {
+    case 'exact':
+      return loc('This card, in this place.', 'Эта карта на этом месте.', 'הקלף הזה, במקום הזה.');
+    case 'present':
+      return loc('In the hand, in another place.', 'Есть в руке, но на другом месте.', 'ביד, אבל במקום אחר.');
+    case 'rank':
+      return loc('This rank, in another suit.', 'Такой ранг, но другой масти.', 'הדרגה הזו, בצורה אחרת.');
+    case 'suit':
+      return loc('Only the suit here is right.', 'Совпала только масть.', 'רק הצורה כאן נכונה.');
+    case 'miss':
+      return loc('Neither is right.', 'Ничего не совпало.', 'שום דבר לא תואם.');
+  }
+}
+
+const MARKS: readonly Mark[] = ['exact', 'present', 'rank', 'suit', 'miss'];
 
 export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) {
   const todayKey = useMemo(() => getTodayDateKey(), []);
@@ -82,6 +132,30 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
       return [...prev, card];
     });
   };
+
+  // A short screen takes the smaller cards, so all six guesses stay in view.
+  const cardSize = typeof window !== 'undefined' && window.innerHeight < 880 ? 'standard' : 'large';
+
+  // Type a rank then a suit (A then S), Enter to check, Backspace to take a card back.
+  // A ref, not state: two quick key presses must not wait for a redraw between them.
+  const typedRank = useRef<string | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, button')) return;
+      const key = e.key.toUpperCase();
+      if (e.key === 'Enter') submitGuess();
+      else if (e.key === 'Backspace') setDraft((prev) => prev.slice(0, -1));
+      else if ((POKERDLE_RANKS as readonly string[]).includes(key)) typedRank.current = key;
+      else if (typedRank.current && (POKERDLE_SUITS as readonly string[]).includes(key.toLowerCase())) {
+        const card = `${typedRank.current}${key.toLowerCase()}`;
+        typedRank.current = null;
+        toggleDraftCard(card);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const submitGuess = () => {
     if (finished || draft.length !== 5) return;
@@ -137,99 +211,93 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
 
   return (
     <div className={`${styles.wrap} ${room.screen}`}>
-      <Panel
-        label={
-          isPractice
-            ? loc('Endless Practice Mode', 'Бесконечная тренировка', 'מצב תרגול חופשי')
-            : loc(`Daily Puzzle · ${todayKey}`, `Ежедневная загадка · ${todayKey}`, `חידה יומית · ${todayKey}`)
-        }
-        title={loc('Pokerdle · 5-Card Deduction', 'Pokerdle · Угадайте 5 карт', 'Pokerdle · ניחוש יד של 5 קלפים')}
-      >
-        <div className={styles.wrap}>
-          <div className={styles.topBar}>
-            <div className={styles.chipRow}>
-              {onBack && (
-                <Button variant="secondary" onClick={onBack}>
-                  {loc('← Back to Play', '← Назад в Игру', 'חזרה למשחק →')}
-                </Button>
-              )}
-              <Chip>
-                {loc(
-                  `Clue: ${formatCategoryName(puzzle.category)} (sorted high → low)`,
-                  `Подсказка: ${formatCategoryName(puzzle.category)} (от старшей к младшей)`,
-                  `רמז: ${formatCategoryName(puzzle.category)} (מהגבוה לנמוך)`,
-                )}
-              </Chip>
-            </div>
-            <div className={styles.chipRow}>
-              <Chip>
-                <PokerNotation>{`Won ${stats.won}/${stats.played}`}</PokerNotation>
-              </Chip>
-              {isPractice ? (
-                <Button variant="secondary" onClick={backToDaily}>
-                  {loc('Today’s Daily', 'Загадка дня', 'החידה היומית')}
-                </Button>
-              ) : (
-                <Button variant="secondary" onClick={startPractice}>
-                  {loc('Practice mode', 'Тренировка', 'תרגול חופשי')}
-                </Button>
-              )}
-            </div>
-          </div>
+      <div className={styles.topBar}>
+        <div className={styles.chipRow}>
+          {onBack && (
+            <Button variant="secondary" onClick={onBack}>
+              {loc('← Back to Play', '← Назад в Игру', 'חזרה למשחק →')}
+            </Button>
+          )}
+          <Chip>
+            <PokerNotation>{loc(`Won ${stats.won} of ${stats.played}`, `Побед ${stats.won} из ${stats.played}`, `ניצחונות: ${stats.won} מתוך ${stats.played}`)}</PokerNotation>
+          </Chip>
+        </div>
+        {isPractice ? (
+          <Button variant="secondary" onClick={backToDaily}>
+            {loc('Today’s Daily', 'Загадка дня', 'החידה היומית')}
+          </Button>
+        ) : (
+          <Button variant="secondary" onClick={startPractice}>
+            {loc('Practice mode', 'Тренировка', 'תרגול חופשי')}
+          </Button>
+        )}
+      </div>
 
-          <div className={styles.play}>
-          <div className={styles.board} dir="ltr" role="grid" aria-label={loc('Your guesses', 'Ваши попытки', 'הניחושים שלך')}>
+      <div className={styles.play}>
+        <div className={styles.felt} dir="ltr">
+          <div className={styles.row} aria-label={loc('The hidden hand', 'Загаданная рука', 'היד הנסתרת')} role="group">
+            {puzzle.secret.map((card, i) => (
+              <span key={i} className={styles.cell}>
+                <PlayingCard card={card} size={cardSize} state={finished ? 'face' : 'back'} />
+              </span>
+            ))}
+          </div>
+          <div className={styles.board} role="grid" aria-label={loc('Your guesses', 'Ваши попытки', 'הניחושים שלך')}>
             {Array.from({ length: MAX_ATTEMPTS }).map((_, rIdx) => {
               const submitted = rows[rIdx];
               const isCurrent = !finished && rIdx === rows.length;
               return (
-                <div key={rIdx} className={styles.row} role="row">
+                <div key={rIdx} className={cx(styles.row, isCurrent && styles.rowCurrent)} role="row">
                   {Array.from({ length: 5 }).map((__, cIdx) => {
-                    if (submitted) {
-                      const slot = submitted.results[cIdx]!;
-                      const statusClass =
-                        slot.status === 'exact'
-                          ? styles.tileExact
-                          : slot.status === 'present'
-                            ? styles.tilePresent
-                            : slot.status === 'rank_only'
-                              ? styles.tileRankOnly
-                              : styles.tileAbsent;
-                      const hint =
-                        slot.status === 'exact'
-                          ? '✓'
-                          : slot.status === 'present'
-                            ? 'MOVE'
-                            : slot.status === 'rank_only'
-                              ? 'RANK'
-                              : slot.suitMatch
-                                ? 'SUIT'
-                                : '';
-                      return (
-                        <div key={cIdx} className={cx(styles.tile, statusClass)} role="gridcell">
-                          <span>{formatCardGlyph(slot.card)}</span>
-                          {hint && <span className={styles.tileHint}>{hint}</span>}
-                        </div>
-                      );
-                    }
-                    const draftCard = isCurrent ? draft[cIdx] : undefined;
+                    const slot = submitted?.results[cIdx];
+                    const card = slot?.card ?? (isCurrent ? draft[cIdx] : undefined);
+                    const mark = slot ? markOf(slot) : null;
                     return (
-                      <div
-                        key={cIdx}
-                        className={cx(styles.tile, draftCard && styles.tileDraft)}
-                        role="gridcell"
-                      >
-                        {draftCard ? formatCardGlyph(draftCard) : ''}
-                      </div>
+                      <span key={cIdx} className={cx(styles.cell, mark && MARK_CLASS[mark])} role="gridcell">
+                        {card ? (
+                          <PlayingCard card={card} size={cardSize} dimmed={mark === 'miss'} />
+                        ) : (
+                          <PlayingCard size={cardSize} state="slot" />
+                        )}
+                        <span className={styles.mark}>{mark ? markName(mark) : ''}</span>
+                      </span>
                     );
                   })}
                 </div>
               );
             })}
           </div>
+        </div>
 
+        <Panel
+          label={
+            isPractice
+              ? loc('Practice puzzle', 'Тренировочная загадка', 'חידת תרגול')
+              : loc(`Daily puzzle · ${todayKey}`, `Загадка дня · ${todayKey}`, `חידה יומית · ${todayKey}`)
+          }
+          title={loc(
+            `Find the hidden ${formatCategoryName(puzzle.category).toLowerCase()}`,
+            `Угадайте руку: ${formatCategoryName(puzzle.category).toLowerCase()}`,
+            `מצאו את היד הנסתרת: ${formatCategoryName(puzzle.category)}`,
+          )}
+        >
           <div className={styles.side}>
-          {finished ? (
+            <p className={styles.subText}>
+              {loc(
+                'Five cards, ordered from high to low. You have six guesses, and each one shows what was right.',
+                'Пять карт от старшей к младшей. У вас шесть попыток, и каждая показывает, что совпало.',
+                'חמישה קלפים מהגבוה לנמוך. יש שישה ניחושים, וכל אחד מראה מה היה נכון.',
+              )}
+            </p>
+            <ul className={styles.legend}>
+              {MARKS.map((mark) => (
+                <li key={mark} className={styles.legendItem}>
+                  <span className={cx(styles.swatch, MARK_CLASS[mark])}>{markName(mark)}</span>
+                  <span>{markMeaning(mark)}</span>
+                </li>
+              ))}
+            </ul>
+            {finished ? (
             <div className={styles.resultBox}>
               <Lamp mood={won ? 'approving' : 'curious'} size={44} />
               <p className={styles.subText}>
@@ -253,9 +321,23 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
                   {loc('Play another puzzle', 'Ещё одна загадка', 'עוד חידה')}
                 </Button>
               </div>
+              <dl className={styles.spread} aria-label={loc('Past wins by number of guesses', 'Победы по числу попыток', 'ניצחונות לפי מספר הניחושים')}>
+                {stats.distribution.map((count, i) => (
+                  <div key={i} className={styles.spreadRow}>
+                    <dt>{i + 1}</dt>
+                    <dd className={styles.spreadTrack}>
+                      <span
+                        className={styles.spreadFill}
+                        style={{ transform: `scaleX(${count / Math.max(1, ...stats.distribution)})` }}
+                      />
+                    </dd>
+                    <dd className={styles.spreadCount}>{count}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
-          ) : (
-            <>
+            ) : (
+              <>
               <div className={styles.actionsRow}>
                 <Button
                   variant="primary"
@@ -311,12 +393,18 @@ export function PokerdleView({ onBack }: { readonly onBack?: () => void } = {}) 
                   );
                 })}
               </div>
-            </>
-          )}
+                <p className={styles.subText}>
+                  {loc(
+                    'Keyboard: a rank then a suit letter (A, then S, H, D or C). Enter checks the guess.',
+                    'С клавиатуры: ранг, затем буква масти (A, затем S, H, D или C). Enter проверяет.',
+                    'מהמקלדת: דרגה ואז אות הצורה (A ואז S, H, D או C). Enter בודק.',
+                  )}
+                </p>
+              </>
+            )}
           </div>
-          </div>
-        </div>
-      </Panel>
+        </Panel>
+      </div>
     </div>
   );
 }
