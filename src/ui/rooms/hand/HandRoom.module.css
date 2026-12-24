@@ -349,7 +349,6 @@
   gap: var(--sp-1);
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius-card);
-  background: var(--tint);
   border: 1px solid var(--line);
   font-family: var(--font-num);
   font-variant-numeric: var(--num);

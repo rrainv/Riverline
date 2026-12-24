@@ -39,8 +39,9 @@ function LiveAnswers({ store }: { store: HandRecorderStore }) {
     return () => live.dispose();
   }, [store]);
   const current = answers?.current.value;
+  const busy = answers?.street.value.status === 'loading' || answers?.equity.value?.isLoading === true;
   return (
-    <div className={styles.answersBody}>
+    <section className={styles.answersBody} aria-busy={busy}>
       {answers && current ? (
         <>
           <DecisionPicker answers={answers} current={current} />
@@ -49,7 +50,7 @@ function LiveAnswers({ store }: { store: HandRecorderStore }) {
       ) : (
         <p className={styles.helperText}>{t('recorder.answers.waiting')}</p>
       )}
-    </div>
+    </section>
   );
 }
 
