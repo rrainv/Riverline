@@ -28,7 +28,7 @@ import {
 } from '../desktop/desktopBridge';
 import { ensureFlopModelLoaded } from '../desktop/flopModel';
 import type { SavedHandPayload } from '../storage/types';
-import { ladderFormatForPayload } from './preflopBaseline';
+import { effectiveStackBb, ladderFormatForPayload } from './preflopBaseline';
 import { cachedStreetSolve } from './streetSolveCache';
 import type { ReplayFrameMeta } from './types';
 
@@ -313,7 +313,8 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
         ...(a.amountMilliBb !== undefined ? { amountToMilliBb: a.amountMilliBb } : {}),
       })),
     seatCount: payload.seatCount,
-    stackBb: payload.startingStackBb,
+    // The stacks of those who saw the flop.
+    stackBb: effectiveStackBb(payload, Math.max(0, ...payload.recordedActions.filter((a) => a.street === 'preflop').map((a) => a.seq + 1))),
     heroPositionLabel: payload.heroPositionLabel,
     heroCards: payload.heroCards,
     board: flopBoard,
