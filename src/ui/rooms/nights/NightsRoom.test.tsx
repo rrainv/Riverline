@@ -415,6 +415,16 @@ describe('NightsRoom (/nights)', () => {
     expect(writeText.mock.calls[0]?.[0]).toContain('Sunday Receipt ·');
     expect(writeText.mock.calls[0]?.[0]).toContain('Player 2 → Player 1');
     expect(host.textContent).toContain('Copied');
+
+    // A settled night is when people ask for the receipt: every way out stays open.
+    expect(await store.settleActiveNight()).toBe(true);
+    await flush();
+    for (const name of ['Copy receipt', 'Copied', 'Download .txt', 'PNG']) {
+      const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes(name));
+      if (button) expect(button.disabled, name).toBe(false);
+    }
+    expect(host.textContent).toContain('Download .txt');
+    expect(host.textContent).toContain('PNG');
     store.dispose();
   });
 

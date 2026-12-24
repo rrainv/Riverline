@@ -557,7 +557,7 @@ export function NightsSettleView({
               <div className={styles.inlineActionRow}>
                 <Button
                   variant="secondary"
-                  disabled={!isBalanced}
+                  disabled={!isSettledOrBalanced}
                   confirmed={receiptCopied}
                   onClick={handleCopyReceipt}
                 >
@@ -565,14 +565,14 @@ export function NightsSettleView({
                 </Button>
                 <Button
                   variant="secondary"
-                  disabled={!isBalanced}
+                  disabled={!isSettledOrBalanced}
                   onClick={handleDownloadReceipt}
                 >
                   {t('nights.receipt.downloadBtn')}
                 </Button>
                 <Button
                   variant="primary"
-                  disabled={!isBalanced}
+                  disabled={!isSettledOrBalanced}
                   onClick={() => {
                     const lines = receiptText.split('\n').filter((l) => l.trim().length > 0);
                     const width = 920;
