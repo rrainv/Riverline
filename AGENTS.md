@@ -130,6 +130,8 @@ Layout and finish: check every screen against `docs/DESIGN_RULES.md` before show
 
 ## 11. Gates (run before every report)
 
+Day to day, run `npm run check:quick` while working and `npm run check:merge` before merging; CI runs the rest on every push. Speeds, pass lines and rules for long runs: `docs/CHECKS.md`. The commands below are what those are made of.
+
 ```
 npm run typecheck
 npm test                 # Vitest behaviour tests
