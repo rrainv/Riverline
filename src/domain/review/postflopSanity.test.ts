@@ -283,16 +283,18 @@ async function checkStreet(
     const foldAt = actions.findIndex((a) => a.kind === 'fold');
     const callAt = actions.findIndex((a) => a.kind === 'call');
     const opponents = Object.entries(theirs).filter(([, w]) => w > 1e-6);
+    const started = Object.entries(start[1 - actor]!).filter(([, w]) => w > 1e-6);
     const held = Object.entries(mine).filter(([, w]) => w > 1e-6);
     const sampled = new Set(Array.from({ length: 12 }, () => held[Math.floor(random() * held.length)]?.[0]));
 
     for (const [id] of held) {
       const freqs = strategy.byCombo.get(id);
       const hand = CARDS_OF.get(id)!;
-      const faced = opponents.filter(([other]) => !CARDS_OF.get(other)!.some((c) => hand.includes(c)));
+      const reached = chance >= 0.01 && mine[id]! >= 0.05 * (start[actor]![id] ?? 1);
+      // On a line hardly anybody takes, who is left is rounding noise: judge against all they started with.
+      const faced = (reached ? opponents : started).filter(([other]) => !CARDS_OF.get(other)!.some((c) => hand.includes(c)));
       if (faced.length === 0) continue;
       checked.hands++;
-      const reached = chance >= 0.01 && mine[id]! >= 0.05 * (start[actor]![id] ?? 1);
       const fault = (rule: string, size: number, detail: string) =>
         report({ rule, reached, size: Math.round(size * 1000) / 1000, hand: hand.join(''), line, detail });
       if (!freqs || freqs.some((f) => !Number.isFinite(f) || f < -0.001)) {
@@ -312,7 +314,7 @@ async function checkStreet(
         if (call > 0.05 && others.every((o) => o > s)) fault('calls with a hand that beats nothing', call, shown);
       }
       if (!river && foldAt >= 0 && sampled.has(id) && (fold > 0.05 || call > 0.05)) {
-        const eq = equity(hand, board, theirs, runouts);
+        const eq = equity(hand, board, reached ? theirs : start[1 - actor]!, runouts);
         if (fold > 0.05 && eq >= 0.9) fault('folds with 90% equity', fold, `${shown}; equity ${eq.toFixed(3)}`);
         if (board.length === 4 && call > 0.05 && eq === 0) fault('calls drawing dead', call, shown);
       }
