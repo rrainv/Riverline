@@ -2,6 +2,7 @@ import {
   buildRiverTree,
   buildStreetBaselineVerdict,
   GOLDEN_V2_BET_MENU,
+  HOLDEM_COMBOS,
   narrowRange,
   RARE_LINE_SHARE,
   walkObservedActions,
@@ -202,16 +203,44 @@ export async function narrowRangesAlongStreet(
   return { ranges: { oopRange: oop, ipRange: ip }, steps: walk.steps };
 }
 
-/** Whether both players' solved strategies almost never take `actions`, so the answers after them are rough. */
+const CARDS_BY_COMBO_ID = new Map(HOLDEM_COMBOS.map((c) => [c.id, c.cards] as const));
+
+function disjointTotal(range: ComboRange, blockedCards: readonly [string, string]): number {
+  let sum = 0;
+  for (const [id, w] of Object.entries(range)) {
+    const cards = CARDS_BY_COMBO_ID.get(id);
+    if (!cards || cards[0] === blockedCards[0] || cards[0] === blockedCards[1] || cards[1] === blockedCards[0] || cards[1] === blockedCards[1]) continue;
+    sum += w;
+  }
+  return sum;
+}
+
+/**
+ * Whether the solved strategies almost never take `actions`, so the answers after them are rough.
+ * When `hero` is given, also checks the opponent's non-blocking reach against hero's two cards
+ * (a line dominated by combos sharing one of hero's cards can be <2% for hero even when marginal reach is higher).
+ */
 export async function isRareLine(
   solve: StreetSolve,
   actions: readonly ObservedStreetAction[],
   ranges: NarrowedRanges,
+  hero?: { readonly cards: readonly [string, string]; readonly isOop: boolean },
 ): Promise<boolean> {
   if (actions.length === 0) return false;
   const after = await narrowRangesAlongStreet(solve, actions, ranges);
   if ('failure' in after) return false;
   const total = (range: ComboRange) => Object.values(range).reduce((sum, w) => sum + w, 0);
   const both = (r: NarrowedRanges) => total(r.oopRange) * total(r.ipRange);
-  return both(after.ranges) < RARE_LINE_SHARE * both(ranges);
+  if (both(after.ranges) < RARE_LINE_SHARE * both(ranges)) return true;
+  if (!hero) return false;
+  const startOpp = hero.isOop ? ranges.ipRange : ranges.oopRange;
+  const afterOpp = hero.isOop ? after.ranges.ipRange : after.ranges.oopRange;
+  const startOwn = hero.isOop ? ranges.oopRange : ranges.ipRange;
+  const afterOwn = hero.isOop ? after.ranges.oopRange : after.ranges.ipRange;
+  const oppBefore = disjointTotal(startOpp, hero.cards);
+  const oppAfter = disjointTotal(afterOpp, hero.cards);
+  const ownBefore = total(startOwn);
+  const ownAfter = total(afterOwn);
+  if (oppBefore <= 0 || ownBefore <= 0) return true;
+  return (oppAfter / oppBefore) * (ownAfter / ownBefore) < RARE_LINE_SHARE;
 }

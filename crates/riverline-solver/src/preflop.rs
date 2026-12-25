@@ -252,7 +252,8 @@ impl Builder<'_> {
         if to_call > 1e-9 {
             acts.push(Act::Fold);
             let limp = !facing_raise;
-            let call_ok = if limp { cfg.allow_limp } else { st.callers < if cfg.three_way { 2 } else { 1 } };
+            let max_callers = if cfg.three_way { 2 } else { 1 };
+            let call_ok = if limp { cfg.allow_limp && st.callers < max_callers } else { st.callers < max_callers };
             if call_ok || cfg.jam_only && st.max_bet + 1e-9 >= cfg.stack_bb {
                 acts.push(Act::Call);
             }
@@ -483,6 +484,9 @@ struct Solver<'a> {
     nodes: Vec<Node>,
     regret: Vec<Vec<f32>>,
     strat_sum: Vec<Vec<f32>>,
+    /// Reach-independent `t^5`-weighted average of `sigma`, used for hands that never reach a node
+    /// (`strat_sum < UNREACHED_SUM`) instead of the single noisy last iterate (bug 117).
+    unweighted_sum: Vec<Vec<f32>>,
     avg: Vec<Vec<f32>>,
 }
 
@@ -692,6 +696,7 @@ impl Solver<'_> {
                         let idx = a * NC + h;
                         self.regret[node][idx] += (vals[a][h] - out[h]) as f32;
                         self.strat_sum[node][idx] += (saved[h] * sig[idx]) as f32;
+                        self.unweighted_sum[node][idx] += sig[idx] as f32;
                     }
                 }
             }
@@ -719,6 +724,9 @@ impl Solver<'_> {
             for v in self.strat_sum[node].iter_mut() {
                 *v *= strat as f32;
             }
+            for v in self.unweighted_sum[node].iter_mut() {
+                *v *= strat as f32;
+            }
         }
     }
 
@@ -728,15 +736,14 @@ impl Solver<'_> {
                 continue;
             }
             let mut avg = self.strat_sum[node].clone();
-            // A hand that almost never gets here has no meaningful average (only the uniform first
-            // iterations). Its regrets were still updated, so use the current strategy for it.
-            let current = self.sigma(node, Mode::Train);
+            // A hand that almost never gets here has no meaningful reach-weighted average.
+            // Use its `t^5`-weighted time-average of `sigma` (rather than the oscillating last iterate).
             let na = self.nodes[node].acts.len();
             for h in 0..NC {
                 let reached: f64 = (0..na).map(|a| avg[a * NC + h] as f64).sum();
                 if reached < UNREACHED_SUM {
                     for a in 0..na {
-                        avg[a * NC + h] = current[a * NC + h] as f32;
+                        avg[a * NC + h] = self.unweighted_sum[node][a * NC + h];
                     }
                 }
             }
@@ -770,14 +777,16 @@ pub fn solve_preflop(cfg: &PreflopConfig) -> Result<PreflopSolution, String> {
     let nodes = b.nodes;
     let mut regret = Vec::with_capacity(nodes.len());
     let mut strat_sum = Vec::with_capacity(nodes.len());
+    let mut unweighted_sum = Vec::with_capacity(nodes.len());
     let mut avg = Vec::with_capacity(nodes.len());
     for nd in &nodes {
         let len = if nd.kind == Kind::Decision { nd.acts.len() * NC } else { 0 };
         regret.push(vec![0.0f32; len]);
         strat_sum.push(vec![0.0f32; len]);
+        unweighted_sum.push(vec![0.0f32; len]);
         avg.push(vec![0.0f32; len]);
     }
-    let mut s = Solver { cfg, nodes, regret, strat_sum, avg };
+    let mut s = Solver { cfg, nodes, regret, strat_sum, unweighted_sum, avg };
     for it in 1..=cfg.iterations {
         let t = it as f64;
         for trav in 0..n {
@@ -1151,7 +1160,7 @@ mod tests {
             let cfg = PreflopConfig { n_players: 4, stack_bb: 60.0, share, three_way: true, iterations: 1, ..PreflopConfig::default() };
             let mut b = Builder { cfg: &cfg, nodes: Vec::new() };
             b.rec(initial_state(&cfg), "");
-            let s = Solver { cfg: &cfg, nodes: b.nodes, regret: Vec::new(), strat_sum: Vec::new(), avg: Vec::new() };
+            let s = Solver { cfg: &cfg, nodes: b.nodes, regret: Vec::new(), strat_sum: Vec::new(), unweighted_sum: Vec::new(), avg: Vec::new() };
             let table = preflop_eq_table();
             let reach = s.root_reach();
             let showdowns = s.nodes.iter().enumerate().filter(|(_, nd)| nd.kind == Kind::Showdown);
@@ -1224,5 +1233,28 @@ mod tests {
             }
         }
         assert!(folded.is_empty(), "{} spots, first: {:?}", folded.len(), &folded[..folded.len().min(5)]);
+    }
+
+    #[test]
+    fn allow_limp_respects_player_cap_and_folds_trash() {
+        let cfg = PreflopConfig {
+            n_players: 6,
+            stack_bb: 100.0,
+            allow_limp: true,
+            three_way: false,
+            share: Some(PotShare::measured()),
+            iterations: 120,
+            ..PreflopConfig::default()
+        };
+        let sol = solve_preflop(&cfg).unwrap();
+        // No terminal showdown may exceed 2 live players when three_way is false.
+        for nd in &sol.nodes {
+            if nd.kind == Kind::Showdown {
+                assert!(nd.live.count_ones() <= 2, "showdown at '{}' has {} live players", nd.history, nd.live.count_ones());
+            }
+        }
+        // UTG folds at least half of hands (regression: uncapped limps let UTG limp 100%).
+        let utg_fold = sol.action_pct("", 0).unwrap();
+        assert!(utg_fold > 50.0, "UTG folded only {utg_fold:.1}%");
     }
 }

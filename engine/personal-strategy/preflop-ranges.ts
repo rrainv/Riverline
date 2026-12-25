@@ -121,8 +121,10 @@ function playerRange(input: PlayerRangeInput): { range: Record<string, number>; 
 /**
  * Heads-up ranges at the flop, from the preflop baseline anchors. Each live player's range is
  * the product, over their own preflop actions, of the baseline frequency of that action for
- * each hand class (Bayes narrowing). Hero's cards are removed from the opponent's range.
- * Estimated: the anchors are. More than two live players is not modelled here.
+ * each hand class (Bayes narrowing). Only public board cards are removed; pairwise card removal
+ * against hero's private cards is handled inside the postflop solver so villain's equilibrium
+ * is not distorted (bug 115). Estimated: the anchors are. More than two live players is not
+ * modelled here.
  */
 export function buildPreflopRangesAtFlop(input: PreflopRangesInput): PreflopRanges {
   const heroClass = handClassOfCards(input.heroCards);
@@ -146,17 +148,16 @@ export function buildPreflopRangesAtFlop(input: PreflopRangesInput): PreflopRang
 
   const heroPos = input.heroPositionLabel;
   const villainPos = live.find((p) => p !== heroPos)!;
-  const heroDead = input.board;
-  const villainDead = [...input.board, ...input.heroCards];
+  const dead = input.board;
 
   const heroBase = removeDeadCards(
     comboRangeFromClassFrequencies(classRanges.get(heroPos)!, []),
-    heroDead,
+    dead,
   );
   const heroWithHand = includeCombo(heroBase, input.heroCards, HERO_OUTSIDE_RANGE_WEIGHT);
   const villainRange = removeDeadCards(
     comboRangeFromClassFrequencies(classRanges.get(villainPos)!, []),
-    villainDead,
+    dead,
   );
 
   const heroIsOop = actsLaterAfterFlop(villainPos, heroPos);

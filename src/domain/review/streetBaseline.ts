@@ -184,7 +184,10 @@ export async function analyzeStreets(args: AnalyzeStreetsArgs): Promise<AnalyzeS
     if (facts.street === args.target) {
       const judged = await judgeStreetDecision(solve, facts.actions, args.decisionIndex, heroId);
       if (judged.status === 'unavailable') return { status: 'unavailable', reason: judged.reason };
-      const rareLine = await isRareLine(solve, facts.actions.slice(0, args.decisionIndex), ranges);
+      const rareLine = await isRareLine(solve, facts.actions.slice(0, args.decisionIndex), ranges, {
+        cards: args.heroCards,
+        isOop: args.heroIsOop,
+      });
       return {
         status: 'ready',
         judgement: judged,

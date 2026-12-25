@@ -141,6 +141,10 @@ def in_order(flat, hand):
                 worst = 0.0
                 for lo, hi, kept in orderings():
                     short = kept * (AGAINST_ANY[hi] - AGAINST_ANY[lo]) - (value[hi] + own[hi] - value[lo] - own[lo])
+                    # Against tight 3-bet/4-bet ranges pairs have nearly identical equity, so a higher pair's
+                    # own correction must never sit below a lower pair's (bug 117).
+                    if kept == PAIR_GAP:
+                        short = max(short, own[lo] - own[hi])
                     if short > 1e-6:
                         own[lo] -= short * COMBOS[hi] / (COMBOS[lo] + COMBOS[hi])
                         own[hi] += short * COMBOS[lo] / (COMBOS[lo] + COMBOS[hi])

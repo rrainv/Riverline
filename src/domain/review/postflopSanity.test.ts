@@ -121,11 +121,7 @@ interface Fault {
 }
 
 /** Found and written down in `docs/BUG_INBOX.md`: counted, not failed, so that new ones stand out. */
-const KNOWN = new Set([
-  // Bug 123
-  'TsJc9s3d3s 9cAs folds the best hand',
-  'TsJc9s3d3s AsAc calls with a hand that beats nothing',
-]);
+const KNOWN = new Set<string>([]);
 
 /** The solver's own values are estimates: how often its mix disagrees with them is counted, not failed. */
 const COUNTED_ONLY = 'plays against its own values';
@@ -237,6 +233,16 @@ function total(range: ComboRange): number {
   return sum;
 }
 
+function totalDisjoint(range: ComboRange, hand: readonly [string, string]): number {
+  let sum = 0;
+  for (const [id, w] of Object.entries(range)) {
+    const cards = CARDS_OF.get(id)!;
+    if (cards[0] === hand[0] || cards[0] === hand[1] || cards[1] === hand[0] || cards[1] === hand[1]) continue;
+    sum += w;
+  }
+  return sum;
+}
+
 const ALL_IDS = HOLDEM_COMBOS.map((c) => c.id);
 const INDEX_OF = new Map(ALL_IDS.map((id, i) => [id, i] as const));
 
@@ -339,7 +345,10 @@ async function checkStreet(
     for (const [id] of held) {
       const freqs = strategy.byCombo.get(id);
       const hand = CARDS_OF.get(id)!;
-      const reached = chance >= RARE_LINE_SHARE && mine[id]! >= 0.05 * (start[actor]![id] ?? 1);
+      const oppStart = totalDisjoint(start[1 - actor]!, hand);
+      const oppNow = totalDisjoint(theirs, hand);
+      const handChance = (oppStart > 0 ? oppNow / oppStart : 0) * (total(mine) / startTotals[actor]!);
+      const reached = chance >= RARE_LINE_SHARE && handChance >= RARE_LINE_SHARE && mine[id]! >= 0.05 * (start[actor]![id] ?? 1);
       // On a line hardly anybody takes, who is left is rounding noise: judge against all they started with.
       const faced = (reached ? opponents : started).filter(([other]) => !CARDS_OF.get(other)!.some((c) => hand.includes(c)));
       if (faced.length === 0) continue;

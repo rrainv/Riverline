@@ -316,6 +316,24 @@ What the flop strategy loses against perfect play, % of the pot, turns and river
 
 Better on 16 of 18, worse on TT3 and AA9. The recorded training questions cover flops of the same kinds, so this is not a test on unseen kinds of flop. Value given up on the ten golden flops: 0.170% of the pot over all decisions (was 0.214), 0.157% at the first (0.230), worst flop 0.266% (0.339). Not measured again: the eleven flops against the outside solver, how far single action values are off, and how often the "unlike the training data" score passes its threshold.
 
+## 3f. Multiway 3-player river & limp-pot preflop measurements (2026-12-25)
+
+**3-player exact river (`bench_river_three 200`, `--release --features parallel`, owner's PC):**
+
+| Spot | Hands (P0/P1/P2) | Memory | Time to <=1% max-gain | 200-pass time & max-gain |
+|---|---|---|---|---|
+| raised, dry | 362 / 239 / 186 | 1.3 MB | 0.22 s (150 passes) | 0.28 s, 0.285% |
+| raised, paired | 366 / 240 / 189 | 1.2 MB | 0.09 s (75 passes) | 0.28 s, 0.177% |
+| raised, flush | 341 / 230 / 181 | 1.2 MB | 0.07 s (50 passes) | 0.29 s, 0.086% |
+| raised, short stack | 331 / 215 / 169 | 0.8 MB | 0.05 s (50 passes) | 0.25 s, 0.049% |
+| limped, straight | 868 / 498 / 498 | 3.2 MB | 0.45 s (150 passes) | 0.60 s, 0.417% |
+| limped, dry | 899 / 496 / 496 | 3.2 MB | 0.19 s (75 passes) | 0.54 s, 0.123% |
+| 3-bet pot | 57 / 89 / 52 | 0.2 MB | 0.02 s (50 passes) | 0.13 s, 0.045% |
+
+**Limped-pot preflop prototype (`preflop_solve --players 6 --stack 100 --allow-limp --iters 400`, after fixing caller cap in `actions_for`):**
+- 2-way: 1,146 nodes, 7.0 s, 0.0033 bb/hand exploitability (UTG 78.8% fold / 10.7% limp / 10.5% raise; BTN 48.9 / 14.5 / 36.6; BB vs SB limp 48.1% check / 51.9% iso-raise).
+- 3-way: 27,352 nodes (vs 57,689 before fixing the caller cap).
+
 ## 4. Rules
 
 - Never mix pre-`F5` and post-`F5` labels in one training run.
