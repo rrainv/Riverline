@@ -6,6 +6,7 @@ import {
   type SolvedNodeInspection,
 } from '../../engine';
 import {
+  isRareLine,
   judgeStreetDecision,
   narrowRangesAlongStreet,
   solveExactStreet,
@@ -164,5 +165,18 @@ describe('solveExactStreet', () => {
     await expect(
       solveExactStreet(client, { street: 'river', board: ['Kh', '9s', '4d', '2c'], potBb: 30, effectiveStackBb: 30, oopRange: {}, ipRange: {}, spotId: 'x' }),
     ).rejects.toThrow(/five board cards/);
+  });
+});
+
+describe('isRareLine', () => {
+  const check = [{ type: 'check' as const, actorIsOop: true }];
+  const ranges = { oopRange: { [A]: 1, [B]: 1 }, ipRange: { [A]: 1 } };
+  const checking = (a: number, b: number) =>
+    fakeSolve({ 0: { byCombo: new Map([[A, [a, 1 - a, 0, 0, 0]], [B, [b, 1 - b, 0, 0, 0]]]) } });
+
+  it('is true only when the solver hardly ever plays the actions so far', async () => {
+    expect(await isRareLine(checking(0.01, 0.01), check, ranges)).toBe(true);
+    expect(await isRareLine(checking(0.2, 0), check, ranges)).toBe(false);
+    expect(await isRareLine(checking(0, 0), [], ranges)).toBe(false);
   });
 });

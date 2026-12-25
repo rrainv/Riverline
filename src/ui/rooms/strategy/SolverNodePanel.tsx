@@ -6,6 +6,7 @@ import {
   type SolverMatrixFilterId,
   type SolverMatrixViewModeId,
 } from '../../../domain/solver';
+import { RARE_LINE_SHARE } from '../../../engine-api';
 import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
@@ -34,6 +35,9 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                 }}
               >
                 {evSummary?.outsideTraining && <p className={styles.panelDesc}>{t('strategy.solver.outsideTraining')}</p>}
+                {inspection.lineShare !== undefined && inspection.lineShare < RARE_LINE_SHARE && (
+                  <p className={styles.panelDesc}>{t('strategy.solver.rareLine')}</p>
+                )}
                 <div className={styles.rulesBar}>
                   <div className={styles.chipGroup}>
                     {nodePath.map((step, idx) => (

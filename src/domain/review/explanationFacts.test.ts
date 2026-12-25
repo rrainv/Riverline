@@ -19,6 +19,7 @@ const ready: Extract<StreetBaselineState, { status: 'ready' }> = {
   effectiveStackBb: 90,
   heroOutsideBaselineRange: false,
   assumedCallers: [],
+  rareLine: false,
   heroLeftRangeOn: 'flop',
 };
 

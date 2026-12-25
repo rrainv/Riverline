@@ -265,6 +265,7 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
       {state.heroOutsideBaselineRange && (
         <p className={styles.note}>{t('review.baseline.street.outsideRange')}</p>
       )}
+      {state.rareLine && <p className={styles.note}>{t('review.baseline.street.rareLine')}</p>}
       {state.assumedCallers.map((position) => (
         <p key={position} className={styles.note}>
           {t('review.baseline.street.assumedCaller', { position })}

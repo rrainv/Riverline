@@ -68,6 +68,7 @@ export {
   findPathToNode,
   inspectRiverNode,
   reachAlongPath,
+  RARE_LINE_SHARE,
 } from './tree-inspector';
 export {
   createTurnSolverSession,

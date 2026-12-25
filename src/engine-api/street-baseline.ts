@@ -3,6 +3,7 @@ import {
   buildStreetBaselineVerdict,
   GOLDEN_V2_BET_MENU,
   narrowRange,
+  RARE_LINE_SHARE,
   walkObservedActions,
   type ComboRange,
   type ObservedStreetAction,
@@ -199,4 +200,18 @@ export async function narrowRangesAlongStreet(
     else ip = narrowRange(ip, probability);
   }
   return { ranges: { oopRange: oop, ipRange: ip }, steps: walk.steps };
+}
+
+/** Whether both players' solved strategies almost never take `actions`, so the answers after them are rough. */
+export async function isRareLine(
+  solve: StreetSolve,
+  actions: readonly ObservedStreetAction[],
+  ranges: NarrowedRanges,
+): Promise<boolean> {
+  if (actions.length === 0) return false;
+  const after = await narrowRangesAlongStreet(solve, actions, ranges);
+  if ('failure' in after) return false;
+  const total = (range: ComboRange) => Object.values(range).reduce((sum, w) => sum + w, 0);
+  const both = (r: NarrowedRanges) => total(r.oopRange) * total(r.ipRange);
+  return both(after.ranges) < RARE_LINE_SHARE * both(ranges);
 }

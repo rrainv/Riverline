@@ -820,6 +820,7 @@ export interface MessageCatalogue {
   'review.baseline.street.kind.raise': string;
   'review.baseline.street.kind.all_in': string;
   'review.baseline.street.sizeNote': string;
+  'review.baseline.street.rareLine': string;
   'review.baseline.street.assumedCaller': string;
   'review.baseline.street.outsideRange': string;
   'review.baseline.street.coverage': string;
@@ -2045,6 +2046,7 @@ export interface MessageCatalogue {
   'strategy.postflop.notePlaceholder': string;
   'strategy.solver.heading': string;
   'strategy.solver.tierDetail': string;
+  'strategy.solver.rareLine': string;
   'strategy.solver.outsideTraining': string;
   'strategy.solver.potLabel': string;
   'strategy.solver.rakePctLabel': string;

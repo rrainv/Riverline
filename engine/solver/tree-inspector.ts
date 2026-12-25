@@ -21,6 +21,7 @@ export interface BuildNodeInspectionParams {
   readonly ownPrior: Float64Array;
   /** The same hands weighted by how often each one takes the path to this node. */
   readonly ownReach: Float64Array;
+  readonly oppPrior: Float64Array;
   readonly oppReach: Float64Array;
   readonly nodeAvg: Float64Array;
   /** Per action, each hand's value summed over the opponent hands it can face. */
@@ -28,6 +29,13 @@ export interface BuildNodeInspectionParams {
   /** Per action, each hand's value in bb, when a solver elsewhere already worked it out; NaN is unknown. */
   readonly actionEvsBb?: readonly Float64Array[];
 }
+
+/**
+ * Under this, a line is one the solver's players almost never take. The replies there get little practice,
+ * so what each action is worth is noise: top pair was given 0.2 bb for one bet size and 23.7 for another
+ * on a line taken 1% of the time.
+ */
+export const RARE_LINE_SHARE = 0.02;
 
 /** A hand class that arrives less often than this is not shown as part of the range at a node. */
 const MIN_CLASS_REACH_SHARE = 0.005;
@@ -67,6 +75,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
     comboCards,
     ownPrior,
     ownReach,
+    oppPrior,
     oppReach,
     nodeAvg,
     actionCfvs,
@@ -92,7 +101,13 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
   }
 
   let ownWeightSum = 0;
-  for (let i = 0; i < R; i += 1) ownWeightSum += ownReach[i]!;
+  let ownPriorSum = 0;
+  let oppPriorSum = 0;
+  for (let i = 0; i < R; i += 1) {
+    ownWeightSum += ownReach[i]!;
+    ownPriorSum += ownPrior[i]!;
+    oppPriorSum += oppPrior[i]!;
+  }
 
   const actions: SolvedActionOption[] = node.actions.map((act, aIdx) => {
     let acc = 0;
@@ -234,6 +249,7 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
     invest0: node.invest0,
     invest1: node.invest1,
     potBb: Math.round((potBb + node.invest0 + node.invest1) * 10) / 10,
+    ...(ownPriorSum > 0 && oppPriorSum > 0 ? { lineShare: (ownWeightSum / ownPriorSum) * (totalOpp / oppPriorSum) } : {}),
     actions,
     matrix169,
     combosByHandClass,
@@ -357,6 +373,7 @@ export function inspectRiverNode(
     comboCards: combos.comboCards,
     ownPrior,
     ownReach,
+    oppPrior,
     oppReach,
     nodeAvg,
     actionCfvs,

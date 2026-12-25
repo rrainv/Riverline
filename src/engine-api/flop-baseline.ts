@@ -250,6 +250,7 @@ export async function inspectFlopNode(solve: FlopBaselineSolve, nodeId: number):
     comboCards: combos.map((c) => c.cards),
     ownPrior: priors[actor]!,
     ownReach: reachAlongPath(priors[actor]!, actor, path, tree, strategies),
+    oppPrior: priors[opponent]!,
     oppReach: reachAlongPath(priors[opponent]!, opponent, path, tree, strategies),
     nodeAvg,
     actionEvsBb: node.actions.map((_, a) => evs.slice(a * count, (a + 1) * count)),
