@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct RiverBranchSpec {
+    pub river_card: u8,
     pub weight: f64,
     pub card0: Vec<u8>,
     pub card1: Vec<u8>,
@@ -16,6 +17,8 @@ pub struct RiverBranchSpec {
     /// a canonical river combo's turn index `t0` to the twin river's corresponding
     /// turn index `perm[t0]`. Total branch weight is `weight * (1 + iso_perms.len())`.
     pub iso_perms: Vec<Vec<usize>>,
+    /// Exact suit-isomorphic twin river card codes (same order as `iso_perms`).
+    pub iso_cards: Vec<u8>,
     /// When set, the solve keeps one strategy per group of hands instead of one per hand.
     pub groups: Option<RiverGroups>,
 }
@@ -1611,6 +1614,180 @@ impl TurnSolverCore {
         }
     }
 
+    /// Exact per-river-card equilibrium EVs `(card, weight, oop_ev_bb, ip_ev_bb)` across all
+    /// solved river branches (expanding suit-isomorphic twins to their exact card codes).
+    pub fn river_runout_evs(&self) -> Vec<(u8, f64, f64, f64)> {
+        let turn_avgs: Vec<Vec<f64>> = (0..self.turn_nodes.len())
+            .map(|id| {
+                if self.turn_nodes[id].is_terminal {
+                    Vec::new()
+                } else {
+                    self.avg_turn_strategy_for_node(id)
+                }
+            })
+            .collect();
+        let money = Money {
+            pot_bb: self.pot_bb,
+            rake_pct: self.rake_pct,
+            rake_cap_bb: self.rake_cap_bb,
+            oop_bubble_factor: self.oop_bubble_factor,
+            ip_bubble_factor: self.ip_bubble_factor,
+        };
+        let eval_branch = |b_idx: usize| -> (f64, f64) {
+            let b = &self.branches[b_idx];
+            let hands = b.hands();
+            let of_hand = b.groups.as_ref().map(|g| g.of_hand.as_slice());
+            let rb = hands.len();
+            let showdown_dummy = RiverNodeFlat {
+                is_terminal: true,
+                player: 0,
+                terminal_reason: 1,
+                invest0: 0.0,
+                invest1: 0.0,
+                action_next: Vec::new(),
+            };
+
+            // Compute exact disjoint pair normalization Z on this river branch.
+            let mut card_sum = [0.0f64; 52];
+            let mut total_ip = 0.0f64;
+            let mut ip_at = vec![0.0f64; rb];
+            for j in 0..rb {
+                let w = self.ip_prior[b.river_to_turn_idx[j]];
+                ip_at[j] = w;
+                if w > 0.0 {
+                    total_ip += w;
+                    card_sum[b.card0[j] as usize] += w;
+                    card_sum[b.card1[j] as usize] += w;
+                }
+            }
+            let mut z_b = 0.0f64;
+            for i in 0..rb {
+                let ow = self.oop_prior[b.river_to_turn_idx[i]];
+                if ow > 0.0 {
+                    let valid_ip = total_ip
+                        - card_sum[b.card0[i] as usize]
+                        - card_sum[b.card1[i] as usize]
+                        + ip_at[i];
+                    z_b += ow * valid_ip;
+                }
+            }
+            if z_b <= 1e-12 {
+                return (0.0, 0.0);
+            }
+
+            let walk_player = |player: u8, opp_prior: &[f64]| -> Vec<f64> {
+                fn rec(
+                    this: &TurnSolverCore,
+                    turn_avgs: &[Vec<f64>],
+                    b: &RiverBranchSpec,
+                    b_idx: usize,
+                    hands: RiverHands<'_>,
+                    of_hand: Option<&[u32]>,
+                    money: Money,
+                    showdown_dummy: &RiverNodeFlat,
+                    node_id: usize,
+                    player: u8,
+                    opp_reach: &[f64],
+                ) -> Vec<f64> {
+                    let r = this.r_turn;
+                    let node = &this.turn_nodes[node_id];
+                    if node.is_terminal {
+                        let rb = hands.len();
+                        let mut opp_r = vec![0.0f32; rb];
+                        for (o, t) in opp_r.iter_mut().zip(&b.river_to_turn_idx) {
+                            *o = opp_reach[*t] as f32;
+                        }
+                        let is_fold = node.terminal_reason == 0;
+                        let has_sub = !is_fold && !this.river_subtrees[node_id].is_empty();
+                        let v: Vec<f32> = with_scratch(rb, |scratch| {
+                            if has_sub {
+                                let sub = &this.river_subtrees[node_id][b_idx];
+                                return walk_average_river(hands, of_hand, sub, scratch, money, 0, player, &opp_r, false);
+                            }
+                            let (pot_at_river, turn_commit, terminal) = if is_fold {
+                                (money.pot_bb, 0.0, node)
+                            } else {
+                                (money.pot_bb + node.invest0 * 2.0, node.invest0, showdown_dummy)
+                            };
+                            let mut out_r = vec![0.0f32; rb];
+                            let bf = if player == 0 { money.oop_bubble_factor } else { money.ip_bubble_factor };
+                            eval_river_terminal(
+                                hands,
+                                scratch,
+                                money.pot_bb,
+                                money.rake_pct,
+                                money.rake_cap_bb,
+                                bf,
+                                pot_at_river,
+                                turn_commit,
+                                terminal,
+                                player,
+                                &opp_r,
+                                &mut out_r,
+                            );
+                            out_r
+                        });
+                        let mut out = vec![0.0f64; r];
+                        for (j, &val) in v.iter().enumerate() {
+                            out[b.river_to_turn_idx[j]] = f64::from(val);
+                        }
+                        return out;
+                    }
+                    let avg = &turn_avgs[node_id];
+                    let mut sum = vec![0.0f64; r];
+                    if node.player == player {
+                        for (a, &child_id) in node.action_next.iter().enumerate() {
+                            let base = a * r;
+                            let child = rec(this, turn_avgs, b, b_idx, hands, of_hand, money, showdown_dummy, child_id, player, opp_reach);
+                            for i in 0..r {
+                                sum[i] += avg[base + i] * child[i];
+                            }
+                        }
+                    } else {
+                        let mut next_opp = vec![0.0f64; r];
+                        for (a, &child_id) in node.action_next.iter().enumerate() {
+                            let base = a * r;
+                            for j in 0..r {
+                                next_opp[j] = opp_reach[j] * avg[base + j];
+                            }
+                            let child = rec(this, turn_avgs, b, b_idx, hands, of_hand, money, showdown_dummy, child_id, player, &next_opp);
+                            for i in 0..r {
+                                sum[i] += child[i];
+                            }
+                        }
+                    }
+                    sum
+                }
+                rec(self, &turn_avgs, b, b_idx, hands, of_hand, money, &showdown_dummy, 0, player, opp_prior)
+            };
+
+            let oop_cfv = walk_player(0, &self.ip_prior);
+            let ip_cfv = walk_player(1, &self.oop_prior);
+            let mut oop_sum = 0.0f64;
+            let mut ip_sum = 0.0f64;
+            for i in 0..rb {
+                let t = b.river_to_turn_idx[i];
+                oop_sum += self.oop_prior[t] * oop_cfv[t];
+                ip_sum += self.ip_prior[t] * ip_cfv[t];
+            }
+            (oop_sum / z_b, ip_sum / z_b)
+        };
+
+        #[cfg(feature = "parallel")]
+        let evs: Vec<(f64, f64)> = (0..self.branches.len()).into_par_iter().map(eval_branch).collect();
+        #[cfg(not(feature = "parallel"))]
+        let evs: Vec<(f64, f64)> = (0..self.branches.len()).map(eval_branch).collect();
+
+        let mut out = Vec::with_capacity(48);
+        for (b, &(oop_ev, ip_ev)) in self.branches.iter().zip(&evs) {
+            out.push((b.river_card, b.weight, oop_ev, ip_ev));
+            for &twin in &b.iso_cards {
+                out.push((twin, b.weight, oop_ev, ip_ev));
+            }
+        }
+        out
+    }
+
     /// The third number of `compute_best_response` in a fraction of the time when the river hands
     /// are grouped, blind to what grouping itself costs. For deciding when to stop; report the exact one.
     pub fn estimate_exploitability(&mut self) -> f64 {
@@ -2193,11 +2370,13 @@ fn canonical_rivers(
         visited[river_card as usize] = true;
 
         let mut iso_perms = Vec::new();
+        let mut iso_cards = Vec::new();
         for (perm, turn_perm) in &stabilizer {
             let twin = permute_card_suit(river_card, perm);
             if !visited[twin as usize] && weight_of[twin as usize] == weight {
                 visited[twin as usize] = true;
                 iso_perms.push(turn_perm.clone());
+                iso_cards.push(twin);
             }
         }
 
@@ -2236,6 +2415,7 @@ fn canonical_rivers(
             cur = end;
         }
         branches.push((river_card, RiverBranchSpec {
+            river_card,
             weight,
             card0: b_c0,
             card1: b_c1,
@@ -2243,6 +2423,7 @@ fn canonical_rivers(
             bucket_starts: starts,
             bucket_ends: ends,
             iso_perms,
+            iso_cards,
             groups: None,
         }));
     }
@@ -2323,6 +2504,7 @@ mod iso_tests {
                 cur = end;
             }
             branches.push(RiverBranchSpec {
+                river_card,
                 weight: 1.0,
                 card0: b_c0,
                 card1: b_c1,
@@ -2330,6 +2512,7 @@ mod iso_tests {
                 bucket_starts: starts,
                 bucket_ends: ends,
                 iso_perms: Vec::new(),
+                iso_cards: Vec::new(),
                 groups: None,
             });
         }
@@ -2617,6 +2800,29 @@ mod iso_tests {
         core.step_iterations(25);
         let avg = core.avg_turn_strategy_for_node(0);
         assert_eq!(avg, locked);
+    }
+
+    #[test]
+    fn river_runout_evs_average_to_turn_root_ev() {
+        let (tc0, tc1, op, ip, board) = small_spot();
+        let mut core = small_core(tc0, tc1, op, ip, board);
+        core.step_iterations(30);
+        let report = core.compute_root_report();
+        let runouts = core.river_runout_evs();
+        assert_eq!(runouts.len(), 48, "expected all 48 live river cards");
+        let w_sum: f64 = runouts.iter().map(|r| r.1).sum();
+        let avg_oop: f64 = runouts.iter().map(|r| r.1 * r.2).sum::<f64>() / w_sum;
+        let avg_ip: f64 = runouts.iter().map(|r| r.1 * r.3).sum::<f64>() / w_sum;
+        assert!(
+            (avg_oop - report.oop_ev_bb).abs() < 0.15,
+            "avg_oop={avg_oop:.4} vs root={:.4}",
+            report.oop_ev_bb
+        );
+        assert!(
+            (avg_ip - report.ip_ev_bb).abs() < 0.15,
+            "avg_ip={avg_ip:.4} vs root={:.4}",
+            report.ip_ev_bb
+        );
     }
 
 }
