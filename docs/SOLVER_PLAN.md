@@ -272,6 +272,10 @@ Known weakness: the "unlike the training data" score passes its threshold (99th 
 
 Equal suits stay equal: mirror-image hands share one value, so flops with interchangeable suits no longer fall back to all 49 turn cards. One question covers both players, and small range changes wait. 120 passes instead of 60, in about half the time: ten exactly solved flops from about 5.5 to 2.9 s, deep stacks from 7.0 to 3.7 s, value given up from 0.229 to 0.214% of the pot, first decision from 0.272 to 0.230%.
 
+### Fewer rounds for the flop (2026-12-25)
+
+60 rounds, not 120. Exact scoring of four flops with the shipped network, % of the pot lost (30 / 45 / 60 / 120 rounds): flop 0 1.92 / - / 0.52 / 0.36; flop 1 0.60 / 0.39 / 0.43 / 0.36; flop 4 0.67 / 0.30 / 0.37 / 0.18; flop 16 (the hardest tried) 1.90 / 1.27 / 0.73 / not run. So 60 costs about 0.1 to 0.2% of the pot and stays under 1%. Single hands are no sillier: on eight flops, the share of hands whose mix gives up over 5% of the pot by the solver's own values was 9.7% at 60 and 6.7% at 120, over 15% was 0.9% and 1.2%. Solve time on this laptop, measured under load: 6.1 s at 60 against 8.5 s at 120.
+
 ### Learning from the questions flops really ask (2026-12-23)
 
 **Cause of the weak flops.** On 442 and 888 the shipped network lost 1.98 and 1.75% of the pot. Its training spots were made up, with wide ranges; a real flop solve also asks about very narrow ones. On 600 recorded questions, solved exactly, it was off by 4.61% of the pot (worst tenth 15.4%), against 1.51% on made-up spots; under about 20 hands it was off by 9.4%. Its teacher was worse there (24.3%), so more distillation could not help.
