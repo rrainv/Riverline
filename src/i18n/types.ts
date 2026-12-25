@@ -586,6 +586,11 @@ export interface MessageCatalogue {
   'recorder.actions.saveHand': string;
   'recorder.actions.saveSpot': string;
   'recorder.actions.saved': string;
+  'recorder.edit.title': string;
+  'recorder.edit.amount': string;
+  'recorder.edit.refused': string;
+  'recorder.edit.dropped': string;
+  'recorder.edit.restore': string;
   'recorder.actions.undo': string;
   'recorder.setup.heroPosition': string;
   'recorder.setup.heroCards': string;
