@@ -29,6 +29,7 @@ import { type PostflopSolverViewProps, localizeSolverLabel, usePostflopSolver } 
 import { SolverModelPanel } from './SolverModelPanel';
 import { SolverConfigPanel } from './SolverConfigPanel';
 import { KeptSolvesPanel } from './KeptSolvesPanel';
+import { AggregateFlopStudyPanel } from './AggregateFlopStudyPanel';
 import { SolverHandPanel } from './SolverHandPanel';
 import { SolverNodePanel } from './SolverNodePanel';
 import { RiverThreeResultPanel } from './RiverThreeResultPanel';
@@ -50,6 +51,7 @@ export function PostflopSolverView(props: PostflopSolverViewProps) {
             <SolverConfigPanel model={model} />
             {!quizStore.openSignal.value && <SolverHandPanel model={model} />}
             <KeptSolvesPanel solver={solver} />
+            {solver.streetSignal.value === 'flop' && <AggregateFlopStudyPanel solver={solver} />}
           </div>
 
           <div className={styles.colStack}>

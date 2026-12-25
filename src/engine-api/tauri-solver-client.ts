@@ -18,6 +18,13 @@ import { readNativeSolveProgress, tauriInvoke } from '../domain/desktop/desktopB
 import { FLOP_BASELINE_ITERATIONS, inspectFlopNode, solveFlopBaseline, type FlopBaselineSolve } from './flop-baseline';
 import type { SolverClient, SolverCompletionResult, SolverProgressSnapshot } from './solver-client';
 
+interface NativeTurnRunoutDto {
+  readonly card: number;
+  readonly weight: number;
+  readonly oopEvBb: number;
+  readonly ipEvBb: number;
+}
+
 interface NativeRiverSolveResponse {
   readonly stopReason: 'converged' | 'max_iterations' | 'cancelled';
   readonly iteration: number;
@@ -28,6 +35,7 @@ interface NativeRiverSolveResponse {
   readonly rootAvgStrategy: readonly number[];
   readonly rootOopComboEvs: readonly number[];
   readonly rootIpComboEvs: readonly number[];
+  readonly riverRunouts?: readonly NativeTurnRunoutDto[];
 }
 
 function normalizeActionVec(vec: readonly number[], len: number): number[] {
@@ -238,6 +246,19 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
         rootInspection,
       });
 
+      const RANKS_STR = '23456789TJQKA';
+      const SUITS_STR = 'cdhs';
+      const riverRunouts =
+        response.riverRunouts && response.riverRunouts.length > 0
+          ? response.riverRunouts.map((r) => ({
+              riverCard: `${RANKS_STR[Math.floor(r.card / 4)]!}${SUITS_STR[r.card % 4]!}`,
+              weight: r.weight,
+              oopEvBb: Math.round(r.oopEvBb * 1000) / 1000,
+              ipEvBb: Math.round(r.ipEvBb * 1000) / 1000,
+              oopDeltaBb: Math.round((r.oopEvBb - response.oopEvBb) * 1000) / 1000,
+            }))
+          : undefined;
+
       return {
         stopReason: response.stopReason,
         iteration: response.iteration,
@@ -246,6 +267,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
         ipEvBb: response.ipEvBb,
         exploitabilityPctPot: response.exploitabilityPctPot,
         rootInspection,
+        ...(riverRunouts ? { riverRunouts } : {}),
       };
     },
 
@@ -383,6 +405,19 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
         rootInspection,
       });
 
+      const RANKS_STR = '23456789TJQKA';
+      const SUITS_STR = 'cdhs';
+      const riverRunouts =
+        response.riverRunouts && response.riverRunouts.length > 0
+          ? response.riverRunouts.map((r) => ({
+              riverCard: `${RANKS_STR[Math.floor(r.card / 4)]!}${SUITS_STR[r.card % 4]!}`,
+              weight: r.weight,
+              oopEvBb: Math.round(r.oopEvBb * 1000) / 1000,
+              ipEvBb: Math.round(r.ipEvBb * 1000) / 1000,
+              oopDeltaBb: Math.round((r.oopEvBb - response.oopEvBb) * 1000) / 1000,
+            }))
+          : undefined;
+
       return {
         stopReason: response.stopReason,
         iteration: response.iteration,
@@ -391,6 +426,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
         ipEvBb: response.ipEvBb,
         exploitabilityPctPot: response.exploitabilityPctPot,
         rootInspection,
+        ...(riverRunouts ? { riverRunouts } : {}),
       };
     },
 

@@ -209,6 +209,15 @@ pub struct NativeRiverProgressPayload {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct NativeTurnRunoutDto {
+    pub card: u8,
+    pub weight: f64,
+    pub oop_ev_bb: f64,
+    pub ip_ev_bb: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NativeRiverSolveResponse {
     pub stop_reason: String,
     pub iteration: u32,
@@ -219,6 +228,8 @@ pub struct NativeRiverSolveResponse {
     pub root_avg_strategy: Vec<f64>,
     pub root_oop_combo_evs: Vec<f64>,
     pub root_ip_combo_evs: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub river_runouts: Vec<NativeTurnRunoutDto>,
 }
 
 #[tauri::command]
@@ -1017,6 +1028,7 @@ pub fn run_river_solve(
             root_avg_strategy,
             root_oop_combo_evs,
             root_ip_combo_evs,
+            river_runouts: Vec::new(),
         };
         (core, response)
 }
@@ -1121,6 +1133,20 @@ pub fn run_turn_solve(
         let ip_ev_bb = report.ip_ev_bb;
         let exploitability_pct_pot = pct_of_pot(expl_bb);
 
+        let river_runouts = if stop == TurnStop::Cancelled {
+            Vec::new()
+        } else {
+            core.river_runout_evs()
+                .into_iter()
+                .map(|(card, weight, oop_ev_bb, ip_ev_bb)| NativeTurnRunoutDto {
+                    card,
+                    weight,
+                    oop_ev_bb,
+                    ip_ev_bb,
+                })
+                .collect()
+        };
+
         let response = NativeRiverSolveResponse {
             stop_reason,
             iteration: core.iteration(),
@@ -1131,6 +1157,7 @@ pub fn run_turn_solve(
             root_avg_strategy,
             root_oop_combo_evs,
             root_ip_combo_evs,
+            river_runouts,
         };
         (core, response)
 }
