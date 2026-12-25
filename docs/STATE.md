@@ -11,6 +11,12 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 **Product.** Desktop app (Tauri, Windows only) and a browser build. Nine rooms: Home, Play, Solver (with Equity), Review (with Record a hand), Nights, Learn, Settings. Three languages (EN, RU, HE with RTL), seven themes. Everything is local; no accounts.
 
 **Recent waves (merged unless said):**
+- **2026-12-25, solver waves 4–8 (full solver feature rollout, all merged to `main`):**
+  - Wave 4: Surfaced `'under_bluffs'` & `'never_raises'` exploit preset chips + notes, `"Simplify to 1 size"` button + EV-cost readout, and `"Range & nut advantage"` panel in `SolverNodePanel.tsx` (EN/RU/HE).
+  - Wave 5: Added pure-engine 4×13 turn runout heatmap (`engine/solver/runout-strategy.ts`) wired into `solverStore.ts` and `SolverNodePanel.tsx` via `HeatGrid variant="runout"` (works on both browser & native turn solves; clickable cards open river runouts).
+  - Wave 6: Added one-click ghost-branch re-solve (`skipPriorNarrowing`) in Review (`streetBaseline.ts`, `reviewedHand.tsx`, `ReviewInspector.tsx`, `StreetBaselineSection.tsx`) for rare turn/river lines, badged honestly as `Re-solved from wider ranges`.
+  - Wave 7: Added ICM bubble-factor payoff scaling (`oop_bubble_factor`, `ip_bubble_factor`, default `1.0` bit-identical to ChipEV) to Rust `RiverSolverCore`, `TurnSolverCore`, `solver_commands.rs`, `request_guard.rs`, `tauri-solver-client.ts`, `solverStore.ts`, and Solver Options UI (`SolverConfigPanel.tsx`); refreshed `data/saved-spots` (80/80 spots, 875,720 hands, 0 reached faults).
+  - Wave 8: Added native 3-player river mode (`2P / 3P` toggle, 3rd player range input, `RiverThreeResultPanel.tsx` with per-player EVs, honest 3-player worst-gain disclaimer, and interactive node navigation) to the Solver room.
 - **2026-12-25, solver wave 3 (range/nut advantage & blocker engine, macro exploit presets, 3-way river Review test):**
   - Added exact river `computeRangeAdvantageBreakdown` (`engine/solver/range-advantage.ts`): pairwise range advantage, top-10% nut advantage, and hero card-removal blocker tilt on villain's value vs bluff combos.
   - Added `'under_bluffs'` and `'never_raises'` macro exploit presets to `solverStore.ts` (live on both desktop Turn and River).
@@ -56,7 +62,7 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 | `npm run golden` | exit 0 (2026-12-24) |
 | `npm run audit:layout` | per merged room, 0 failures (2026-12-24); full run is CI's |
 | `npm run audit:theme` | per merged room, clean (2026-12-24); full run is CI's |
-| `cargo test` | solver crate 54, desktop app 45 passed (2026-12-24) |
+| `cargo test` | solver crate 59, desktop app 46 passed (`--release`, 2026-12-25) |
 | Solver benchmark | 16 of 16 (2026-12-24, before these merges) |
 
 ## What is next
