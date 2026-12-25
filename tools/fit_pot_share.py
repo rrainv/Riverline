@@ -26,7 +26,7 @@ SPR = {
     "btn_bb_140": 25.0,
     "co_btn_3bet": 92.5 / 16.5,
     "sb_bb_limp": 99.0 / 2.0,
-    "btn_bb_3bet_40": 32.5 / 16.5,
+    "btn_bb_3bet_40": 30.0 / 20.5,
 }
 RIDGE = 30.0
 
@@ -80,7 +80,9 @@ class Seat:
     def design(self):
         """Rows: classes. Columns: per depth edge, seat, raiser; per depth and seat the features, then the classes."""
         ks = (1 - self.deep, self.deep)
-        base = np.c_[self.equity - 0.5, np.full(169, self.seat - 0.5), np.full(169, self.raiser - 0.5)]
+        # raiser == -1 encodes an unraised (limped) pot -> 0.0 neutral, matching pot_share.rs (`raised == None`).
+        raiser_feat = 0.0 if self.raiser < 0 else (self.raiser - 0.5)
+        base = np.c_[self.equity - 0.5, np.full(169, self.seat - 0.5), np.full(169, raiser_feat)]
         side = lambda mine, theirs: np.hstack([mine, -theirs] if self.seat == 0 else [-theirs, mine])
         parts = [k * base for k in ks] + [side(k * G, k * (self.meets @ G)) for k in ks]
         return np.hstack(parts + [side(k * np.eye(169), k * self.meets) for k in ks])

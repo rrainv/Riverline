@@ -183,15 +183,60 @@ pub struct Compressed {
     pub worst_error: f64,
 }
 
+/// Exact 3-way conditional probability `P(opp1 = j, opp2 = k | hero = i)` with full
+/// mutual card removal across all three hands (no two players can share a card).
+pub fn exact_three_way_p_cond() -> Vec<f64> {
+    let masks: Vec<Vec<u64>> = combos_by_class()
+        .into_iter()
+        .map(|cs| cs.into_iter().map(|(a, b)| (1u64 << a) | (1u64 << b)).collect())
+        .collect();
+    // Given hero's 2 cards, C(50, 2) * C(48, 2) = 1225 * 1128 ordered pairs of disjoint opponent combos exist.
+    const DENOM: f64 = 1225.0 * 1128.0;
+    let mut p3 = vec![0.0f64; NC * NC * NC];
+    let mut live: Vec<Vec<u64>> = vec![Vec::with_capacity(12); NC];
+    for i in 0..NC {
+        // Every combo in class `i` is suit-isomorphic, so one representative gives exact class probabilities.
+        let mi = masks[i][0];
+        for j in 0..NC {
+            live[j].clear();
+            for &mj in &masks[j] {
+                if (mi & mj) == 0 {
+                    live[j].push(mj);
+                }
+            }
+        }
+        for j in 0..NC {
+            let lj = &live[j];
+            for k in j..NC {
+                let lk = &live[k];
+                let mut count = 0u32;
+                for &mj in lj {
+                    for &mk in lk {
+                        if (mj & mk) == 0 {
+                            count += 1;
+                        }
+                    }
+                }
+                let prob = f64::from(count) / DENOM;
+                p3[slot(i, j, k)] = prob;
+                p3[slot(i, k, j)] = prob;
+            }
+        }
+    }
+    p3
+}
+
 impl Compressed {
-    /// `value(i, j, k)` is what hand `i` gets, weighted here by how likely `j` and `k` are given `i`.
+    /// `value(i, j, k)` is what hand `i` gets, weighted here by the exact 3-way card-removal
+    /// probability that opponents hold `j` and `k` given `i` (no shared cards among `i, j, k`).
     pub fn build(value: impl Fn(usize, usize, usize) -> f64) -> Self {
-        let pc = &preflop_eq_table().p_cond;
+        let p3 = exact_three_way_p_cond();
         let mut full = vec![0.0f64; NC * NC * NC];
         for i in 0..NC {
             for j in 0..NC {
                 for k in 0..NC {
-                    full[slot(i, j, k)] = pc[i * NC + j] * pc[i * NC + k] * value(i, j, k);
+                    let at = slot(i, j, k);
+                    full[at] = p3[at] * value(i, j, k);
                 }
             }
         }
@@ -239,12 +284,12 @@ impl Compressed {
         }
         let basis = vectors.map(|v| (0..RANK * NC).map(|at| v[at] * prior[at % NC].sqrt()).collect::<Vec<f64>>());
         let mut out = Self { basis, core, worst_error: 0.0 };
-        out.worst_error = out.check(&full);
+        out.worst_error = out.check(&full, &p3);
         out
     }
 
     /// Compares pot shares for tight, middling, wide and split ranges with the full table.
-    fn check(&self, full: &[f64]) -> f64 {
+    fn check(&self, full: &[f64], p3: &[f64]) -> f64 {
         let t = preflop_eq_table();
         let strength: Vec<f64> = (0..NC).map(|i| (0..NC).map(|j| t.p_cond[i * NC + j] * t.eq[i * NC + j]).sum()).collect();
         let range = |lo: f64, hi: f64| {
@@ -261,16 +306,20 @@ impl Compressed {
             for y in &ranges {
                 let got = self.apply(&self.project(0, x), &self.project(1, y));
                 for i in 0..NC {
-                    let (mut want, mut mx, mut my) = (0.0, 0.0, 0.0);
+                    let (mut want, mut mass) = (0.0, 0.0);
                     for j in 0..NC {
-                        mx += t.p_cond[i * NC + j] * x[j];
-                        my += t.p_cond[i * NC + j] * y[j];
                         if x[j] > 0.0 {
-                            want += (0..NC).map(|k| full[slot(i, j, k)] * y[k]).sum::<f64>();
+                            for k in 0..NC {
+                                if y[k] > 0.0 {
+                                    let at = slot(i, j, k);
+                                    mass += p3[at] * x[j] * y[k];
+                                    want += full[at] * x[j] * y[k];
+                                }
+                            }
                         }
                     }
-                    if mx * my > 1e-9 {
-                        worst = worst.max((got[i] - want).abs() / (mx * my));
+                    if mass > 1e-9 {
+                        worst = worst.max((got[i] - want).abs() / mass);
                     }
                 }
             }
