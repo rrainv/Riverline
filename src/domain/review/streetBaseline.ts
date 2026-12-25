@@ -73,6 +73,8 @@ export type StreetBaselineState =
       readonly assumedCallers: readonly string[];
       /** The solver's players almost never play the street this way, so the answer is rough and has no values. */
       readonly rareLine: boolean;
+      /** True when the user re-solved this street directly from wider preflop ranges after a rare prior line. */
+      readonly reSolvedFromAssumedRanges?: boolean;
       /** The first earlier street on which the baseline never plays hero's hand the way hero did. */
       readonly heroLeftRangeOn: BaselineStreet | null;
       /** Present when the flop was solved by the neural model (always for the flop). */
@@ -227,6 +229,8 @@ export interface StreetBaselineInputs {
   readonly abandoned?: () => boolean;
   /** Told while this run is the one using the solver. */
   readonly onSolving?: (solving: boolean) => void;
+  /** Skip prior-street narrowing and solve the target street directly from wider preflop ranges (ghost-branch re-solve). */
+  readonly skipPriorNarrowing?: boolean;
 }
 
 const unavailable = (
@@ -307,7 +311,8 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
     return unavailable('not_postflop_decision');
   }
   const target = decision.street;
-  if (!input.flopBridge && !input.solverClient) {
+  const directReSolve = input.skipPriorNarrowing === true && target !== 'flop';
+  if (!directReSolve && !input.flopBridge && !input.solverClient) {
     const known = knownStreetBaseline(payload, decisionSeq);
     if (known) return known;
   }
@@ -344,18 +349,41 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
   // Last, so a hand no solver can answer is not sent to the desktop app or for a model.
   if (!input.skipModelSetup) {
     if (!isTauriDesktop()) return unavailable('desktop_only');
-    if ((await ensureFlopModelLoaded()) !== 'ready') return unavailable('no_model');
+    if (!directReSolve && (await ensureFlopModelLoaded()) !== 'ready') return unavailable('no_model');
+  }
+
+  let startRanges: NarrowedRanges = { oopRange: ranges.oopRange, ipRange: ranges.ipRange };
+  if (directReSolve) {
+    const boardSet = new Set(targetFacts.board);
+    const stripBoard = (r: ComboRange): ComboRange => {
+      const next: Record<string, number> = {};
+      for (const [id, w] of Object.entries(r)) {
+        if (w > 0 && !boardSet.has(id.slice(0, 2)) && !boardSet.has(id.slice(2, 4))) {
+          next[id] = w;
+        }
+      }
+      return next;
+    };
+    let oopRange = stripBoard(ranges.oopRange);
+    let ipRange = stripBoard(ranges.ipRange);
+    const heroId = holdemComboIdForCards(payload.heroCards);
+    if (ranges.heroIsOop && (oopRange[heroId] ?? 0) <= 0) {
+      oopRange = includeCombo(oopRange, payload.heroCards, HERO_OUTSIDE_RANGE_WEIGHT).range;
+    } else if (!ranges.heroIsOop && (ipRange[heroId] ?? 0) <= 0) {
+      ipRange = includeCombo(ipRange, payload.heroCards, HERO_OUTSIDE_RANGE_WEIGHT).range;
+    }
+    startRanges = { oopRange, ipRange };
   }
 
   const client = input.solverClient ?? getSharedSolverClient();
   try {
     const result = await analyzeStreets({
-      facts: extracted.facts,
+      facts: directReSolve ? [targetFacts] : extracted.facts,
       target,
       decisionIndex,
       heroCards: payload.heroCards,
       heroIsOop: ranges.heroIsOop,
-      startRanges: { oopRange: ranges.oopRange, ipRange: ranges.ipRange },
+      startRanges,
       solveStreet: async (facts, narrowed) => {
         input.onPhase?.(facts.street);
         const owner = facts.street === 'flop' ? (input.flopBridge ?? tauriFlopNeuralBridge) : client;
@@ -409,11 +437,12 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
       heroOutsideBaselineRange: ranges.heroOutsideBaselineRange,
       assumedCallers: ranges.assumedCallers,
       rareLine: result.rareLine,
+      ...(directReSolve ? { reSolvedFromAssumedRanges: true } : {}),
       heroLeftRangeOn: result.heroLeftRangeOn,
       ...(result.neuralStats ? { neuralStats: result.neuralStats } : {}),
     };
     // Only the app's own solvers: a stand-in given by a caller answers for that caller alone.
-    if (!input.flopBridge && !input.solverClient) {
+    if (!directReSolve && !input.flopBridge && !input.solverClient) {
       finished.set(decisionKey(payload, decisionSeq), state);
       if (finished.size > KEPT_VERDICTS) finished.delete(finished.keys().next().value!);
     }

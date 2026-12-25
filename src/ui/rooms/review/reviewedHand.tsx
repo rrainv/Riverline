@@ -342,7 +342,7 @@ export function deriveReviewedHand(model: ReviewRoomState) {
   const decisionKey = currentDecision
     ? `${record.objectId}:${currentDecision.decisionIndex}`
     : null;
-  const runStreetBaseline = () => {
+  const runStreetBaseline = (skipPriorNarrowing = false) => {
     if (!currentDecision || !decisionKey) return;
     const key = decisionKey;
     const run = (flopBaselineRun.current += 1);
@@ -353,6 +353,7 @@ export function deriveReviewedHand(model: ReviewRoomState) {
       decisionSeq: currentDecision.actionMeta.seq,
       frames: snap.frames,
       stateAtFrame: (i) => unwrap(store.engine.sync.projectReplayState(snap.replaySource, i), 'projectReplayState'),
+      skipPriorNarrowing,
       onPhase: (phase) => {
         if (flopBaselineRun.current === run) setFlopBaseline({ key, state: { status: 'loading', phase } });
       },
@@ -362,6 +363,7 @@ export function deriveReviewedHand(model: ReviewRoomState) {
       desktopNoteSolveFinished(startedAt);
     });
   };
+  const resolveGhostBranch = () => runStreetBaseline(true);
   const { decisionState, preflopVerdict, multiwaySpot, showMultiway } = currentDecision
     ? baselinesForDecision(store.engine, snap, currentDecision, typesByHand[record.objectId])
     : NO_BASELINES;
@@ -703,6 +705,7 @@ export function deriveReviewedHand(model: ReviewRoomState) {
     preflopVerdict,
     decisionState,
     runStreetBaseline,
+    resolveGhostBranch,
     multiwaySpot,
     showMultiway,
     typesReplaceRange,

@@ -30,6 +30,43 @@ describe('the badge on a street baseline', () => {
     expect(host.textContent).not.toContain('Neural flop solve');
     expect(host.textContent).toContain('Exact solve, assumed ranges');
   });
+
+  it('offers one-click ghost-branch re-solve when rareLine is true on river', () => {
+    const onResolve = vi.fn();
+    const rareState = { ...state, street: 'river', rareLine: true } as unknown as StreetBaselineState;
+    render(
+      <StreetBaselineSection
+        street="river"
+        state={rareState}
+        handClass="AKo"
+        onRun={() => {}}
+        onResolveGhostBranch={onResolve}
+        onCancel={() => {}}
+      />,
+      host,
+    );
+    const btn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Re-solve this street with wider ranges'),
+    );
+    expect(btn).toBeTruthy();
+    btn!.click();
+    expect(onResolve).toHaveBeenCalledTimes(1);
+  });
+
+  it('badges a ghost-branch re-solve honestly as re-solved from wider ranges', () => {
+    const resolvedState = {
+      ...state,
+      street: 'river',
+      rareLine: false,
+      reSolvedFromAssumedRanges: true,
+    } as unknown as StreetBaselineState;
+    render(
+      <StreetBaselineSection street="river" state={resolvedState} handClass="AKo" onRun={() => {}} onCancel={() => {}} />,
+      host,
+    );
+    expect(host.textContent).toContain('Re-solved from wider ranges');
+    expect(host.textContent).toContain('Prior street narrowing was skipped');
+  });
 });
 
 describe('while a street is solving', () => {
