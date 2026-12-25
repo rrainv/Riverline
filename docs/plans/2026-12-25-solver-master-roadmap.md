@@ -5,6 +5,7 @@ Living plan for the solver-focused stretch approved by the owner on 2026-12-25 (
 ## 0. Guardrails (do not slip up)
 
 - **Authority & rules:** Follow `AGENTS.md` (§3, §4, §6), `docs/DECISIONS.md` (`AK-5`, `AL-2`, `AL-30`..`AL-40`), and `docs/CHECKS.md`. Rust (`crates/riverline-solver`) is the one solver authority; TypeScript solvers stay frozen and retire as Rust/WASM covers them.
+- **Zero-blunder priority (2026-12-25):** Average exploitability is a reach-weighted average that hides blunders on rare or human-played lines. Every solver upgrade must pass **human-line zero-blunder checks** (messy human lines: cold calls, limps, huge overbets, short stacks, multiway) and **never read strategy off a `<2%` ghost branch** (either flag clearly or re-solve from realistic ranges).
 - **Honesty & scope:** Every solver answer carries its tier (`Exact`, `Verified`, `Estimated`, `Unavailable`), flags rare lines (`<2%`), and never uses fake-GTO wording. No runtime LLM, no real-time assistance.
 - **Cloud compute discipline (`AL-32`):**
   - Existing AWS credits and Colab CUs only; never exceed limits; instances must auto-terminate.
@@ -32,17 +33,23 @@ Fix existing correctness and architecture weak spots before building bigger feat
 
 ---
 
-## Phase 2: Complete Preflop Solver & Tables (Local + Optional Short AWS Burst)
+## Phase 2: Complete Preflop Solver & Tables (Better `pot_share` Sample + Full Coverage)
 
-Close the biggest everyday coverage gaps in preflop play (`AL-29`, `AL-30`, Bug 69, Bug 95).
+Close the biggest everyday coverage gaps in preflop play (`AL-29`, `AL-30`, Bug 69, Bug 95) and eliminate the 176-flop regression noise at its root.
 
-1. **Limped pots prototype first:** Enable `allow_limp` on one small table (e.g. 6-max 100 bb cash), inspect open-limp / overlimp / iso-raise / BB-check ranges, and confirm sanity before scaling.
-2. **Full table expansion:**
+1. **Large-sample `pot_share` measurement FIRST (2,000+ flops):** Measure postflop pot realization with `realization_check` across **2,000+ flops** (vs 176 today) covering SRP, 3-bet, deep, shallow, and **limped pots** (local or short AWS `c7g.16xlarge` burst using existing credits), then refit `pot_share.rs` so pair/hand realization is naturally smooth without small-sample noise.
+2. **Limped pots & iso-raise sizing:** `allow_limp` caller-cap bug is fixed (Wave 1). Tune iso-raise sizing over limps (`open_size + 1 bb * limpers`), add `facing_limp` export in `preflop.rs`, and verify one full raked + unraked table before scaling.
+3. **Full table expansion:**
    - Table sizes: 2, 3, 4, 5, 6, **native 7**, 8, **and 9 players**.
    - Lines: limped pots, multi-caller pots, **cold 4-bets**, and deep open all-ins.
    - Depths & formats: cash (with/without rake), tournament/ante stacks, **150–200 bb**, and smoother coverage between 15 and 30 bb.
-3. **Bug 95 (3-way card removal):** Fix 3-way preflop equity so two opponents cannot hold the same card (eliminates up to 1.6% pot leakage).
-4. **Gate:** Every-spot sanity test passes (0 AA/KK folds, 0 junk 3-bets, smoothness across depths); bundle size and startup load time measured and kept within budget.
+4. **Bug 95 (3-way card removal):** Fix 3-way preflop equity so two opponents cannot hold the same card (eliminates up to 1.6% pot leakage).
+5. **Gate:** Every-spot sanity test + **human-line blunder suite** pass (0 AA/KK folds, 0 junk 3-bets, smooth pair/suited ordering, sensible limp/iso ranges); bundle size and startup load time measured and kept within budget.
+
+## Phase 2.5 / Cross-Cutting: Anti-Blunder Infrastructure
+
+1. **Human-line zero-blunder suite:** Expand `postflopSanity.test.ts` and preflop tests to explicitly test messy human-played lines (cold calls, limps, 3x–7x overbets, short stacks, multiway) and fail on any obvious blunder regardless of global exploitability.
+2. **Ghost-branch protection:** Never serve noisy strategy off a `<2%` reach branch (including card-removal-aware reach). In Review/Solver, either flag clearly as rough or re-solve the subgame from realistic ranges (`<1 s` river, `2–4 s` turn).
 
 ---
 
