@@ -2531,6 +2531,8 @@ export const ru: MessageCatalogue = {
   'strategy.solver.exploit.station': 'Коллинг-стейшн',
   'strategy.solver.exploit.nit': 'Нит (оверфолд)',
   'strategy.solver.exploit.maniac': 'Маньяк',
+  'strategy.solver.exploit.underBluffs': 'Мало блефует',
+  'strategy.solver.exploit.neverRaises': 'Не рейзит',
   'strategy.solver.exploit.clear': 'Сбросить лок',
   'strategy.solver.exploit.deltaEv': '{delta} bb к базе солвера',
   'strategy.solver.exploit.realisticRec': 'Типичный любитель',
