@@ -104,6 +104,8 @@ export interface TurnSolverSession {
 export interface TurnTreeInput {
   readonly potBb: number;
   readonly turnCount: number;
+  readonly turnCard0: Int32Array;
+  readonly turnCard1: Int32Array;
   readonly oopPrior: Float64Array;
   readonly ipPrior: Float64Array;
   readonly turnNodes: readonly RiverTreeNode[];
@@ -330,9 +332,39 @@ export function createTurnSolverSession(
   const b2 = encodeCard(spec.turnBoard[2]);
   const b3 = encodeCard(spec.turnBoard[3]);
 
+  const emptyInt32 = new Int32Array(0);
+  const emptyFloat64 = new Float64Array(0);
+  const emptyCtx: RiverComboContext = {
+    count: 0,
+    card0: emptyInt32,
+    card1: emptyInt32,
+    combo1326Idx: emptyInt32,
+    combo1326ToLiveIdx: emptyInt32,
+    scores: emptyFloat64,
+    oopPrior: emptyFloat64,
+    ipPrior: emptyFloat64,
+    handClasses: [],
+    comboIds: [],
+    comboCards: [],
+    bucketStarts: emptyInt32,
+    bucketEnds: emptyInt32,
+    normalizationZ: 1,
+  };
+
   for (const wCard of weightedRiverCards) {
     const rCard = wCard.card;
     const rCode = DECK_INDEX.get(rCard)!;
+    if (options.solvesElsewhere) {
+      riverBoardsBase.push({
+        rCard,
+        rCode,
+        weight: wCard.weight,
+        boardZ: 1,
+        ctx: emptyCtx,
+        riverToTurnIdx: emptyInt32,
+      });
+      continue;
+    }
     const rEvalCode = encodeCard(rCard);
     const scored: { turnIdx: number; score: number }[] = [];
     for (let i = 0; i < R; i += 1) {
@@ -412,11 +444,35 @@ export function createTurnSolverSession(
     const commit = leaf.invest0;
     const remStack = Math.max(0, Math.round((spec.effectiveStackBb - commit) * 100) / 100);
     const potAtRiver = spec.potBb + commit * 2;
+    const sharedRiverNodes =
+      remStack > 0.05
+        ? buildRiverTree(potAtRiver, remStack, riverMenu)
+        : ([{ id: 0, terminal: true, reason: 'showdown', folder: null, invest0: 0, invest1: 0 }] as const);
+    if (options.solvesElsewhere) {
+      const emptyScratch = createTerminalScratch(0);
+      const emptyMap = new Map<number, Float32Array>();
+      const emptyActionMap = new Map<number, readonly Float32Array[]>();
+      riverBranchesByLeaf.set(
+        leaf.id,
+        riverBoardsBase.map((rb) => ({
+          riverCardCode: rb.rCode,
+          weight: rb.weight,
+          ctx: emptyCtx,
+          riverToTurnIdx: emptyInt32,
+          scratch: emptyScratch,
+          riverNodes: sharedRiverNodes,
+          regretsByNode: emptyMap,
+          cumStratByNode: emptyMap,
+          sigmaByNode: emptyMap,
+          actionCfvsByNode: emptyActionMap,
+          nextReachByNode: emptyMap,
+          oppChildCfvByNode: emptyMap,
+        })),
+      );
+      continue;
+    }
     const branches: PreparedRiverBranch[] = riverBoardsBase.map((rb) => {
-      const rNodes =
-        remStack > 0.05
-          ? buildRiverTree(potAtRiver, remStack, riverMenu)
-          : [{ id: 0, terminal: true, reason: 'showdown', folder: null, invest0: 0, invest1: 0 } as const];
+      const rNodes = sharedRiverNodes;
       const rc = rb.ctx.count;
       const regretsByNode = new Map<number, Float32Array>();
       const cumStratByNode = new Map<number, Float32Array>();
@@ -458,21 +514,44 @@ export function createTurnSolverSession(
 
   let totalRiverWeight = 0;
   let zSum = 0;
-  for (const rb of riverBoardsBase) {
-    totalRiverWeight += rb.weight;
-    const rc = rb.ctx.count;
-    const { card0: rc0, card1: rc1, oopPrior: rOop, ipPrior: rIp } = rb.ctx;
-    let boardZ = 0;
-    for (let i = 0; i < rc; i += 1) {
-      if (rOop[i]! <= 0) continue;
-      for (let j = 0; j < rc; j += 1) {
-        if (rIp[j]! <= 0) continue;
-        if (rc0[i] === rc0[j] || rc0[i] === rc1[j] || rc1[i] === rc0[j] || rc1[i] === rc1[j]) continue;
-        boardZ += rOop[i]! * rIp[j]!;
+  if (options.solvesElsewhere) {
+    for (const rb of riverBoardsBase) totalRiverWeight += rb.weight;
+    // O(R) disjoint-weight sanity check (Rust computes exact per-river normalization).
+    const cardSum = new Float64Array(52);
+    let ipTotal = 0;
+    for (let j = 0; j < R; j += 1) {
+      const w = ipPrior[j]!;
+      if (w > 0) {
+        ipTotal += w;
+        cardSum[card0[j]!] = cardSum[card0[j]!]! + w;
+        cardSum[card1[j]!] = cardSum[card1[j]!]! + w;
       }
     }
-    rb.boardZ = boardZ;
-    zSum += rb.weight * boardZ;
+    let turnZ = 0;
+    for (let i = 0; i < R; i += 1) {
+      const ow = oopPrior[i]!;
+      if (ow > 0) {
+        turnZ += ow * (ipTotal - cardSum[card0[i]!]! - cardSum[card1[i]!]! + ipPrior[i]!);
+      }
+    }
+    zSum = turnZ * totalRiverWeight;
+  } else {
+    for (const rb of riverBoardsBase) {
+      totalRiverWeight += rb.weight;
+      const rc = rb.ctx.count;
+      const { card0: rc0, card1: rc1, oopPrior: rOop, ipPrior: rIp } = rb.ctx;
+      let boardZ = 0;
+      for (let i = 0; i < rc; i += 1) {
+        if (rOop[i]! <= 0) continue;
+        for (let j = 0; j < rc; j += 1) {
+          if (rIp[j]! <= 0) continue;
+          if (rc0[i] === rc0[j] || rc0[i] === rc1[j] || rc1[i] === rc0[j] || rc1[i] === rc1[j]) continue;
+          boardZ += rOop[i]! * rIp[j]!;
+        }
+      }
+      rb.boardZ = boardZ;
+      zSum += rb.weight * boardZ;
+    }
   }
   const invTotalWeight = totalRiverWeight > 0 ? 1 / totalRiverWeight : 1;
   const z = zSum * invTotalWeight;
@@ -1270,6 +1349,8 @@ export function createTurnSolverSession(
     return {
       potBb: spec.potBb,
       turnCount: R,
+      turnCard0: card0,
+      turnCard1: card1,
       oopPrior,
       ipPrior,
       turnNodes,
