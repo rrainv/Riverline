@@ -582,8 +582,6 @@ export interface MessageCatalogue {
   'recorder.preset.sixMax': string;
   'recorder.preset.homeGame': string;
   'recorder.seats.label': string;
-  'recorder.seats.six': string;
-  'recorder.seats.eight': string;
   'recorder.actions.newHand': string;
   'recorder.actions.saveHand': string;
   'recorder.actions.saveSpot': string;

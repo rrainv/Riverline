@@ -1,3 +1,4 @@
+import type { RecordedSeatCount } from '../storage/types';
 import type { ReadonlySignal, Signal } from '@preact/signals';
 import type {
   EngineClient,
@@ -81,7 +82,7 @@ export interface NightsStore {
   readonly cashOutDraftTextSignal: Signal<string>;
   readonly handShorthandInputSignal: Signal<string>;
   readonly handHeroCardsSignal: Signal<readonly [string, string]>;
-  readonly handSeatCountSignal: Signal<6 | 8>;
+  readonly handSeatCountSignal: Signal<RecordedSeatCount>;
   readonly handHeroSeatIndexSignal: Signal<number>;
   readonly handStartingStackBbSignal: Signal<NightsHandStackBb>;
   readonly handNoteDraftSignal: Signal<string>;
@@ -137,7 +138,7 @@ export interface NightsStore {
   setHandShorthandInput(text: string): void;
   setHandHeroCard(slotIndex: 0 | 1, card: string): void;
   randomizeHandHeroCards(): void;
-  setHandSeatCount(count: 6 | 8): void;
+  setHandSeatCount(count: RecordedSeatCount): void;
   setHandHeroSeatIndex(seatIndex: number): void;
   setHandStartingStackBb(bb: NightsHandStackBb): void;
   setHandNoteDraft(text: string): void;

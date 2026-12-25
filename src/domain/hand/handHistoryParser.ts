@@ -1,10 +1,12 @@
+import type { RecordedSeatCount } from '../storage/types';
+import { toRecordedSeatCount } from '../storage/types';
 import { tokenizeActionShorthandLine } from '../shorthand';
 
 export type ParsedHandHistoryResult =
   | {
       readonly ok: true;
       readonly site?: 'pokerstars' | 'ggpoker' | 'winamax' | 'ignition' | 'clubgg' | 'shorthand';
-      readonly seatCount?: 6 | 8;
+      readonly seatCount?: RecordedSeatCount;
       readonly heroPositionLabel?: string;
       readonly heroCards?: readonly [string, string];
       /** What each seat started with, in big blinds, by position name. */
@@ -77,7 +79,7 @@ function parseMultiLineHandHistory(rawText: string): ParsedHandHistoryResult {
     return { ok: false, message: 'Could not detect seated players in hand history' };
   }
 
-  const seatCount: 6 | 8 = seats.length > 6 ? 8 : 6;
+  const seatCount = toRecordedSeatCount(seats.length);
   const btnIdx =
     buttonSeatNum !== null
       ? Math.max(

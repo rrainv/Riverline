@@ -1,3 +1,5 @@
+import type { RecordedSeatCount } from '../storage/types';
+import { toRecordedSeatCount } from '../storage/types';
 import {
   getSharedEngineClient,
   HOME_GAME_CURRENCY_PRESETS,
@@ -17,13 +19,14 @@ import type {
   NightsSheetFocus,
   NightsTabId,
 } from './types';
-export function clampHeroSeat(seatIndex: number, count: 6 | 8): number {
+export function clampHeroSeat(seatIndex: number, count: RecordedSeatCount): number {
   if (!Number.isFinite(seatIndex)) return 0;
   return Math.max(0, Math.min(count - 1, Math.trunc(seatIndex)));
 }
 
-export function defaultSeatCountForNight(night: NightSessionRecord | null): 6 | 8 {
-  return night && night.session.participants.length > 6 ? 8 : 6;
+export function defaultSeatCountForNight(night: NightSessionRecord | null): RecordedSeatCount {
+  const players = night?.session.participants.length ?? 0;
+  return players < 3 ? 6 : toRecordedSeatCount(players);
 }
 
 export function defaultStackBbForNight(night: NightSessionRecord | null): NightsHandStackBb {

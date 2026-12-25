@@ -1,3 +1,4 @@
+import type { RecordedSeatCount } from '../storage/types';
 import {
   CANONICAL_HAND_REPLAY_SOURCE_V3_SCHEMA_VERSION,
   createCanonicalHandReplaySource,
@@ -73,7 +74,7 @@ export function isWeightedResult(data: DispatchedEquityResult): data is Weighted
 
 export function buildStarterRulesSnapshot(
   engine: EngineClient,
-  seatCount: 2 | 6 | 8,
+  seatCount: RecordedSeatCount,
 ) {
   return unwrap(
     engine.sync.createGameRulesSnapshot({

@@ -99,6 +99,14 @@ const SLOTS_EIGHT: SeatSlot[] = [
   { x: 76, y: 76, betX: 69, betY: 61, tagAbove: false, cardsSide: 'left' },
 ];
 
+/** Which places of the larger table a smaller one uses, so that it stays balanced around the hero. */
+const SLOTS_FOR_FEWER: Readonly<Record<number, readonly number[]>> = {
+  3: [0, 2, 4],
+  4: [0, 1, 3, 5],
+  5: [0, 1, 2, 4, 5],
+  7: [0, 1, 2, 3, 5, 6, 7],
+};
+
 const SLOTS_MENU_THREE: Array<{ x: number; y: number; tagAbove: boolean }> = [
   { x: 50, y: 22, tagAbove: true },
   { x: 85, y: 58, tagAbove: false },
@@ -217,7 +225,9 @@ export type FeltTableProps = FeltTableHandProps | FeltTableMenuProps;
 
 function getSlotsForSeats(seats: TableSeat[]): SeatSlot[] {
   if (seats.length <= 2) return SLOTS_HEADSUP;
-  const baseSlots = seats.length <= 6 ? SLOTS_SIX : SLOTS_EIGHT;
+  const table = seats.length <= 6 ? SLOTS_SIX : SLOTS_EIGHT;
+  const picked = SLOTS_FOR_FEWER[seats.length];
+  const baseSlots = picked ? picked.map((i) => table[i]!) : table;
   const heroIdx = seats.findIndex((s) => s.isHero);
   if (heroIdx <= 0) return baseSlots;
   // Rotate so Hero always lands at slot 0 (bottom)

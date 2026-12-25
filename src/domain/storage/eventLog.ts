@@ -1,3 +1,4 @@
+import { RECORDED_SEAT_COUNTS } from './types';
 import {
   HOLDEM_DECK,
   LEARN_CONCEPT_IDS,
@@ -824,7 +825,7 @@ export function validateSavedHandPayload(raw: unknown): raw is SavedHandPayload 
   if (typeof raw.handId !== 'string' || !raw.handId.trim()) return false;
   if (!VALID_TABLE_PRESETS.has(String(raw.tablePreset))) return false;
   if (raw.unitLabel !== 'bb' && raw.unitLabel !== '₪') return false;
-  if (raw.seatCount !== 2 && raw.seatCount !== 6 && raw.seatCount !== 8) return false;
+  if (!(RECORDED_SEAT_COUNTS as readonly unknown[]).includes(raw.seatCount)) return false;
   if (typeof raw.startingStackBb !== 'number' || !Number.isFinite(raw.startingStackBb) || raw.startingStackBb <= 0) {
     return false;
   }

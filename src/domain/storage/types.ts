@@ -54,11 +54,20 @@ export interface HeroDecisionNote {
   readonly customText?: string;
 }
 
+/** Seats a recorded hand may have. Nine waits for a ninth place on the table. */
+export const RECORDED_SEAT_COUNTS = [2, 3, 4, 5, 6, 7, 8] as const;
+export type RecordedSeatCount = (typeof RECORDED_SEAT_COUNTS)[number];
+
+/** The nearest seat count a recorded hand can have. */
+export function toRecordedSeatCount(count: number): RecordedSeatCount {
+  return Math.max(2, Math.min(8, Math.round(count))) as RecordedSeatCount;
+}
+
 export interface SavedHandPayload {
   readonly handId: string;
   readonly tablePreset: TableRulesPresetId;
   readonly unitLabel: 'bb' | '₪';
-  readonly seatCount: 2 | 6 | 8;
+  readonly seatCount: RecordedSeatCount;
   readonly startingStackBb: number;
   readonly heroPlayerId: string;
   readonly heroSeat: number;

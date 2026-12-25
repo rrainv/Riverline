@@ -1,3 +1,4 @@
+import { toRecordedSeatCount } from '../../../domain/storage/types';
 import { useState } from 'preact/hooks';
 import { getSharedHandRecorderStore } from '../../../domain/hand';
 import type { ReviewStore } from '../../../domain/review';
@@ -388,7 +389,7 @@ export function WhatIfShareTab({ active, store, record, snap, pokerState, curren
                               handStore.resetHand();
                               const read = handStore.importParsedHand({
                                 tokens: tokenizeActionShorthandLine(parsed.line),
-                                ...(parsed.seats === 6 || parsed.seats === 8 ? { seatCount: parsed.seats } : {}),
+                                ...(parsed.seats ? { seatCount: toRecordedSeatCount(parsed.seats) } : {}),
                                 ...(typeof parsed.st === 'number' && parsed.st > 0 ? { startingStackBb: parsed.st } : {}),
                                 ...(typeof parsed.pos === 'string' ? { heroPositionLabel: parsed.pos } : {}),
                                 ...(parsed.hc?.length === 2 ? { heroCards: parsed.hc } : {}),

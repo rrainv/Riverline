@@ -1,3 +1,6 @@
+import { POSITIONS_BY_TABLE_SIZE } from '../../../engine/positions';
+import { validateSavedHandPayload } from '../storage/eventLog';
+import { RECORDED_SEAT_COUNTS } from '../storage/types';
 import { parseHandHistoryText } from './handHistoryParser';
 import { describe, expect, it } from 'vitest';
 import { createMemoryStudyBackend, createStudyRepository } from '../storage';
@@ -534,5 +537,35 @@ Big: calls $39
     store.setShorthandDraft('f f f r2.5 f f');
     store.applyShorthandLine();
     expect((await store.saveCurrentHand()).payload.excludedFromObservedPlay).toBeUndefined();
+  });
+});
+
+describe('recorded hands keep the seats they had', () => {
+  it('saves and reopens every seat count from 2 to 8', async () => {
+    const engine = createEngineClient({ mode: 'inline' });
+    for (const count of RECORDED_SEAT_COUNTS) {
+      const repo = createStudyRepository(createMemoryStudyBackend());
+      const store = createHandRecorderStore({ engine, repository: repo, autoLoadSaved: false });
+      store.setSeatCount(count);
+      expect(store.handSnapshotSignal.value.availablePositions.map((p) => p.position).sort()).toEqual(
+        [...POSITIONS_BY_TABLE_SIZE[count]!].sort(),
+      );
+      const saved = await store.saveCurrentHand();
+      expect(saved.payload.seatCount).toBe(count);
+      expect(validateSavedHandPayload(saved.payload)).toBe(true);
+      store.setSeatCount(count === 6 ? 8 : 6);
+      store.loadSavedHand(saved);
+      expect(store.seatCountSignal.value).toBe(count);
+    }
+  });
+
+  it('reads a four-handed and a seven-handed history as that many seats', () => {
+    for (const count of [4, 7]) {
+      const seats = Array.from({ length: count }, (_, i) => `Seat ${i + 1}: p${i + 1} ($100 in chips)`).join('\n');
+      const parsed = parseHandHistoryText(
+        `PokerStars Hand #1: Hold'em No Limit ($0.50/$1.00)\nTable 'x' Seat #1 is the button\n${seats}\n*** HOLE CARDS ***\nDealt to p1 [As Kd]\np1: folds\n`,
+      );
+      expect(parsed.ok && parsed.seatCount).toBe(count);
+    }
   });
 });

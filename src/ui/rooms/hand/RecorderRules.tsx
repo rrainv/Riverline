@@ -1,3 +1,5 @@
+import type { RecordedSeatCount } from '../../../domain/storage/types';
+import { toRecordedSeatCount } from '../../../domain/storage/types';
 import { activeGameSettingsSignal } from '../../../domain/gameSettings';
 import {
   RECORDER_ANTE_MODES,
@@ -30,14 +32,14 @@ export function RecorderRules({ model }: { model: HandRoomModel }) {
             <SegmentedControl
               ariaLabel={t('recorder.seats.label')}
               options={seatCountOptions}
-              value={String(seatCount) as '6' | '8'}
-              onChange={(next) => store.setSeatCount(Number(next) as 6 | 8)}
+              value={String(seatCount)}
+              onChange={(next) => store.setSeatCount(Number(next) as RecordedSeatCount)}
             />
             <Button
               variant="secondary"
               onClick={() => {
                 const gs = activeGameSettingsSignal.value;
-                store.setSeatCount(gs.tableSize >= 7 ? 8 : 6);
+                store.setSeatCount(toRecordedSeatCount(gs.tableSize));
                 const closestDepth = RECORDER_STACK_DEPTHS_BB.reduce((best, cand) =>
                   Math.abs(cand - gs.defaultStackBb) < Math.abs(best - gs.defaultStackBb)
                     ? cand

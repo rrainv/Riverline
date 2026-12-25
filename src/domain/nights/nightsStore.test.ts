@@ -119,7 +119,7 @@ describe('src/domain/nights/nightsStore', () => {
     expect(store.handStartingStackBbSignal.value).toBe(50);
 
     const bigChipsNight = await store.createNight({
-      title: 'Saturday 8-Max',
+      title: 'Saturday, seven players',
       unitPreset: 'chips',
       players: [
         { displayName: 'P1', initialBuyInInput: '200' },
@@ -131,7 +131,7 @@ describe('src/domain/nights/nightsStore', () => {
         { displayName: 'P7', initialBuyInInput: '200' },
       ],
     });
-    expect(store.handSeatCountSignal.value).toBe(8);
+    expect(store.handSeatCountSignal.value).toBe(7);
     expect(store.handStartingStackBbSignal.value).toBe(100);
 
     // Switching back updates defaults automatically when untouched
@@ -176,11 +176,11 @@ describe('src/domain/nights/nightsStore', () => {
     expect(store.handNoteDraftSignal.value).toBe('');
     expect(store.handShorthandInputSignal.value).toBe('');
 
-    // Verify persistence in a fresh hydrated store (including 8-seat auto default for bigChipsNight)
+    // Verify persistence in a fresh hydrated store (including the seven-seat default for bigChipsNight)
     const freshStore = createNightsStore({ repository: repo });
     freshStore.selectNight(bigChipsNight!.session.sessionId);
     await freshStore.hydrate();
-    expect(freshStore.handSeatCountSignal.value).toBe(8);
+    expect(freshStore.handSeatCountSignal.value).toBe(7);
     expect(freshStore.savedHandsByIdSignal.value[saved!.objectId]?.payload.handNote).toBe(
       'Tight regular flats out of BB',
     );

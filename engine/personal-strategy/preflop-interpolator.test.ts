@@ -120,3 +120,24 @@ describe('Multidimensional Offline Preflop Engine', () => {
     expect(row15.bbCallFreqByClass['72o']).toBe(0);
   });
 });
+
+describe('tables with their real seat counts', () => {
+  it('answers seven-handed from the eight-handed tree with the same players behind, and says so', () => {
+    const ask = (tableSize: number, position: string) =>
+      queryMultidimensionalPreflop({ tableSize, stackDepthBb: 100, spotClass: 'preflop_rfi', position });
+    const seven = ask(7, 'UTG');
+    expect(seven.source).toBe('ladder');
+    expect(seven.derivation).toBe('mapped');
+    expect(seven.qualifier).toContain('8-handed for 7 players');
+    expect(seven.frequencies).toEqual(ask(8, 'UTG+1').frequencies);
+    expect(ask(7, 'LJ').frequencies).toEqual(ask(8, 'LJ').frequencies);
+  });
+
+  it('has a solved tree for four and five players', () => {
+    for (const [tableSize, position] of [[4, 'CO'], [5, 'HJ']] as const) {
+      const res = queryMultidimensionalPreflop({ tableSize, stackDepthBb: 100, spotClass: 'preflop_rfi', position });
+      expect(res.source).toBe('ladder');
+      expect(res.qualifier).toContain(`${tableSize}-handed`);
+    }
+  });
+});
