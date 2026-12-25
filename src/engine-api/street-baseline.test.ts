@@ -179,4 +179,13 @@ describe('isRareLine', () => {
     expect(await isRareLine(checking(0.2, 0), check, ranges)).toBe(false);
     expect(await isRareLine(checking(0, 0), [], ranges)).toBe(false);
   });
+
+  it('is true when hero cards block almost all of the opponent combos that take the line (bug 123)', async () => {
+    // OOP checks with A (QhJh, blocked by hero's QhKd) 100% of the time and with B (8d8c) 0.1% of the time.
+    // Marginally OOP checks ~50% of the time, but when IP holds QhKd, OOP's non-blocking reach is 0.1% (< 2%).
+    expect(await isRareLine(checking(1, 0.001), check, ranges)).toBe(false);
+    expect(
+      await isRareLine(checking(1, 0.001), check, ranges, { cards: ['Qh', 'Kd'], isOop: false }),
+    ).toBe(true);
+  });
 });

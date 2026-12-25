@@ -57,7 +57,7 @@ describe('buildPreflopRangesAtFlop', () => {
       limpersCount: 0,
       poolStyle: 'standard',
     });
-    const dead = new Set(['Kh', '9s', '4d', 'Jh', 'Td']);
+    const dead = new Set(['Kh', '9s', '4d']);
     let expected = 0;
     for (const combo of HOLDEM_COMBOS) {
       if (dead.has(combo.cards[0]) || dead.has(combo.cards[1])) continue;
@@ -66,15 +66,18 @@ describe('buildPreflopRangesAtFlop', () => {
     expect(rangeWeight(r.ipRange)).toBeCloseTo(expected, 8);
   });
 
-  it('never puts hero cards or board cards in the opponent range', () => {
+  it('removes only board cards from the opponent range, keeping hero-blocking combos for the solver (bug 115)', () => {
     const r = buildPreflopRangesAtFlop(input());
     if (r.status !== 'ready') throw new Error('not ready');
-    const banned = ['Kh', '9s', '4d', 'Jh', 'Td'];
+    const board = ['Kh', '9s', '4d'];
+    let hasHeroCardCombo = false;
     for (const id of Object.keys(r.ipRange)) {
       const combo = HOLDEM_COMBOS.find((c) => c.id === id)!;
-      expect(banned.includes(combo.cards[0])).toBe(false);
-      expect(banned.includes(combo.cards[1])).toBe(false);
+      expect(board.includes(combo.cards[0])).toBe(false);
+      expect(board.includes(combo.cards[1])).toBe(false);
+      if (combo.cards.includes('Jh') || combo.cards.includes('Td')) hasHeroCardCombo = true;
     }
+    expect(hasHeroCardCombo).toBe(true);
   });
 
   it('adds hero hand at a small weight when the baseline never plays it', () => {

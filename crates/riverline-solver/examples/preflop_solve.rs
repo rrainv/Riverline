@@ -21,6 +21,7 @@ fn main() {
             "--rake" => { i += 1; cfg.rake_pct = args[i].parse().unwrap(); cfg.rake_cap_bb = 3.0; }
             "--nodes-only" => { nodes_only = true; }
             "--three-way" => { cfg.three_way = true; }
+            "--allow-limp" => { cfg.allow_limp = true; }
             "--rake-cap" => { i += 1; cfg.rake_cap_bb = args[i].parse().unwrap(); }
             "--equity-only" => { cfg.share = None; }
             "--history" => { i += 1; histories.push(args[i].clone()); }
