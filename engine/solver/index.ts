@@ -5,6 +5,13 @@ export {
   type RangeAdvantageInput,
 } from './range-advantage';
 export {
+  computeTurnRunoutHeatmap,
+  type ComputeTurnRunoutHeatmapInput,
+  type RunoutHeatmapEntry,
+  type RunoutHeatmapReport,
+  type RunoutHeatTone,
+} from './runout-strategy';
+export {
   evaluateSingleSizeSimplification,
   type SingleSizeOptionResult,
   type SingleSizeSimplificationReport,
