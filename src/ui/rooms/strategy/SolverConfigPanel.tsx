@@ -130,6 +130,9 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                   value={street}
                   onChange={(s) => {
                     solver.streetSignal.value = s;
+                    if (s !== 'river') {
+                      solver.riverPlayersSignal.value = 2;
+                    }
                     if (s === 'flop' && board.length > 3) {
                       solver.boardSignal.value = board.slice(0, 3);
                     } else if (s === 'turn' && board.length > 4) {
@@ -142,6 +145,19 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                     { value: 'river', label: t('recorder.street.river') },
                   ]}
                 />
+                {street === 'river' && (
+                  <SegmentedControl<'2p' | '3p'>
+                    ariaLabel={loc('Players in river spot', 'Игроки в споте на ривере', 'שחקנים בספוט ריבר')}
+                    value={solver.riverPlayersSignal.value === 3 ? '3p' : '2p'}
+                    onChange={(p) => {
+                      solver.riverPlayersSignal.value = p === '3p' ? 3 : 2;
+                    }}
+                    options={[
+                      { value: '2p', label: loc('2P', '2 игр.', '2 שחק׳') },
+                      { value: '3p', label: loc('3P', '3 игр.', '3 שחק׳') },
+                    ]}
+                  />
+                )}
                 {street === 'turn' && (
                   <SegmentedControl<'fast' | 'exact'>
                     ariaLabel={t('strategy.solver.turnAccuracyAria')}
@@ -281,6 +297,22 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                   />
                 </div>
               </div>
+              {street === 'river' && solver.riverPlayersSignal.value === 3 && (
+                <div className={styles.rangeFieldGroup}>
+                  <span className={styles.rangeFieldLabel}>
+                    {loc('Middle player (P2) range', 'Диапазон среднего игрока (P2)', 'טווח שחקן אמצעי (P2)')}
+                  </span>
+                  <TextField
+                    ariaLabel={loc('Middle player (P2) range', 'Диапазон среднего игрока (P2)', 'טווח שחקן אמצעי (P2)')}
+                    value={solver.thirdRangeTextSignal.value}
+                    placeholder="AA, KK, QQ, AKs, KQs, QJs, JTs"
+                    ltrInput
+                    onValueChange={(v) => {
+                      solver.thirdRangeTextSignal.value = v;
+                    }}
+                  />
+                </div>
+              )}
 
               <div className={styles.solverActionRow} data-tour="solver-solve">
                 {status === 'running' ? (
