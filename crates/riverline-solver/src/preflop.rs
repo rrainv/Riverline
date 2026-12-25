@@ -968,7 +968,8 @@ impl PreflopSolution {
         let first_in = path.iter().find(|(_, a)| !matches!(a, Act::Fold));
         let is_limped = first_in.is_some_and(|(_, a)| matches!(a, Act::Call | Act::Check));
         // Pots with more callers than a spot can name stay out; limped pots export only when allow_limp is on.
-        if callers > if self.config.three_way { 2 } else { 1 } || (is_limped && !self.config.allow_limp) {
+        let max_callers = if self.config.three_way { 2 } else if is_limped && self.config.allow_limp { 1 } else { 0 };
+        if callers > max_callers || (is_limped && !self.config.allow_limp) {
             return;
         }
         if nd.acts.len() >= 2 {
