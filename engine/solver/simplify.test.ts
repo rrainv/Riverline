@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { holdemComboIdForCards } from '../holdem-combos';
-import { createRiverSolverSession, type RiverSubgameSpec } from './river-subgame';
+import { createRiverSolverSession } from './river-subgame';
+import type { RiverSubgameSpec } from './types';
 import { evaluateSingleSizeSimplification } from './simplify';
 
 describe('evaluateSingleSizeSimplification', () => {

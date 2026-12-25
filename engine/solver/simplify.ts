@@ -1,4 +1,5 @@
-import { createRiverSolverSession, type DcfrParams, type RiverSubgameSpec } from './river-subgame';
+import { createRiverSolverSession } from './river-subgame';
+import type { DcfrParams, RiverSubgameSpec } from './types';
 
 const SIMPLIFY_DCFR: DcfrParams = { alpha: 1.5, beta: 0, gamma: 2, iterations: 200 };
 

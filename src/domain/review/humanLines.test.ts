@@ -136,7 +136,7 @@ describe('human-line zero-blunder suite', () => {
       strategyAt: async (id) =>
         id === 0
           ? {
-              byCombo: new Map([
+              byCombo: new Map<string, readonly number[]>([
                 [asShove, rootNode.actions.map((_, i) => (i === shoveIdx ? 1 : 0))],
                 [nonAsShove, rootNode.actions.map((_, i) => (i === shoveIdx ? 0.001 : 0.999))],
               ]),
