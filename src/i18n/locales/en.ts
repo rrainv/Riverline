@@ -786,6 +786,8 @@ export const en: MessageCatalogue = {
   'review.multiway.raisedFold': 'raised {pct}%, then you fold',
   'review.multiway.notPriced': 'What you did is not one of the priced options.',
   'review.multiway.assumePostflop': 'Assumes these player types, no betting after this street, and that your raise is only called or folded to. Another type can change the answer.',
+  'review.multiway.exactRiverTitle': '3-player river solver baseline ({mix})',
+  'review.multiway.exactRiverNote': 'Estimated 3-player river equilibrium on these ranges (max single-player gain {gain}% of pot). With three players, other stable answers can exist.',
   'review.multiway.assumeReraise': 'A second raise is taken to be a strong hand only, never a bluff.',
   'review.multiway.assumePreflop': 'Assumes these player types and no re-raise. Another type can change the answer.',
   'review.multiway.unsupported.raised': 'This raised pot cannot be read from the recorded actions.',

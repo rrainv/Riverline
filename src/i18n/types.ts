@@ -778,6 +778,8 @@ export interface MessageCatalogue {
   'review.multiway.raisedFold': string;
   'review.multiway.notPriced': string;
   'review.multiway.assumePostflop': string;
+  'review.multiway.exactRiverTitle': string;
+  'review.multiway.exactRiverNote': string;
   'review.multiway.assumeReraise': string;
   'review.multiway.assumePreflop': string;
   'review.multiway.unsupported.raised': string;

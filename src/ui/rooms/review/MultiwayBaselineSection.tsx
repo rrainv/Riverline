@@ -204,6 +204,22 @@ export function MultiwayBaselineSection(props: MultiwayBaselineSectionProps) {
           </p>
         </div>
       ))}
+      {verdict?.exactThreeWayRiver && (
+        <div>
+          <p className={styles.spot}>
+            {t('review.multiway.exactRiverTitle', {
+              mix: verdict.exactThreeWayRiver.options
+                .map((o) => `${o.label} ${formatNumber(o.freqPct)}%`)
+                .join(' · '),
+            })}
+          </p>
+          <p className={styles.note}>
+            {t('review.multiway.exactRiverNote', {
+              gain: formatNumber(verdict.exactThreeWayRiver.worstGainPctPot),
+            })}
+          </p>
+        </div>
+      )}
       {verdict && !pending && verdict.playedIndex < 0 && <p className={styles.note}>{t('review.multiway.notPriced')}</p>}
       <p className={styles.note}>
         {t(spot.request.kind === 'preflop' ? 'review.multiway.assumePreflop' : 'review.multiway.assumePostflop')}

@@ -7,7 +7,7 @@
 
 use crate::solver_commands::{
     NativeFlopNeuralSolveRequest, NativePushFoldRequest, NativeRiverNodeInput,
-    NativeRiverSolveRequest, NativeRunoutRequest, NativeTurnSolveRequest,
+    NativeRiverSolveRequest, NativeRiverThreeSolveRequest, NativeRunoutRequest, NativeTurnSolveRequest,
 };
 
 /// Largest iteration count a request may ask for (guards against runaway solves).
@@ -540,6 +540,67 @@ pub fn fingerprint_flop(req: &NativeFlopNeuralSolveRequest) -> Vec<u8> {
     f.0
 }
 
+pub fn validate_river_three(req: &NativeRiverThreeSolveRequest) -> Result<(), String> {
+    finite_pos(req.pot_bb, "pot_bb")?;
+    finite_nonneg(req.rake_pct, "rake_pct")?;
+    if req.rake_pct > 1.0 {
+        return Err("rake_pct must be <= 1.0".to_string());
+    }
+    finite_nonneg(req.rake_cap_bb, "rake_cap_bb")?;
+    if req.max_iterations == 0 || req.max_iterations > MAX_ITERATIONS {
+        return Err(format!("max_iterations {} is outside 1..={MAX_ITERATIONS}", req.max_iterations));
+    }
+    finite_nonneg(req.target_gain_pct, "target_gain_pct")?;
+    if req.raise_cap > 4 {
+        return Err(format!("raise_cap {} exceeds maximum 4", req.raise_cap));
+    }
+    for &b in &req.bets {
+        finite_pos(b, "bet size")?;
+    }
+    for &r in &req.raises {
+        finite_pos(r, "raise size")?;
+    }
+    let mut board_seen = [false; 52];
+    for &c in &req.board {
+        if c >= NUM_CARDS {
+            return Err(format!("invalid board card {c}"));
+        }
+        if board_seen[c as usize] {
+            return Err(format!("duplicate board card {c}"));
+        }
+        board_seen[c as usize] = true;
+    }
+    let mut live_count = 0usize;
+    for p in 0..3 {
+        finite_nonneg(req.stacks[p], "stack")?;
+        if req.still_in[p] {
+            live_count += 1;
+        }
+        if req.ranges[p].is_empty() || req.ranges[p].len() > MAX_COMBOS {
+            return Err(format!("player {p} range size {} is outside 1..={MAX_COMBOS}", req.ranges[p].len()));
+        }
+        let mut mass = 0.0f64;
+        for &(c0, c1, w) in &req.ranges[p] {
+            if c0 >= NUM_CARDS || c1 >= NUM_CARDS || c0 == c1 {
+                return Err(format!("player {p} has invalid combo ({c0}, {c1})"));
+            }
+            if !w.is_finite() || w < 0.0 {
+                return Err(format!("player {p} has invalid combo weight"));
+            }
+            if !board_seen[c0 as usize] && !board_seen[c1 as usize] {
+                mass += w;
+            }
+        }
+        if mass <= 0.0 {
+            return Err(format!("player {p} range has no unblocked probability mass"));
+        }
+    }
+    if live_count < 2 {
+        return Err("at least 2 players must be still_in".to_string());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -993,6 +1054,41 @@ mod tests {
         let mut r = river_req();
         r.normalization_z = f64::NAN;
         assert!(validate_river(&r).unwrap_err().contains("normalization_z"));
+    }
+
+    #[test]
+    fn river_three_validates_and_solves() {
+        use crate::solver_commands::run_river_three_solve;
+        use std::sync::atomic::AtomicBool;
+        let req = NativeRiverThreeSolveRequest {
+            board: [0, 5, 10, 15, 20],
+            pot_bb: 20.0,
+            stacks: [60.0, 60.0, 60.0],
+            still_in: [true, true, true],
+            ranges: [
+                vec![(48, 49, 1.0), (16, 17, 1.0)],
+                vec![(44, 45, 1.0), (12, 13, 1.0)],
+                vec![(40, 41, 1.0), (8, 9, 1.0)],
+            ],
+            rake_pct: 0.0,
+            rake_cap_bb: 0.0,
+            bets: vec![0.5],
+            raises: vec![1.0],
+            raise_cap: 1,
+            all_in: true,
+            max_iterations: 100,
+            target_gain_pct: 1.0,
+        };
+        validate_river_three(&req).expect("valid 3-player river request");
+        let cancel = AtomicBool::new(false);
+        let (_solver, _avg, resp) = run_river_three_solve(req.clone(), &cancel).expect("3-player river solve");
+        assert!(resp.worst_gain_pct_pot < 2.0, "worst gain: {}", resp.worst_gain_pct_pot);
+        assert!(!resp.nodes.is_empty());
+        assert!(!resp.root_strategy.is_empty());
+
+        let mut bad = req;
+        bad.board[1] = bad.board[0];
+        assert!(validate_river_three(&bad).unwrap_err().contains("duplicate board card"));
     }
 }
 

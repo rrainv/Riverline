@@ -7,10 +7,14 @@ use crate::onnx_slot::{default_onnx_status, OnnxSlotStatus, TractTurnOracle};
 use crate::solve_progress::{Estimator, ProgressSlot, SolveProgress};
 use crate::request_guard::{
     fingerprint_flop, fingerprint_river, fingerprint_turn, validate_flop, validate_pushfold_request, validate_river,
-    validate_runouts_request, validate_turn,
+    validate_river_three, validate_runouts_request, validate_turn,
 };
 use riverline_solver::flop::{FlopNeuralSolverCore, TrainedBox};
 use riverline_solver::river::{RiverNodeFlat, RiverSolverCore};
+use riverline_solver::river_multiway::{
+    Average as RiverThreeAverage, RiverThreeSolver, Sizes as RiverThreeSizes, Spot as RiverThreeSpot,
+    Start as RiverThreeStart,
+};
 use riverline_solver::runouts::compute_next_card_runouts;
 use crate::kept_solves::{KeptNode, KeptNodes, KeptSolves, Street};
 use riverline_solver::turn::{build_grouped_river_branches, TurnSolverCore, TurnStop};
@@ -73,6 +77,7 @@ where
 
 pub struct NativeSolverState {
     pub active_river: Mutex<Option<Shown<RiverSolverCore>>>,
+    pub active_river_three: Mutex<Option<Arc<(RiverThreeSolver, RiverThreeAverage)>>>,
     pub active_turn: Mutex<Option<Shown<TurnSolverCore>>>,
     pub active_flop: Mutex<Option<Shown<FlopNeuralSolverCore>>>,
     pub active_oracle: Mutex<Option<Arc<TractTurnOracle>>>,
@@ -123,6 +128,7 @@ impl Default for NativeSolverState {
     fn default() -> Self {
         Self {
             active_river: Mutex::new(None),
+            active_river_three: Mutex::new(None),
             active_turn: Mutex::new(None),
             active_flop: Mutex::new(None),
             active_oracle: Mutex::new(None),
@@ -1208,4 +1214,196 @@ pub fn run_flop_solve(
             oop_range_equity,
         };
         Ok((solver, resp))
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeRiverThreeSolveRequest {
+    pub board: [u8; 5],
+    pub pot_bb: f64,
+    pub stacks: [f64; 3],
+    pub still_in: [bool; 3],
+    /// Per-player range entries `(card0, card1, weight)`.
+    pub ranges: [Vec<(u8, u8, f64)>; 3],
+    pub rake_pct: f64,
+    pub rake_cap_bb: f64,
+    pub bets: Vec<f64>,
+    pub raises: Vec<f64>,
+    pub raise_cap: usize,
+    pub all_in: bool,
+    pub max_iterations: u32,
+    pub target_gain_pct: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeRiverThreeNodeInfo {
+    pub id: usize,
+    pub player: usize,
+    pub invested: [f64; 3],
+    pub folded: [bool; 3],
+    pub kids: Vec<usize>,
+    pub action_labels: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeRiverThreeSolveResponse {
+    pub stop_reason: String,
+    pub passes: u32,
+    pub elapsed_ms: f64,
+    pub values_bb: [f64; 3],
+    pub gains_bb: [f64; 3],
+    pub worst_gain_pct_pot: f64,
+    pub nodes: Vec<NativeRiverThreeNodeInfo>,
+    pub hands_by_player: [Vec<(u8, u8)>; 3],
+    pub root_strategy: Vec<f64>,
+    pub root_reach_share: f64,
+    pub root_action_freqs: Vec<f64>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeRiverThreeNodeStrategy {
+    pub player: usize,
+    pub reach_share: f64,
+    pub action_freqs: Vec<f64>,
+    pub strategy: Vec<f64>,
+}
+
+pub fn run_river_three_solve(
+    request: NativeRiverThreeSolveRequest,
+    cancel: &AtomicBool,
+) -> Result<(RiverThreeSolver, RiverThreeAverage, NativeRiverThreeSolveResponse), String> {
+    let t0 = Instant::now();
+    let spot = RiverThreeSpot {
+        board: request.board,
+        pot: request.pot_bb,
+        stacks: request.stacks,
+        still_in: request.still_in,
+        ranges: request.ranges,
+        rake_pct: request.rake_pct,
+        rake_cap: request.rake_cap_bb,
+    };
+    let sizes = RiverThreeSizes {
+        bets: request.bets,
+        raises: request.raises,
+        raise_cap: request.raise_cap,
+        all_in: request.all_in,
+    };
+    let mut solver = RiverThreeSolver::new(spot, &sizes, RiverThreeStart::Even)?;
+    let max_passes = request.max_iterations.max(1);
+    let stop = solver.solve_until(request.target_gain_pct, max_passes, |_passes, _gain| {
+        !cancel.load(Ordering::Relaxed)
+    });
+    let stop_reason = match stop {
+        TurnStop::Converged => "converged",
+        TurnStop::MaxPasses => "max_iterations",
+        TurnStop::Cancelled => "cancelled",
+    }
+    .to_string();
+
+    let avg = solver.average();
+    let measure = solver.table.measure(&avg);
+    let nodes: Vec<NativeRiverThreeNodeInfo> = solver
+        .table
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(id, n)| NativeRiverThreeNodeInfo {
+            id,
+            player: n.player,
+            invested: n.invested,
+            folded: n.folded,
+            kids: n.kids.clone(),
+            action_labels: (0..n.kids.len())
+                .map(|a| n.action_label(&solver.table.nodes, a))
+                .collect(),
+        })
+        .collect();
+    let hands_by_player: [Vec<(u8, u8)>; 3] =
+        std::array::from_fn(|p| solver.table.hands(p).to_vec());
+    let root_strategy = if !solver.table.nodes.is_empty() && !solver.table.nodes[0].kids.is_empty() {
+        avg.strategy(&solver.table, 0).to_vec()
+    } else {
+        Vec::new()
+    };
+    let (root_reach_share, root_action_freqs) =
+        if !solver.table.nodes.is_empty() && !solver.table.nodes[0].kids.is_empty() {
+            solver.table.node_play(&avg, 0)
+        } else {
+            (1.0, Vec::new())
+        };
+
+    let response = NativeRiverThreeSolveResponse {
+        stop_reason,
+        passes: solver.passes(),
+        elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+        values_bb: measure.value,
+        gains_bb: measure.gain,
+        worst_gain_pct_pot: measure.worst_gain_pct(),
+        nodes,
+        hands_by_player,
+        root_strategy,
+        root_reach_share,
+        root_action_freqs,
+    };
+    Ok((solver, avg, response))
+}
+
+#[tauri::command]
+pub async fn solve_river_three_native(
+    state: State<'_, NativeSolverState>,
+    request: NativeRiverThreeSolveRequest,
+) -> Result<NativeRiverThreeSolveResponse, String> {
+    validate_river_three(&request)?;
+    let token = state.begin_solve();
+    let cancel = Arc::clone(&token.flag);
+    let (solver, avg, response) =
+        tauri::async_runtime::spawn_blocking(move || run_river_three_solve(request, &cancel))
+            .await
+            .map_err(|e| format!("Native 3-player river solve thread failed: {e}"))??;
+    let mut guard = state
+        .active_river_three
+        .lock()
+        .map_err(|_| "Native solver state lock poisoned".to_string())?;
+    *guard = Some(Arc::new((solver, avg)));
+    Ok(response)
+}
+
+#[tauri::command]
+pub fn inspect_native_river_three_node(
+    node_id: usize,
+    state: State<'_, NativeSolverState>,
+) -> Result<Option<NativeRiverThreeNodeStrategy>, String> {
+    let guard = state
+        .active_river_three
+        .lock()
+        .map_err(|_| "Native solver state lock poisoned".to_string())?;
+    let Some(active) = guard.as_ref() else {
+        return Ok(None);
+    };
+    let (solver, avg) = active.as_ref();
+    if node_id >= solver.table.nodes.len() {
+        return Err(format!(
+            "3-player river node_id {node_id} is out of range (0..{})",
+            solver.table.nodes.len()
+        ));
+    }
+    let node = &solver.table.nodes[node_id];
+    if node.kids.is_empty() {
+        return Ok(Some(NativeRiverThreeNodeStrategy {
+            player: node.player,
+            reach_share: 0.0,
+            action_freqs: Vec::new(),
+            strategy: Vec::new(),
+        }));
+    }
+    let (reach_share, action_freqs) = solver.table.node_play(avg, node_id);
+    Ok(Some(NativeRiverThreeNodeStrategy {
+        player: node.player,
+        reach_share,
+        action_freqs,
+        strategy: avg.strategy(&solver.table, node_id).to_vec(),
+    }))
 }
