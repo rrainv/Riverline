@@ -1,3 +1,4 @@
+import type { RecordedSeatCount } from '../storage/types';
 import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { emitTourEvent } from '../onboarding/onboardingPrefs';
 import {
@@ -69,7 +70,7 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
   const cashOutDraftTextSignal: Signal<string> = signal('0');
   const handShorthandInputSignal: Signal<string> = signal('');
   const handHeroCardsSignal: Signal<readonly [string, string]> = signal(['As', 'Kd']);
-  const handSeatCountSignal: Signal<6 | 8> = signal(6);
+  const handSeatCountSignal: Signal<RecordedSeatCount> = signal(6);
   const handHeroSeatIndexSignal: Signal<number> = signal(0);
   const handStartingStackBbSignal: Signal<NightsHandStackBb> = signal(100);
   const handNoteDraftSignal: Signal<string> = signal('');
@@ -887,7 +888,7 @@ export function createNightsStore(options: CreateNightsStoreOptions = {}): Night
     errorMessageSignal.value = null;
   }
 
-  function setHandSeatCount(count: 6 | 8): void {
+  function setHandSeatCount(count: RecordedSeatCount): void {
     handSeatCountTouched = true;
     handSeatCountSignal.value = count;
     handHeroSeatIndexSignal.value = clampHeroSeat(handHeroSeatIndexSignal.value, count);

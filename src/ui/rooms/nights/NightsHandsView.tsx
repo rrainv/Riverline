@@ -1,3 +1,5 @@
+import type { RecordedSeatCount } from '../../../domain/storage/types';
+import { RECORDED_SEAT_COUNTS } from '../../../domain/storage/types';
 import { useRef, useState } from 'preact/hooks';
 import {
   positionsForTableSize,
@@ -26,7 +28,7 @@ interface NightsHandsViewProps {
   readonly onRecordFullHand: (
     nightSessionId: string,
     unitPreset: HomeGameUnitPresetId,
-    seatCount?: 6 | 8,
+    seatCount?: RecordedSeatCount,
     nightTitle?: string,
     heroCards?: readonly [string, string],
     heroSeatIndex?: number,
@@ -177,7 +179,7 @@ export function NightsHandsView({
                 role="group"
                 aria-label={t('nights.hands.seatCountLabel')}
               >
-                {([6, 8] as const).map((count) => (
+                {RECORDED_SEAT_COUNTS.map((count) => (
                   <ChipButton
                     key={count}
                     selected={seatCount === count}

@@ -1,3 +1,5 @@
+import type { RecordedSeatCount } from '../storage/types';
+import { RECORDED_SEAT_COUNTS, toRecordedSeatCount } from '../storage/types';
 import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { t } from '../../i18n';
 import { activeTourSignal, emitTourEvent } from '../onboarding/onboardingPrefs';
@@ -56,14 +58,14 @@ export const TABLE_PRESETS: Readonly<Record<TableRulesPresetId, TablePresetSpec>
     id: 'six_max_100bb',
     unitLabel: 'bb',
     defaultSeatCount: 6,
-    allowedSeats: [6, 8],
+    allowedSeats: RECORDED_SEAT_COUNTS,
     startingStackBb: 100,
   },
   home_game_50bb: {
     id: 'home_game_50bb',
     unitLabel: '₪',
     defaultSeatCount: 6,
-    allowedSeats: [6, 8],
+    allowedSeats: RECORDED_SEAT_COUNTS,
     startingStackBb: 50,
   },
 };
@@ -193,7 +195,7 @@ export function createHandRecorderStore(
   const initialTablePreset: TableRulesPresetId =
     gs.currencyUnit === '₪' ? 'home_game_50bb' : 'six_max_100bb';
   const presetDefaultStack = initialTablePreset === 'home_game_50bb' ? 50 : 100;
-  const initialSeatCount: 6 | 8 = gs.tableSize >= 8 ? 8 : 6;
+  const initialSeatCount = toRecordedSeatCount(gs.tableSize);
   const initialStackOverride =
     gs.defaultStackBb !== presetDefaultStack
       ? Math.max(30, Math.min(200, Math.round(gs.defaultStackBb)))
@@ -206,7 +208,7 @@ export function createHandRecorderStore(
         : 'none';
 
   const tablePresetSignal: Signal<TableRulesPresetId> = signal(initialTablePreset);
-  const seatCountSignal: Signal<6 | 8> = signal(initialSeatCount);
+  const seatCountSignal: Signal<RecordedSeatCount> = signal(initialSeatCount);
   const startingStackOverrideBbSignal: Signal<number | null> = signal(initialStackOverride);
   const seatStackOverridesBbSignal: Signal<Readonly<Record<number, number>>> = signal({});
   const anteModeSignal: Signal<RecorderAnteMode> = signal(initialAnteMode);
@@ -243,7 +245,7 @@ export function createHandRecorderStore(
 
   const rulesCache = new Map<string, GameRulesSnapshot>();
 
-  function getRulesSnapshot(seatCount: 6 | 8, anteMode: RecorderAnteMode): GameRulesSnapshot {
+  function getRulesSnapshot(seatCount: RecordedSeatCount, anteMode: RecorderAnteMode): GameRulesSnapshot {
     const cacheKey = `${seatCount}:${anteMode}`;
     const cached = rulesCache.get(cacheKey);
     if (cached) return cached;
@@ -276,7 +278,7 @@ export function createHandRecorderStore(
   }
 
   function createDealtInitialState(
-    seatCount: 6 | 8,
+    seatCount: RecordedSeatCount,
     heroSeat: number,
     heroCards: readonly [string, string],
     handId: string,
@@ -665,7 +667,7 @@ export function createHandRecorderStore(
     resetHandStateOnly();
   }
 
-  function setSeatCount(count: 6 | 8): void {
+  function setSeatCount(count: RecordedSeatCount): void {
     const allowed = TABLE_PRESETS[tablePresetSignal.value].allowedSeats;
     const target = allowed.includes(count) ? count : allowed[0]!;
     if (seatCountSignal.value === target) return;
@@ -1271,7 +1273,7 @@ export function createHandRecorderStore(
     readonly nightSessionId: string;
     readonly nightTitle: string;
     readonly unitPreset: 'chips' | 'ils';
-    readonly seatCount: 6 | 8;
+    readonly seatCount: RecordedSeatCount;
     readonly heroCards?: readonly [string, string];
     readonly heroSeatIndex?: number;
     readonly startingStackBb?: number;
@@ -1357,7 +1359,7 @@ export function createHandRecorderStore(
   }
 
   function adaptSavedPayloadForRecorder(payload: SavedHandPayload): SavedHandPayload {
-    if (payload.seatCount === 6 || payload.seatCount === 8) {
+    if (RECORDED_SEAT_COUNTS.includes(payload.seatCount)) {
       const btn = payload.pokerState.buttonSeat;
       if (btn === 0 && payload.pokerState.players.every((p) => p.playerId === (p.seat === payload.heroSeat ? 'hero' : `seat-${p.seat}`))) {
         return payload;
@@ -1479,7 +1481,7 @@ export function createHandRecorderStore(
     const p = adaptSavedPayloadForRecorder(record.payload);
     stakesSaid = null;
     tablePresetSignal.value = p.tablePreset;
-    seatCountSignal.value = p.seatCount === 8 ? 8 : 6;
+    seatCountSignal.value = p.seatCount;
     heroSeatIndexSignal.value = p.heroSeat;
     simulatedHand = record.payload.excludedFromObservedPlay === true;
     startingStackOverrideBbSignal.value =

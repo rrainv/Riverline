@@ -1,3 +1,4 @@
+import type { RecordedSeatCount } from '../storage/types';
 import {
   HOLDEM_DECK,
   type EngineClient,
@@ -193,7 +194,7 @@ export function createInitialDealtHandState(
   engine: EngineClient,
   options: {
     readonly handId: string;
-    readonly seatCount: 6 | 8;
+    readonly seatCount: RecordedSeatCount;
     readonly startingStackBb: number;
     readonly heroSeatIndex: number;
     readonly heroCards: readonly [string, string];
@@ -710,7 +711,7 @@ export function buildSavedHandPayloadFromCompiled(input: {
   readonly handId: string;
   readonly tablePreset: TableRulesPresetId;
   readonly unitLabel: 'bb' | '₪';
-  readonly seatCount: 6 | 8;
+  readonly seatCount: RecordedSeatCount;
   readonly startingStackBb: number;
   readonly heroSeatIndex: number;
   readonly heroCards: readonly [string, string];

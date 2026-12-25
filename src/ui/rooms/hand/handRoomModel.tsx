@@ -1,3 +1,4 @@
+import { RECORDED_SEAT_COUNTS } from '../../../domain/storage/types';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HandCategory } from '../../../engine-api';
 import {
@@ -112,10 +113,10 @@ export function useHandRoom({ store, onReturnToNight, onOpenInEquity }: HandRoom
     { value: 'home_game_50bb', label: <span>{t('recorder.preset.homeGame')}</span> },
   ];
 
-  const seatCountOptions: SegmentOption<'6' | '8'>[] = [
-    { value: '6', label: t('recorder.seats.six') },
-    { value: '8', label: t('recorder.seats.eight') },
-  ];
+  const seatCountOptions: SegmentOption<string>[] = RECORDED_SEAT_COUNTS.map((count) => ({
+    value: String(count),
+    label: <PokerNotation>{count}</PokerNotation>,
+  }));
 
   const positionOptions: SegmentOption<string>[] = snap.availablePositions.map((pos) => ({
     value: String(pos.seatIndex),

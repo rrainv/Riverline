@@ -143,19 +143,22 @@ function ladderResult(
 ): MultidimensionalPreflopResult | null {
   const kind = LADDER_KIND[query.spotClass];
   if (!kind || (query.limpersCount ?? 0) > 0) return null;
-  const tableSize = Math.round(query.tableSize);
+  const asked = Math.round(query.tableSize);
+  // No tree is solved for seven. Eight without its first seat leaves the same players behind everyone.
+  const tableSize = asked === 7 ? 8 : asked;
+  const seat = (name: string) => (asked === 7 ? name.replace(/^UTG(?![+])/, 'UTG+1') : name);
   const raisers = query.raisers ?? (kind === 'facing_open' && query.openerPosition ? [query.openerPosition] : kind === 'rfi' ? [] : null);
   if (!raisers) return null;
   const line = query.line ?? raisers;
   const callers = line.filter((x) => x.endsWith(LADDER_CALL_MARK)).length;
-  const ask = (asked: readonly string[]) => lookupPreflopLadder({
+  const ask = (spot: readonly string[]) => lookupPreflopLadder({
     tableSize,
     format: query.format ?? 'cash_norake',
     stackBb: query.stackDepthBb,
     kind,
-    position: ladderPosition(tableSize, query.position),
-    raisers: raisers.map((r) => ladderPosition(tableSize, r)),
-    line: asked.map((r) => ladderPosition(tableSize, r)),
+    position: ladderPosition(tableSize, seat(query.position)),
+    raisers: raisers.map((r) => ladderPosition(tableSize, seat(r))),
+    line: spot.map((r) => ladderPosition(tableSize, seat(r))),
     lastRaiseAllIn: isAllInSize(
       kind === 'facing_open' ? query.openSizeBb : kind === 'facing_3bet' ? query.threeBetSizeBb : null,
       query.stackDepthBb,
@@ -190,7 +193,7 @@ function ladderResult(
       if (Math.max(m.raise, m.call, m.fold) < 0.7) closeCallHandClasses.push(hc);
     }
   }
-  const who = `${tableSize}-handed`;
+  const who = asked === tableSize ? `${tableSize}-handed` : `${tableSize}-handed for ${asked} players`;
   const qualifier =
     hit.derivation === 'solved'
       ? `Estimated · solved tree, ${who}, ${hit.lowStackBb} bb`
@@ -201,7 +204,7 @@ function ladderResult(
     available: true,
     tier: 'estimated',
     qualifier: priceAdjusted ? `${qualifier}, adjusted for a ${openBb} bb open (tree ${solvedOpenBb} bb)` : qualifier,
-    derivation: priceAdjusted ? 'price_adjusted' : hit.derivation,
+    derivation: priceAdjusted ? 'price_adjusted' : asked === tableSize ? hit.derivation : 'mapped',
     source: 'ladder',
     answersAllIn: hit.allIn && query.stackDepthBb <= hit.highStackBb * 1.1,
     countsCallers: withCallers !== null,

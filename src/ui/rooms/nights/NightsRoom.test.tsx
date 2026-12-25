@@ -106,7 +106,7 @@ describe('NightsRoom (/nights)', () => {
     );
 
     expect(host.textContent).toContain('Type a hand');
-    expect(host.textContent).toContain('6 actions and 3 board cards');
+    expect(host.textContent).toContain('5 actions and 3 board cards');
 
     const recordBtn = Array.from(host.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Record full hand'),
@@ -115,7 +115,7 @@ describe('NightsRoom (/nights)', () => {
     expect(onRecordFullHand).toHaveBeenCalledWith(
       'preset-friday',
       'ils',
-      6,
+      5,
       "Friday at Dan's",
       ['As', 'Kd'],
       0,

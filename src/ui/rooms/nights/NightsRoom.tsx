@@ -1,3 +1,4 @@
+import type { RecordedSeatCount } from '../../../domain/storage/types';
 import type { HomeGameUnitPresetId } from '../../../engine-api';
 import { loc, t } from '../../../i18n';
 import { NIGHTS_TAB_IDS, type NightsStore, type NightsTabId } from '../../../domain/nights';
@@ -21,7 +22,7 @@ export interface NightsRoomProps {
   readonly onRecordFullHand: (
     nightSessionId: string,
     unitPreset: HomeGameUnitPresetId,
-    seatCount?: 6 | 8,
+    seatCount?: RecordedSeatCount,
     nightTitle?: string,
     heroCards?: readonly [string, string],
     heroSeatIndex?: number,

@@ -1,3 +1,4 @@
+import type { RecordedSeatCount } from '../storage/types';
 import type { Signal, ReadonlySignal } from '@preact/signals';
 import type {
   ActorCallEconomics,
@@ -19,7 +20,7 @@ import type {
 /** A hand read from text: a pasted history, a one-line note or a friend's code. */
 export interface ImportedHand {
   readonly tokens: readonly string[];
-  readonly seatCount?: 6 | 8;
+  readonly seatCount?: RecordedSeatCount;
   readonly startingStackBb?: number;
   readonly stacksBbByPosition?: Readonly<Record<string, number>>;
   readonly heroPositionLabel?: string;
@@ -44,8 +45,8 @@ export type RecorderBlindPreset = (typeof RECORDER_BLIND_PRESETS)[number];
 export interface TablePresetSpec {
   readonly id: TableRulesPresetId;
   readonly unitLabel: 'bb' | '₪';
-  readonly defaultSeatCount: 6 | 8;
-  readonly allowedSeats: readonly (6 | 8)[];
+  readonly defaultSeatCount: RecordedSeatCount;
+  readonly allowedSeats: readonly RecordedSeatCount[];
   readonly startingStackBb: number;
 }
 
@@ -102,7 +103,7 @@ export interface HandRecorderStore {
   readonly repository: StudyRepository;
 
   readonly tablePresetSignal: Signal<TableRulesPresetId>;
-  readonly seatCountSignal: Signal<6 | 8>;
+  readonly seatCountSignal: Signal<RecordedSeatCount>;
   readonly startingStackOverrideBbSignal: Signal<number | null>;
   readonly seatStackOverridesBbSignal: Signal<Readonly<Record<number, number>>>;
   readonly anteModeSignal: Signal<RecorderAnteMode>;
@@ -148,7 +149,7 @@ export interface HandRecorderStore {
   }>;
 
   setTablePreset(preset: TableRulesPresetId): void;
-  setSeatCount(count: 6 | 8): void;
+  setSeatCount(count: RecordedSeatCount): void;
   setStartingStackBb(stackBb: number | null): void;
   setSeatStackOverrideBb(seatIndex: number, stackBb: number | null): void;
   setAnteMode(mode: RecorderAnteMode): void;
@@ -159,7 +160,7 @@ export interface HandRecorderStore {
     readonly nightSessionId: string;
     readonly nightTitle: string;
     readonly unitPreset: 'chips' | 'ils';
-    readonly seatCount: 6 | 8;
+    readonly seatCount: RecordedSeatCount;
     readonly heroCards?: readonly [string, string];
     readonly heroSeatIndex?: number;
     readonly startingStackBb?: number;
