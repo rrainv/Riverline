@@ -828,6 +828,7 @@ export const en: MessageCatalogue = {
   'review.baseline.street.kind.raise': 'Raise to {amount} bb',
   'review.baseline.street.kind.all_in': 'All-in {amount} bb',
   'review.baseline.street.sizeNote': 'You played {observed} bb. The closest size in the baseline is {tree} bb.',
+  'review.baseline.street.assumedCaller': 'The baseline almost never just calls before the flop as {position}. This assumes a caller there holds mostly the hands it would re-raise.',
   'review.baseline.street.outsideRange': 'Your hand is outside the baseline range for this line, so the baseline rarely holds it.',
   'review.baseline.street.coverage': 'About {pct}% of the end-of-flop positions in this solve are outside the range the model was trained on.',
   'review.baseline.street.uncharacterized': 'The loaded model has no coverage information, so its limits are unknown.',

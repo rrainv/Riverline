@@ -820,6 +820,7 @@ export interface MessageCatalogue {
   'review.baseline.street.kind.raise': string;
   'review.baseline.street.kind.all_in': string;
   'review.baseline.street.sizeNote': string;
+  'review.baseline.street.assumedCaller': string;
   'review.baseline.street.outsideRange': string;
   'review.baseline.street.coverage': string;
   'review.baseline.street.uncharacterized': string;

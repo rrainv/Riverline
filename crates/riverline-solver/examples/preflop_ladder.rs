@@ -8,7 +8,7 @@
 //! `--add --sizes 7,9`. Optional: `--formats cash,cash_norake,tourney_bba`, `--depths 10,20,40,100`, `--iters 300`.
 
 use riverline_solver::pot_share::PotShare;
-use riverline_solver::preflop::{solve_preflop, PreflopConfig, SpotExport, CALL_MARK};
+use riverline_solver::preflop::{solve_preflop, PreflopConfig, SpotExport, ALL_IN_MARK, CALL_MARK};
 use riverline_solver::pushfold::{default_seat_labels, HAND_CLASS_LABELS};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -50,6 +50,27 @@ fn pack_mix(s: &SpotExport) -> String {
         start = end;
     }
     out
+}
+
+/// Whether a seat with nothing in by choice puts chips in with junk. It happens on a few lines, nearly all with
+/// callers (probably because a re-raise there makes every caller fold unasked; not proven). Such a spot
+/// is left out, and the app answers from the nearest depth that has it or from the line without callers.
+fn plays_junk(s: &SpotExport) -> bool {
+    const TRASH: [&str; 10] = ["72o", "82o", "83o", "92o", "93o", "73o", "32o", "42o", "62o", "T2o"];
+    let marks = [CALL_MARK, ALL_IN_MARK];
+    let in_already = s.line.iter().any(|x| x.trim_end_matches(marks) == s.position);
+    // The big blind closing the action against one raise has a price for almost anything.
+    if s.kind == "rfi" || in_already || (s.position == "BB" && s.kind == "facing_open") {
+        return false;
+    }
+    let Some(fold) = s.actions.iter().position(|a| a == "f") else { return false };
+    let n = HAND_CLASS_LABELS.len();
+    let folded: f64 = TRASH
+        .iter()
+        .map(|t| HAND_CLASS_LABELS.iter().position(|h| h == t).expect("a hand class"))
+        .map(|h| f64::from(s.freq_u8[fold * n + h]) / 255.0)
+        .sum();
+    1.0 - folded / TRASH.len() as f64 > 0.1
 }
 
 /// The trees of a file this program wrote, as `(table size, format, stack)` and JSON text.
@@ -126,7 +147,7 @@ fn fragment(o: &Out) -> String {
     ));
     // Spots with callers are kept at every other depth; the app reads between the depths that have them.
     let with_callers = [10.0, 15.0, 20.0, 30.0, 50.0, 100.0, 200.0].contains(&o.job.stack);
-    let kept = o.spots.iter().filter(|s| with_callers || !s.line.iter().any(|x| x.ends_with(CALL_MARK)));
+    let kept = o.spots.iter().filter(|s| (with_callers || !s.line.iter().any(|x| x.ends_with(CALL_MARK))) && !plays_junk(s));
     for (si, s) in kept.enumerate() {
         if si > 0 { json.push(','); }
         json.push_str(&format!("\"{}|{}|{}\":\"{}\"", s.kind, s.position, s.line.join(">"), pack_mix(s)));

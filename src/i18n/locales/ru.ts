@@ -840,6 +840,7 @@ export const ru: MessageCatalogue = {
   'review.baseline.street.kind.raise': 'Рейз до {amount} bb',
   'review.baseline.street.kind.all_in': 'Олл-ин {amount} bb',
   'review.baseline.street.sizeNote': 'Вы сыграли {observed} bb. Ближайший размер в базовой стратегии: {tree} bb.',
+  'review.baseline.street.assumedCaller': 'Базовая стратегия на позиции {position} почти никогда не играет просто колл до флопа. Здесь предполагается, что у коллера в основном руки, с которыми она делает рейз.',
   'review.baseline.street.outsideRange': 'Вашей руки нет в диапазоне базовой стратегии для этой линии, поэтому она редко так играет.',
   'review.baseline.street.coverage': 'Около {pct}% позиций в конце флопа в этом расчёте выходят за диапазон, на котором обучена модель.',
   'review.baseline.street.uncharacterized': 'У загруженной модели нет сведений о покрытии, поэтому её границы неизвестны.',

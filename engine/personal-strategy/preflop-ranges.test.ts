@@ -5,6 +5,7 @@ import { queryMultidimensionalPreflop } from './preflop-interpolator';
 import {
   buildPreflopRangesAtFlop,
   HERO_OUTSIDE_RANGE_WEIGHT,
+  preflopRangeByClass,
   type PreflopRangesInput,
 } from './preflop-ranges';
 import type { PreflopVerdictAction } from './preflop-verdict';
@@ -107,5 +108,32 @@ describe('buildPreflopRangesAtFlop', () => {
       input({ actions: [f('UTG'), f('HJ'), call('CO'), raise('BTN', 2.5), f('SB'), call('BB'), call('CO')] }),
     );
     expect(r).toEqual({ status: 'unsupported', reason: 'multiway' });
+  });
+});
+
+describe('callers the tables almost never have', () => {
+  const SEATS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+  const combos = (c: string) => (c.length === 2 ? 6 : c.endsWith('s') ? 4 : 12);
+  const callOfOpen = (opener: string, caller: string) =>
+    SEATS.map((p) => (p === opener ? raise(p, 2.5) : p === caller ? call(p) : f(p)));
+
+  it('gives everyone who calls an open a range worth playing against, without junk', () => {
+    const thin: string[] = [];
+    for (const stackBb of [15, 20, 50, 100]) for (const format of ['cash', 'cash_norake', 'tourney_bba'] as const) {
+      for (let o = 0; o < SEATS.length - 1; o += 1) for (let c = o + 1; c < SEATS.length; c += 1) {
+        const range = preflopRangeByClass({ actions: callOfOpen(SEATS[o]!, SEATS[c]!), seatCount: 8, stackBb, format, positionLabel: SEATS[c]! })!;
+        const held = Object.entries(range).reduce((sum, [h, w]) => sum + combos(h) * w, 0);
+        const name = `${SEATS[o]} called by ${SEATS[c]}, ${stackBb} bb ${format}`;
+        if (held < 15) thin.push(`${name}: ${held.toFixed(1)} combos`);
+        if (SEATS[c] !== 'BB' && (range['72o']! > 0.02 || range['32o']! > 0.02)) thin.push(`${name}: junk`);
+      }
+    }
+    expect(thin).toEqual([]);
+  });
+
+  it('says so, and leaves a call the tables do make alone', () => {
+    const rare = buildPreflopRangesAtFlop(input({ seatCount: 8, stackBb: 50, format: 'cash', actions: callOfOpen('CO', 'BTN'), heroPositionLabel: 'CO' }));
+    expect(rare).toMatchObject({ status: 'ready', assumedCallers: ['BTN'] });
+    expect(buildPreflopRangesAtFlop(input())).toMatchObject({ status: 'ready', assumedCallers: [] });
   });
 });
