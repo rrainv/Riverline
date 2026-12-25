@@ -15,6 +15,7 @@ import type {
   TurnRiverRunoutImpact,
 } from '../../engine-api';
 import {
+  FLOP_BASELINE_ITERATIONS,
   getSharedEngineClient,
   getSharedSolverClient,
   GOLDEN_V2_BET_MENU,
@@ -390,7 +391,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           isTauriDesktop() && nodeLocksSignal.value.length === 0 && (await ensureFlopModelLoaded()) === 'ready';
         if (mySeq !== activeSolveSeq) return;
         native = neural;
-        const flopIters = 120;
+        const flopIters = neural ? FLOP_BASELINE_ITERATIONS : 120;
         progressSignal.value = { iteration: 0, maxIterations: flopIters, elapsedMs: 0, exploitabilityPctPot: null };
         const res = await client.startFlopSolve(
           {

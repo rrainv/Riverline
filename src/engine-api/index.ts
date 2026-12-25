@@ -306,6 +306,7 @@ export {
   getStrategyFamily,
   HAND_CATEGORIES,
   GOLDEN_V2_BET_MENU,
+  RARE_LINE_SHARE,
   GOLDEN_V2_FLOP_MENU,
   HOLDEM_DECK,
   HOME_GAME_CURRENCY_PRESETS,
@@ -345,6 +346,7 @@ export {
 } from './flop-baseline';
 export {
   judgeStreetDecision,
+  isRareLine,
   narrowRangesAlongStreet,
   solveExactStreet,
   RIVER_STOP,

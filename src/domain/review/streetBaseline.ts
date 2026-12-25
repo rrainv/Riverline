@@ -3,6 +3,7 @@ import {
   getSharedSolverClient,
   holdemComboIdForCards,
   includeCombo,
+  isRareLine,
   isSharedSolverBusy,
   judgeStreetDecision,
   narrowRangesAlongStreet,
@@ -68,8 +69,10 @@ export type StreetBaselineState =
       readonly potBb: number;
       readonly effectiveStackBb: number;
       readonly heroOutsideBaselineRange: boolean;
-      /** The players whose call before the flop the tables almost never make, so their range is assumed. */
+      /** The players whose call before the flop the tables rarely make, so their range is assumed. */
       readonly assumedCallers: readonly string[];
+      /** The solver's players almost never play the street this way, so the answer is rough and has no values. */
+      readonly rareLine: boolean;
       /** The first earlier street on which the baseline never plays hero's hand the way hero did. */
       readonly heroLeftRangeOn: BaselineStreet | null;
       /** Present when the flop was solved by the neural model (always for the flop). */
@@ -156,6 +159,8 @@ export type AnalyzeStreetsResult =
       readonly status: 'ready';
       readonly judgement: Extract<Awaited<ReturnType<typeof judgeStreetDecision>>, { status: 'ready' }>;
       readonly facts: StreetFacts;
+      /** Whether the solver's players almost never play the target street up to this decision. */
+      readonly rareLine: boolean;
       readonly heroLeftRangeOn: BaselineStreet | null;
       readonly neuralStats?: FlopBaselineStats;
     }
@@ -179,9 +184,11 @@ export async function analyzeStreets(args: AnalyzeStreetsArgs): Promise<AnalyzeS
     if (facts.street === args.target) {
       const judged = await judgeStreetDecision(solve, facts.actions, args.decisionIndex, heroId);
       if (judged.status === 'unavailable') return { status: 'unavailable', reason: judged.reason };
+      const rareLine = await isRareLine(solve, facts.actions.slice(0, args.decisionIndex), ranges);
       return {
         status: 'ready',
         judgement: judged,
+        rareLine,
         facts,
         heroLeftRangeOn,
         ...(neuralStats ? { neuralStats } : {}),
@@ -387,16 +394,18 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
     const state: Extract<StreetBaselineState, { status: 'ready' }> = {
       status: 'ready',
       street: target,
-      options: verdict.options,
+      // What the actions are worth is noise on a line the solver hardly ever takes, so it is left out.
+      options: result.rareLine ? verdict.options.map(({ evBb: _, ...option }) => option) : verdict.options,
       playedIndex: verdict.playedIndex,
       playedPct: verdict.playedPct,
-      ...(verdict.evGapBb !== undefined ? { evGapBb: verdict.evGapBb } : {}),
+      ...(verdict.evGapBb !== undefined && !result.rareLine ? { evGapBb: verdict.evGapBb } : {}),
       band: verdict.band,
       sizeMatch: verdict.sizeMatch,
       potBb: result.facts.potBb,
       effectiveStackBb: result.facts.effectiveStackBb,
       heroOutsideBaselineRange: ranges.heroOutsideBaselineRange,
       assumedCallers: ranges.assumedCallers,
+      rareLine: result.rareLine,
       heroLeftRangeOn: result.heroLeftRangeOn,
       ...(result.neuralStats ? { neuralStats: result.neuralStats } : {}),
     };

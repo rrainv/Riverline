@@ -21,6 +21,7 @@ const verdict = (street: 'flop' | 'turn' | 'river', mark: number): StreetBaselin
   effectiveStackBb: 97,
   heroOutsideBaselineRange: false,
   assumedCallers: [],
+  rareLine: false,
   heroLeftRangeOn: null,
 });
 

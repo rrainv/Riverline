@@ -22,6 +22,7 @@ function ready(cost: number, playedPct = 5): StreetBaselineState {
     effectiveStackBb: 50,
     heroOutsideBaselineRange: false,
     assumedCallers: [],
+    rareLine: false,
     heroLeftRangeOn: null,
   };
 }

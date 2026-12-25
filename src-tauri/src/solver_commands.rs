@@ -298,99 +298,9 @@ pub async fn solve_river_native(
     let app_for_events = app.clone();
 
     let (core, response) = tauri::async_runtime::spawn_blocking(move || {
-        let t0 = Instant::now();
-        let nodes: Vec<RiverNodeFlat> = request
-            .nodes
-            .into_iter()
-            .map(|n| RiverNodeFlat {
-                is_terminal: n.is_terminal,
-                player: n.player,
-                terminal_reason: n.terminal_reason,
-                invest0: n.invest0,
-                invest1: n.invest1,
-                action_next: n.action_next,
-            })
-            .collect();
-
-        let mut core = RiverSolverCore::new(
-            request.pot_bb,
-            request.rake_pct,
-            request.rake_cap_bb,
-            request.alpha,
-            request.beta,
-            request.gamma,
-            request.card0,
-            request.card1,
-            request.scores,
-            request.oop_prior,
-            request.ip_prior,
-            request.bucket_starts,
-            request.bucket_ends,
-            request.normalization_z,
-            nodes,
-        );
-
-        for lock in request.locks {
-            core.set_node_lock(lock.node_id, lock.matrix_flat);
-        }
-
-        let max_iter = request.max_iterations.max(1);
-        let chunk = 25u32;
-        let mut stop_reason = "max_iterations".to_string();
-        let mut last_br = None;
-
-        while core.iteration() < max_iter {
-            if cancel.load(Ordering::Relaxed) {
-                stop_reason = "cancelled".to_string();
-                break;
-            }
-            let step = (max_iter - core.iteration()).min(chunk);
-            core.step_iterations(step);
-
-            let iter_now = core.iteration();
-            let check_br = iter_now == max_iter || iter_now % 50 == 0;
-            let expl = if check_br {
-                let br = core.compute_best_response();
-                let pct = br.exploitability_pct_pot;
-                last_br = Some(br);
-                Some(pct)
-            } else {
-                None
-            };
-
-            let _ = app_for_events.emit(
-                "solver-progress",
-                NativeRiverProgressPayload {
-                    iteration: iter_now,
-                    max_iterations: max_iter,
-                    elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
-                    exploitability_pct_pot: expl,
-                },
-            );
-
-            if let Some(pct) = expl {
-                if pct <= request.target_exploitability_pct {
-                    stop_reason = "converged".to_string();
-                    break;
-                }
-            }
-        }
-
-        let br = last_br.unwrap_or_else(|| core.compute_best_response());
-        let root_avg_strategy = core.avg_strategy_for_node(0);
-        let (root_oop_combo_evs, root_ip_combo_evs) = core.compute_root_combo_evs();
-        let response = NativeRiverSolveResponse {
-            stop_reason,
-            iteration: core.iteration(),
-            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
-            oop_ev_bb: br.oop_ev_bb,
-            ip_ev_bb: br.ip_ev_bb,
-            exploitability_pct_pot: br.exploitability_pct_pot,
-            root_avg_strategy,
-            root_oop_combo_evs,
-            root_ip_combo_evs,
-        };
-        (core, response)
+        run_river_solve(request, &cancel, |payload| {
+            let _ = app_for_events.emit("solver-progress", payload);
+        })
     })
     .await
     .map_err(|e| format!("Native river solve thread failed: {e}"))?;
@@ -545,107 +455,9 @@ pub async fn solve_turn_native(
     let progress = Arc::clone(&state.progress);
 
     let (core, response) = tauri::async_runtime::spawn_blocking(move || {
-        let t0 = Instant::now();
-        let map_nodes = |input: Vec<NativeRiverNodeInput>| -> Vec<RiverNodeFlat> {
-            input
-                .into_iter()
-                .map(|n| RiverNodeFlat {
-                    is_terminal: n.is_terminal,
-                    player: n.player,
-                    terminal_reason: n.terminal_reason,
-                    invest0: n.invest0,
-                    invest1: n.invest1,
-                    action_next: n.action_next,
-                })
-                .collect()
-        };
-
-        let turn_nodes = map_nodes(request.turn_nodes);
-        let rivers: Vec<(u8, f64)> = request.rivers.iter().map(|r| (r.card, r.weight)).collect();
-        let branches = build_grouped_river_branches(
-            request.board,
-            &rivers,
-            &request.turn_card0,
-            &request.turn_card1,
-            &request.oop_prior,
-            &request.ip_prior,
-        );
-        let templates: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = request
-            .river_templates
-            .into_iter()
-            .map(|opt| opt.map(|tpl| (tpl.pot_at_river, tpl.commit, map_nodes(tpl.nodes))))
-            .collect();
-
-        let pot_bb = request.pot_bb;
-
-        let mut core = TurnSolverCore::new(
-            pot_bb,
-            request.rake_pct,
-            request.rake_cap_bb,
-            request.alpha,
-            request.beta,
-            request.gamma,
-            request.turn_card0,
-            request.turn_card1,
-            request.oop_prior,
-            request.ip_prior,
-            turn_nodes,
-            branches,
-            templates,
-        );
-
-        let max_iter = request.max_iterations.max(1);
-        let pct_of_pot = |bb: f64| bb / pot_bb.max(1e-6) * 100.0;
-        let mut estimate = Estimator::new(max_iter, request.target_exploitability_pct);
-        progress.set(Some(SolveProgress::default()));
-
-        let target_bb = request.target_exploitability_pct / 100.0 * pot_bb;
-        let stop = core.solve_until(target_bb, max_iter, |passes, loss_bb| {
-            let loss_pct = loss_bb.map(pct_of_pot);
-            if let Some(pct) = loss_pct {
-                estimate.record_check(passes, pct);
-            }
-            progress.set(Some(estimate.update(passes, t0.elapsed().as_secs_f64())));
-            let _ = app_for_events.emit(
-                "solver-progress",
-                NativeRiverProgressPayload {
-                    iteration: passes,
-                    max_iterations: max_iter,
-                    elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
-                    exploitability_pct_pot: loss_pct,
-                },
-            );
-            !cancel.load(Ordering::Relaxed)
-        });
-        let stop_reason = match stop {
-            TurnStop::Converged => "converged",
-            TurnStop::MaxPasses => "max_iterations",
-            TurnStop::Cancelled => "cancelled",
-        }
-        .to_string();
-
-        // Range EVs weight each combo by its unblocked opponent mass (zero-sum with no rake).
-        let report = core.compute_root_report();
-        let root_avg_strategy = core.avg_turn_strategy_for_node(0);
-        let root_oop_combo_evs = report.oop_combo_evs;
-        let root_ip_combo_evs = report.ip_combo_evs;
-        let expl_bb = report.exploitability_bb;
-        let oop_ev_bb = report.oop_ev_bb;
-        let ip_ev_bb = report.ip_ev_bb;
-        let exploitability_pct_pot = pct_of_pot(expl_bb);
-
-        let response = NativeRiverSolveResponse {
-            stop_reason,
-            iteration: core.iteration(),
-            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
-            oop_ev_bb,
-            ip_ev_bb,
-            exploitability_pct_pot,
-            root_avg_strategy,
-            root_oop_combo_evs,
-            root_ip_combo_evs,
-        };
-        (core, response)
+        run_turn_solve(request, &cancel, &progress, |payload| {
+            let _ = app_for_events.emit("solver-progress", payload);
+        })
     })
     .await
     .map_err(|e| format!("Native turn solve thread failed: {e}"))?;
@@ -883,98 +695,7 @@ pub async fn solve_flop_neural_native(
     let progress = Arc::clone(&state.progress);
 
     let (core, resp) = tauri::async_runtime::spawn_blocking(move || -> Result<(FlopNeuralSolverCore, NativeFlopNeuralSolveResponse), String> {
-        let t0 = Instant::now();
-        let nodes: Vec<RiverNodeFlat> = request
-            .nodes
-            .into_iter()
-            .map(|n| RiverNodeFlat {
-                is_terminal: n.is_terminal,
-                player: n.player,
-                terminal_reason: n.terminal_reason,
-                invest0: n.invest0,
-                invest1: n.invest1,
-                action_next: n.action_next,
-            })
-            .collect();
-        let mut solver = FlopNeuralSolverCore::new(
-            request.board,
-            request.pot_bb,
-            request.eff_stack_bb,
-            request.rake_pct,
-            request.rake_cap_bb,
-            request.card0,
-            request.card1,
-            request.oop_prior,
-            request.ip_prior,
-            nodes,
-        );
-        if let Some(t) = request.leaf_refresh_tolerance {
-            solver.set_leaf_refresh_tolerance(t);
-        }
-        if let Some(meta) = oracle.metadata() {
-            solver.set_trained_box(Some(TrainedBox {
-                pot_min: meta.trained_pot_min,
-                pot_max: meta.trained_pot_max,
-                spr_min: meta.trained_spr_min,
-                spr_max: meta.trained_spr_max,
-            }));
-            solver.set_ood_threshold(meta.ood_threshold);
-            solver.set_rake_supported(!meta.rake_free);
-        }
-        let wanted = request.iterations.max(1);
-        // In short runs so the screen can follow along; the passes are the same as one long run.
-        let mut done = 0u32;
-        progress.set(Some(SolveProgress::default()));
-        while done < wanted && !cancel.load(Ordering::Relaxed) {
-            let step = (wanted - done).min(2);
-            done += solver.step_iterations_cancellable(step, oracle.as_ref(), &cancel)?;
-            let fraction = done as f64 / wanted as f64;
-            let elapsed = t0.elapsed().as_secs_f64();
-            progress.set(Some(SolveProgress {
-                fraction,
-                seconds_left: (done >= 8).then(|| elapsed / done as f64 * (wanted - done) as f64),
-            }));
-        }
-        // A given-up solve is thrown away, so only a finished one is worth pricing.
-        if done >= wanted {
-            solver.evaluate_average(oracle.as_ref())?;
-        }
-        let root_avg_strategy = solver.avg_strategy_for_node(0);
-        let root_ev = solver.root_ev_bb();
-        let oop_range_equity = solver.range_equity_oop();
-        let st = solver.stats.clone();
-        // Trigger `out_of_distribution` on OOD rate > 5% (threshold is val p99, so ~1% of normal
-        // rows exceed it by design) rather than a single row firing on every multi-thousand-row solve.
-        let ood_rate = if st.oracle_rows > 0 {
-            (st.ood_rows_over_threshold as f64) / (st.oracle_rows as f64)
-        } else {
-            0.0
-        };
-        let trust = if oracle.metadata().is_none() {
-            "uncharacterized"
-        } else if st.out_of_box_refreshes > 0 || ood_rate > 0.05 {
-            "out_of_distribution"
-        } else {
-            "estimated"
-        };
-        let resp = NativeFlopNeuralSolveResponse {
-            iterations: solver.iteration(),
-            cancelled: done < wanted,
-            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
-            model_name: oracle.model_name().to_string(),
-            root_avg_strategy,
-            oracle_calls: st.oracle_calls,
-            oracle_rows: st.oracle_rows,
-            cache_hits: st.cache_hits,
-            out_of_box_refreshes: st.out_of_box_refreshes,
-            max_ood: st.max_ood,
-            ood_rows_over_threshold: st.ood_rows_over_threshold,
-            trust: trust.to_string(),
-            oop_ev_bb: root_ev.map(|v| v.0),
-            ip_ev_bb: root_ev.map(|v| v.1),
-            oop_range_equity,
-        };
-        Ok((solver, resp))
+        run_flop_solve(request, oracle, &cancel, &progress)
     })
     .await
     .map_err(|e| format!("Neural flop solver thread failed: {e}"))??;
@@ -1177,4 +898,314 @@ pub async fn solve_pushfold_native(
         model_tier: res.model_tier,
         assumptions: res.assumptions,
     })
+}
+
+/// The river solve itself, without the window: the command above and the postflop sanity test both run it.
+pub fn run_river_solve(
+    request: NativeRiverSolveRequest,
+    cancel: &AtomicBool,
+    on_progress: impl Fn(NativeRiverProgressPayload),
+) -> (RiverSolverCore, NativeRiverSolveResponse) {
+        let t0 = Instant::now();
+        let nodes: Vec<RiverNodeFlat> = request
+            .nodes
+            .into_iter()
+            .map(|n| RiverNodeFlat {
+                is_terminal: n.is_terminal,
+                player: n.player,
+                terminal_reason: n.terminal_reason,
+                invest0: n.invest0,
+                invest1: n.invest1,
+                action_next: n.action_next,
+            })
+            .collect();
+
+        let mut core = RiverSolverCore::new(
+            request.pot_bb,
+            request.rake_pct,
+            request.rake_cap_bb,
+            request.alpha,
+            request.beta,
+            request.gamma,
+            request.card0,
+            request.card1,
+            request.scores,
+            request.oop_prior,
+            request.ip_prior,
+            request.bucket_starts,
+            request.bucket_ends,
+            request.normalization_z,
+            nodes,
+        );
+
+        for lock in request.locks {
+            core.set_node_lock(lock.node_id, lock.matrix_flat);
+        }
+
+        let max_iter = request.max_iterations.max(1);
+        let chunk = 25u32;
+        let mut stop_reason = "max_iterations".to_string();
+        let mut last_br = None;
+
+        while core.iteration() < max_iter {
+            if cancel.load(Ordering::Relaxed) {
+                stop_reason = "cancelled".to_string();
+                break;
+            }
+            let step = (max_iter - core.iteration()).min(chunk);
+            core.step_iterations(step);
+
+            let iter_now = core.iteration();
+            let check_br = iter_now == max_iter || iter_now % 50 == 0;
+            let expl = if check_br {
+                let br = core.compute_best_response();
+                let pct = br.exploitability_pct_pot;
+                last_br = Some(br);
+                Some(pct)
+            } else {
+                None
+            };
+
+            on_progress(
+                NativeRiverProgressPayload {
+                    iteration: iter_now,
+                    max_iterations: max_iter,
+                    elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                    exploitability_pct_pot: expl,
+                },
+            );
+
+            if let Some(pct) = expl {
+                if pct <= request.target_exploitability_pct {
+                    stop_reason = "converged".to_string();
+                    break;
+                }
+            }
+        }
+
+        let br = last_br.unwrap_or_else(|| core.compute_best_response());
+        let root_avg_strategy = core.avg_strategy_for_node(0);
+        let (root_oop_combo_evs, root_ip_combo_evs) = core.compute_root_combo_evs();
+        let response = NativeRiverSolveResponse {
+            stop_reason,
+            iteration: core.iteration(),
+            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+            oop_ev_bb: br.oop_ev_bb,
+            ip_ev_bb: br.ip_ev_bb,
+            exploitability_pct_pot: br.exploitability_pct_pot,
+            root_avg_strategy,
+            root_oop_combo_evs,
+            root_ip_combo_evs,
+        };
+        (core, response)
+}
+
+/// The turn solve itself, without the window.
+pub fn run_turn_solve(
+    request: NativeTurnSolveRequest,
+    cancel: &AtomicBool,
+    progress: &ProgressSlot,
+    on_progress: impl Fn(NativeRiverProgressPayload),
+) -> (TurnSolverCore, NativeRiverSolveResponse) {
+        let t0 = Instant::now();
+        let map_nodes = |input: Vec<NativeRiverNodeInput>| -> Vec<RiverNodeFlat> {
+            input
+                .into_iter()
+                .map(|n| RiverNodeFlat {
+                    is_terminal: n.is_terminal,
+                    player: n.player,
+                    terminal_reason: n.terminal_reason,
+                    invest0: n.invest0,
+                    invest1: n.invest1,
+                    action_next: n.action_next,
+                })
+                .collect()
+        };
+
+        let turn_nodes = map_nodes(request.turn_nodes);
+        let rivers: Vec<(u8, f64)> = request.rivers.iter().map(|r| (r.card, r.weight)).collect();
+        let branches = build_grouped_river_branches(
+            request.board,
+            &rivers,
+            &request.turn_card0,
+            &request.turn_card1,
+            &request.oop_prior,
+            &request.ip_prior,
+        );
+        let templates: Vec<Option<(f64, f64, Vec<RiverNodeFlat>)>> = request
+            .river_templates
+            .into_iter()
+            .map(|opt| opt.map(|tpl| (tpl.pot_at_river, tpl.commit, map_nodes(tpl.nodes))))
+            .collect();
+
+        let pot_bb = request.pot_bb;
+
+        let mut core = TurnSolverCore::new(
+            pot_bb,
+            request.rake_pct,
+            request.rake_cap_bb,
+            request.alpha,
+            request.beta,
+            request.gamma,
+            request.turn_card0,
+            request.turn_card1,
+            request.oop_prior,
+            request.ip_prior,
+            turn_nodes,
+            branches,
+            templates,
+        );
+
+        let max_iter = request.max_iterations.max(1);
+        let pct_of_pot = |bb: f64| bb / pot_bb.max(1e-6) * 100.0;
+        let mut estimate = Estimator::new(max_iter, request.target_exploitability_pct);
+        progress.set(Some(SolveProgress::default()));
+
+        let target_bb = request.target_exploitability_pct / 100.0 * pot_bb;
+        let stop = core.solve_until(target_bb, max_iter, |passes, loss_bb| {
+            let loss_pct = loss_bb.map(pct_of_pot);
+            if let Some(pct) = loss_pct {
+                estimate.record_check(passes, pct);
+            }
+            progress.set(Some(estimate.update(passes, t0.elapsed().as_secs_f64())));
+            on_progress(
+                NativeRiverProgressPayload {
+                    iteration: passes,
+                    max_iterations: max_iter,
+                    elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                    exploitability_pct_pot: loss_pct,
+                },
+            );
+            !cancel.load(Ordering::Relaxed)
+        });
+        let stop_reason = match stop {
+            TurnStop::Converged => "converged",
+            TurnStop::MaxPasses => "max_iterations",
+            TurnStop::Cancelled => "cancelled",
+        }
+        .to_string();
+
+        // Range EVs weight each combo by its unblocked opponent mass (zero-sum with no rake).
+        let report = core.compute_root_report();
+        let root_avg_strategy = core.avg_turn_strategy_for_node(0);
+        let root_oop_combo_evs = report.oop_combo_evs;
+        let root_ip_combo_evs = report.ip_combo_evs;
+        let expl_bb = report.exploitability_bb;
+        let oop_ev_bb = report.oop_ev_bb;
+        let ip_ev_bb = report.ip_ev_bb;
+        let exploitability_pct_pot = pct_of_pot(expl_bb);
+
+        let response = NativeRiverSolveResponse {
+            stop_reason,
+            iteration: core.iteration(),
+            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+            oop_ev_bb,
+            ip_ev_bb,
+            exploitability_pct_pot,
+            root_avg_strategy,
+            root_oop_combo_evs,
+            root_ip_combo_evs,
+        };
+        (core, response)
+}
+
+/// The neural flop solve itself, without the window.
+pub fn run_flop_solve(
+    request: NativeFlopNeuralSolveRequest,
+    oracle: Arc<TractTurnOracle>,
+    cancel: &AtomicBool,
+    progress: &ProgressSlot,
+) -> Result<(FlopNeuralSolverCore, NativeFlopNeuralSolveResponse), String> {
+        let t0 = Instant::now();
+        let nodes: Vec<RiverNodeFlat> = request
+            .nodes
+            .into_iter()
+            .map(|n| RiverNodeFlat {
+                is_terminal: n.is_terminal,
+                player: n.player,
+                terminal_reason: n.terminal_reason,
+                invest0: n.invest0,
+                invest1: n.invest1,
+                action_next: n.action_next,
+            })
+            .collect();
+        let mut solver = FlopNeuralSolverCore::new(
+            request.board,
+            request.pot_bb,
+            request.eff_stack_bb,
+            request.rake_pct,
+            request.rake_cap_bb,
+            request.card0,
+            request.card1,
+            request.oop_prior,
+            request.ip_prior,
+            nodes,
+        );
+        if let Some(t) = request.leaf_refresh_tolerance {
+            solver.set_leaf_refresh_tolerance(t);
+        }
+        if let Some(meta) = oracle.metadata() {
+            solver.set_trained_box(Some(TrainedBox {
+                pot_min: meta.trained_pot_min,
+                pot_max: meta.trained_pot_max,
+                spr_min: meta.trained_spr_min,
+                spr_max: meta.trained_spr_max,
+            }));
+            solver.set_ood_threshold(meta.ood_threshold);
+            solver.set_rake_supported(!meta.rake_free);
+        }
+        let wanted = request.iterations.max(1);
+        // In short runs so the screen can follow along; the passes are the same as one long run.
+        let mut done = 0u32;
+        progress.set(Some(SolveProgress::default()));
+        while done < wanted && !cancel.load(Ordering::Relaxed) {
+            let step = (wanted - done).min(2);
+            done += solver.step_iterations_cancellable(step, oracle.as_ref(), &cancel)?;
+            let fraction = done as f64 / wanted as f64;
+            let elapsed = t0.elapsed().as_secs_f64();
+            progress.set(Some(SolveProgress {
+                fraction,
+                seconds_left: (done >= 8).then(|| elapsed / done as f64 * (wanted - done) as f64),
+            }));
+        }
+        // A given-up solve is thrown away, so only a finished one is worth pricing.
+        if done >= wanted {
+            solver.evaluate_average(oracle.as_ref())?;
+        }
+        let root_avg_strategy = solver.avg_strategy_for_node(0);
+        let root_ev = solver.root_ev_bb();
+        let oop_range_equity = solver.range_equity_oop();
+        let st = solver.stats.clone();
+        // Trigger `out_of_distribution` on OOD rate > 5% (threshold is val p99, so ~1% of normal
+        // rows exceed it by design) rather than a single row firing on every multi-thousand-row solve.
+        let ood_rate = if st.oracle_rows > 0 {
+            (st.ood_rows_over_threshold as f64) / (st.oracle_rows as f64)
+        } else {
+            0.0
+        };
+        let trust = if oracle.metadata().is_none() {
+            "uncharacterized"
+        } else if st.out_of_box_refreshes > 0 || ood_rate > 0.05 {
+            "out_of_distribution"
+        } else {
+            "estimated"
+        };
+        let resp = NativeFlopNeuralSolveResponse {
+            iterations: solver.iteration(),
+            cancelled: done < wanted,
+            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+            model_name: oracle.model_name().to_string(),
+            root_avg_strategy,
+            oracle_calls: st.oracle_calls,
+            oracle_rows: st.oracle_rows,
+            cache_hits: st.cache_hits,
+            out_of_box_refreshes: st.out_of_box_refreshes,
+            max_ood: st.max_ood,
+            ood_rows_over_threshold: st.ood_rows_over_threshold,
+            trust: trust.to_string(),
+            oop_ev_bb: root_ev.map(|v| v.0),
+            ip_ev_bb: root_ev.map(|v| v.1),
+            oop_range_equity,
+        };
+        Ok((solver, resp))
 }

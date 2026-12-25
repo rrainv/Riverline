@@ -35,7 +35,7 @@ export interface PreflopRangesReady {
   readonly ipRange: ComboRange;
   /** True when hero's actual hand had no weight in the baseline range and was added. */
   readonly heroOutsideBaselineRange: boolean;
-  /** The players whose recorded call the tables almost never make: their range is an assumption. */
+  /** The players whose recorded call the tables rarely make: their range is an assumption. */
   readonly assumedCallers: readonly string[];
 }
 
@@ -49,8 +49,15 @@ export type PreflopRanges = PreflopRangesReady | PreflopRangesUnsupported;
 /** Weight given to hero's own hand when the baseline never plays it, so a solver can answer. */
 export const HERO_OUTSIDE_RANGE_WEIGHT = 0.02;
 
-/** Fewer combinations than this calling (1.5% of all hands) and the table says little about who calls. */
+/**
+ * A seat that calls with less than this share of the hands it plays is one that re-raises or folds. What
+ * the table still calls there is the leftovers of its mixing (88, A8s, K9s), not what a caller holds.
+ */
+const CALLING_SEAT_SHARE = 1 / 3;
+/** Fewer combinations than this calling (1.5% of all hands) say little about a caller either. */
 const RARE_CALL_COMBOS = 20;
+/** From this much borrowed, the range is called an assumption. */
+const ASSUMED_FROM = 0.25;
 
 /** Hands a player who just called has usually re-raised instead, kept at a part of their weight. */
 const USUALLY_RERAISED: ReadonlySet<string> = new Set(['AA', 'KK', 'QQ', 'AKs', 'AKo']);
@@ -72,8 +79,8 @@ export function actsLaterAfterFlop(a: string, b: string): boolean {
  * product, over those actions, of the baseline frequency of that action (Bayes narrowing). A player
  * who has not acted yet can hold anything. Null when a table is missing for one of the actions.
  *
- * Many seats re-raise or fold and almost never just call, while real players call there all the time.
- * The rarer the table's call, the more of the hands it re-raises are assumed to have called.
+ * Many seats re-raise or fold and rarely just call, while real players call there all the time. The
+ * rarer the table's call, the more of the hands it re-raises are assumed to have called.
  */
 export function preflopRangeByClass(input: PlayerRangeInput): Record<string, number> | null {
   return playerRange(input)?.range ?? null;
@@ -94,12 +101,14 @@ function playerRange(input: PlayerRangeInput): { range: Record<string, number>; 
     const result = queryPreflopSpot(spot, input.seatCount, input.stackBb, input.poolStyle, input.format);
     if (!result.available) return null;
     const kind = baselineKindOf(action.type);
-    const shareOf = (c: string, k: typeof kind) => (range[c] ?? 0) * (result.frequencies[c]?.[k] ?? 0);
+    const shareOf = (c: string, k: typeof kind | 'raise') => (range[c] ?? 0) * (result.frequencies[c]?.[k] ?? 0);
     const next = Object.fromEntries(PREFLOP_HAND_CLASSES.map((c) => [c, shareOf(c, kind)]));
-    const calling = kind === 'call' ? PREFLOP_HAND_CLASSES.reduce((sum, c) => sum + combosOf(c) * next[c]!, 0) : Infinity;
-    if (calling < RARE_CALL_COMBOS) {
-      assumedCall = true;
-      const borrowed = 1 - calling / RARE_CALL_COMBOS;
+    if (kind === 'call') {
+      const held = (k: 'call' | 'raise') => PREFLOP_HAND_CLASSES.reduce((sum, c) => sum + combosOf(c) * shareOf(c, k), 0);
+      const calling = held('call');
+      const enough = Math.max(RARE_CALL_COMBOS, CALLING_SEAT_SHARE * (calling + held('raise')));
+      const borrowed = Math.max(0, 1 - calling / enough);
+      if (borrowed >= ASSUMED_FROM) assumedCall = true;
       for (const c of PREFLOP_HAND_CLASSES) {
         next[c]! += borrowed * shareOf(c, 'raise') * (USUALLY_RERAISED.has(c) ? USUALLY_RERAISED_SHARE : 1);
       }

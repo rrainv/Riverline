@@ -123,6 +123,8 @@ export interface SolvedNodeInspection {
   readonly invest0: number;
   readonly invest1: number;
   readonly potBb: number;
+  /** How often both players' solved strategies lead here, 0 to 1. Absent when it was not worked out. */
+  readonly lineShare?: number;
   readonly actions: readonly SolvedActionOption[];
   /** Hand classes that arrive at this node, weighted by how often they do. */
   readonly matrix169: readonly SolvedMatrixCell[];

@@ -124,7 +124,7 @@ describe('callers the tables almost never have', () => {
         const range = preflopRangeByClass({ actions: callOfOpen(SEATS[o]!, SEATS[c]!), seatCount: 8, stackBb, format, positionLabel: SEATS[c]! })!;
         const held = Object.entries(range).reduce((sum, [h, w]) => sum + combos(h) * w, 0);
         const name = `${SEATS[o]} called by ${SEATS[c]}, ${stackBb} bb ${format}`;
-        if (held < 15) thin.push(`${name}: ${held.toFixed(1)} combos`);
+        if (held < 30) thin.push(`${name}: ${held.toFixed(1)} combos`);
         if (SEATS[c] !== 'BB' && (range['72o']! > 0.02 || range['32o']! > 0.02)) thin.push(`${name}: junk`);
       }
     }
