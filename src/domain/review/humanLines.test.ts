@@ -124,10 +124,12 @@ describe('human-line zero-blunder suite', () => {
 
   it('flags card-blocked ghost lines as rare so Review never shows noise on <2% non-blocking reach', async () => {
     const tree = buildRiverTree(13.5, 93.5, { betPcts: [], raisePcts: [], raiseCap: 0, includeAllIn: true });
+    const rootNode = tree[0]!;
+    if (rootNode.terminal) throw new Error('expected decision root');
     const asShove = holdemComboIdForCards(['As', '4s']);
     const nonAsShove = holdemComboIdForCards(['9h', '9c']);
     const heroAs = holdemComboIdForCards(['As', '9c']);
-    const shoveIdx = tree[0]!.actions.findIndex((a) => a.kind === 'all_in');
+    const shoveIdx = rootNode.actions.findIndex((a) => a.kind === 'all_in');
     const solve: StreetSolve = {
       street: 'river',
       tree,
@@ -135,8 +137,8 @@ describe('human-line zero-blunder suite', () => {
         id === 0
           ? {
               byCombo: new Map([
-                [asShove, tree[0]!.actions.map((_, i) => (i === shoveIdx ? 1 : 0))],
-                [nonAsShove, tree[0]!.actions.map((_, i) => (i === shoveIdx ? 0.001 : 0.999))],
+                [asShove, rootNode.actions.map((_, i) => (i === shoveIdx ? 1 : 0))],
+                [nonAsShove, rootNode.actions.map((_, i) => (i === shoveIdx ? 0.001 : 0.999))],
               ]),
             }
           : null,

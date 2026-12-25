@@ -302,14 +302,15 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
 
       const locks: Array<{ readonly nodeId: number; readonly matrixFlat: number[] }> = [];
       if (spec.nodeLocks && spec.nodeLocks.length > 0) {
-        const weakCutoff = Math.floor(R * 0.35);
-        const strongCutoff = Math.floor(R * 0.72);
+        const weakCutoff = Math.floor(R / 3);
+        const strongCutoff = Math.floor((2 * R) / 3);
         for (const lock of spec.nodeLocks) {
           const node = bi.turnNodes[lock.nodeId];
           if (!node || node.terminal) continue;
           const numActions = node.actions.length;
-          const baseNorm = normalizeActionVec(lock.actionProbabilities, numActions);
-          const bMap = lock.bucketProbabilities;
+          if (lock.actionFrequencies.length !== numActions) continue;
+          const baseNorm = normalizeActionVec(lock.actionFrequencies, numActions);
+          const bMap = lock.bucketActionFrequencies;
           const weakNorm =
             bMap?.weak && bMap.weak.length === numActions ? normalizeActionVec(bMap.weak, numActions) : baseNorm;
           const medNorm =
