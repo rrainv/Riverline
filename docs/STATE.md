@@ -11,6 +11,10 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 **Product.** Desktop app (Tauri, Windows only) and a browser build. Nine rooms: Home, Play, Solver (with Equity), Review (with Record a hand), Nights, Learn, Settings. Three languages (EN, RU, HE with RTL), seven themes. Everything is local; no accounts.
 
 **Recent waves (merged unless said):**
+- **2026-12-25, solver wave 3 (range/nut advantage & blocker engine, macro exploit presets, 3-way river Review test):**
+  - Added exact river `computeRangeAdvantageBreakdown` (`engine/solver/range-advantage.ts`): pairwise range advantage, top-10% nut advantage, and hero card-removal blocker tilt on villain's value vs bluff combos.
+  - Added `'under_bluffs'` and `'never_raises'` macro exploit presets to `solverStore.ts` (live on both desktop Turn and River).
+  - Added desktop 3-player exact river integration test in `src/domain/review/multiwayBaseline.test.ts`.
 - **2026-12-25, solver wave 2 (cloud-ready Preflop v3 prep, 3-player river IPC/Review, Turn node-locking, human-line blunder suite, 1-size simplification):**
   - Block 1: `realization_check.rs` now includes `sb_bb_limp` + `btn_bb_3bet_40` stories and `--threads` parallelism (`fit_pot_share.py` SPR map updated); `preflop.rs` adds `+1 bb/limper` iso-raise sizing and `facing_limp` export when `allow_limp` is on; `preflop_ladder.rs` adds `--allow-limp`; `tools/aws_preflop_v3.sh` ready for one-paste 2,000-flop + Preflop v3 cloud build (~30 min, ~$0.50 AWS).
   - Block 2: Wired Rust `river_multiway::RiverThreeSolver` into Tauri IPC (`solve_river_three_native`, `inspect_native_river_three_node`) with `request_guard` validation, `src/engine-api/river-three.ts`, and desktop Review `MultiwayBaselineSection` (with EN/RU/HE copy).

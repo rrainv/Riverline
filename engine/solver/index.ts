@@ -1,4 +1,10 @@
 export {
+  computeRangeAdvantageBreakdown,
+  type BlockerImpactBreakdown,
+  type RangeAdvantageBreakdown,
+  type RangeAdvantageInput,
+} from './range-advantage';
+export {
   evaluateSingleSizeSimplification,
   type SingleSizeOptionResult,
   type SingleSizeSimplificationReport,

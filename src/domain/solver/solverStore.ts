@@ -34,7 +34,14 @@ export type SolverBetMenuPresetId = 'lean' | 'standard' | 'rich';
 export type SolverMatrixFilterId = 'all' | 'bet_raise' | 'check_call' | 'fold' | 'close_calls';
 export type SolverMatrixViewModeId = 'mix' | 'diff_vs_gto';
 export type SolverLockBucketScopeId = 'all' | SolverHandBucketId;
-export type SolverExploitPresetId = 'gto' | 'realistic_rec' | 'calling_station' | 'nit' | 'maniac';
+export type SolverExploitPresetId =
+  | 'gto'
+  | 'realistic_rec'
+  | 'calling_station'
+  | 'nit'
+  | 'maniac'
+  | 'under_bluffs'
+  | 'never_raises';
 
 export interface ExternalSolverSpotInput {
   readonly sourceRoomLabel: string;
@@ -792,6 +799,39 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
         },
       ];
       await confirmAndSolve();
+      return;
+    }
+
+    if (preset === 'under_bluffs') {
+      const buildWeights = (foldW: number, passiveW: number, aggroW: number) =>
+        cur.actions.map((act) => {
+          if (act.kind === 'fold') return foldW;
+          if (act.kind === 'call' || act.kind === 'check') return passiveW;
+          return aggroW;
+        });
+      const strong = buildWeights(0, 0.25, 0.75);
+      const medium = buildWeights(0.15, 0.75, 0.1);
+      const weak = buildWeights(0.65, 0.32, 0.03);
+      const rest = nodeLocksSignal.value.filter((l) => l.nodeId !== cur.nodeId);
+      nodeLocksSignal.value = [
+        ...rest,
+        {
+          nodeId: cur.nodeId,
+          actionFrequencies: medium,
+          bucketActionFrequencies: { strong, medium, weak },
+        },
+      ];
+      await confirmAndSolve();
+      return;
+    }
+
+    if (preset === 'never_raises') {
+      const weights = cur.actions.map((act) => {
+        if (act.kind === 'fold') return 0.25;
+        if (act.kind === 'call' || act.kind === 'check') return 0.75;
+        return 0;
+      });
+      await setCustomNodeLock(cur.nodeId, weights, 'all');
       return;
     }
 
