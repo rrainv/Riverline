@@ -44,30 +44,43 @@ fn class_index(c0: u8, c1: u8) -> usize {
     HAND_CLASS_LABELS.iter().position(|l| *l == label).expect("class")
 }
 
-fn stories(sol: &PreflopSolution) -> Vec<Story> {
-    let taken = |history: &str, action: usize| -> Vec<f64> {
-        let mix = sol.mix_at(history).unwrap_or_else(|| panic!("no node at '{history}'"));
+fn stories(sol: &PreflopSolution, limp_sol: &PreflopSolution) -> Vec<Story> {
+    let taken = |s: &PreflopSolution, history: &str, action: usize| -> Vec<f64> {
+        let mix = s.mix_at(history).unwrap_or_else(|| panic!("no node at '{history}'"));
         mix.freq[action].to_vec()
     };
     let both = |a: Vec<f64>, b: Vec<f64>| -> Vec<f64> { a.iter().zip(&b).map(|(x, y)| x * y).collect() };
     let cold: Vec<f64> = HAND_CLASS_LABELS.iter().map(|l| f64::from(u8::from(COLD_CALLS.split(' ').any(|c| c == *l)))).collect();
     // Actions are listed fold, call, raise; an open is the second of fold and raise.
-    let single = || [taken("f-f-f-r2.5-f", 1), taken("f-f-f", 1)];
+    let single = || [taken(sol, "f-f-f-r2.5-f", 1), taken(sol, "f-f-f", 1)];
+    let sb_limp = taken(limp_sol, "f-f-f-f", 1);
+    let bb_check = taken(limp_sol, "f-f-f-f-c", 0);
     vec![
         Story { name: "btn_bb_call", ranges: single(), raiser: 1, pot_bb: 5.5, stack_bb: 97.5 },
         // The same two ranges with other stacks: how much the depth matters.
         Story { name: "btn_bb_30", ranges: single(), raiser: 1, pot_bb: 5.5, stack_bb: 27.5 },
         Story { name: "btn_bb_140", ranges: single(), raiser: 1, pot_bb: 5.5, stack_bb: 137.5 },
-        Story { name: "co_btn_call", ranges: [taken("f-f", 1), cold], raiser: 0, pot_bb: 6.5, stack_bb: 97.5 },
+        Story { name: "co_btn_call", ranges: [taken(sol, "f-f", 1), cold], raiser: 0, pot_bb: 6.5, stack_bb: 97.5 },
         Story {
             name: "btn_sb_3bet",
-            ranges: [taken("f-f-f-r2.5", 2), both(taken("f-f-f", 1), taken("f-f-f-r2.5-r10-f", 1))],
+            ranges: [taken(sol, "f-f-f-r2.5", 2), both(taken(sol, "f-f-f", 1), taken(sol, "f-f-f-r2.5-r10-f", 1))],
             raiser: 0, pot_bb: 21.0, stack_bb: 90.0,
         },
         Story {
             name: "co_btn_3bet",
-            ranges: [both(taken("f-f", 1), taken("f-f-r2.5-r7.5-f-f", 1)), taken("f-f-r2.5", 2)],
+            ranges: [both(taken(sol, "f-f", 1), taken(sol, "f-f-r2.5-r7.5-f-f", 1)), taken(sol, "f-f-r2.5", 2)],
             raiser: 1, pot_bb: 16.5, stack_bb: 92.5,
+        },
+        Story {
+            name: "btn_bb_3bet_40",
+            ranges: [taken(sol, "f-f-f-r2.5-f", 2), both(taken(sol, "f-f-f", 1), taken(sol, "f-f-f-r2.5-f-r10", 1))],
+            raiser: 0, pot_bb: 20.5, stack_bb: 30.0,
+        },
+        Story {
+            name: "sb_bb_limp",
+            ranges: [sb_limp, bb_check],
+            raiser: 2, // nobody raised preflop
+            pot_bb: 2.0, stack_bb: 99.0,
         },
     ]
 }
@@ -147,8 +160,9 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (mut model, mut out) = (String::new(), String::from("realization.tsv"));
     let (mut nflops, mut iters, mut only) = (24usize, 60u32, String::new());
-    let (mut seed0, mut trace) = (7u64, 1e-4);
+    let (mut seed0, mut trace, mut threads) = (7u64, 1e-4, 1usize);
     let cfg = PreflopConfig { share: Some(PotShare::measured()), three_way: true, iterations: 100, ..PreflopConfig::default() };
+    let limp_cfg = PreflopConfig { share: Some(PotShare::measured()), allow_limp: true, three_way: false, iterations: 200, ..PreflopConfig::default() };
     let mut i = 1;
     while i < args.len() {
         let flag = args[i].clone();
@@ -161,23 +175,25 @@ fn main() {
             "--story" => only = next(),
             "--trace" => trace = next().parse().unwrap(),
             "--seed" => seed0 = next().parse().unwrap(),
+            "--threads" => threads = next().parse::<usize>().unwrap().max(1),
             other => { eprintln!("unknown flag {other}"); std::process::exit(1); }
         }
         i += 1;
     }
     let oracle = TractTurnOracle::from_path(Path::new(&model), None).expect("load model");
     let sol = solve_preflop(&cfg).expect("preflop solve");
-    eprintln!("preflop solved, exploitability {:.4} bb", sol.exploitability_bb);
+    let limp_sol = solve_preflop(&limp_cfg).expect("limp preflop solve");
+    eprintln!("preflop solved, exploitability {:.4} bb (limp {:.4} bb)", sol.exploitability_bb, limp_sol.exploitability_bb);
     let mut text = String::from("story\tseat\traiser\tclass\tin_range\tequity\tshare\n");
-    for story in stories(&sol).iter().filter(|s| only.is_empty() || s.name == only) {
+    for story in stories(&sol, &limp_sol).iter().filter(|s| only.is_empty() || s.name == only) {
         let t0 = Instant::now();
-        let mut sums = vec![[Sum::default(); 169]; 2];
         // A fixed sequence, so every story and every round meets the same flops.
         let mut seed = seed0;
         let mut draw = |n: u64| {
             seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
             ((seed >> 33) % n) as u8
         };
+        let mut boards = Vec::with_capacity(nflops);
         for _ in 0..nflops {
             let mut board = [0u8; 3];
             let mut n = 0;
@@ -188,61 +204,85 @@ fn main() {
                     n += 1;
                 }
             }
-            let (mut c0, mut c1, mut class) = (Vec::new(), Vec::new(), Vec::new());
-            let mut w = [Vec::new(), Vec::new()];
-            for a in 0..52u8 {
-                for b in a + 1..52u8 {
-                    if board.contains(&a) || board.contains(&b) {
-                        continue;
-                    }
-                    let h = class_index(a, b);
-                    c0.push(a);
-                    c1.push(b);
-                    class.push(h);
-                    for seat in 0..2 {
-                        // A hand nobody holds learns no strategy, so every hand keeps a trace.
-                        w[seat].push(story.ranges[seat][h].max(trace));
-                    }
-                }
-            }
-            for range in &mut w {
-                let sum: f64 = range.iter().sum();
-                range.iter_mut().for_each(|v| *v /= sum);
-            }
-            let nodes = build_street_tree_min_spr(story.pot_bb, story.stack_bb, &[0.33, 0.75, 1.25], &[1.0], 1, true, GOLDEN_V2_MIN_LEAF_SPR);
-            let mut core = FlopNeuralSolverCore::new(board, story.pot_bb, story.stack_bb, 0.0, 0.0, c0.clone(), c1.clone(), w[0].clone(), w[1].clone(), nodes);
-            if let Some(meta) = oracle.metadata() {
-                core.set_trained_box(Some(TrainedBox { pot_min: meta.trained_pot_min, pot_max: meta.trained_pot_max, spr_min: meta.trained_spr_min, spr_max: meta.trained_spr_max }));
-                core.set_ood_threshold(meta.ood_threshold);
-                core.set_rake_supported(!meta.rake_free);
-            }
-            core.step_iterations(iters, &oracle).expect("flop solve");
-            core.evaluate_average(&oracle).expect("values");
-            let r = c0.len();
-            let best = |node: usize| -> Vec<f64> {
-                let (values, mix) = (core.action_values_for_node(node).expect("values"), core.avg_strategy_for_node(node));
-                (0..r).map(|h| (0..mix.len() / r).map(|a| mix[a * r + h] * values[a * r + h]).sum()).collect()
-            };
-            // Out of position acts first; in position is worth the average over what it then faces.
-            let mut worth = [best(0), vec![0.0; r]];
-            let first = core.avg_strategy_for_node(0);
-            let all = meets(&c0, &c1, &w[0]);
-            for (a, &child) in core.nodes[0].action_next.clone().iter().enumerate() {
-                let taken: Vec<f64> = (0..r).map(|h| w[0][h] * first[a * r + h]).collect();
-                let met = meets(&c0, &c1, &taken);
-                let value = best(child as usize);
-                // An action nobody takes meets no hand, and has no value to average.
-                for h in (0..r).filter(|&h| met[h] > 1e-12 && !value[h].is_nan()) {
-                    worth[1][h] += met[h] / all[h].max(1e-12) * value[h];
-                }
-            }
+            boards.push(board);
+        }
+        let parts: Vec<Vec<[Sum; 169]>> = std::thread::scope(|scope| {
+            let chunk = boards.len().div_ceil(threads).max(1);
+            let handles: Vec<_> = boards
+                .chunks(chunk)
+                .map(|slice| {
+                    let oracle = &oracle;
+                    scope.spawn(move || {
+                        let mut local = vec![[Sum::default(); 169]; 2];
+                        for &board in slice {
+                            let (mut c0, mut c1, mut class) = (Vec::new(), Vec::new(), Vec::new());
+                            let mut w = [Vec::new(), Vec::new()];
+                            for a in 0..52u8 {
+                                for b in a + 1..52u8 {
+                                    if board.contains(&a) || board.contains(&b) {
+                                        continue;
+                                    }
+                                    let h = class_index(a, b);
+                                    c0.push(a);
+                                    c1.push(b);
+                                    class.push(h);
+                                    for seat in 0..2 {
+                                        w[seat].push(story.ranges[seat][h].max(trace));
+                                    }
+                                }
+                            }
+                            for range in &mut w {
+                                let sum: f64 = range.iter().sum();
+                                range.iter_mut().for_each(|v| *v /= sum);
+                            }
+                            let nodes = build_street_tree_min_spr(story.pot_bb, story.stack_bb, &[0.33, 0.75, 1.25], &[1.0], 1, true, GOLDEN_V2_MIN_LEAF_SPR);
+                            let mut core = FlopNeuralSolverCore::new(board, story.pot_bb, story.stack_bb, 0.0, 0.0, c0.clone(), c1.clone(), w[0].clone(), w[1].clone(), nodes);
+                            if let Some(meta) = oracle.metadata() {
+                                core.set_trained_box(Some(TrainedBox { pot_min: meta.trained_pot_min, pot_max: meta.trained_pot_max, spr_min: meta.trained_spr_min, spr_max: meta.trained_spr_max }));
+                                core.set_ood_threshold(meta.ood_threshold);
+                                core.set_rake_supported(!meta.rake_free);
+                            }
+                            core.step_iterations(iters, oracle).expect("flop solve");
+                            core.evaluate_average(oracle).expect("values");
+                            let r = c0.len();
+                            let best = |node: usize| -> Vec<f64> {
+                                let (values, mix) = (core.action_values_for_node(node).expect("values"), core.avg_strategy_for_node(node));
+                                (0..r).map(|h| (0..mix.len() / r).map(|a| mix[a * r + h] * values[a * r + h]).sum()).collect()
+                            };
+                            let mut worth = [best(0), vec![0.0; r]];
+                            let first = core.avg_strategy_for_node(0);
+                            let all = meets(&c0, &c1, &w[0]);
+                            for (a, &child) in core.nodes[0].action_next.clone().iter().enumerate() {
+                                let taken: Vec<f64> = (0..r).map(|h| w[0][h] * first[a * r + h]).collect();
+                                let met = meets(&c0, &c1, &taken);
+                                let value = best(child as usize);
+                                for h in (0..r).filter(|&h| met[h] > 1e-12 && !value[h].is_nan()) {
+                                    worth[1][h] += met[h] / all[h].max(1e-12) * value[h];
+                                }
+                            }
+                            for seat in 0..2 {
+                                let eq = equities(board, &c0, &c1, &w[1 - seat]);
+                                for h in 0..r {
+                                    let sum = &mut local[seat][class[h]];
+                                    sum.weight += eq[h].1;
+                                    sum.equity += eq[h].1 * eq[h].0;
+                                    sum.share += eq[h].1 * worth[seat][h] / story.pot_bb;
+                                }
+                            }
+                        }
+                        local
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().expect("realization worker")).collect()
+        });
+        let mut sums = vec![[Sum::default(); 169]; 2];
+        for part in parts {
             for seat in 0..2 {
-                let eq = equities(board, &c0, &c1, &w[1 - seat]);
-                for h in 0..r {
-                    let sum = &mut sums[seat][class[h]];
-                    sum.weight += eq[h].1;
-                    sum.equity += eq[h].1 * eq[h].0;
-                    sum.share += eq[h].1 * worth[seat][h] / story.pot_bb;
+                for h in 0..169 {
+                    sums[seat][h].weight += part[seat][h].weight;
+                    sums[seat][h].equity += part[seat][h].equity;
+                    sums[seat][h].share += part[seat][h].share;
                 }
             }
         }

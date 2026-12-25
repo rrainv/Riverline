@@ -94,7 +94,7 @@ fn trees_in(json: &str) -> Vec<((usize, String, f64), String)> {
 }
 
 /// Sizes by depth.
-fn ladder_config(job: &Job, iterations: u32) -> PreflopConfig {
+fn ladder_config(job: &Job, iterations: u32, allow_limp: bool) -> PreflopConfig {
     let deep = job.stack >= 60.0;
     let mid = job.stack >= 30.0;
     PreflopConfig {
@@ -110,7 +110,7 @@ fn ladder_config(job: &Job, iterations: u32) -> PreflopConfig {
         four_bet: 2.2,
         jam_max_stack_bb: 25.0,
         jam_only: false,
-        allow_limp: false,
+        allow_limp,
         rake_pct: if job.format == "cash" { 0.05 } else { 0.0 },
         rake_cap_bb: if job.format == "cash" { 2.5 } else { 0.0 },
         share: Some(PotShare::measured()),
@@ -170,6 +170,7 @@ fn main() {
     // Deep stacks (150 and 200 bb) only for the smaller tables, where they matter and cost little.
     let mut deep_sizes: Vec<usize> = vec![2, 3, 4, 5, 6];
     let mut add = false;
+    let mut allow_limp = false;
     let mut iters = 800u32;
     let mut threads = 4usize;
     // Each finished tree is written here at once, and trees already there are not solved again,
@@ -186,6 +187,7 @@ fn main() {
             "--iters" => { i += 1; iters = args[i].parse().unwrap(); }
             "--cache-dir" => { i += 1; cache_dir = args[i].clone(); }
             "--add" => { add = true; }
+            "--allow-limp" => { allow_limp = true; }
             "--threads" => { i += 1; threads = args[i].parse().unwrap(); }
             other => { eprintln!("unknown flag {other}"); std::process::exit(1); }
         }
@@ -247,7 +249,7 @@ fn main() {
                         }
                     }
                 }
-                let cfg = ladder_config(&job, iters);
+                let cfg = ladder_config(&job, iters, allow_limp);
                 let t0 = Instant::now();
                 let sol = solve_preflop(&cfg).expect("solve");
                 let labels = default_seat_labels(job.n);

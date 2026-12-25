@@ -170,8 +170,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   const lockBucketScopeSignal = signal<SolverLockBucketScopeId>('all');
   const nodeLocksSignal = signal<readonly SolverNodeLock[]>([]);
   const exploitPresetSignal = signal<SolverExploitPresetId>('gto');
-  /** The desktop's native turn solver and flop network take no locked hands; its river solver does. */
-  const locksApplySignal = computed(() => !isTauriDesktop() || streetSignal.value === 'river');
+  /** The desktop's native river and turn solvers support locked hands; the flop network does not. */
+  const locksApplySignal = computed(() => !isTauriDesktop() || streetSignal.value !== 'flop');
   const baselineGtoEvSignal = signal<{ readonly oopEvBb: number; readonly ipEvBb: number } | null>(null);
   const baselineGtoInspectionsSignal = signal<Readonly<Record<number, SolvedNodeInspection>>>({});
   let conditionedRiverOverride: {

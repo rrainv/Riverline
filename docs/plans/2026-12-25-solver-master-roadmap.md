@@ -7,11 +7,10 @@ Living plan for the solver-focused stretch approved by the owner on 2026-12-25 (
 - **Authority & rules:** Follow `AGENTS.md` (§3, §4, §6), `docs/DECISIONS.md` (`AK-5`, `AL-2`, `AL-30`..`AL-40`), and `docs/CHECKS.md`. Rust (`crates/riverline-solver`) is the one solver authority; TypeScript solvers stay frozen and retire as Rust/WASM covers them.
 - **Zero-blunder priority (2026-12-25):** Average exploitability is a reach-weighted average that hides blunders on rare or human-played lines. Every solver upgrade must pass **human-line zero-blunder checks** (messy human lines: cold calls, limps, huge overbets, short stacks, multiway) and **never read strategy off a `<2%` ghost branch** (either flag clearly or re-solve from realistic ranges).
 - **Honesty & scope:** Every solver answer carries its tier (`Exact`, `Verified`, `Estimated`, `Unavailable`), flags rare lines (`<2%`), and never uses fake-GTO wording. No runtime LLM, no real-time assistance.
-- **Cloud compute discipline (`AL-32`):**
-  - Existing AWS credits and Colab CUs only; never exceed limits; instances must auto-terminate.
-  - Review solver/datagen speed before any paid run.
-  - Always run a small proof-of-gain test and present cost vs expected gain before launching a large cloud run.
-  - Record disjoint seed ranges and exact measured numbers in `docs/SOLVER_PLAN.md`.
+- **Cloud-first compute discipline (`AL-32`, updated 2026-12-25):**
+  - **Lean away from local compute:** the owner's laptop/PC is for coding, builds, and fast tests only — never heavy local datagen, multi-hour preflop solves, or overnight local training.
+  - Use existing **AWS credits ($50+ remaining)** for all large `realization_check` (2,000+ flops), full Preflop v3 ladder runs, and postflop datagen; use **Colab (600+ CUs remaining)** for all neural training/distillation.
+  - Never exceed credit limits; AWS instances must auto-terminate; review solver/datagen speed before any paid run; run a small proof-of-gain test before large cloud runs; record disjoint seed ranges and exact measured numbers in `docs/SOLVER_PLAN.md`.
 - **Verification discipline (`docs/CHECKS.md`):**
   - `npm run check:quick` while working (~50 s), `npm run check:merge` before merging (~90 s), `npm run check:spots` for postflop rules (~30 s).
   - Write the pass line before measuring; stop when decided. Never let a single check over 5 minutes stall a reply.

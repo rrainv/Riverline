@@ -795,6 +795,8 @@ export const he: MessageCatalogue = {
   'review.multiway.raisedFold': 'רייז ב-{pct}%, ואז פולד',
   'review.multiway.notPriced': 'הפעולה שלך אינה אחת האפשרויות שחושבו.',
   'review.multiway.assumePostflop': 'ההנחה: סוגי השחקנים האלה, בלי הימורים אחרי הסיבוב הזה, ועל רייז שלך רק משלמים או מקפלים. סוג אחר עשוי לשנות את התשובה.',
+  'review.multiway.exactRiverTitle': 'בסיס הסולבר בריבר ל-3 שחקנים ({mix})',
+  'review.multiway.exactRiverNote': 'הערכת שיווי משקל בריבר ל-3 שחקנים לפי הטווחים האלה (רווח מרבי לשחקן בודד {gain}% מהקופה). עם שלושה שחקנים ייתכנו פתרונות יציבים נוספים.',
   'review.multiway.assumeReraise': 'רייז שני נחשב ליד חזקה בלבד, בלי בלופים.',
   'review.multiway.assumePreflop': 'ההנחה: סוגי השחקנים האלה ובלי ריריז. סוג אחר עשוי לשנות את התשובה.',
   'review.multiway.unsupported.raised': 'אי אפשר לשחזר את הקופה הזו מהפעולות שנרשמו.',

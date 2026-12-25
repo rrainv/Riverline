@@ -212,15 +212,18 @@ describe('solverStore', () => {
 });
 
 describe('what the solver can honestly answer', () => {
-  it('keeps no locked hands on a desktop turn, where the native solver would ignore them', async () => {
+  it('allows locked hands on desktop turn and river, and keeps none on desktop flop', async () => {
     vi.stubGlobal('window', { __TAURI_INTERNALS__: { invoke: () => Promise.resolve(null) } });
     try {
       const store = createSolverStore(makeStubClient());
-      store.streetSignal.value = 'turn';
-      store.boardSignal.value = ['Ks', 'Qd', '7c', '2h'];
+      store.streetSignal.value = 'flop';
+      store.boardSignal.value = ['Ks', 'Qd', '7c'];
       expect(store.locksApplySignal.value).toBe(false);
       await store.setCustomNodeLock(0, [1, 0, 0]);
       expect(store.nodeLocksSignal.value).toEqual([]);
+      store.streetSignal.value = 'turn';
+      store.boardSignal.value = ['Ks', 'Qd', '7c', '2h'];
+      expect(store.locksApplySignal.value).toBe(true);
       store.streetSignal.value = 'river';
       expect(store.locksApplySignal.value).toBe(true);
     } finally {

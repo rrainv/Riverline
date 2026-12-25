@@ -11,6 +11,11 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 **Product.** Desktop app (Tauri, Windows only) and a browser build. Nine rooms: Home, Play, Solver (with Equity), Review (with Record a hand), Nights, Learn, Settings. Three languages (EN, RU, HE with RTL), seven themes. Everything is local; no accounts.
 
 **Recent waves (merged unless said):**
+- **2026-12-25, solver wave 2 (cloud-ready Preflop v3 prep, 3-player river IPC/Review, Turn node-locking, human-line blunder suite, 1-size simplification):**
+  - Block 1: `realization_check.rs` now includes `sb_bb_limp` + `btn_bb_3bet_40` stories and `--threads` parallelism (`fit_pot_share.py` SPR map updated); `preflop.rs` adds `+1 bb/limper` iso-raise sizing and `facing_limp` export when `allow_limp` is on; `preflop_ladder.rs` adds `--allow-limp`; `tools/aws_preflop_v3.sh` ready for one-paste 2,000-flop + Preflop v3 cloud build (~30 min, ~$0.50 AWS).
+  - Block 2: Wired Rust `river_multiway::RiverThreeSolver` into Tauri IPC (`solve_river_three_native`, `inspect_native_river_three_node`) with `request_guard` validation, `src/engine-api/river-three.ts`, and desktop Review `MultiwayBaselineSection` (with EN/RU/HE copy).
+  - Block 3: Added native Turn node-locking to `TurnSolverCore` (`turn.rs`), `solve_turn_native`, `request_guard`, `tauri-solver-client.ts`, and enabled desktop Turn locking & exploit presets in `solverStore.ts` (closing Bug 110's turn gap).
+  - Block 4: Added `src/domain/review/humanLines.test.ts` (zero-blunder suite on cold calls, limps, 6x overbets, short stacks, ghost lines, multiway) and `engine/solver/simplify.ts` (`evaluateSingleSizeSimplification`).
 - **2026-12-25, solver wave 1 (trust fixes, limp prototype, 3-way river benchmark):**
   - Bug 123 fixed: `isRareLine` (`street-baseline.ts`) and `postflopSanity.test.ts` now check card-removal-aware opponent reach against hero's cards (`TsJc9s3d3s` OOP shove was 99.8% `As`, leaving 0.001% non-blocking reach against `9cAs`/`AsAc`). `KNOWN` fault list in `postflopSanity.test.ts` is now empty.
   - Bug 115 fixed: `buildPreflopRangesAtFlop` removes only public board cards from the opponent's range so pairwise card removal runs inside the postflop solver without distorting villain's equilibrium.

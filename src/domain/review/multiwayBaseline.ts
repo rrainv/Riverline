@@ -1,14 +1,24 @@
 import {
   classesForLine,
+  holdemComboIdForCards,
+  includeCombo,
   multiwayFromState,
   OPPONENT_PRESETS,
   preflopLinesOf,
   runMultiway,
+  solveRiverThreeNative,
+  type ComboRange,
   type MultiwayRequest,
   type MultiwayUnsupportedReason,
   type EngineClient,
 } from '../../engine-api';
-import { WEIGHTED_EQUITY_REQUEST_VERSION, type PokerState } from '../../../engine';
+import {
+  comboRangeFromClassFrequencies,
+  removeDeadCards,
+  WEIGHTED_EQUITY_REQUEST_VERSION,
+  type PokerState,
+} from '../../../engine';
+import { isTauriDesktop } from '../desktop/desktopBridge';
 import { isWeightedResult } from './reviewHelpers';
 import { parsePlayerHandInput } from '../shorthand';
 import type { RecordedActionMeta, SavedHandPayload } from '../storage/types';
@@ -42,6 +52,13 @@ export interface MultiwayOption {
   readonly againstRaise?: 'call' | 'fold';
 }
 
+export interface MultiwayExactRiver {
+  readonly options: readonly { readonly label: string; readonly freqPct: number }[];
+  readonly worstGainPctPot: number;
+  readonly reachShare: number;
+  readonly passes: number;
+}
+
 export interface MultiwayVerdict {
   readonly options: readonly MultiwayOption[];
   readonly bestIndex: number;
@@ -52,6 +69,8 @@ export interface MultiwayVerdict {
   readonly samples: number;
   /** Facing a bet or raise: equity against the hands the options are priced with. */
   readonly equity?: MultiwayEquity;
+  /** Present on desktop for 3-player river spots solved by the native exact 3-way river solver. */
+  readonly exactThreeWayRiver?: MultiwayExactRiver;
 }
 
 const BIG_BLIND_MILLI = 1000;
@@ -133,8 +152,68 @@ function playedIndexOf(options: readonly MultiwayOption[], decision: RecordedAct
   return options.findIndex((o) => o.action === wanted);
 }
 
+function classListToComboRange(classes: readonly string[], board: readonly string[]): ComboRange {
+  const freqs: Record<string, number> = {};
+  for (const cls of classes) freqs[cls] = 1;
+  return removeDeadCards(comboRangeFromClassFrequencies(freqs, []), board);
+}
+
+/**
+ * Runs the native exact 3-player river solver for a 3-player river spot on desktop.
+ * Returns null outside desktop, for non-river / non-3-player spots, or if the solver declines.
+ */
+export async function solveMultiwayRiverExact(
+  spot: Extract<MultiwaySpot, { status: 'ready' }>,
+): Promise<MultiwayExactRiver | null> {
+  if (!isTauriDesktop() || spot.request.kind !== 'postflop') return null;
+  const { input } = spot.request;
+  if (input.board.length !== 5 || input.opponents.length !== 2 || input.facing.kind !== 'none') return null;
+  const board = input.board as [string, string, string, string, string];
+  const heroId = holdemComboIdForCards(input.heroCards);
+  const heroClasses = classesForLine(OPPONENT_PRESETS.regular, 'raised');
+  const heroRange = includeCombo(classListToComboRange(heroClasses, board), input.heroCards, 0.5).range;
+  const oppRanges = input.opponents.map((o) => classListToComboRange(classesForLine(o.profile, o.preflopLine), board));
+  const opp0 = oppRanges[0];
+  const opp1 = oppRanges[1];
+  if (!opp0 || !opp1) return null;
+  const heroStack = Math.max(1, input.heroStackBb ?? 100);
+  const opp0Stack = Math.max(1, input.opponents[0]?.stackBb ?? heroStack);
+  const opp1Stack = Math.max(1, input.opponents[1]?.stackBb ?? heroStack);
+  try {
+    const solved = await solveRiverThreeNative({
+      board,
+      potBb: input.potBb,
+      stacksBb: [heroStack, opp0Stack, opp1Stack],
+      ranges: [heroRange, opp0, opp1],
+      bets: [0.33, 0.75],
+      raises: [1.0],
+      raiseCap: 1,
+      allIn: true,
+      maxIterations: 200,
+      targetGainPct: 0.5,
+    });
+    const rootNode = solved.nodes[0];
+    const heroFreqs = solved.rootStrategy.byCombo.get(heroId);
+    if (!rootNode || !heroFreqs) return null;
+    return {
+      options: rootNode.actionLabels.map((label, i) => ({
+        label,
+        freqPct: Math.round((heroFreqs[i] ?? 0) * 100),
+      })),
+      worstGainPctPot: Math.round(solved.worstGainPctPot * 100) / 100,
+      reachShare: solved.rootStrategy.reachShare,
+      passes: solved.passes,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function judgeMultiway(spot: Extract<MultiwaySpot, { status: 'ready' }>): Promise<MultiwayVerdict> {
-  const response = await runMultiway(spot.request);
+  const [response, exactThreeWayRiver] = await Promise.all([
+    runMultiway(spot.request),
+    solveMultiwayRiverExact(spot),
+  ]);
   const { result } = response;
   const options: readonly MultiwayOption[] = result.options;
   const best = options[result.bestIndex]!;
@@ -147,6 +226,7 @@ export async function judgeMultiway(spot: Extract<MultiwaySpot, { status: 'ready
       : null;
   return {
     ...(equity ? { equity } : {}),
+    ...(exactThreeWayRiver ? { exactThreeWayRiver } : {}),
     options,
     bestIndex: result.bestIndex,
     tooClose,

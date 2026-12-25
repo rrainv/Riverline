@@ -359,3 +359,10 @@ export {
 } from './street-baseline';
 export type { ComboRange } from '../../engine';
 export * from './multiway';
+export {
+  solveRiverThreeNative,
+  type RiverThreeNodeInfo,
+  type RiverThreeNodeStrategy,
+  type RiverThreeSolveInput,
+  type RiverThreeSolveResult,
+} from './river-three';

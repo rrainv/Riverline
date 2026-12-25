@@ -18,7 +18,16 @@ ROOT = Path(__file__).resolve().parents[1]
 RUST = ROOT / "crates/riverline-solver/src/pot_share.rs"
 RANKS = "23456789TJQKA"
 SHALLOW, DEEP = 4.5, 16.0  # stack to pot of the two tables, as in pot_share.rs
-SPR = {"btn_bb_call": 97.5 / 5.5, "co_btn_call": 97.5 / 6.5, "btn_sb_3bet": 90 / 21, "btn_bb_30": 5.0, "btn_bb_140": 25.0, "co_btn_3bet": 92.5 / 16.5}
+SPR = {
+    "btn_bb_call": 97.5 / 5.5,
+    "co_btn_call": 97.5 / 6.5,
+    "btn_sb_3bet": 90 / 21,
+    "btn_bb_30": 5.0,
+    "btn_bb_140": 25.0,
+    "co_btn_3bet": 92.5 / 16.5,
+    "sb_bb_limp": 99.0 / 2.0,
+    "btn_bb_3bet_40": 32.5 / 16.5,
+}
 RIDGE = 30.0
 
 _src = (ROOT / "crates/riverline-solver/src/pushfold.rs").read_text(encoding="utf-8")

@@ -13,7 +13,7 @@ import type { PreflopHandActionMix } from './preflop-pack';
  */
 
 export type PreflopLadderFormat = 'cash' | 'cash_norake' | 'tourney_bba';
-export type PreflopLadderKind = 'rfi' | 'facing_open' | 'facing_3bet' | 'facing_4bet' | 'facing_5bet';
+export type PreflopLadderKind = 'rfi' | 'facing_limp' | 'facing_open' | 'facing_3bet' | 'facing_4bet' | 'facing_5bet';
 
 /** One stored spot: its key, `kind|position|line`, taken apart. */
 interface RawSpot {

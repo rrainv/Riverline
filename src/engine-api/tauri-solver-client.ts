@@ -300,6 +300,34 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
         };
       });
 
+      const locks: Array<{ readonly nodeId: number; readonly matrixFlat: number[] }> = [];
+      if (spec.nodeLocks && spec.nodeLocks.length > 0) {
+        const weakCutoff = Math.floor(R / 3);
+        const strongCutoff = Math.floor((2 * R) / 3);
+        for (const lock of spec.nodeLocks) {
+          const node = bi.turnNodes[lock.nodeId];
+          if (!node || node.terminal) continue;
+          const numActions = node.actions.length;
+          if (lock.actionFrequencies.length !== numActions) continue;
+          const baseNorm = normalizeActionVec(lock.actionFrequencies, numActions);
+          const bMap = lock.bucketActionFrequencies;
+          const weakNorm =
+            bMap?.weak && bMap.weak.length === numActions ? normalizeActionVec(bMap.weak, numActions) : baseNorm;
+          const medNorm =
+            bMap?.medium && bMap.medium.length === numActions ? normalizeActionVec(bMap.medium, numActions) : baseNorm;
+          const strongNorm =
+            bMap?.strong && bMap.strong.length === numActions ? normalizeActionVec(bMap.strong, numActions) : baseNorm;
+          const matrixFlat = new Array<number>(numActions * R);
+          for (let i = 0; i < R; i += 1) {
+            const vec = i < weakCutoff ? weakNorm : i < strongCutoff ? medNorm : strongNorm;
+            for (let a = 0; a < numActions; a += 1) {
+              matrixFlat[a * R + i] = vec[a]!;
+            }
+          }
+          locks.push({ nodeId: lock.nodeId, matrixFlat });
+        }
+      }
+
       const maxIterations = params.iterations;
       const response = await withProgress(() => tauriInvoke<NativeRiverSolveResponse>('solve_turn_native', {
         request: {
@@ -317,6 +345,7 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
           board: bi.board,
           rivers,
           riverTemplates,
+          locks,
           maxIterations,
           targetExploitabilityPct: options?.targetExploitabilityPct ?? 0.5,
         },

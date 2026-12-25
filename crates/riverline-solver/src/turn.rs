@@ -689,6 +689,7 @@ pub struct TurnSolverCore {
     turn_action_cfvs: Vec<Vec<Vec<f64>>>,
     turn_next_reach: Vec<Vec<f64>>,
     turn_opp_child_cfv: Vec<Vec<f64>>,
+    turn_locked_strat: Vec<Option<Vec<f64>>>,
 
     // Per (turn_leaf_id, branch_idx) river subtree state (f32)
     // Indexed by `turn_node_id`, empty unless `turn_node` is a showdown leaf with remaining stack.
@@ -829,6 +830,7 @@ impl TurnSolverCore {
             turn_action_cfvs,
             turn_next_reach,
             turn_opp_child_cfv,
+            turn_locked_strat: vec![None; n_turn],
             river_subtrees,
             scratch: RiverScratch::new(max_r),
             #[cfg(feature = "parallel")]
@@ -848,6 +850,15 @@ impl TurnSolverCore {
 
     pub fn iteration(&self) -> u32 {
         self.iteration
+    }
+
+    pub fn set_node_lock(&mut self, node_id: usize, locked_mat: Vec<f64>) {
+        if node_id < self.turn_nodes.len() && !self.turn_nodes[node_id].is_terminal {
+            let expected = self.turn_nodes[node_id].action_next.len() * self.r_turn;
+            if locked_mat.len() == expected {
+                self.turn_locked_strat[node_id] = Some(locked_mat);
+            }
+        }
     }
 
     /// Copies the average-strategy sums of `src`, a core solved over a subset of this core's
@@ -1130,7 +1141,12 @@ impl TurnSolverCore {
 
         let na = self.turn_nodes[node_id].action_next.len();
         let node_player = self.turn_nodes[node_id].player;
-        regret_match_f64(&self.turn_regrets[node_id], na, r, &mut self.turn_sigma[node_id]);
+        let is_locked = self.turn_locked_strat[node_id].is_some();
+        if let Some(ref locked) = self.turn_locked_strat[node_id] {
+            self.turn_sigma[node_id].copy_from_slice(locked);
+        } else {
+            regret_match_f64(&self.turn_regrets[node_id], na, r, &mut self.turn_sigma[node_id]);
+        }
 
         if node_player == traverser {
             out_cfv.fill(0.0);
@@ -1152,14 +1168,16 @@ impl TurnSolverCore {
                 self.turn_action_cfvs[node_id][a] = child_cfv;
                 self.turn_next_reach[node_id] = next_own;
             }
-            for a in 0..na {
-                let base = a * r;
-                let child_cfv = &self.turn_action_cfvs[node_id][a];
-                let reg = &mut self.turn_regrets[node_id];
-                for i in 0..r {
-                    let prev = reg[base + i];
-                    let disc = if prev >= 0.0 { prev * pos_disc } else { prev * neg_disc };
-                    reg[base + i] = disc + (child_cfv[i] - out_cfv[i]);
+            if !is_locked {
+                for a in 0..na {
+                    let base = a * r;
+                    let child_cfv = &self.turn_action_cfvs[node_id][a];
+                    let reg = &mut self.turn_regrets[node_id];
+                    for i in 0..r {
+                        let prev = reg[base + i];
+                        let disc = if prev >= 0.0 { prev * pos_disc } else { prev * neg_disc };
+                        reg[base + i] = disc + (child_cfv[i] - out_cfv[i]);
+                    }
                 }
             }
         } else {
@@ -1203,7 +1221,11 @@ impl TurnSolverCore {
         }
         let r = self.r_turn;
         let (player, children) = (node.player, node.action_next.clone());
-        regret_match_f64(&self.turn_regrets[node_id], children.len(), r, &mut self.turn_sigma[node_id]);
+        if let Some(ref locked) = self.turn_locked_strat[node_id] {
+            self.turn_sigma[node_id].copy_from_slice(locked);
+        } else {
+            regret_match_f64(&self.turn_regrets[node_id], children.len(), r, &mut self.turn_sigma[node_id]);
+        }
         for (a, child) in children.into_iter().enumerate() {
             let acting = if player == traverser { own_reach } else { opp_reach };
             let next: Vec<f64> = (0..r).map(|i| acting[i] * self.turn_sigma[node_id][a * r + i]).collect();
@@ -1390,6 +1412,9 @@ impl TurnSolverCore {
         let node = &self.turn_nodes[node_id];
         if node.is_terminal {
             return Vec::new();
+        }
+        if let Some(ref locked) = self.turn_locked_strat[node_id] {
+            return locked.clone();
         }
         let r = self.r_turn;
         let na = node.action_next.len();
@@ -2537,6 +2562,23 @@ mod iso_tests {
             assert!(a.oop_combo_br[i] >= a.oop_combo_evs[i] - 1e-6);
             assert!(a.ip_combo_br[i] >= a.ip_combo_evs[i] - 1e-6);
         }
+    }
+
+    #[test]
+    fn turn_node_lock_holds_locked_strategy() {
+        let (tc0, tc1, op, ip, board) = small_spot();
+        let r = tc0.len();
+        let mut core = small_core(tc0, tc1, op, ip, board);
+        let na = core.turn_nodes[0].action_next.len();
+        // Lock OOP at root (node 0) to always take action 0 (check 100%).
+        let mut locked = vec![0.0; na * r];
+        for i in 0..r {
+            locked[i] = 1.0;
+        }
+        core.set_node_lock(0, locked.clone());
+        core.step_iterations(25);
+        let avg = core.avg_turn_strategy_for_node(0);
+        assert_eq!(avg, locked);
     }
 
 }

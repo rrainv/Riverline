@@ -268,13 +268,15 @@ impl Builder<'_> {
         if !cfg.jam_only && st.raise_level < 3 {
             let target = match st.raise_level {
                 0 => {
-                    if n == 2 {
+                    let base = if n == 2 {
                         cfg.hu_open_size_bb
                     } else if p == n - 2 {
                         cfg.sb_open_size_bb
                     } else {
                         cfg.open_size_bb
-                    }
+                    };
+                    // Iso-raise over limpers adds 1 bb per limper (e.g. 3.5 bb over 1 limper).
+                    base + st.callers as f64
                 }
                 1 => {
                     let raiser = st.last_raiser.map(|r| r as usize).unwrap_or(0);
@@ -963,9 +965,11 @@ impl PreflopSolution {
             .map(|(p, a)| (*p, matches!(a, Act::AllIn)))
             .collect();
         let callers = path.iter().filter(|(_, a)| matches!(a, Act::Call)).count();
-        // Limped pots, and pots with more callers than a spot can name, stay out.
         let first_in = path.iter().find(|(_, a)| !matches!(a, Act::Fold));
-        if callers > if self.config.three_way { 2 } else { 0 } || first_in.is_some_and(|(_, a)| matches!(a, Act::Call | Act::Check)) {
+        let is_limped = first_in.is_some_and(|(_, a)| matches!(a, Act::Call | Act::Check));
+        // Pots with more callers than a spot can name stay out; limped pots export only when allow_limp is on.
+        let max_callers = if self.config.three_way { 2 } else if is_limped && self.config.allow_limp { 1 } else { 0 };
+        if callers > max_callers || (is_limped && !self.config.allow_limp) {
             return;
         }
         if nd.acts.len() >= 2 {
@@ -978,9 +982,10 @@ impl PreflopSolution {
             let most = if self.config.n_players > 6 { [2, 2, 1, 0, 0] } else { [2, 2, 2, 1, 0] };
             let common = callers <= most.get(raisers.len()).copied().unwrap_or(0);
             if raisers.len() < SPOT_KINDS.len() && asked && common {
+                let kind = if is_limped && raisers.is_empty() { "facing_limp" } else { SPOT_KINDS[raisers.len()] };
                 let mix = self.node_mix(id);
                 out.push(SpotExport {
-                    kind: SPOT_KINDS[raisers.len()],
+                    kind,
                     history: nd.history.clone(),
                     seat: nd.player as usize,
                     position: labels.get(nd.player as usize).cloned().unwrap_or_default(),
@@ -1256,5 +1261,11 @@ mod tests {
         // UTG folds at least half of hands (regression: uncapped limps let UTG limp 100%).
         let utg_fold = sol.action_pct("", 0).unwrap();
         assert!(utg_fold > 50.0, "UTG folded only {utg_fold:.1}%");
+        // Iso-raise over 1 limper is 3.5 bb (open_size 2.5 + 1.0 per limper), and facing_limp spots export cleanly.
+        let hj_vs_utg_limp = sol.mix_at("c").expect("HJ facing UTG limp");
+        assert!(hj_vs_utg_limp.actions.contains(&Act::Raise(3.5)), "expected 3.5 bb iso-raise, got {:?}", hj_vs_utg_limp.actions);
+        let labels: Vec<String> = ["UTG", "HJ", "CO", "BTN", "SB", "BB"].iter().map(|s| s.to_string()).collect();
+        let limp_spots: Vec<_> = sol.export_spots(&labels).into_iter().filter(|s| s.kind == "facing_limp").collect();
+        assert!(!limp_spots.is_empty(), "expected facing_limp spots when allow_limp is enabled");
     }
 }
