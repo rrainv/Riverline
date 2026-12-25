@@ -183,9 +183,19 @@ fn valid_rake(pct: f64, cap: f64) -> Result<(), String> {
     finite_nonneg(cap, "rake_cap_bb")
 }
 
+fn valid_bubble_factors(oop: f64, ip: f64) -> Result<(), String> {
+    for (v, name) in [(oop, "oop_bubble_factor"), (ip, "ip_bubble_factor")] {
+        if !v.is_finite() || !(1.0..=5.0).contains(&v) {
+            return Err(format!("{name} must be finite and within 1.0..=5.0"));
+        }
+    }
+    Ok(())
+}
+
 pub fn validate_river(req: &NativeRiverSolveRequest) -> Result<(), String> {
     finite_pos(req.pot_bb, "pot_bb")?;
     valid_rake(req.rake_pct, req.rake_cap_bb)?;
+    valid_bubble_factors(req.oop_bubble_factor, req.ip_bubble_factor)?;
     valid_dcfr(req.alpha, req.beta, req.gamma)?;
     valid_iterations(req.max_iterations)?;
     finite_nonneg(req.target_exploitability_pct, "target_exploitability_pct")?;
@@ -228,6 +238,7 @@ pub fn validate_river(req: &NativeRiverSolveRequest) -> Result<(), String> {
 pub fn validate_turn(req: &NativeTurnSolveRequest) -> Result<(), String> {
     finite_pos(req.pot_bb, "pot_bb")?;
     valid_rake(req.rake_pct, req.rake_cap_bb)?;
+    valid_bubble_factors(req.oop_bubble_factor, req.ip_bubble_factor)?;
     valid_dcfr(req.alpha, req.beta, req.gamma)?;
     valid_iterations(req.max_iterations)?;
     finite_nonneg(req.target_exploitability_pct, "target_exploitability_pct")?;
@@ -507,6 +518,11 @@ pub fn fingerprint_river(req: &NativeRiverSolveRequest) -> Vec<u8> {
         f.u64(l.node_id as u64);
         f.f64s(&l.matrix_flat);
     }
+    if (req.oop_bubble_factor - 1.0).abs() > 1e-12 || (req.ip_bubble_factor - 1.0).abs() > 1e-12 {
+        f.tag(99);
+        f.f64(req.oop_bubble_factor);
+        f.f64(req.ip_bubble_factor);
+    }
     f.0
 }
 
@@ -544,6 +560,11 @@ pub fn fingerprint_turn(req: &NativeTurnSolveRequest) -> Vec<u8> {
     for l in &req.locks {
         f.u64(l.node_id as u64);
         f.f64s(&l.matrix_flat);
+    }
+    if (req.oop_bubble_factor - 1.0).abs() > 1e-12 || (req.ip_bubble_factor - 1.0).abs() > 1e-12 {
+        f.tag(99);
+        f.f64(req.oop_bubble_factor);
+        f.f64(req.ip_bubble_factor);
     }
     f.0
 }
@@ -651,6 +672,8 @@ mod tests {
             pot_bb: 10.0,
             rake_pct: 0.0,
             rake_cap_bb: 0.0,
+            oop_bubble_factor: 1.0,
+            ip_bubble_factor: 1.0,
             alpha: 1.5,
             beta: 0.0,
             gamma: 2.0,
@@ -674,6 +697,8 @@ mod tests {
             pot_bb: 10.0,
             rake_pct: 0.0,
             rake_cap_bb: 0.0,
+            oop_bubble_factor: 1.0,
+            ip_bubble_factor: 1.0,
             alpha: 1.5,
             beta: 0.0,
             gamma: 2.0,

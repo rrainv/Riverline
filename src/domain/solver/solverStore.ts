@@ -168,6 +168,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   const effectiveStackBbSignal = signal<number>(40);
   const rakePctSignal = signal<number>(activeGameSettingsSignal.value.rakePct);
   const rakeCapBbSignal = signal<number>(activeGameSettingsSignal.value.rakeCapBb);
+  const oopBubbleFactorSignal = signal<number>(1.0);
+  const ipBubbleFactorSignal = signal<number>(1.0);
   const betMenuPresetSignal = signal<SolverBetMenuPresetId>('lean');
   const turnAccuracySignal = signal<'fast' | 'exact'>(isTauriDesktop() ? 'exact' : 'fast');
   const poolStyleSignal = signal<PreflopPoolStyle>(activeGameSettingsSignal.value.poolStyle);
@@ -216,6 +218,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       effectiveStackBbSignal.value,
       rakePctSignal.value,
       rakeCapBbSignal.value,
+      oopBubbleFactorSignal.value,
+      ipBubbleFactorSignal.value,
       betMenuPresetSignal.value,
       streetSignal.value === 'turn' ? turnAccuracySignal.value : null,
     ]),
@@ -492,6 +496,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           effectiveStackBb: effectiveStackBbSignal.value,
           rakePct: rakePctSignal.value / 100,
           rakeCapBb: rakeCapBbSignal.value,
+          oopBubbleFactor: oopBubbleFactorSignal.value,
+          ipBubbleFactor: ipBubbleFactorSignal.value,
           oopRangeByCombo: oopMap,
           ipRangeByCombo: ipMap,
           betMenu: menuCfg.menu,
@@ -523,11 +529,15 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           elapsedMs: res.elapsedMs,
           exploitabilityPctPot: res.exploitabilityPctPot,
         };
+        const icmTag =
+          oopBubbleFactorSignal.value > 1.0 || ipBubbleFactorSignal.value > 1.0
+            ? ` · ICM BF ${oopBubbleFactorSignal.value.toFixed(1)}/${ipBubbleFactorSignal.value.toFixed(1)}`
+            : '';
         evSummarySignal.value = {
           oopEvBb: res.oopEvBb,
           ipEvBb: res.ipEvBb,
           exploitabilityPctPot: res.exploitabilityPctPot,
-          abstractionLabel: activeConditionedLine ? `${activeConditionedLine} · ${menuCfg.label}` : menuCfg.label,
+          abstractionLabel: `${activeConditionedLine ? `${activeConditionedLine} · ` : ''}${menuCfg.label}${icmTag}`,
         };
         if (nodeLocksSignal.value.length === 0) {
           baselineGtoEvSignal.value = { oopEvBb: res.oopEvBb, ipEvBb: res.ipEvBb };
@@ -566,6 +576,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
             effectiveStackBb: effectiveStackBbSignal.value,
             rakePct: rakePctSignal.value / 100,
             rakeCapBb: rakeCapBbSignal.value,
+            oopBubbleFactor: oopBubbleFactorSignal.value,
+            ipBubbleFactor: ipBubbleFactorSignal.value,
             oopRangeByCombo: oopMap,
             ipRangeByCombo: ipMap,
             turnBetMenu: menuCfg.menu,
@@ -600,11 +612,15 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           turnAccuracySignal.value === 'exact'
             ? loc('every river', 'все риверы', 'כל הריברים')
             : loc(`${rivers ?? 16} typical rivers`, `типичных риверов: ${rivers ?? 16}`, `${rivers ?? 16} ריברים טיפוסיים`);
+        const turnIcmTag =
+          oopBubbleFactorSignal.value > 1.0 || ipBubbleFactorSignal.value > 1.0
+            ? ` · ICM BF ${oopBubbleFactorSignal.value.toFixed(1)}/${ipBubbleFactorSignal.value.toFixed(1)}`
+            : '';
         evSummarySignal.value = {
           oopEvBb: res.oopEvBb,
           ipEvBb: res.ipEvBb,
           exploitabilityPctPot: res.exploitabilityPctPot,
-          abstractionLabel: `${menuCfg.label} · ${riversTag}`,
+          abstractionLabel: `${menuCfg.label} · ${riversTag}${turnIcmTag}`,
           riverCardsEvaluated: res.riverCardsEvaluated,
           rawRiverCount: res.rawRiverCount,
           compressedRiverCount: res.compressedRiverCount,
@@ -916,6 +932,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     effectiveStackBbSignal,
     rakePctSignal,
     rakeCapBbSignal,
+    oopBubbleFactorSignal,
+    ipBubbleFactorSignal,
     betMenuPresetSignal,
     turnAccuracySignal,
     poolStyleSignal,

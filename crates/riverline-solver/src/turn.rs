@@ -285,6 +285,8 @@ struct IterParams {
     pot_bb: f64,
     rake_pct: f64,
     rake_cap_bb: f64,
+    oop_bubble_factor: f64,
+    ip_bubble_factor: f64,
     traverser: u8,
     pos_disc: f32,
     neg_disc: f32,
@@ -364,6 +366,7 @@ fn eval_river_terminal(
     pot_bb: f64,
     rake_pct: f64,
     rake_cap_bb: f64,
+    bubble_factor: f64,
     pot_at_river: f64,
     turn_commit: f64,
     node: &RiverNodeFlat,
@@ -372,7 +375,7 @@ fn eval_river_terminal(
     out_cfv: &mut [f32],
 ) {
     let eval = if b.shares.is_some() { eval_terminal::<true> } else { eval_terminal::<false> };
-    eval(b, scratch, pot_bb, rake_pct, rake_cap_bb, pot_at_river, turn_commit, node, traverser, opp_reach, out_cfv);
+    eval(b, scratch, pot_bb, rake_pct, rake_cap_bb, bubble_factor, pot_at_river, turn_commit, node, traverser, opp_reach, out_cfv);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -382,6 +385,7 @@ fn eval_terminal<const GROUPED: bool>(
     pot_bb: f64,
     rake_pct: f64,
     rake_cap_bb: f64,
+    bubble_factor: f64,
     pot_at_river: f64,
     turn_commit: f64,
     node: &RiverNodeFlat,
@@ -428,14 +432,14 @@ fn eval_terminal<const GROUPED: bool>(
     if is_fold {
         let payoff = if node.player == 0 {
             if traverser == 0 {
-                -(turn_commit + node.invest0)
+                -(turn_commit + node.invest0) * bubble_factor
             } else {
                 pot_bb + turn_commit + node.invest0 - rake_bb
             }
         } else if traverser == 0 {
             pot_bb + turn_commit + node.invest1 - rake_bb
         } else {
-            -(turn_commit + node.invest1)
+            -(turn_commit + node.invest1) * bubble_factor
         };
         for i in 0..r {
             let valid_opp = total_x - blocked(&scratch.card_sum, scratch.by_live_idx[i], i);
@@ -447,7 +451,7 @@ fn eval_terminal<const GROUPED: bool>(
     let total_commit = turn_commit + node.invest0;
     let win_payoff = pot_bb + total_commit - rake_bb;
     let tie_payoff = (pot_bb - rake_bb) * 0.5;
-    let lose_payoff = -total_commit;
+    let lose_payoff = -total_commit * bubble_factor;
 
     scratch.lower_card = [0.0; 52];
     scratch.bucket_card = [0.0; 52];
@@ -498,12 +502,14 @@ fn traverse_river(
 ) {
     if sub.nodes[r_node_id].is_terminal {
         let node = &sub.nodes[r_node_id];
+        let bf = if prm.traverser == 0 { prm.oop_bubble_factor } else { prm.ip_bubble_factor };
         eval_river_terminal(
             b,
             scratch,
             prm.pot_bb,
             prm.rake_pct,
             prm.rake_cap_bb,
+            bf,
             sub.pot_at_river,
             sub.commit,
             node,
@@ -578,6 +584,8 @@ struct Money {
     pot_bb: f64,
     rake_pct: f64,
     rake_cap_bb: f64,
+    oop_bubble_factor: f64,
+    ip_bubble_factor: f64,
 }
 
 thread_local! {
@@ -613,12 +621,14 @@ fn walk_average_river(
     let node = &sub.nodes[r_node_id];
     if node.is_terminal {
         let mut out = vec![0.0f32; rb];
+        let bf = if player == 0 { money.oop_bubble_factor } else { money.ip_bubble_factor };
         eval_river_terminal(
             b,
             scratch,
             money.pot_bb,
             money.rake_pct,
             money.rake_cap_bb,
+            bf,
             sub.pot_at_river,
             sub.commit,
             node,
@@ -671,6 +681,8 @@ pub struct TurnSolverCore {
     pub pot_bb: f64,
     pub rake_pct: f64,
     pub rake_cap_bb: f64,
+    pub oop_bubble_factor: f64,
+    pub ip_bubble_factor: f64,
     pub alpha: f64,
     pub beta: f64,
     pub gamma: f64,
@@ -814,6 +826,8 @@ impl TurnSolverCore {
             pot_bb,
             rake_pct,
             rake_cap_bb,
+            oop_bubble_factor: 1.0,
+            ip_bubble_factor: 1.0,
             alpha,
             beta,
             gamma,
@@ -949,6 +963,11 @@ impl TurnSolverCore {
         self.pass(traverser, own_reach, opp_reach, pos_disc, neg_disc, strat_weight, out_cfv);
     }
 
+    pub fn set_bubble_factors(&mut self, oop: f64, ip: f64) {
+        self.oop_bubble_factor = if oop.is_finite() && oop >= 1.0 { oop } else { 1.0 };
+        self.ip_bubble_factor = if ip.is_finite() && ip >= 1.0 { ip } else { 1.0 };
+    }
+
     /// Evaluates the average strategy of this Turn->River subtree from root node 0.
     pub fn eval_avg_turn_root(&mut self, traverser: u8, opp_reach: &[f64]) -> Vec<f64> {
         self.eval_avg_turn(0, traverser, opp_reach)
@@ -966,12 +985,14 @@ impl TurnSolverCore {
         opp_reach: &[f32],
         out_cfv: &mut [f32],
     ) {
+        let bf = if traverser == 0 { self.oop_bubble_factor } else { self.ip_bubble_factor };
         eval_river_terminal(
             self.branches[branch_idx].hands(),
             &mut self.scratch,
             self.pot_bb,
             self.rake_pct,
             self.rake_cap_bb,
+            bf,
             pot_at_river,
             turn_commit,
             node,
@@ -986,12 +1007,13 @@ impl TurnSolverCore {
     fn turn_fold_closed_form(&self, node: &RiverNodeFlat, traverser: u8, opp_reach: &[f64], out_cfv: &mut [f64]) {
         let total_pot = self.pot_bb + node.invest0 + node.invest1;
         let rake_bb = compute_rake_free(self.rake_pct, self.rake_cap_bb, total_pot, node.invest0 > 0.0 || node.invest1 > 0.0);
+        let bf = if traverser == 0 { self.oop_bubble_factor } else { self.ip_bubble_factor };
         let payoff = if node.player == 0 {
-            if traverser == 0 { -node.invest0 } else { self.pot_bb + node.invest0 - rake_bb }
+            if traverser == 0 { -node.invest0 * bf } else { self.pot_bb + node.invest0 - rake_bb }
         } else if traverser == 0 {
             self.pot_bb + node.invest1 - rake_bb
         } else {
-            -node.invest1
+            -node.invest1 * bf
         };
         let mut card_sum = [0.0f64; 52];
         let mut total = 0.0f64;
@@ -1081,6 +1103,8 @@ impl TurnSolverCore {
                 pot_bb: self.pot_bb,
                 rake_pct: self.rake_pct,
                 rake_cap_bb: self.rake_cap_bb,
+                oop_bubble_factor: self.oop_bubble_factor,
+                ip_bubble_factor: self.ip_bubble_factor,
                 traverser,
                 pos_disc: pos_disc as f32,
                 neg_disc: neg_disc as f32,
@@ -1117,12 +1141,14 @@ impl TurnSolverCore {
                         &mut cfv_r[..rb],
                     );
                 } else {
+                    let bf = if traverser == 0 { self.oop_bubble_factor } else { self.ip_bubble_factor };
                     eval_river_terminal(
                         hands,
                         &mut self.scratch,
                         self.pot_bb,
                         self.rake_pct,
                         self.rake_cap_bb,
+                        bf,
                         self.pot_bb + commit * 2.0,
                         commit,
                         &showdown_dummy,
@@ -1274,12 +1300,14 @@ impl TurnSolverCore {
                         } else {
                             // Everything is in: only the river card is left to come.
                             let showdown = RiverNodeFlat { invest0: 0.0, invest1: 0.0, ..node.clone() };
+                            let bf = if prm.traverser == 0 { prm.oop_bubble_factor } else { prm.ip_bubble_factor };
                             eval_river_terminal(
                                 hands,
                                 scratch,
                                 prm.pot_bb,
                                 prm.rake_pct,
                                 prm.rake_cap_bb,
+                                bf,
                                 prm.pot_bb + node.invest0 * 2.0,
                                 node.invest0,
                                 &showdown,
@@ -1328,6 +1356,8 @@ impl TurnSolverCore {
                 pot_bb: self.pot_bb,
                 rake_pct: self.rake_pct,
                 rake_cap_bb: self.rake_cap_bb,
+                oop_bubble_factor: self.oop_bubble_factor,
+                ip_bubble_factor: self.ip_bubble_factor,
                 traverser,
                 pos_disc: pos_disc as f32,
                 neg_disc: neg_disc as f32,
@@ -1465,7 +1495,13 @@ impl TurnSolverCore {
         let is_fold = node.terminal_reason == 0;
         let has_subtrees = !is_fold && !self.river_subtrees[node_id].is_empty();
         let commit = node.invest0;
-        let money = Money { pot_bb: self.pot_bb, rake_pct: self.rake_pct, rake_cap_bb: self.rake_cap_bb };
+        let money = Money {
+            pot_bb: self.pot_bb,
+            rake_pct: self.rake_pct,
+            rake_cap_bb: self.rake_cap_bb,
+            oop_bubble_factor: self.oop_bubble_factor,
+            ip_bubble_factor: self.ip_bubble_factor,
+        };
         let showdown_dummy = RiverNodeFlat {
             is_terminal: true,
             player: 0,
@@ -1501,12 +1537,14 @@ impl TurnSolverCore {
                     (money.pot_bb + commit * 2.0, commit, &showdown_dummy)
                 };
                 let mut v = vec![0.0f32; rb];
+                let bf = if player == 0 { money.oop_bubble_factor } else { money.ip_bubble_factor };
                 eval_river_terminal(
                     hands,
                     scratch,
                     money.pot_bb,
                     money.rake_pct,
                     money.rake_cap_bb,
+                    bf,
                     pot_at_river,
                     turn_commit,
                     terminal,
@@ -2455,7 +2493,7 @@ mod iso_tests {
                     let mut reach = vec![0.0f32; hands.len()];
                     if hands.shares.is_some() { b.gather(&even, &mut reach) } else { reach.fill(1.0) }
                     let mut out = vec![0.0f32; hands.len()];
-                    eval_river_terminal(hands, &mut RiverScratch::new(1326), 10.0, 0.0, 0.0, 10.0, 0.0, &node, 0, &reach, &mut out);
+                    eval_river_terminal(hands, &mut RiverScratch::new(1326), 10.0, 0.0, 0.0, 1.0, 10.0, 0.0, &node, 0, &reach, &mut out);
                     out
                 };
                 let (by_hand, by_group) = (value(b.hands()), value(b.solved_hands()));

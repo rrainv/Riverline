@@ -167,12 +167,20 @@ pub struct NativeRiverLockInput {
     pub matrix_flat: Vec<f64>,
 }
 
+fn default_one() -> f64 {
+    1.0
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeRiverSolveRequest {
     pub pot_bb: f64,
     pub rake_pct: f64,
     pub rake_cap_bb: f64,
+    #[serde(default = "default_one")]
+    pub oop_bubble_factor: f64,
+    #[serde(default = "default_one")]
+    pub ip_bubble_factor: f64,
     pub alpha: f64,
     pub beta: f64,
     pub gamma: f64,
@@ -364,6 +372,10 @@ pub struct NativeTurnSolveRequest {
     pub pot_bb: f64,
     pub rake_pct: f64,
     pub rake_cap_bb: f64,
+    #[serde(default = "default_one")]
+    pub oop_bubble_factor: f64,
+    #[serde(default = "default_one")]
+    pub ip_bubble_factor: f64,
     pub alpha: f64,
     pub beta: f64,
     pub gamma: f64,
@@ -945,6 +957,7 @@ pub fn run_river_solve(
             request.normalization_z,
             nodes,
         );
+        core.set_bubble_factors(request.oop_bubble_factor, request.ip_bubble_factor);
 
         for lock in request.locks {
             core.set_node_lock(lock.node_id, lock.matrix_flat);
@@ -1063,6 +1076,7 @@ pub fn run_turn_solve(
             branches,
             templates,
         );
+        core.set_bubble_factors(request.oop_bubble_factor, request.ip_bubble_factor);
 
         for lock in request.locks {
             core.set_node_lock(lock.node_id, lock.matrix_flat);

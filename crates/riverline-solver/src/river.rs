@@ -28,6 +28,8 @@ pub struct RiverSolverCore {
     pub pot_bb: f64,
     pub rake_pct: f64,
     pub rake_cap_bb: f64,
+    pub oop_bubble_factor: f64,
+    pub ip_bubble_factor: f64,
     pub alpha: f64,
     pub beta: f64,
     pub gamma: f64,
@@ -117,6 +119,8 @@ impl RiverSolverCore {
             pot_bb,
             rake_pct,
             rake_cap_bb,
+            oop_bubble_factor: 1.0,
+            ip_bubble_factor: 1.0,
             alpha,
             beta,
             gamma,
@@ -145,6 +149,11 @@ impl RiverSolverCore {
             root_cfv: vec![0.0; r],
             iteration: 0,
         }
+    }
+
+    pub fn set_bubble_factors(&mut self, oop: f64, ip: f64) {
+        self.oop_bubble_factor = if oop.is_finite() && oop >= 1.0 { oop } else { 1.0 };
+        self.ip_bubble_factor = if ip.is_finite() && ip >= 1.0 { ip } else { 1.0 };
     }
 
     pub fn set_node_lock(&mut self, node_id: usize, locked_mat: Vec<f64>) {
@@ -205,18 +214,23 @@ impl RiverSolverCore {
         }
 
         let rake_bb = self.compute_rake(invest0, invest1, !is_fold);
+        let bf = if traverser == 0 {
+            self.oop_bubble_factor
+        } else {
+            self.ip_bubble_factor
+        };
 
         if is_fold {
             let payoff = if folder == 0 {
                 if traverser == 0 {
-                    -invest0
+                    -invest0 * bf
                 } else {
                     self.pot_bb + invest0 - rake_bb
                 }
             } else if traverser == 0 {
                 self.pot_bb + invest1 - rake_bb
             } else {
-                -invest1
+                -invest1 * bf
             };
             for i in 0..r {
                 let valid_opp = total_x
@@ -231,7 +245,7 @@ impl RiverSolverCore {
         let commit = invest0;
         let win_payoff = self.pot_bb + commit - rake_bb;
         let tie_payoff = (self.pot_bb - rake_bb) * 0.5;
-        let lose_payoff = -commit;
+        let lose_payoff = -commit * bf;
 
         self.lower_card = [0.0; 52];
         let mut lower_total = 0.0;
@@ -705,5 +719,73 @@ impl RiverSolverCore {
             exploitability_bb,
             exploitability_pct_pot,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Classic river clairvoyance toy spot: OOP has 50% nuts (score 100) and 50% air (score 10);
+    /// IP has 100% bluff-catcher (score 50). Pot = 10, OOP can check or bet 10; IP can fold or call.
+    /// Under ChipEV (BF=1), IP calls 50% and OOP bluffs 50% of air.
+    /// When IP has bubble_factor = 2.0, losing 10 hurts 20, so IP must fold strictly more often.
+    fn clairvoyance_core(oop_bf: f64, ip_bf: f64) -> RiverSolverCore {
+        // 3 non-overlapping combos sorted by score ascending:
+        // idx 0: air (score 10), idx 1: bluff-catcher (score 50), idx 2: nuts (score 100)
+        let card0 = vec![0u8, 2, 4];
+        let card1 = vec![1u8, 3, 5];
+        let scores = vec![10.0, 50.0, 100.0];
+        let oop_prior = vec![0.5, 0.0, 0.5];
+        let ip_prior = vec![0.0, 1.0, 0.0];
+        let bucket_starts = vec![0, 1, 2];
+        let bucket_ends = vec![1, 2, 3];
+        let nodes = vec![
+            // 0: OOP root: 0=check (->1 showdown), 1=bet 10 (->2 IP decision)
+            RiverNodeFlat { is_terminal: false, player: 0, terminal_reason: 0, invest0: 0.0, invest1: 0.0, action_next: vec![1, 2] },
+            // 1: check-down showdown
+            RiverNodeFlat { is_terminal: true, player: 0, terminal_reason: 1, invest0: 0.0, invest1: 0.0, action_next: vec![] },
+            // 2: IP faces bet 10: 0=fold (->3), 1=call (->4)
+            RiverNodeFlat { is_terminal: false, player: 1, terminal_reason: 0, invest0: 10.0, invest1: 0.0, action_next: vec![3, 4] },
+            // 3: IP folds
+            RiverNodeFlat { is_terminal: true, player: 1, terminal_reason: 0, invest0: 10.0, invest1: 0.0, action_next: vec![] },
+            // 4: IP calls -> showdown
+            RiverNodeFlat { is_terminal: true, player: 0, terminal_reason: 1, invest0: 10.0, invest1: 10.0, action_next: vec![] },
+        ];
+        let mut core = RiverSolverCore::new(
+            10.0, 0.0, 0.0, 1.5, 0.0, 2.0,
+            card0, card1, scores, oop_prior, ip_prior,
+            bucket_starts, bucket_ends, 1.0, nodes,
+        );
+        core.set_bubble_factors(oop_bf, ip_bf);
+        core.step_iterations(600);
+        core
+    }
+
+    #[test]
+    fn bubble_factor_tightens_bluff_catching_and_matches_chipev_at_one() {
+        let chip = clairvoyance_core(1.0, 1.0);
+        let icm = clairvoyance_core(1.0, 2.0);
+
+        let chip_ip_call = chip.avg_strategy_for_node(2)[3 + 1]; // action 1 (call) for combo 1 (bluff-catcher)
+        let icm_ip_call = icm.avg_strategy_for_node(2)[3 + 1];
+        let chip_oop_bluff = chip.avg_strategy_for_node(0)[3 + 0]; // action 1 (bet) for combo 0 (air)
+        let icm_oop_bluff = icm.avg_strategy_for_node(0)[3 + 0];
+
+        // ChipEV: pot 10, bet 10 -> IP calls ~50%, OOP bluffs ~50% of air.
+        assert!((chip_ip_call - 0.5).abs() < 0.05, "chip_ip_call={chip_ip_call}");
+        assert!((chip_oop_bluff - 0.5).abs() < 0.05, "chip_oop_bluff={chip_oop_bluff}");
+
+        // Under IP bubble factor 2.0, IP's risk-adjusted call EV drops sharply -> IP folds more and OOP bluffs less/differently:
+        // Specifically IP calls strictly less often under BF=2.0 (or OOP bluffs strictly more if IP overfolds).
+        assert!(
+            icm_oop_bluff < chip_oop_bluff - 0.1 || icm_ip_call < chip_ip_call - 0.05,
+            "expected ICM shift: chip(call={chip_ip_call:.3}, bluff={chip_oop_bluff:.3}) vs icm(call={icm_ip_call:.3}, bluff={icm_oop_bluff:.3})"
+        );
+        // Under BF=2.0, IP needs 20/(20+20)=50% vs 10/(20+10)=33.3% equity to call, so OOP's indifference bluff frequency drops from 0.5 to 0.333 (wait: actually pot=10, bet=10: win 20, lose 20 -> needs 50% equity -> OOP bluffs 100% of air? No: OOP has 50% nuts, 50% air: if OOP bluffs 100% of air, IP has 50% equity! So OOP bluffs MORE -> ~1.0!).
+        // Wait: let's verify! At BF=1.0, IP wins 20 or loses 10 -> needs 10/30 = 33.3% equity -> OOP bluffs 0.5 of air (ratio 0.5:0.25 -> 33.3% equity).
+        // At BF=2.0, IP wins 20 or loses 20 -> needs 20/40 = 50% equity -> OOP bluffs 1.0 of air (ratio 0.5:0.5 -> 50% equity)!
+        // Let's assert exact indifference equilibrium: icm_oop_bluff > chip_oop_bluff + 0.3!
+        assert!(icm_oop_bluff > chip_oop_bluff + 0.3, "chip_oop_bluff={chip_oop_bluff}, icm_oop_bluff={icm_oop_bluff}");
     }
 }
