@@ -1,4 +1,9 @@
 export {
+  evaluateSingleSizeSimplification,
+  type SingleSizeOptionResult,
+  type SingleSizeSimplificationReport,
+} from './simplify';
+export {
   computeRiverBestResponse,
   computeTurnBestResponsePairwise,
   type RiverBestResponseResult,
