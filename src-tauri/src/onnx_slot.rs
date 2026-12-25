@@ -398,7 +398,11 @@ impl TractTurnOracle {
         model_name: String,
         metadata: Option<ModelMetadata>,
     ) -> Result<Self, String> {
-        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, SPLIT_THREADS);
+        let threads = std::env::var("ORT_INTRA_THREADS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4))
+            .clamp(1, SPLIT_THREADS);
         let split = crate::split_oracle::SplitParts::from_onnx_bytes(board, pass, threads)?;
         let mut probe = vec![0.0f32; 2 * TURN_CFV_INPUT_DIM];
         for (row, cards) in [[0usize, 5, 14, 31], [3, 17, 40, 50]].iter().enumerate() {

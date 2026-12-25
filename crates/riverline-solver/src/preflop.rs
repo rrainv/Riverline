@@ -443,12 +443,15 @@ fn initial_state(cfg: &PreflopConfig) -> St {
 /// percent for one triple of hands and far less for a range.
 const THREE_WAY_DRAWS: usize = 12_000;
 
-/// Three-way equity. Building it takes seconds, so it is kept for the life of the program.
-fn three_way_equity() -> &'static Compressed {
-    static TABLE: OnceLock<Compressed> = OnceLock::new();
-    TABLE.get_or_init(|| {
+/// Three-way equity and exact 3-way card-removal reach mass tables.
+/// Building them takes seconds, so they are kept for the life of the program.
+fn three_way_tables() -> &'static (Compressed, Compressed) {
+    static TABLES: OnceLock<(Compressed, Compressed)> = OnceLock::new();
+    TABLES.get_or_init(|| {
         let equity = ThreeWayEquity::sample(THREE_WAY_DRAWS, 5, 8);
-        Compressed::build(|i, j, k| equity.share(i, j, k))
+        let eq_c = Compressed::build(|i, j, k| equity.share(i, j, k));
+        let mass_c = Compressed::build(|_, _, _| 1.0);
+        (eq_c, mass_c)
     })
 }
 
@@ -622,14 +625,34 @@ impl Solver<'_> {
                         if scalar_w == 0.0 {
                             return out;
                         }
-                        let table = three_way_equity();
-                        let equity = table.apply(&table.project(0, &reach[first]), &table.project(1, &reach[second]));
+                        let (eq_table, mass_table) = three_way_tables();
+                        let equity = eq_table.apply(&eq_table.project(0, &reach[first]), &eq_table.project(1, &reach[second]));
+                        let p0_m = mass_table.project(0, &reach[first]);
+                        let p1_m = mass_table.project(1, &reach[second]);
+                        let mass = mass_table.apply(&p0_m, &p1_m);
+                        let theirs = if let Some(m) = &model {
+                            let mut w0 = reach[first];
+                            for (w, extra) in w0.iter_mut().zip(own_of(m, first)) {
+                                *w *= extra;
+                            }
+                            let mut w1 = reach[second];
+                            for (w, extra) in w1.iter_mut().zip(own_of(m, second)) {
+                                *w *= extra;
+                            }
+                            let t0 = mass_table.apply(&mass_table.project(0, &w0), &p1_m);
+                            let t1 = mass_table.apply(&p0_m, &mass_table.project(1, &w1));
+                            let mut combined = [0.0; NC];
+                            for i in 0..NC {
+                                combined[i] = 0.5 * (t0[i] + t1[i]);
+                            }
+                            combined
+                        } else {
+                            [0.0; NC]
+                        };
                         for i in 0..NC {
-                            let (a, b) = (met[0].0[i], met[1].0[i]);
-                            let mass = a * b;
-                            let theirs = 0.5 * (met[0].1[i] * b + a * met[1].1[i]);
-                            let share = equity[i] + scale * (edge * (equity[i] - even * mass) + own[i] * mass - theirs);
-                            out[i] = (pot_net * share - c_i * mass) * weight[i];
+                            let m_i = mass[i];
+                            let share = equity[i] + scale * (edge * (equity[i] - even * m_i) + own[i] * m_i - theirs[i]);
+                            out[i] = (pot_net * share - c_i * m_i) * weight[i];
                         }
                         return out;
                     }
@@ -1183,9 +1206,9 @@ mod tests {
                 assert!(loss.abs() < 1e-6, "'{history}' loses {loss}");
                 two += 1;
             } else {
-                // Three-way equity does not know that the two opponents never hold the same card.
-                assert!(by_equity.abs() < 0.02, "'{history}' loses {by_equity}");
-                assert!((loss - by_equity).abs() < 0.005, "'{history}': the corrections lose {}", loss - by_equity);
+                // Exact 3-way card removal: pot leakage is now bounded by basis truncation (< 0.2%).
+                assert!(by_equity.abs() < 0.002, "'{history}' loses {by_equity}");
+                assert!((loss - by_equity).abs() < 0.002, "'{history}': the corrections lose {}", loss - by_equity);
                 three += 1;
             }
         }

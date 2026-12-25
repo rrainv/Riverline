@@ -180,7 +180,10 @@ fn main() {
         }
         i += 1;
     }
-    let oracle = TractTurnOracle::from_path(Path::new(&model), None).expect("load model");
+    // Load once to validate the model path up front; each worker thread loads its own oracle
+    // instance so SplitParts' per-board cache never thrashes or serializes across threads.
+    let _probe = TractTurnOracle::from_path(Path::new(&model), None).expect("load model");
+    drop(_probe);
     let sol = solve_preflop(&cfg).expect("preflop solve");
     let limp_sol = solve_preflop(&limp_cfg).expect("limp preflop solve");
     eprintln!("preflop solved, exploitability {:.4} bb (limp {:.4} bb)", sol.exploitability_bb, limp_sol.exploitability_bb);
@@ -211,8 +214,9 @@ fn main() {
             let handles: Vec<_> = boards
                 .chunks(chunk)
                 .map(|slice| {
-                    let oracle = &oracle;
+                    let model_path = model.as_str();
                     scope.spawn(move || {
+                        let oracle = TractTurnOracle::from_path(Path::new(model_path), None).expect("worker load model");
                         let mut local = vec![[Sum::default(); 169]; 2];
                         for &board in slice {
                             let (mut c0, mut c1, mut class) = (Vec::new(), Vec::new(), Vec::new());
@@ -242,8 +246,8 @@ fn main() {
                                 core.set_ood_threshold(meta.ood_threshold);
                                 core.set_rake_supported(!meta.rake_free);
                             }
-                            core.step_iterations(iters, oracle).expect("flop solve");
-                            core.evaluate_average(oracle).expect("values");
+                            core.step_iterations(iters, &oracle).expect("flop solve");
+                            core.evaluate_average(&oracle).expect("values");
                             let r = c0.len();
                             let best = |node: usize| -> Vec<f64> {
                                 let (values, mix) = (core.action_values_for_node(node).expect("values"), core.avg_strategy_for_node(node));
@@ -294,7 +298,8 @@ fn main() {
                 eq += held * s.equity;
                 share += held * s.share;
                 mass += held * s.weight;
-                writeln!(text, "{}\t{seat}\t{}\t{}\t{held:.4}\t{:.5}\t{:.5}", story.name, u8::from(story.raiser == seat), HAND_CLASS_LABELS[h], s.equity / s.weight, s.share / s.weight).unwrap();
+                let raiser_col: i8 = if story.raiser == 2 { -1 } else if story.raiser == seat { 1 } else { 0 };
+                writeln!(text, "{}\t{seat}\t{raiser_col}\t{}\t{held:.4}\t{:.5}\t{:.5}", story.name, HAND_CLASS_LABELS[h], s.equity / s.weight, s.share / s.weight).unwrap();
             }
             println!("{} seat {seat}{}: equity {:.3}, share {:.3}, realizes {:.3}", story.name, if story.raiser == seat { " (raiser)" } else { "" }, eq / mass, share / mass, share / eq);
         }

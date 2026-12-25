@@ -11,6 +11,10 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 **Product.** Desktop app (Tauri, Windows only) and a browser build. Nine rooms: Home, Play, Solver (with Equity), Review (with Record a hand), Nights, Learn, Settings. Three languages (EN, RU, HE with RTL), seven themes. Everything is local; no accounts.
 
 **Recent waves (merged unless said):**
+- **2026-12-25, solver wave 9 (cloud cost/auto-terminate hardening, Bug 95 exact 3-way card removal, range composition strip):**
+  - Audited & fixed AWS Preflop v3 pipeline (`tools/aws_preflop_v3.sh`, `realization_check.rs`, `onnx_slot.rs`, `fit_pot_share.py`, `riverline_colab.ipynb`): 1 `TractTurnOracle` per worker thread (`ORT_INTRA_THREADS=1`, `RAYON_NUM_THREADS=1`) eliminating 60× board-cache thrashing & mutex serialization; Linux Tauri deps + `dist/`/`onnxruntime.dll` placeholders; neutral unraised `sb_bb_limp` feature; OS-level 120m failsafe shutdown + IMDSv2 Spot watcher + S3 cache sync + bounded-timeout `cleanup()`; Colab `runtime.unassign()` auto-disconnect cell.
+  - Fixed Bug 95: exact 3-way mutual card removal (`exact_three_way_p_cond` in `threeway.rs` + joint mass tensor in `preflop.rs`), tightening 3-way pot conservation from < 2% to < 0.2%.
+  - Added live node Range Composition & Polarization strip (`src/domain/solver/rangeEvolution.ts` + `SolverNodePanel.tsx`) showing hand-category shares and bet/raise frequencies at every solved node.
 - **2026-12-25, solver waves 4–8 (full solver feature rollout, all merged to `main`):**
   - Wave 4: Surfaced `'under_bluffs'` & `'never_raises'` exploit preset chips + notes, `"Simplify to 1 size"` button + EV-cost readout, and `"Range & nut advantage"` panel in `SolverNodePanel.tsx` (EN/RU/HE).
   - Wave 5: Added pure-engine 4×13 turn runout heatmap (`engine/solver/runout-strategy.ts`) wired into `solverStore.ts` and `SolverNodePanel.tsx` via `HeatGrid variant="runout"` (works on both browser & native turn solves; clickable cards open river runouts).

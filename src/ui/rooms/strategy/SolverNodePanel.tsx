@@ -6,6 +6,7 @@ import {
   type SolverMatrixFilterId,
   type SolverMatrixViewModeId,
 } from '../../../domain/solver';
+import { summarizeNodeRangeComposition, type NodeCompositionBucketId } from '../../../domain/solver/rangeEvolution';
 import { RARE_LINE_SHARE } from '../../../engine-api';
 import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
@@ -334,6 +335,40 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                     </div>
                   </PanelSection>
                 )}
+
+                {board.length >= 3 && (() => {
+                  const comp = summarizeNodeRangeComposition(inspection, board);
+                  if (comp.length === 0) return null;
+                  const bucketLabel = (id: NodeCompositionBucketId) => {
+                    switch (id) {
+                      case 'sets_plus': return loc('Sets+', 'Сеты+', 'סטים+');
+                      case 'two_pair': return loc('Two pair', 'Две пары', 'זוגיים');
+                      case 'top_overpair': return loc('Top/Overpair', 'Топ/Оверпара', 'טופ/אובר');
+                      case 'mid_weak_pair': return loc('Mid/Weak pair', 'Сред./слаб. пара', 'זוג בינוני/חלש');
+                      case 'draws': return loc('Draws', 'Дро', 'דרואים');
+                      case 'air': return loc('Air', 'Воздух', 'אוויר');
+                    }
+                  };
+                  return (
+                    <PanelSection
+                      label={loc(
+                        'Range composition at this node',
+                        'Состав диапазона в этом узле',
+                        'הרכב הטווח בצומת זה',
+                      )}
+                    >
+                      <div className={styles.chipGroup}>
+                        {comp.map((b) => (
+                          <Chip key={`comp-${b.id}`}>
+                            <PokerNotation>
+                              {`${bucketLabel(b.id)} ${formatNumber(Math.round(b.sharePct))}% · ${loc('Bet/Raise', 'Бет/Рейз', 'הימור/העלאה')} ${formatNumber(b.betRaisePct)}%`}
+                            </PokerNotation>
+                          </Chip>
+                        ))}
+                      </div>
+                    </PanelSection>
+                  );
+                })()}
 
                 {solver.simplifyReportSignal.value && (
                   <PanelSection label={loc('1-size simplification cost vs full mix', 'Цена упрощения до 1 сайзинга', 'עלות פישוט לגודל אחד מול המיקס המלא')}>
