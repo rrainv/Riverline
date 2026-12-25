@@ -306,7 +306,48 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                         : loc('Opponent mistakes', 'Ошибки соперника', 'טעויות יריב')}
                   </ChipButton>
                   )}
+                  {solver.streetSignal.value === 'river' && (
+                    <ChipButton
+                      selected={solver.simplifyReportSignal.value !== null}
+                      onToggle={() => solver.runSingleSizeSimplification()}
+                    >
+                      {solver.simplifyRunningSignal.value
+                        ? loc('Simplifying...', 'Упрощение...', 'מפשט...')
+                        : loc('Simplify to 1 size', 'Упростить до 1 сайзинга', 'פשט לגודל הימור אחד')}
+                    </ChipButton>
+                  )}
                 </div>
+
+                {solver.rangeAdvantageSignal.value && (
+                  <PanelSection label={loc('Range & nut advantage', 'Преимущество диапазона и натсов', 'יתרון טווח ונאטס')}>
+                    <div className={styles.chipGroup}>
+                      <Chip>
+                        <PokerNotation>
+                          {`${loc('Range eq', 'Эквити', 'אקוויטי')}: OOP ${formatNumber(Math.round(solver.rangeAdvantageSignal.value.oopRangeEquityPct))}% · IP ${formatNumber(Math.round(solver.rangeAdvantageSignal.value.ipRangeEquityPct))}%`}
+                        </PokerNotation>
+                      </Chip>
+                      <Chip>
+                        <PokerNotation>
+                          {`${loc('Top 10% nuts', 'Топ 10% натсов', '10% נאטס')}: OOP ${formatNumber(Math.round(solver.rangeAdvantageSignal.value.oopNutSharePct))}% · IP ${formatNumber(Math.round(solver.rangeAdvantageSignal.value.ipNutSharePct))}%`}
+                        </PokerNotation>
+                      </Chip>
+                    </div>
+                  </PanelSection>
+                )}
+
+                {solver.simplifyReportSignal.value && (
+                  <PanelSection label={loc('1-size simplification cost vs full mix', 'Цена упрощения до 1 сайзинга', 'עלות פישוט לגודל אחד מול המיקס המלא')}>
+                    <div className={styles.chipGroup}>
+                      {solver.simplifyReportSignal.value.options.map((opt) => (
+                        <Chip key={opt.betSizePctPot}>
+                          <PokerNotation>
+                            {`${Math.round(opt.betSizePctPot * 100)}% pot: -${formatNumber(Math.round(opt.evLossPctPot * 100) / 100)}% pot`}
+                          </PokerNotation>
+                        </Chip>
+                      ))}
+                    </div>
+                  </PanelSection>
+                )}
 
                 {solver.locksApplySignal.value && (nodeLockOpen || nodeLocks.length > 0) && (
                   <PanelSection label={t('strategy.solver.exploit.heading')}>
@@ -330,11 +371,23 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                                 'Эксплойт: против агрессивного оппонента чаще слоуплейте сильные руки и шире коллируйте с блеф-кетчерами.',
                                 'ניצול: מול יריב אגרסיבי מדי בצע יותר טראפינג עם ידיים חזקות והשווה רחב יותר עם בלוף-קאצ׳רים.',
                               )
-                            : loc(
-                                'Exploit note: tuned for a typical recreational pool that under-bluffs rivers and over-calls flops.',
-                                'Эксплойт: подстройка под типичный рекреационный пул, который недоблефовывает ривер и перекалывает флоп.',
-                                'ניצול: מותאם לפול חובבני טיפוסי שנוטה להשוות יותר מדי בפלופ ולבלף פחות מדי בריבר.',
-                              )}
+                            : exploitPreset === 'under_bluffs'
+                              ? loc(
+                                  'Exploit note: against an opponent who under-bluffs, fold medium bluff-catchers to big bets and value-bet thinner when checked to.',
+                                  'Эксплойт: против оппонента, который редко блефует, фолдите средние блеф-кетчеры на крупные ставки и тоньше ставьте на валью после чека.',
+                                  'ניצול: מול יריב שמבלף מעט מדי, קפל בלוף-קאצ׳רים בינוניים מול הימורים גדולים והמר לערך דק יותר אחרי צ׳ק.',
+                                )
+                              : exploitPreset === 'never_raises'
+                                ? loc(
+                                    'Exploit note: against a passive opponent who never raises, bet thinner for value and realize equity cleanly without fearing check-raises.',
+                                    'Эксплойт: против пассивного оппонента, который не рейзит, ставьте тоньше на валью и спокойно реализуйте эквити без страха чек-рейза.',
+                                    'ניצול: מול יריב פסיבי שלא מעלה, המר לערך דק יותר וממש אקוויטי בלי לחשוש מצ׳ק-רייז.',
+                                  )
+                                : loc(
+                                    'Exploit note: tuned for a typical recreational pool that under-bluffs rivers and over-calls flops.',
+                                    'Эксплойт: подстройка под типичный рекреационный пул, который недоблефовывает ривер и перекалывает флоп.',
+                                    'ניצול: מותאם לפול חובבני טיפוסי שנוטה להשוות יותר מדי בפלופ ולבלף פחות מדי בריבר.',
+                                  )}
                     </p>
                   )}
                   <div className={styles.chipGroup}>
@@ -345,6 +398,8 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                         ['calling_station', 'strategy.solver.exploit.station'],
                         ['nit', 'strategy.solver.exploit.nit'],
                         ['maniac', 'strategy.solver.exploit.maniac'],
+                        ['under_bluffs', 'strategy.solver.exploit.underBluffs'],
+                        ['never_raises', 'strategy.solver.exploit.neverRaises'],
                       ] as const
                     ).map(([pid, key]) => (
                       <ChipButton

@@ -2463,6 +2463,8 @@ export interface MessageCatalogue {
   'strategy.solver.exploit.station': string;
   'strategy.solver.exploit.nit': string;
   'strategy.solver.exploit.maniac': string;
+  'strategy.solver.exploit.underBluffs': string;
+  'strategy.solver.exploit.neverRaises': string;
   'strategy.solver.exploit.clear': string;
   'strategy.solver.exploit.deltaEv': string;
   'strategy.solver.exploit.realisticRec': string;

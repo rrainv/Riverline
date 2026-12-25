@@ -1,4 +1,11 @@
 import { batch, computed, effect, signal } from '@preact/signals';
+import {
+  computeRangeAdvantageBreakdown,
+  evaluateSingleSizeSimplification,
+  type RangeAdvantageBreakdown,
+  type RiverSubgameSpec,
+  type SingleSizeSimplificationReport,
+} from '../../../engine';
 import { desktopNoteSolveFinished, isTauriDesktop } from '../desktop/desktopBridge';
 import { readResume, writeResume } from '../desktop/resume';
 import { ensureFlopModelLoaded } from '../desktop/flopModel';
@@ -181,6 +188,10 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   const locksApplySignal = computed(() => !isTauriDesktop() || streetSignal.value !== 'flop');
   const baselineGtoEvSignal = signal<{ readonly oopEvBb: number; readonly ipEvBb: number } | null>(null);
   const baselineGtoInspectionsSignal = signal<Readonly<Record<number, SolvedNodeInspection>>>({});
+  const rangeAdvantageSignal = signal<RangeAdvantageBreakdown | null>(null);
+  const simplifyReportSignal = signal<SingleSizeSimplificationReport | null>(null);
+  const simplifyRunningSignal = signal(false);
+  let lastRiverSpec: RiverSubgameSpec | null = null;
   let conditionedRiverOverride: {
     readonly riverCard: string;
     readonly oopMap: Readonly<Record<string, number>>;
@@ -225,6 +236,10 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       lockBucketScopeSignal.value = 'all';
       baselineGtoEvSignal.value = null;
       baselineGtoInspectionsSignal.value = {};
+      rangeAdvantageSignal.value = null;
+      simplifyReportSignal.value = null;
+      simplifyRunningSignal.value = false;
+      lastRiverSpec = null;
     });
   }
 
@@ -465,20 +480,21 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           return;
         }
         const riverStop = isTauriDesktop() ? RIVER_STOP : BROWSER_STOP.river;
+        const riverSpec: RiverSubgameSpec = {
+          spotId: `custom-river-${Date.now()}`,
+          board: [board[0]!, board[1]!, board[2]!, board[3]!, board[4]!],
+          deadCards: dead,
+          potBb: potBbSignal.value,
+          effectiveStackBb: effectiveStackBbSignal.value,
+          rakePct: rakePctSignal.value / 100,
+          rakeCapBb: rakeCapBbSignal.value,
+          oopRangeByCombo: oopMap,
+          ipRangeByCombo: ipMap,
+          betMenu: menuCfg.menu,
+          nodeLocks: nodeLocksSignal.value,
+        };
         const res = await client.startRiverSolve(
-          {
-            spotId: `custom-river-${Date.now()}`,
-            board: [board[0]!, board[1]!, board[2]!, board[3]!, board[4]!],
-            deadCards: dead,
-            potBb: potBbSignal.value,
-            effectiveStackBb: effectiveStackBbSignal.value,
-            rakePct: rakePctSignal.value / 100,
-            rakeCapBb: rakeCapBbSignal.value,
-            oopRangeByCombo: oopMap,
-            ipRangeByCombo: ipMap,
-            betMenu: menuCfg.menu,
-            nodeLocks: nodeLocksSignal.value,
-          },
+          riverSpec,
           {
             ...riverStop,
             onProgress(p) {
@@ -519,6 +535,13 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           activeInspectionSignal.value = res.rootInspection;
           selectedHandClassSignal.value = res.rootInspection.matrix169[0]?.handClass ?? null;
         }
+        lastRiverSpec = riverSpec;
+        simplifyReportSignal.value = null;
+        rangeAdvantageSignal.value = computeRangeAdvantageBreakdown({
+          board: riverSpec.board,
+          oopRange: oopMap,
+          ipRange: ipMap,
+        });
       } else {
         if (board.length !== 4) {
           statusSignal.value = 'error';
@@ -854,6 +877,20 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     await setCustomNodeLock(cur.nodeId, weights, 'all');
   }
 
+  function runSingleSizeSimplification() {
+    const spec = lastRiverSpec;
+    const ev = evSummarySignal.value;
+    if (!spec || !ev || simplifyRunningSignal.value) return;
+    simplifyRunningSignal.value = true;
+    try {
+      const heroSide = activeInspectionSignal.value?.player === 1 ? 'ip' : 'oop';
+      const baselineEvBb = heroSide === 'oop' ? ev.oopEvBb : ev.ipEvBb;
+      simplifyReportSignal.value = evaluateSingleSizeSimplification(spec, heroSide, baselineEvBb);
+    } finally {
+      simplifyRunningSignal.value = false;
+    }
+  }
+
   return {
     streetSignal,
     boardSignal,
@@ -883,6 +920,9 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     locksApplySignal,
     baselineGtoEvSignal,
     baselineGtoInspectionsSignal,
+    rangeAdvantageSignal,
+    simplifyReportSignal,
+    simplifyRunningSignal,
     setBoardCard,
     addDeadCard,
     removeDeadCard,
@@ -899,6 +939,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     setCustomNodeLock,
     clearNodeLocks,
     applyExploitPreset,
+    runSingleSizeSimplification,
   };
 }
 

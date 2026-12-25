@@ -2501,6 +2501,8 @@ export const en: MessageCatalogue = {
   'strategy.solver.exploit.station': 'Calling Station',
   'strategy.solver.exploit.nit': 'Nit (Over-folds)',
   'strategy.solver.exploit.maniac': 'Maniac',
+  'strategy.solver.exploit.underBluffs': 'Under-bluffs',
+  'strategy.solver.exploit.neverRaises': 'Never raises',
   'strategy.solver.exploit.clear': 'Clear locks',
   'strategy.solver.exploit.deltaEv': '{delta} bb vs solver baseline',
   'strategy.solver.exploit.realisticRec': 'Realistic Rec',

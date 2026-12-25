@@ -2518,6 +2518,8 @@ export const he: MessageCatalogue = {
   'strategy.solver.exploit.station': 'משווה רחב',
   'strategy.solver.exploit.nit': 'ניט (מקפל הרבה)',
   'strategy.solver.exploit.maniac': 'מניאק',
+  'strategy.solver.exploit.underBluffs': 'מבלף פחות מדי',
+  'strategy.solver.exploit.neverRaises': 'לא מעלה',
   'strategy.solver.exploit.clear': 'נקה נעילה',
   'strategy.solver.exploit.deltaEv': '{delta} bb מול בסיס הסולבר',
   'strategy.solver.exploit.realisticRec': 'חובבן טיפוסי',
