@@ -34,6 +34,11 @@ import {
   RIVER_STOP,
   TURN_STOP,
 } from '../../engine-api';
+import {
+  solveRiverThreeNative,
+  type RiverThreeNodeStrategy,
+  type RiverThreeSolveResult,
+} from '../../engine-api/river-three';
 import { parsePlayerHandInput } from '../shorthand';
 import { loc } from '../../i18n';
 import { allowKeptSolve, describeKeptSolve, type KeptQuestion, type KeptSolve } from './keptSolves';
@@ -164,6 +169,11 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   const deadCardsSignal = signal<readonly string[]>([]);
   const oopRangeTextSignal = signal<string>('KQo, KJs, QJs, QTs, JTs, 99, 88, 77, AQo, A7s, 76s, 65s');
   const ipRangeTextSignal = signal<string>('AA, KK, AKs, KQs, KTs, QJs, 77, 22, AQs, A5s, T9s, 98s, 65s');
+  const riverPlayersSignal = signal<2 | 3>(2);
+  const thirdRangeTextSignal = signal<string>('AA, KK, QQ, JJ, AKs, AQs, KQs, QJs, JTs, 98s');
+  const riverThreeResultSignal = signal<RiverThreeSolveResult | null>(null);
+  const riverThreeNodeIdSignal = signal<number>(0);
+  const riverThreeStrategySignal = signal<RiverThreeNodeStrategy | null>(null);
   const potBbSignal = signal<number>(18);
   const effectiveStackBbSignal = signal<number>(40);
   const rakePctSignal = signal<number>(activeGameSettingsSignal.value.rakePct);
@@ -214,6 +224,8 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       [...deadCardsSignal.value].sort(),
       oopRangeTextSignal.value.trim(),
       ipRangeTextSignal.value.trim(),
+      riverPlayersSignal.value,
+      riverPlayersSignal.value === 3 ? thirdRangeTextSignal.value.trim() : '',
       potBbSignal.value,
       effectiveStackBbSignal.value,
       rakePctSignal.value,
@@ -407,8 +419,73 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     progressSignal.value = { iteration: 0, maxIterations: 0, elapsedMs: 0, exploitabilityPctPot: null };
     nodePathSignal.value = [{ nodeId: 0, label: 'Root (OOP)' }];
     selectedHandClassSignal.value = null;
+    riverThreeResultSignal.value = null;
+    riverThreeNodeIdSignal.value = 0;
+    riverThreeStrategySignal.value = null;
 
     try {
+      if (streetSignal.value === 'river' && riverPlayersSignal.value === 3) {
+        if (board.length !== 5) {
+          statusSignal.value = 'error';
+          errorMessageSignal.value = boardErrorText('river');
+          return;
+        }
+        if (!isTauriDesktop()) {
+          statusSignal.value = 'error';
+          errorMessageSignal.value = loc(
+            '3-player exact river solving requires Riverline Desktop.',
+            'Точный расчёт ривера на 3 игроков доступен только в десктопной версии Riverline.',
+            'פתרון ריבר מדויק ל-3 שחקנים דורש את גרסת שולחן העבודה של Riverline.',
+          );
+          return;
+        }
+        const midMap = parseRangeToComboWeights(thirdRangeTextSignal.value, blocked);
+        if (Object.keys(midMap).length === 0) {
+          statusSignal.value = 'error';
+          errorMessageSignal.value = loc(
+            'Enter a valid range for all three players.',
+            'Введите корректные диапазоны для всех трёх игроков.',
+            'הזינו טווח תקין לכל שלושת השחקנים.',
+          );
+          return;
+        }
+        const stack = effectiveStackBbSignal.value;
+        const res3 = await solveRiverThreeNative({
+          board: [board[0]!, board[1]!, board[2]!, board[3]!, board[4]!],
+          potBb: potBbSignal.value,
+          stacksBb: [stack, stack, stack],
+          ranges: [oopMap, midMap, ipMap],
+          rakePct: rakePctSignal.value / 100,
+          rakeCapBb: rakeCapBbSignal.value,
+          bets: menuCfg.menu.betPcts,
+          raises: menuCfg.menu.raisePcts,
+          raiseCap: menuCfg.menu.raiseCap,
+          allIn: menuCfg.menu.includeAllIn,
+        });
+        if (mySeq !== activeSolveSeq) return;
+        activeInspectionSignal.value = null;
+        rangeAdvantageSignal.value = null;
+        runoutHeatmapSignal.value = null;
+        simplifyReportSignal.value = null;
+        riverThreeResultSignal.value = res3;
+        riverThreeNodeIdSignal.value = 0;
+        riverThreeStrategySignal.value = res3.rootStrategy;
+        statusSignal.value = res3.stopReason === 'cancelled' ? 'cancelled' : 'solved';
+        progressSignal.value = {
+          iteration: res3.passes,
+          maxIterations: res3.passes,
+          elapsedMs: res3.elapsedMs,
+          exploitabilityPctPot: res3.worstGainPctPot,
+        };
+        evSummarySignal.value = {
+          oopEvBb: res3.valuesBb[0],
+          ipEvBb: res3.valuesBb[2],
+          exploitabilityPctPot: res3.worstGainPctPot,
+          abstractionLabel: `${loc('3-player river', 'Ривер на 3 игроков', 'ריבר ל-3 שחקנים')} · ${menuCfg.label}`,
+        };
+        if (statusSignal.value === 'solved') desktopNoteSolveFinished(startedAt);
+        return;
+      }
       if (streetSignal.value === 'flop') {
         if (board.length !== 3) {
           statusSignal.value = 'error';
@@ -665,6 +742,15 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       errorMessageSignal.value = err instanceof Error ? err.message : String(err);
       desktopNoteSolveFinished(startedAt);
     }
+  }
+
+  async function inspectRiverThreeNode(nodeId: number) {
+    const res3 = riverThreeResultSignal.value;
+    if (!res3) return;
+    const strat = nodeId === 0 ? res3.rootStrategy : await res3.inspectNode(nodeId);
+    if (!strat) return;
+    riverThreeNodeIdSignal.value = nodeId;
+    riverThreeStrategySignal.value = strat;
   }
 
   function cancelSolve() {
@@ -928,6 +1014,12 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     deadCardsSignal,
     oopRangeTextSignal,
     ipRangeTextSignal,
+    riverPlayersSignal,
+    thirdRangeTextSignal,
+    riverThreeResultSignal,
+    riverThreeNodeIdSignal,
+    riverThreeStrategySignal,
+    inspectRiverThreeNode,
     potBbSignal,
     effectiveStackBbSignal,
     rakePctSignal,

@@ -31,6 +31,7 @@ import { SolverConfigPanel } from './SolverConfigPanel';
 import { KeptSolvesPanel } from './KeptSolvesPanel';
 import { SolverHandPanel } from './SolverHandPanel';
 import { SolverNodePanel } from './SolverNodePanel';
+import { RiverThreeResultPanel } from './RiverThreeResultPanel';
 import { IcmRiverPanels } from './IcmRiverPanels';
 import { PostflopBaselinePanels } from './PostflopBaselinePanels';
 import { MatrixContextMenu } from './MatrixContextMenu';
@@ -200,6 +201,8 @@ export function PostflopSolverView(props: PostflopSolverViewProps) {
                   </Panel>
                 );
               })()
+            ) : solver.riverThreeResultSignal.value ? (
+              <RiverThreeResultPanel solver={solver} />
             ) : inspection ? (
               <SolverNodePanel model={model} />
             ) : evSummary?.turnRootActions ? (
