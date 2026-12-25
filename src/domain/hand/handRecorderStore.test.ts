@@ -10,6 +10,39 @@ import { computeMyPlayReport } from '../review/myPlayAnalytics';
 import { createHandRecorderStore } from './handRecorderStore';
 
 describe('handRecorderStore', () => {
+  it('changes one earlier action, keeps what still fits after it, and can put the line back', () => {
+    const engine = createEngineClient({ mode: 'inline' });
+    const repo = createStudyRepository(createMemoryStudyBackend());
+    const store = createHandRecorderStore({ engine, repository: repo, autoLoadSaved: false });
+    const record = (ticket: 'fold' | 'call' | 'raise') => {
+      store.selectTicket(ticket);
+      expect(store.confirmTicketAction()).toBe(true);
+    };
+    const line = () => store.handSnapshotSignal.value.recordedActions.map((a) => `${a.positionLabel} ${a.type}`);
+    for (const t of ['fold', 'fold', 'fold', 'raise', 'fold', 'call'] as const) record(t);
+    const before = line();
+
+    // HJ called instead of folding: everyone after still acts as recorded.
+    expect(store.legalActionsAt(2)?.playerId).toBeDefined();
+    expect(store.changeAction(2, 'call', null)).toEqual({ ok: true, dropped: 0 });
+    expect(line()).toEqual(before.map((a) => (a === 'HJ fold' ? 'HJ call' : a)));
+
+    // The button never raised: the calls and folds after it no longer make sense from that point.
+    const result = store.changeAction(4, 'fold', null);
+    expect(result.ok).toBe(true);
+    expect(line().slice(0, 4)).toEqual(['UTG fold', 'HJ call', 'CO fold', 'BTN fold']);
+    expect(store.canRestoreLineSignal.value).toBe(true);
+    store.restoreLine();
+    expect(line()).toEqual(before.map((a) => (a === 'HJ fold' ? 'HJ call' : a)));
+    expect(store.canRestoreLineSignal.value).toBe(false);
+
+    // An impossible change leaves the line alone.
+    expect(store.changeAction(1, 'check', null).ok).toBe(false);
+    expect(line()[0]).toBe('UTG fold');
+    store.dispose();
+    engine.dispose();
+  });
+
   it('supports 6-max and home game 8-seat table presets cleanly from engine positions', () => {
     const engine = createEngineClient({ mode: 'inline' });
     const repo = createStudyRepository(createMemoryStudyBackend());

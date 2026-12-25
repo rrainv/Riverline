@@ -634,6 +634,72 @@ export function createHandRecorderStore(
     });
   }
 
+  const editedLineSignal: Signal<{ was: readonly RecordedStep[]; now: readonly RecordedStep[] } | null> = signal(null);
+  const canRestoreLineSignal = computed(() => editedLineSignal.value?.now === stepsSignal.value);
+
+  function dealt(): PokerState {
+    return createDealtInitialState(
+      seatCountSignal.value,
+      heroSeatIndexSignal.value,
+      heroCardsSignal.value,
+      handIdSignal.value,
+    );
+  }
+
+  /** Where the step of the action numbered `seq` sits, or -1. */
+  function stepIndexOf(seq: number): number {
+    let seen = 0;
+    return stepsSignal.value.findIndex((step) => step.kind === 'action' && ++seen === seq);
+  }
+
+  function legalActionsAt(seq: number): LegalActionSpec | null {
+    const at = stepIndexOf(seq);
+    if (at < 0) return null;
+    const replayed = replayStepsOntoState(dealt(), stepsSignal.value.slice(0, at));
+    if (!replayed.ok) return null;
+    const legal = engine.sync.legalActions(replayed.state);
+    return legal.ok ? legal.data : null;
+  }
+
+  /** Changes one recorded action and replays the rest, up to the first step that no longer fits. */
+  function changeAction(
+    seq: number,
+    type: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'all_in',
+    amountToMilliBb: number | null,
+  ): { readonly ok: boolean; readonly dropped: number } {
+    const steps = stepsSignal.value;
+    const at = stepIndexOf(seq);
+    const step = steps[at];
+    if (!step || step.kind !== 'action') return { ok: false, dropped: 0 };
+    const base = dealt();
+    const next: RecordedStep[] = [
+      ...steps.slice(0, at),
+      { kind: 'action', playerId: step.playerId, type, amountToMilliBb, approximate: false },
+    ];
+    const tried = replayStepsOntoState(base, next);
+    if (!tried.ok) {
+      shorthandErrorSignal.value = tried.error;
+      return { ok: false, dropped: 0 };
+    }
+    for (const later of steps.slice(at + 1)) {
+      if (!replayStepsOntoState(base, [...next, later]).ok) break;
+      next.push(later);
+    }
+    clearEphemeralInteraction();
+    changeSteps(next);
+    syncShorthandTokensFromSteps();
+    editedLineSignal.value = { was: steps, now: next };
+    return { ok: true, dropped: steps.length - next.length };
+  }
+
+  function restoreLine(): void {
+    const edited = editedLineSignal.value;
+    if (!edited || edited.now !== stepsSignal.value) return;
+    changeSteps(edited.was);
+    syncShorthandTokensFromSteps();
+    editedLineSignal.value = null;
+  }
+
   function resetHandStateOnly(): void {
     simulatedHand = false;
     stakesSaid = null;
@@ -1688,6 +1754,10 @@ export function createHandRecorderStore(
     setShorthandDraft,
     applyShorthandLine,
     selectNoteActionSeq,
+    canRestoreLineSignal,
+    legalActionsAt,
+    changeAction,
+    restoreLine,
     toggleHeroReasonChip,
     setHeroCustomNote,
     setHandNote,

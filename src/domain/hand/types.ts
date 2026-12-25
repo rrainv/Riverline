@@ -181,6 +181,16 @@ export interface HandRecorderStore {
   resetSizeLadder(): void;
   setApproximateSize(next: boolean): void;
 
+  /** True right after a changed action, while the line as it was can still come back. */
+  readonly canRestoreLineSignal: ReadonlySignal<boolean>;
+  /** What the player of the action numbered `seq` could have done instead. */
+  legalActionsAt(seq: number): LegalActionSpec | null;
+  changeAction(
+    seq: number,
+    type: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'all_in',
+    amountToMilliBb: number | null,
+  ): { readonly ok: boolean; readonly dropped: number };
+  restoreLine(): void;
   confirmTicketAction(): boolean;
   foldRemainingToHeroOrEnd(): number;
   /** Records a fold for every seat before `playerId`. Returns how many folded, 0 if it cannot be reached. */

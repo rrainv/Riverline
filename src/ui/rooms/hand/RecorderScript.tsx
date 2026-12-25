@@ -1,9 +1,70 @@
+import { useState } from 'preact/hooks';
 import { loc, t } from '../../../i18n';
 import { renderColorizedCards } from '../../../i18n/PokerNotation';
+import { Button } from '../../kit/button/Button';
+import { TextField } from '../../kit/input/TextField';
 import { cx } from '../../kit/state';
 import styles from './HandRoom.module.css';
 import { type HandRoomModel } from './handRoomModel';
 import { formatCardGlyph, formatCompactActionCode } from './handRoomFormat';
+
+/** Changing the chosen action; what follows it is kept as far as it still makes sense. */
+function ActionEditor({ model, seq }: { model: HandRoomModel; seq: number }) {
+  const { store } = model;
+  const [amount, setAmount] = useState('');
+  const [dropped, setDropped] = useState(0);
+  const action = store.handSnapshotSignal.value.recordedActions.find((a) => a.seq === seq);
+  const legal = store.legalActionsAt(seq);
+  const restorable = store.canRestoreLineSignal.value;
+  if (!action || !legal) return null;
+
+  const change = (type: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'all_in', toMilliBb: number | null) => {
+    const result = store.changeAction(seq, type, toMilliBb);
+    if (result.ok) {
+      setDropped(result.dropped);
+      setAmount('');
+    }
+  };
+  const simple = (
+    [
+      ['fold', legal.fold.available, t('recorder.tickets.fold')],
+      ['check', legal.check.available, t('recorder.tickets.check')],
+      ['call', legal.call.available, t('recorder.tickets.call')],
+      ['all_in', legal.allIn.available, t('recorder.tickets.allIn')],
+    ] as const
+  ).filter(([type, available]) => available && type !== action.type);
+  const sized = legal.bet.available ? 'bet' : legal.raise.available ? 'raise' : null;
+  const units = Number(amount.replace(',', '.'));
+
+  return (
+    <div className={styles.editRow}>
+      <span className={styles.scriptHint}>{t('recorder.edit.title', { seat: action.positionLabel })}</span>
+      {simple.map(([type, , label]) => (
+        <Button key={type} onClick={() => change(type, null)}>
+          {label}
+        </Button>
+      ))}
+      {sized && (
+        <TextField
+          value={amount}
+          onValueChange={setAmount}
+          onSubmit={() => change(sized, Math.round(units * 10) * 100)}
+          ariaLabel={t('recorder.edit.amount')}
+          placeholder={t('recorder.edit.amount')}
+          submitLabel={t(sized === 'bet' ? 'recorder.tickets.bet' : 'recorder.tickets.raise')}
+          submitDisabled={!(units > 0)}
+          error={store.shorthandErrorSignal.value ? t('recorder.edit.refused') : undefined}
+        />
+      )}
+      {restorable && (
+        <>
+          {dropped > 0 && <span className={styles.scriptHint}>{t('recorder.edit.dropped', { count: dropped })}</span>}
+          <Button onClick={() => store.restoreLine()}>{t('recorder.edit.restore')}</Button>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** The line so far, street by street. */
 export function RecorderScript({ model }: { model: HandRoomModel }) {
@@ -116,6 +177,8 @@ export function RecorderScript({ model }: { model: HandRoomModel }) {
                     </div>
                   )}
                 </div>
+
+                {selectedNoteSeq !== null && <ActionEditor key={selectedNoteSeq} model={model} seq={selectedNoteSeq} />}
               </section>
     </>
   );
