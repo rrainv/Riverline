@@ -274,6 +274,26 @@ pub fn validate_turn(req: &NativeTurnSolveRequest) -> Result<(), String> {
             validate_nodes(&t.nodes, &format!("river template {i}"))?;
         }
     }
+    for lock in &req.locks {
+        let node = req
+            .turn_nodes
+            .get(lock.node_id)
+            .ok_or_else(|| format!("turn lock references missing node {}", lock.node_id))?;
+        if node.is_terminal {
+            return Err(format!("turn lock references terminal node {}", lock.node_id));
+        }
+        let expected = node.action_next.len() * n;
+        if lock.matrix_flat.len() != expected {
+            return Err(format!(
+                "turn lock for node {} has {} entries, expected {expected}",
+                lock.node_id,
+                lock.matrix_flat.len()
+            ));
+        }
+        if lock.matrix_flat.iter().any(|v| !v.is_finite() || *v < 0.0) {
+            return Err(format!("turn lock for node {} has a negative or non-finite entry", lock.node_id));
+        }
+    }
     Ok(())
 }
 
@@ -520,6 +540,11 @@ pub fn fingerprint_turn(req: &NativeTurnSolveRequest) -> Vec<u8> {
             }
         }
     }
+    f.u64(req.locks.len() as u64);
+    for l in &req.locks {
+        f.u64(l.node_id as u64);
+        f.f64s(&l.matrix_flat);
+    }
     f.0
 }
 
@@ -660,6 +685,7 @@ mod tests {
             board: [20, 25, 30, 35],
             rivers: vec![NativeTurnRiverInput { card: 40, weight: 1.0 }],
             river_templates: vec![None, None, None],
+            locks: vec![],
             max_iterations: 50,
             target_exploitability_pct: 0.5,
         }

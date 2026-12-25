@@ -376,6 +376,8 @@ pub struct NativeTurnSolveRequest {
     /// The river cards to solve for and how likely each is.
     pub rivers: Vec<NativeTurnRiverInput>,
     pub river_templates: Vec<Option<NativeTurnRiverTemplateInput>>,
+    #[serde(default)]
+    pub locks: Vec<NativeRiverLockInput>,
     pub max_iterations: u32,
     pub target_exploitability_pct: f64,
 }
@@ -1061,6 +1063,10 @@ pub fn run_turn_solve(
             branches,
             templates,
         );
+
+        for lock in request.locks {
+            core.set_node_lock(lock.node_id, lock.matrix_flat);
+        }
 
         let max_iter = request.max_iterations.max(1);
         let pct_of_pot = |bb: f64| bb / pot_bb.max(1e-6) * 100.0;
