@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PokerPlayerState, PokerState } from '../../../engine';
 import type { RecordedActionMeta, SavedHandPayload } from '../storage/types';
 import { createEngineClient } from '../../engine-api';
@@ -136,5 +136,65 @@ describe('going all in', () => {
 
   it('is the call when the stack does not cover the bet', async () => {
     expect(await judge(short(4_000, 6_000))).toMatchObject({ action: 'call' });
+  });
+});
+
+describe('3-player exact river on desktop', () => {
+  it('populates exactThreeWayRiver when Tauri desktop solves a 3-player river spot', async () => {
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd !== 'solve_river_three_native') return null;
+      return {
+        stopReason: 'converged',
+        passes: 80,
+        elapsedMs: 120,
+        valuesBb: [3.2, 2.9, 2.9],
+        gainsBb: [0.02, 0.02, 0.01],
+        worstGainPctPot: 0.22,
+        nodes: [
+          {
+            id: 0,
+            player: 0,
+            invested: [0, 0, 0],
+            folded: [false, false, false],
+            kids: [1, 2],
+            actionLabels: ['check', 'to 6.5'],
+          },
+        ],
+        // 9c (28) and 9d (29)
+        handsByPlayer: [[[28, 29]], [[48, 49]], [[44, 45]]],
+        rootStrategy: [0.35, 0.65],
+        rootReachShare: 1.0,
+        rootActionFreqs: [0.35, 0.65],
+      };
+    });
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: { invoke } });
+    try {
+      const riverState = {
+        ...state,
+        street: 'river' as const,
+        board: ['Kh', '8d', '4c', '2s', '7h'],
+      } as PokerState;
+      const riverAction = act(4, 'river', 'hero', 'check');
+      const spot = buildMultiwaySpot(
+        { ...payload, recordedActions: [...actions.slice(0, 3), riverAction] },
+        4,
+        riverState,
+      );
+      expect(spot.status).toBe('ready');
+      if (spot.status !== 'ready') return;
+      const verdict = await judgeMultiway(spot);
+      expect(invoke).toHaveBeenCalledWith('solve_river_three_native', expect.anything());
+      expect(verdict.exactThreeWayRiver).toEqual({
+        options: [
+          { label: 'check', freqPct: 35 },
+          { label: 'to 6.5', freqPct: 65 },
+        ],
+        worstGainPctPot: 0.22,
+        reachShare: 1.0,
+        passes: 80,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
