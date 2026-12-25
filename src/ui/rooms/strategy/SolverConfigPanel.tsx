@@ -363,6 +363,34 @@ export function SolverConfigPanel({ model }: { model: PostflopSolverModel }) {
                       step={0.5}
                       unit="bb"
                     />
+                    {street !== 'flop' && (
+                      <>
+                        <Stepper
+                          label={loc('OOP Bubble Factor', 'Баббл-фактор OOP', 'מקדם בועה OOP')}
+                          ariaLabel={loc('OOP Bubble Factor', 'Баббл-фактор OOP', 'מקדם בועה OOP')}
+                          value={solver.oopBubbleFactorSignal.value}
+                          onChange={(v) => {
+                            solver.oopBubbleFactorSignal.value = Math.round(v * 10) / 10;
+                          }}
+                          min={1}
+                          max={3}
+                          step={0.1}
+                          unit="x"
+                        />
+                        <Stepper
+                          label={loc('IP Bubble Factor', 'Баббл-фактор IP', 'מקדם בועה IP')}
+                          ariaLabel={loc('IP Bubble Factor', 'Баббл-фактор IP', 'מקדם בועה IP')}
+                          value={solver.ipBubbleFactorSignal.value}
+                          onChange={(v) => {
+                            solver.ipBubbleFactorSignal.value = Math.round(v * 10) / 10;
+                          }}
+                          min={1}
+                          max={3}
+                          step={0.1}
+                          unit="x"
+                        />
+                      </>
+                    )}
                     <Button variant="secondary" onClick={() => solver.syncFromGameSettings()}>
                       {t('strategy.solver.syncGameSettingsBtn')}
                     </Button>

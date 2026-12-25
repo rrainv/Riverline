@@ -30,6 +30,8 @@ export interface TurnSubgameSpec {
   readonly effectiveStackBb: number;
   readonly rakePct?: number;
   readonly rakeCapBb?: number;
+  readonly oopBubbleFactor?: number;
+  readonly ipBubbleFactor?: number;
   readonly oopRangeByCombo: Readonly<Record<string, number>>;
   readonly ipRangeByCombo: Readonly<Record<string, number>>;
   readonly turnBetMenu: RiverBetMenu;
