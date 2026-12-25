@@ -15,6 +15,7 @@ import type {
 import { baselinesForDecision, NO_BASELINES } from '../../../domain/review/decisionBaselines';
 import { preflopJudgementForDecision } from '../../../domain/review/preflopBaseline';
 import { mixFromPreflop, mixFromStreet } from '../../../domain/review/explanationFacts';
+import { desktopNoteSolveFinished } from '../../../domain/desktop/desktopBridge';
 import { cancelStreetBaseline, computeStreetBaseline, knownStreetBaseline, type StreetBaselineState } from '../../../domain/review/streetBaseline';
 import { unwrap } from '../../../domain/review/reviewHelpers';
 import { assumedRangeFromPlay, assumedRangeText, solverSpotForStreet, type AssumedRangeId } from '../../../domain/review/assumedRange';
@@ -346,6 +347,7 @@ export function deriveReviewedHand(model: ReviewRoomState) {
     const key = decisionKey;
     const run = (flopBaselineRun.current += 1);
     setFlopBaseline({ key, state: { status: 'loading' } });
+    const startedAt = Date.now();
     void computeStreetBaseline({
       payload: record.payload,
       decisionSeq: currentDecision.actionMeta.seq,
@@ -355,7 +357,9 @@ export function deriveReviewedHand(model: ReviewRoomState) {
         if (flopBaselineRun.current === run) setFlopBaseline({ key, state: { status: 'loading', phase } });
       },
     }).then((state) => {
-      if (flopBaselineRun.current === run) setFlopBaseline({ key, state });
+      if (flopBaselineRun.current !== run) return;
+      setFlopBaseline({ key, state });
+      desktopNoteSolveFinished(startedAt);
     });
   };
   const { decisionState, preflopVerdict, multiwaySpot, showMultiway } = currentDecision
