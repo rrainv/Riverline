@@ -485,51 +485,118 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                   </PanelSection>
                 )}
 
-                {board.length === 4 && (
-                  <PanelSection
-                    label={loc(
-                      'River explorer ribbon (click any card to solve river)',
-                      'Лента риверов (нажмите на карту для расчёта)',
-                      'סרט ריברים (לחץ על קלף לפתרון ריבר)',
-                    )}
-                  >
-                    <div className={styles.chipGroup} dir="ltr">
-                      {RANKS_DESC.flatMap((r) =>
-                        (['s', 'h', 'd', 'c'] as const).map((s) => `${r}${s}`),
-                      )
-                        .filter((c) => !deadCards.includes(c) && !board.includes(c))
-                        .map((card) => (
-                          <ChipButton
-                            key={`ribbon-${card}`}
-                            selected={false}
-                            onToggle={() => solver.openRiverRunout(card)}
-                          >
-                            <PokerNotation>{formatCardGlyph(card)}</PokerNotation>
-                          </ChipButton>
-                        ))}
-                    </div>
-                  </PanelSection>
-                )}
+                {board.length === 4 && (() => {
+                  const heatmap = solver.runoutHeatmapSignal.value;
+                  const suits = [
+                    { code: 's', glyph: '♠' },
+                    { code: 'h', glyph: '♥' },
+                    { code: 'd', glyph: '♦' },
+                    { code: 'c', glyph: '♣' },
+                  ] as const;
+                  const blockedSet = new Set([...board, ...deadCards]);
+                  const runoutRows = suits.map((s) => ({
+                    id: `suit-${s.code}`,
+                    cells: RANKS_DESC.map((r) => {
+                      const card = `${r}${s.code}`;
+                      const isBlocked = blockedSet.has(card);
+                      const entry = heatmap?.entriesByCard[card];
+                      const deltaText = entry
+                        ? `${entry.oopDeltaBb >= 0 ? '+' : ''}${formatNumber(entry.oopDeltaBb, { maximumFractionDigits: 1 })}`
+                        : undefined;
+                      return {
+                        id: card,
+                        label: `${r}${s.glyph}`,
+                        subLabel: isBlocked ? undefined : deltaText,
+                        ariaLabel: isBlocked
+                          ? `${formatCardGlyph(card)} (${loc('on board or dead', 'на борде или мёртвая', 'על הלוח או מת')})`
+                          : entry
+                            ? `${formatCardGlyph(card)} OOP ${entry.oopDeltaBb >= 0 ? '+' : ''}${entry.oopDeltaBb} bb`
+                            : formatCardGlyph(card),
+                        tone: isBlocked ? ('struck' as const) : (entry?.tone ?? ('neutral' as const)),
+                        struck: isBlocked,
+                        disabled: isBlocked,
+                      };
+                    }),
+                  }));
 
-                {evSummary?.riverRunouts && evSummary.riverRunouts.length > 0 && (
-                  <PanelSection label={t('strategy.solver.runoutImpactHeading')}>
-                    <div className={styles.colStack}>
-                      {evSummary.riverRunouts.slice(0, 6).map((r) => (
-                        <div key={`runout-${r.riverCard}`} className={styles.rulesBar}>
-                          <PokerNotation>
-                            {`${formatCardGlyph(r.riverCard)} · OOP ${r.oopEvBb} bb (${r.oopDeltaBb >= 0 ? '+' : ''}${r.oopDeltaBb} bb)`}
-                          </PokerNotation>
-                          <Button
-                            variant="secondary"
-                            onClick={() => solver.openRiverRunout(r.riverCard)}
-                          >
-                            {t('strategy.solver.openRiverBtn')}
-                          </Button>
+                  return (
+                    <PanelSection label={t('strategy.solver.runoutImpactHeading')}>
+                      <p className={styles.panelDesc}>
+                        {heatmap?.source === 'equilibrium'
+                          ? loc(
+                              'OOP EV shift by river card (bb vs turn average). Click any live card to solve that river.',
+                              'Сдвиг EV OOP по карте ривера (бб к среднему по тёрну). Нажмите на карту для расчёта ривера.',
+                              'שינוי EV של OOP לפי קלף ריבר (בב׳ מול ממוצע הטרן). לחץ על קלף חי לפתרון הריבר.',
+                            )
+                          : loc(
+                              'Showdown equity shift for OOP by river card (bb vs turn average). Click any live card to solve that river.',
+                              'Сдвиг эквити OOP на вскрытии по карте ривера (бб к среднему по тёрну). Нажмите на карту для расчёта ривера.',
+                              'שינוי אקוויטי של OOP בשואודאון לפי קלף ריבר (בב׳ מול ממוצע הטרן). לחץ על קלף חי לפתרון הריבר.',
+                            )}
+                      </p>
+                      <HeatGrid
+                        variant="runout"
+                        compact
+                        ariaLabel={t('strategy.solver.runoutImpactHeading')}
+                        rows={runoutRows}
+                        onActivateCell={(cell) => {
+                          if (!cell.disabled && !cell.struck) {
+                            void solver.openRiverRunout(cell.id);
+                          }
+                        }}
+                        legend={[
+                          {
+                            key: 'oop-good',
+                            label: loc('Good for OOP', 'Выгодно OOP', 'טוב ל-OOP'),
+                            tone: 'okHigh',
+                          },
+                          {
+                            key: 'neutral',
+                            label: loc('Neutral', 'Нейтрально', 'ניטרלי'),
+                            tone: 'neutral',
+                          },
+                          {
+                            key: 'ip-good',
+                            label: loc('Good for IP', 'Выгодно IP', 'טוב ל-IP'),
+                            tone: 'overHigh',
+                          },
+                        ]}
+                      />
+                      {heatmap && (heatmap.bestForOop.length > 0 || heatmap.bestForIp.length > 0) && (
+                        <div className={styles.rulesBar}>
+                          <div className={styles.chipGroup}>
+                            <Chip>{loc('Best OOP', 'Лучшие OOP', 'הכי טוב ל-OOP')}</Chip>
+                            {heatmap.bestForOop.map((r) => (
+                              <ChipButton
+                                key={`best-oop-${r.card}`}
+                                selected={false}
+                                onToggle={() => void solver.openRiverRunout(r.card)}
+                              >
+                                <PokerNotation>
+                                  {`${formatCardGlyph(r.card)} ${r.oopDeltaBb >= 0 ? '+' : ''}${formatNumber(r.oopDeltaBb, { maximumFractionDigits: 1 })} bb`}
+                                </PokerNotation>
+                              </ChipButton>
+                            ))}
+                          </div>
+                          <div className={styles.chipGroup}>
+                            <Chip>{loc('Best IP', 'Лучшие IP', 'הכי טוב ל-IP')}</Chip>
+                            {heatmap.bestForIp.map((r) => (
+                              <ChipButton
+                                key={`best-ip-${r.card}`}
+                                selected={false}
+                                onToggle={() => void solver.openRiverRunout(r.card)}
+                              >
+                                <PokerNotation>
+                                  {`${formatCardGlyph(r.card)} ${r.oopDeltaBb >= 0 ? '+' : ''}${formatNumber(r.oopDeltaBb, { maximumFractionDigits: 1 })} bb`}
+                                </PokerNotation>
+                              </ChipButton>
+                            ))}
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  </PanelSection>
-                )}
+                      )}
+                    </PanelSection>
+                  );
+                })()}
               </Panel>
     </>
   );

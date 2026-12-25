@@ -1,9 +1,11 @@
 import { batch, computed, effect, signal } from '@preact/signals';
 import {
   computeRangeAdvantageBreakdown,
+  computeTurnRunoutHeatmap,
   evaluateSingleSizeSimplification,
   type RangeAdvantageBreakdown,
   type RiverSubgameSpec,
+  type RunoutHeatmapReport,
   type SingleSizeSimplificationReport,
 } from '../../../engine';
 import { desktopNoteSolveFinished, isTauriDesktop } from '../desktop/desktopBridge';
@@ -189,6 +191,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
   const baselineGtoEvSignal = signal<{ readonly oopEvBb: number; readonly ipEvBb: number } | null>(null);
   const baselineGtoInspectionsSignal = signal<Readonly<Record<number, SolvedNodeInspection>>>({});
   const rangeAdvantageSignal = signal<RangeAdvantageBreakdown | null>(null);
+  const runoutHeatmapSignal = signal<RunoutHeatmapReport | null>(null);
   const simplifyReportSignal = signal<SingleSizeSimplificationReport | null>(null);
   const simplifyRunningSignal = signal(false);
   let lastRiverSpec: RiverSubgameSpec | null = null;
@@ -473,6 +476,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           activeInspectionSignal.value = res.rootInspection;
           selectedHandClassSignal.value = res.rootInspection.matrix169[0]?.handClass ?? null;
         }
+        runoutHeatmapSignal.value = null;
       } else if (streetSignal.value === 'river') {
         if (board.length !== 5) {
           statusSignal.value = 'error';
@@ -537,6 +541,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
         }
         lastRiverSpec = riverSpec;
         simplifyReportSignal.value = null;
+        runoutHeatmapSignal.value = null;
         rangeAdvantageSignal.value = computeRangeAdvantageBreakdown({
           board: riverSpec.board,
           oopRange: oopMap,
@@ -618,6 +623,16 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
         } else {
           activeInspectionSignal.value = null;
         }
+        rangeAdvantageSignal.value = null;
+        simplifyReportSignal.value = null;
+        runoutHeatmapSignal.value = computeTurnRunoutHeatmap({
+          turnBoard: [board[0]!, board[1]!, board[2]!, board[3]!],
+          deadCards: dead,
+          potBb: potBbSignal.value,
+          oopRange: oopMap,
+          ipRange: ipMap,
+          solverRunouts: res.riverRunouts,
+        });
       }
       // A river opened from a turn has ranges no text describes, so it cannot be asked again by hand.
       if (native && !useConditionedOverride && statusSignal.value === 'solved' && holdsShownSolve()) {
@@ -921,6 +936,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     baselineGtoEvSignal,
     baselineGtoInspectionsSignal,
     rangeAdvantageSignal,
+    runoutHeatmapSignal,
     simplifyReportSignal,
     simplifyRunningSignal,
     setBoardCard,
