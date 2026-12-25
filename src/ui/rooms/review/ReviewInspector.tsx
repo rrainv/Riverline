@@ -31,7 +31,7 @@ import { type ReviewedHand } from './reviewedHand';
 
 /** The verdict, what-if and notes for the selected decision. */
 export function ReviewInspector({ model }: { model: ReviewedHand }) {
-  const { store, record, snap, frameIndex, frameMeta, pokerState, currentDecision, counterfactualMode, evalData, luck, activeNote, unit, inspectorTab, setInspectorTab, selectedPresetProfileId, setSelectedPresetProfileId, revealHindsightCards, setRevealHindsightCards, setTypesByHand, retryEnabled, setRetryChoiceByKey, curRevealedIds, isSettledNow, decisionTier, counterfactualOptions, rangeLabelText, neededPctText, decisionKey, preflopVerdict, runStreetBaseline, multiwaySpot, showMultiway, typesReplaceRange, cancelStreetBaselineRun, flopBaselineState, retryChoice, retryMasked, explained, verdictGated, teacherQuiet, easyMissed, visibleVillainCards, villainRangeLabel, villainBetSince, coachHeading, coachText, coachMood, luckTier, priorInvestedBb, decompScaleMax, notesCount } = model;
+  const { store, record, snap, frameIndex, frameMeta, pokerState, currentDecision, counterfactualMode, evalData, luck, activeNote, unit, inspectorTab, setInspectorTab, selectedPresetProfileId, setSelectedPresetProfileId, revealHindsightCards, setRevealHindsightCards, setTypesByHand, retryEnabled, setRetryChoiceByKey, curRevealedIds, isSettledNow, decisionTier, counterfactualOptions, rangeLabelText, neededPctText, decisionKey, preflopVerdict, runStreetBaseline, resolveGhostBranch, multiwaySpot, showMultiway, typesReplaceRange, cancelStreetBaselineRun, flopBaselineState, retryChoice, retryMasked, explained, verdictGated, teacherQuiet, easyMissed, visibleVillainCards, villainRangeLabel, villainBetSince, coachHeading, coachText, coachMood, luckTier, priorInvestedBb, decompScaleMax, notesCount } = model;
   const [showStory, setShowStory] = useState(false);
   const [showProfiles, setShowProfiles] = useState(selectedPresetProfileId !== null);
   return (
@@ -160,7 +160,8 @@ export function ReviewInspector({ model }: { model: ReviewedHand }) {
                     street={currentDecision.street}
                     state={flopBaselineState}
                     handClass={handClassOfCards(record.payload.heroCards) ?? ''}
-                    onRun={runStreetBaseline}
+                    onRun={() => runStreetBaseline(false)}
+                    onResolveGhostBranch={resolveGhostBranch}
                     onCancel={cancelStreetBaselineRun}
                     wipeKey={frameIndex}
                   />

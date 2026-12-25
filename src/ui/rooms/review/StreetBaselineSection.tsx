@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { StreetBaselineState, StreetBaselineUnavailableReason } from '../../../domain/review/streetBaseline';
 import { readNativeSolveProgress, type NativeSolveProgress } from '../../../domain/desktop/desktopBridge';
-import { formatNumber, t } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import type { MessageKey } from '../../../i18n/types';
 import { Button } from '../../kit/button/Button';
 import { TierBadge } from '../../kit/chip/Chip';
@@ -14,6 +14,7 @@ interface StreetBaselineSectionProps {
   readonly state: StreetBaselineState;
   readonly handClass: string;
   readonly onRun: () => void;
+  readonly onResolveGhostBranch?: () => void;
   readonly onCancel: () => void;
   readonly wipeKey?: number;
   /** The action is not chosen yet: show the mix and say nothing about a played action. */
@@ -76,7 +77,7 @@ function actionLabel(kind: string, amountBb: number | null): string {
  * where the action you played sits in it. User-started, because a solve can take a minute.
  * Numbers come from the engine; nothing is computed here beyond layout.
  */
-export function StreetBaselineSection({ street, state, handClass, onRun, onCancel, wipeKey = 0, pending = false }: StreetBaselineSectionProps) {
+export function StreetBaselineSection({ street, state, handClass, onRun, onResolveGhostBranch, onCancel, wipeKey = 0, pending = false }: StreetBaselineSectionProps) {
   const [elapsed, setElapsed] = useState(0);
   const loading = state.status === 'loading';
   const phase = state.status === 'loading' ? (state.phase ?? street) : null;
@@ -203,7 +204,15 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
         {heading}
         <TierBadge
           tier="estimated"
-          detail={t(street === 'flop' ? 'review.baseline.street.derivation.neural' : 'review.baseline.street.derivation.exact')}
+          detail={
+            state.reSolvedFromAssumedRanges
+              ? loc(
+                  'Re-solved from wider ranges',
+                  'Пересчитано от широких диапазонов',
+                  'נפתר מחדש מטווחים רחבים',
+                )
+              : t(street === 'flop' ? 'review.baseline.street.derivation.neural' : 'review.baseline.street.derivation.exact')
+          }
         />
       </div>
       <p className={styles.spot}>
@@ -266,6 +275,26 @@ export function StreetBaselineSection({ street, state, handClass, onRun, onCance
         <p className={styles.note}>{t('review.baseline.street.outsideRange')}</p>
       )}
       {state.rareLine && <p className={styles.note}>{t('review.baseline.street.rareLine')}</p>}
+      {state.rareLine && (street === 'turn' || street === 'river') && onResolveGhostBranch && (
+        <div className={styles.actions}>
+          <Button variant="secondary" onClick={onResolveGhostBranch}>
+            {loc(
+              'Re-solve this street with wider ranges',
+              'Пересчитать стрит с более широкими диапазонами',
+              'פתור שוב רחוב זה עם טווחים רחבים יותר',
+            )}
+          </Button>
+        </div>
+      )}
+      {state.reSolvedFromAssumedRanges && (
+        <p className={styles.note}>
+          {loc(
+            'Prior street narrowing was skipped because the earlier line was rare. Values reflect wider preflop ranges.',
+            'Сужение на прошлых стритах пропущено из-за редкой линии. Значения рассчитаны от более широких префлоп-диапазонов.',
+            'צמצום הרחובות הקודמים דולג כי הקו הקודם היה נדיר. הערכים משקפים טווחי פרה-פלופ רחבים יותר.',
+          )}
+        </p>
+      )}
       {state.assumedCallers.map((position) => (
         <p key={position} className={styles.note}>
           {t('review.baseline.street.assumedCaller', { position })}
