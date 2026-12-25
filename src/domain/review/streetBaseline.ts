@@ -68,6 +68,8 @@ export type StreetBaselineState =
       readonly potBb: number;
       readonly effectiveStackBb: number;
       readonly heroOutsideBaselineRange: boolean;
+      /** The players whose call before the flop the tables almost never make, so their range is assumed. */
+      readonly assumedCallers: readonly string[];
       /** The first earlier street on which the baseline never plays hero's hand the way hero did. */
       readonly heroLeftRangeOn: BaselineStreet | null;
       /** Present when the flop was solved by the neural model (always for the flop). */
@@ -394,6 +396,7 @@ export async function computeStreetBaseline(input: StreetBaselineInputs): Promis
       potBb: result.facts.potBb,
       effectiveStackBb: result.facts.effectiveStackBb,
       heroOutsideBaselineRange: ranges.heroOutsideBaselineRange,
+      assumedCallers: ranges.assumedCallers,
       heroLeftRangeOn: result.heroLeftRangeOn,
       ...(result.neuralStats ? { neuralStats: result.neuralStats } : {}),
     };

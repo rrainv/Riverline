@@ -837,6 +837,7 @@ export const he: MessageCatalogue = {
   'review.baseline.street.kind.raise': 'העלאה ל-{amount} bb',
   'review.baseline.street.kind.all_in': 'אול-אין {amount} bb',
   'review.baseline.street.sizeNote': 'שיחקת {observed} bb. הגודל הקרוב ביותר באסטרטגיית הבסיס הוא {tree} bb.',
+  'review.baseline.street.assumedCaller': 'אסטרטגיית הבסיס כמעט אף פעם לא רק משווה לפני הפלופ בעמדת {position}. ההנחה כאן היא שמי שמשווה שם מחזיק בעיקר את הידיים שהיא מעלה איתן.',
   'review.baseline.street.outsideRange': 'היד שלך מחוץ לטווח של אסטרטגיית הבסיס בקו הזה, ולכן היא כמעט לא מחזיקה אותה.',
   'review.baseline.street.coverage': 'כ-{pct}% מהמצבים בסוף הפלופ בחישוב הזה מחוץ לטווח שעליו המודל אומן.',
   'review.baseline.street.uncharacterized': 'למודל שנטען אין מידע על הכיסוי, ולכן הגבולות שלו אינם ידועים.',

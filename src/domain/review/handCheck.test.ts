@@ -21,6 +21,7 @@ function ready(cost: number, playedPct = 5): StreetBaselineState {
     potBb: 10,
     effectiveStackBb: 50,
     heroOutsideBaselineRange: false,
+    assumedCallers: [],
     heroLeftRangeOn: null,
   };
 }

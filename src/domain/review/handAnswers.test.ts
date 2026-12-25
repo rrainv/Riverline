@@ -20,6 +20,7 @@ const verdict = (street: 'flop' | 'turn' | 'river', mark: number): StreetBaselin
   potBb: 5,
   effectiveStackBb: 97,
   heroOutsideBaselineRange: false,
+  assumedCallers: [],
   heroLeftRangeOn: null,
 });
 
