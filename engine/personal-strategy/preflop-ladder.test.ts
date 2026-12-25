@@ -279,6 +279,22 @@ describe('every spot of every table', () => {
     none(faults((f, kind) => ((kind === 'rfi' || kind === 'facing_open') && f.KK! > 0.05 ? `folds KK ${f.KK!.toFixed(2)}` : null)));
   });
 
+  it('never puts chips in with junk from a seat that has none in', () => {
+    const TRASH = ['72o', '82o', '83o', '92o', '93o', '73o', '32o', '42o', '62o', 'T2o'];
+    const bad = configs.flatMap((c) =>
+      Object.entries(c.spots).flatMap(([key, packed]) => {
+        const [kind, position, line] = key.split('|') as [string, string, string];
+        const players = line.split('>').map((p) => p.replace(/[!*]$/, ''));
+        // The big blind closing the action against one raise has a price for almost anything.
+        if (kind === 'rfi' || players.includes(position) || (position === 'BB' && kind === 'facing_open')) return [];
+        const f = folds(packed);
+        const played = TRASH.reduce((sum, h) => sum + 1 - f[h]!, 0) / TRASH.length;
+        return played > 0.1 ? [`${c.format} ${c.tableSize}-max ${c.stackBb}bb ${key}: ${played.toFixed(2)}`] : [];
+      }),
+    );
+    none(bad);
+  });
+
   it('opens a suited hand at least as often as the same hand offsuit', () => {
     none(
       faults((f, kind) => {
