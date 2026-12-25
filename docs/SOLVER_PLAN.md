@@ -334,6 +334,22 @@ Better on 16 of 18, worse on TT3 and AA9. The recorded training questions cover 
 - 2-way: 1,146 nodes, 7.0 s, 0.0033 bb/hand exploitability (UTG 78.8% fold / 10.7% limp / 10.5% raise; BTN 48.9 / 14.5 / 36.6; BB vs SB limp 48.1% check / 51.9% iso-raise).
 - 3-way: 27,352 nodes (vs 57,689 before fixing the caller cap).
 
+## 3g. Exact 3-player turn feasibility benchmark & E5 JS turn prep (2026-12-26)
+
+**3-player Turn->River feasibility (`bench_turn_three`, `--release --features parallel`, turn menu 50%/AI, river menu 33%/75%/AI, `raise_cap=1`, owner's PC):**
+
+| Spot | Turn nodes (decisions / leaves) | 1 river leaf (RAM, 100 passes, max-gain) | Full 48-river 3-way turn estimate (RAM / 100-pass serial equiv) |
+|---|---|---|---|
+| raise + 2 callers (dry, `Ks8d3c5h`, 15 bb) | 148 (63 / 31) | 1.34 MB, 0.16 s, 0.98% pot | 1,988 MB / ~241 s (~20–30 s parallel) |
+| raise + 2 callers (two-tone, `Qh9h4c6d`, 15 bb) | 148 (63 / 31) | 1.33 MB, 0.14 s, 0.65% pot | 1,978 MB / ~211 s (~20–30 s parallel) |
+| limped 3-way (connected, `8c7d6h2s`, 4.5 bb) | 148 (63 / 31) | 3.33 MB, 0.28 s, 3.16% pot | 4,953 MB / ~420 s (needs grouping or neural leaf) |
+| 3-bet 3-way pot (`Ac8h4d9s`, 45 bb) | 97 (42 / 10) | 0.23 MB, 0.07 s, 0.19% pot | 112 MB / ~36 s (~3–5 s parallel) |
+
+**Conclusion for Phase 6B:** Exact 3-player 3-bet turns fit comfortably in desktop RAM (`112 MB`) and time (`~3–5 s` parallel). Wide-range SRP and limped 3-way turns exceed `2–5 GB` RAM ungrouped across 48 rivers, confirming that either river-leaf hand grouping (`RiverGroups`) or a compact neural river/turn leaf value network is required before shipping general 3-way turn solving on desktop.
+
+**Experiment E5 (`solvesElsewhere: true` JS turn setup elimination):**
+- Skipping the redundant 48-river 7-card evaluations, sorts, `RiverComboContext` allocations, and `O(48 * R^2)` normalization loop in `engine/solver/turn-subgame.ts` when delegating to the native Rust solver reduces desktop Turn solve UI-thread prep from ~326–504 ms down to `< 10 ms` with identical Rust inputs.
+
 ## 4. Rules
 
 - Never mix pre-`F5` and post-`F5` labels in one training run.

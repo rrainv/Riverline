@@ -11,6 +11,9 @@ A snapshot, not a log: what is true now and what is next. Keep it under about 8 
 **Product.** Desktop app (Tauri, Windows only) and a browser build. Nine rooms: Home, Play, Solver (with Equity), Review (with Record a hand), Nights, Learn, Settings. Three languages (EN, RU, HE with RTL), seven themes. Everything is local; no accounts.
 
 **Recent waves (merged unless said):**
+- **2026-12-26, solver wave 11 (Experiment E5 turn UI-freeze fix + Phase 3.3 3-way turn benchmark):**
+  - Eliminated the 326–504 ms JS UI-thread freeze before desktop Turn solves (`engine/solver/turn-subgame.ts`, `tauri-solver-client.ts`): `solvesElsewhere: true` now skips all 48×1,081 redundant 7-card evaluations and the `O(48*R^2)` loop, preparing a full 1,081-combo 48-river turn spec in `< 10 ms`.
+  - Added `crates/riverline-solver/examples/bench_turn_three.rs` and recorded exact 3-player Turn->River RAM/speed feasibility numbers in `docs/SOLVER_PLAN.md` §3g (3-bet 3-way turns: 112 MB / ~3–5 s parallel; SRP: ~2 GB; limped: ~5 GB ungrouped).
 - **2026-12-26, solver wave 10 (native Turn exact equilibrium runouts + 12-Flop Aggregate Study):**
   - Added `TurnSolverCore::river_runout_evs()` in `turn.rs` (expands suit-isomorphic twins to all 48 live river cards with exact equilibrium EVs), wired through `NativeRiverSolveResponse.river_runouts` (`solver_commands.rs`) and `tauri-solver-client.ts` so desktop Turn solves render exact equilibrium 4×13 runout heatmaps.
   - Added 12-Flop Aggregate Study (`src/domain/solver/aggregateFlopStudy.ts` + `AggregateFlopStudyPanel.tsx`) solving hero's current OOP/IP ranges across `CANONICAL_12_FLOPS` (~18 s on desktop) with per-flop and average c-bet/check frequencies and one-click flop inspection.

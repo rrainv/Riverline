@@ -291,15 +291,8 @@ export function createTauriSolverClient(fallbackClient: SolverClient): SolverCli
       const bi = session.getTreeInput();
       const R = bi.turnCount;
 
-      const turnCard0 = new Array<number>(R).fill(0);
-      const turnCard1 = new Array<number>(R).fill(0);
-      for (const rb of bi.baseRivers) {
-        for (let j = 0; j < rb.ctx.count; j += 1) {
-          const tIdx = rb.riverToTurnIdx[j]!;
-          turnCard0[tIdx] = rb.ctx.card0[j]!;
-          turnCard1[tIdx] = rb.ctx.card1[j]!;
-        }
-      }
+      const turnCard0 = Array.from(bi.turnCard0);
+      const turnCard1 = Array.from(bi.turnCard1);
 
       const mapFlatNodes = (nodes: typeof bi.turnNodes) =>
         nodes.map((node) => ({
