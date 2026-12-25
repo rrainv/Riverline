@@ -1,6 +1,6 @@
 # State
 
-**Read first:** `docs/plans/2026-12-25-handoff.md`: where things stand, how the goals changed and what is and is not approved.
+**Read first:** `docs/plans/2026-12-26-handoff-to-claude.md` (solver waves 1–11 checkpoint & next steps) and `docs/plans/2026-12-25-handoff.md`.
 
 A snapshot, not a log: what is true now and what is next. Keep it under about 8 KB; when something is finished, replace its line instead of appending. History up to 2026-12-20 is in `docs/archive/STATE_HISTORY_2026-11-14_to_2026-12-20.md`.
 
