@@ -6,12 +6,14 @@ import { render } from 'preact';
 import { effect } from '@preact/signals';
 import { appearanceSignal, initAppearance, langSignal } from './domain/appearance';
 import { preloadTableSounds } from './domain/audio/tableAudio';
+import { resumeLastScreen } from './domain/desktop/resume';
 import { syncRouteFromBrowserLocation } from './domain/shellState';
 import { ensureLocaleLoaded } from './i18n';
 import { App } from './App';
 
 initAppearance();
 syncRouteFromBrowserLocation();
+resumeLastScreen();
 
 const mountApp = () => {
   const mount = document.getElementById('app');

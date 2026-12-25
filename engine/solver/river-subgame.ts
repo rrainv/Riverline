@@ -287,7 +287,8 @@ export function buildRiverTree(
           if (!targets.has(betAmt)) {
             targets.set(betAmt, {
               kind: isAllIn ? 'all_in' : 'bet',
-              label: isAllIn ? `All-in ${betAmt}` : `Bet ${Math.round(pct * 100)}%`,
+              // A small pot rounds a size a long way (33% of 2 bb is half a blind): name what is really bet.
+              label: isAllIn ? `All-in ${betAmt}` : `Bet ${Math.round((Math.abs(betAmt / potNow - pct) > 0.04 ? betAmt / potNow : pct) * 100)}%`,
             });
           }
         }

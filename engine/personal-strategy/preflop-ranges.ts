@@ -35,6 +35,8 @@ export interface PreflopRangesReady {
   readonly ipRange: ComboRange;
   /** True when hero's actual hand had no weight in the baseline range and was added. */
   readonly heroOutsideBaselineRange: boolean;
+  /** The players whose recorded call the tables almost never make: their range is an assumption. */
+  readonly assumedCallers: readonly string[];
 }
 
 export interface PreflopRangesUnsupported {
@@ -46,6 +48,15 @@ export type PreflopRanges = PreflopRangesReady | PreflopRangesUnsupported;
 
 /** Weight given to hero's own hand when the baseline never plays it, so a solver can answer. */
 export const HERO_OUTSIDE_RANGE_WEIGHT = 0.02;
+
+/** Fewer combinations than this calling (1.5% of all hands) and the table says little about who calls. */
+const RARE_CALL_COMBOS = 20;
+
+/** Hands a player who just called has usually re-raised instead, kept at a part of their weight. */
+const USUALLY_RERAISED: ReadonlySet<string> = new Set(['AA', 'KK', 'QQ', 'AKs', 'AKo']);
+const USUALLY_RERAISED_SHARE = 0.25;
+
+const combosOf = (handClass: string) => (handClass.length === 2 ? 6 : handClass.endsWith('s') ? 4 : 12);
 
 /** Postflop acting order, earliest first. The later of two live players is in position. */
 const POSTFLOP_ORDER = ['SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'MP', 'LJ', 'HJ', 'CO', 'BTN'] as const;
@@ -60,12 +71,20 @@ export function actsLaterAfterFlop(a: string, b: string): boolean {
  * How often the baseline holds each hand class after one player's own recorded preflop actions: the
  * product, over those actions, of the baseline frequency of that action (Bayes narrowing). A player
  * who has not acted yet can hold anything. Null when a table is missing for one of the actions.
+ *
+ * Many seats re-raise or fold and almost never just call, while real players call there all the time.
+ * The rarer the table's call, the more of the hands it re-raises are assumed to have called.
  */
-export function preflopRangeByClass(
-  input: Pick<PreflopRangesInput, 'actions' | 'seatCount' | 'stackBb' | 'poolStyle' | 'format'> & {
-    readonly positionLabel: string;
-  },
-): Record<string, number> | null {
+export function preflopRangeByClass(input: PlayerRangeInput): Record<string, number> | null {
+  return playerRange(input)?.range ?? null;
+}
+
+type PlayerRangeInput = Pick<PreflopRangesInput, 'actions' | 'seatCount' | 'stackBb' | 'poolStyle' | 'format'> & {
+  readonly positionLabel: string;
+};
+
+function playerRange(input: PlayerRangeInput): { range: Record<string, number>; assumedCall: boolean } | null {
+  let assumedCall = false;
   const range: Record<string, number> = Object.fromEntries(PREFLOP_HAND_CLASSES.map((c) => [c, 1]));
   for (let i = 0; i < input.actions.length; i += 1) {
     const action = input.actions[i]!;
@@ -75,9 +94,19 @@ export function preflopRangeByClass(
     const result = queryPreflopSpot(spot, input.seatCount, input.stackBb, input.poolStyle, input.format);
     if (!result.available) return null;
     const kind = baselineKindOf(action.type);
-    for (const c of PREFLOP_HAND_CLASSES) range[c] = (range[c] ?? 0) * (result.frequencies[c]?.[kind] ?? 0);
+    const shareOf = (c: string, k: typeof kind) => (range[c] ?? 0) * (result.frequencies[c]?.[k] ?? 0);
+    const next = Object.fromEntries(PREFLOP_HAND_CLASSES.map((c) => [c, shareOf(c, kind)]));
+    const calling = kind === 'call' ? PREFLOP_HAND_CLASSES.reduce((sum, c) => sum + combosOf(c) * next[c]!, 0) : Infinity;
+    if (calling < RARE_CALL_COMBOS) {
+      assumedCall = true;
+      const borrowed = 1 - calling / RARE_CALL_COMBOS;
+      for (const c of PREFLOP_HAND_CLASSES) {
+        next[c]! += borrowed * shareOf(c, 'raise') * (USUALLY_RERAISED.has(c) ? USUALLY_RERAISED_SHARE : 1);
+      }
+    }
+    Object.assign(range, next);
   }
-  return range;
+  return { range, assumedCall };
 }
 
 /**
@@ -97,11 +126,13 @@ export function buildPreflopRangesAtFlop(input: PreflopRangesInput): PreflopRang
     return { status: 'unsupported', reason: live.length > 2 ? 'multiway' : 'bad_input' };
   }
 
+  const assumedCallers: string[] = [];
   const classRanges = new Map<string, Record<string, number>>();
   for (const positionLabel of live) {
-    const range = preflopRangeByClass({ ...input, positionLabel });
-    if (!range) return { status: 'unsupported', reason: 'unsupported_preflop_spot' };
-    classRanges.set(positionLabel, range);
+    const player = playerRange({ ...input, positionLabel });
+    if (!player) return { status: 'unsupported', reason: 'unsupported_preflop_spot' };
+    classRanges.set(positionLabel, player.range);
+    if (player.assumedCall) assumedCallers.push(positionLabel);
   }
 
   const heroPos = input.heroPositionLabel;
@@ -129,5 +160,6 @@ export function buildPreflopRangesAtFlop(input: PreflopRangesInput): PreflopRang
     oopRange: heroIsOop ? heroWithHand.range : villainRange,
     ipRange: heroIsOop ? villainRange : heroWithHand.range,
     heroOutsideBaselineRange: heroWithHand.added,
+    assumedCallers,
   };
 }

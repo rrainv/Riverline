@@ -19,6 +19,7 @@ describe('the badge on a street baseline', () => {
     potBb: 9.5,
     effectiveStackBb: 95.5,
     heroOutsideBaselineRange: false,
+    assumedCallers: [],
     heroLeftRangeOn: null,
     neuralStats: { uncharacterized: true },
   } as unknown as StreetBaselineState;

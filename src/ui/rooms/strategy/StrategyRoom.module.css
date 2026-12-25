@@ -71,17 +71,23 @@
   text-transform: none;
 }
 
-/* The grids need the height of a full screen; a laptop keeps the text fields alone. */
-@media (max-height: 880px) {
-  .rangeGrids {
-    display: none;
-  }
-}
 
 .rangePair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-3);
+}
+
+/* A range grid needs its thirteen columns: the two stand side by side only when both fit. */
+.rangePair.rangeGrids {
+  grid-template-columns: repeat(auto-fit, minmax(390px, 1fr));
+}
+
+/* The grids need the height of a full screen; a laptop keeps the text fields alone. */
+@media (max-height: 880px) {
+  .rangePair.rangeGrids {
+    display: none;
+  }
 }
 
 .rangeFieldGroup {

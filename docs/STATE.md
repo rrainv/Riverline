@@ -4,13 +4,15 @@
 
 A snapshot, not a log: what is true now and what is next. Keep it under about 8 KB; when something is finished, replace its line instead of appending. History up to 2026-12-20 is in `docs/archive/STATE_HISTORY_2026-11-14_to_2026-12-20.md`.
 
-**Last updated:** 2026-12-24. v0.5.0 is stable (installed copies). v0.5.1 is a pre-release audit build with the preflop tables solved again; not yet tried by the owner, not promoted. After its tag, `main` also judges Review at the effective stack (bug 114), which is in no build yet.
+**Last updated:** 2026-12-25. v0.5.0 is stable (installed copies). v0.5.1 is a pre-release audit build with the preflop tables solved again; not yet tried by the owner, not promoted. After its tag, `main` also judges Review at the effective stack (bug 114), which is in no build yet.
 
 ## What is true now
 
 **Product.** Desktop app (Tauri, Windows only) and a browser build. Nine rooms: Home, Play, Solver (with Equity), Review (with Record a hand), Nights, Learn, Settings. Three languages (EN, RU, HE with RTL), seven themes. Everything is local; no accounts.
 
 **Recent waves (merged unless said):**
+- **2026-12-25, junk research:** a caller the tables almost never have now gets an assumed range and Review says so (bug 120); 45 preflop spots that played junk are dropped for the nearest sound answer (bug 121); cutting junk for speed is not worth it (`IDEA_BANK.md` 110). Also the taskbar flashes when a long solve ends while you are elsewhere, and the desktop app reopens where you left it (neither seen on the desktop yet).
+- **2026-12-24, small honesty fixes and a click-through:** the Solver says when a flop is outside the network's training; bet sizes named by what is bet; range grids no longer overlap on a laptop; Hebrew teacher shows boards in order; leftover English translated. Found: flop answers move a lot past 120 iterations (bug 118).
 - **2026-12-24, preflop check:** every stored spot (40911) is now asked in tests, plus 3000 random hands through Review. No spot folds aces; none folds kings first in or to one raise (before: 1037 and 251). Stronger hands folding more than weaker ones remain in some 3-bet and 4-bet spots (bug 117).
 - **2026-12-24, the owner's nine screen findings:** Review, Home, Solver (both ranges as grids), Nights, Learn (each concept in plain words), Pokerdle, duel and Gauntlet start screens reworked; the lamp is Ламп / לאמפ; tour Show all and Skip fixed. Not yet seen by the owner.
 - **2026-12-24, later:** every desktop solve is kept, listed in Solver, with the exact space used in Settings (`AL-38`); Review's answers street by street while a hand is entered (off until turned on); wrong answers and broken links from a walkthrough fixed; hands told in plain words; plans and drills at 4 and 5 players too; an exact three-player river solver, not in the interface yet.

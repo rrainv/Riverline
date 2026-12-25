@@ -34,13 +34,6 @@ export function formatCardGlyph(code: string): string {
 export const SCRIPT_STREETS = ['preflop', 'flop', 'turn', 'river'] as const;
 export type ScriptStreet = (typeof SCRIPT_STREETS)[number];
 
-export const STREET_BADGE_CODES: Readonly<Record<ScriptStreet, string>> = {
-  preflop: 'PREFLOP',
-  flop: 'FLOP',
-  turn: 'TURN',
-  river: 'RIVER',
-};
-
 export function formatCompactActionCode(act: {
   readonly type: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'all_in';
   readonly amountMilliBb?: number;

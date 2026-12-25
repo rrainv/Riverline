@@ -866,8 +866,8 @@ export function HeadsUpDuelView({ store, onOpenReview }: HeadsUpDuelViewProps) {
                       }
                       return (
                         <div className={styles.actionRow}>
-                          <Chip>{`Won ${wins}/${live.completedHands.length}`}</Chip>
-                          {bestStreak >= 2 && <Chip>{`Best streak: ${bestStreak}`}</Chip>}
+                          <Chip>{t('training.duel.report.won', { wins, total: live.completedHands.length })}</Chip>
+                          {bestStreak >= 2 && <Chip>{t('training.duel.report.bestStreak', { count: bestStreak })}</Chip>}
                           <Button
                             variant="secondary"
                             onClick={() => setInspectedHandNumber(biggest.handNumber)}

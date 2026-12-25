@@ -1,5 +1,6 @@
 import { batch, computed, effect, signal } from '@preact/signals';
-import { isTauriDesktop } from '../desktop/desktopBridge';
+import { desktopNoteSolveFinished, isTauriDesktop } from '../desktop/desktopBridge';
+import { readResume, writeResume } from '../desktop/resume';
 import { ensureFlopModelLoaded } from '../desktop/flopModel';
 import { classifyComboAgainstBoard } from '../equity/rangeBreakdown';
 import { activeGameSettingsSignal } from '../gameSettings';
@@ -65,6 +66,7 @@ export interface SolverEvSummary {
   readonly ipEvBb: number;
   readonly exploitabilityPctPot: number | null;
   readonly abstractionLabel: string;
+  readonly outsideTraining?: boolean;
   readonly riverCardsEvaluated?: number;
   readonly rawRiverCount?: number;
   readonly compressedRiverCount?: number;
@@ -368,6 +370,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
     const question = currentQuestion();
     const menuCfg = BET_MENUS[betMenuPresetSignal.value];
     let native = isTauriDesktop();
+    const startedAt = Date.now();
     const mySeq = ++activeSolveSeq;
     statusSignal.value = 'running';
     errorMessageSignal.value = null;
@@ -432,6 +435,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
           oopEvBb: res.oopEvBb,
           ipEvBb: res.ipEvBb,
           exploitabilityPctPot: res.exploitabilityPctPot,
+          outsideTraining: res.outsideTraining === true,
           abstractionLabel: neural
             ? `${NEURAL_FLOP_MENU_LABEL} · ${loc('neural network from the turn on', 'с тёрна считает нейросеть', 'מהטרן והלאה רשת נוירונים')}`
             : `${menuCfg.label} · ${loc('rough estimate from the turn on', 'с тёрна грубая оценка', 'מהטרן והלאה הערכה גסה')}`,
@@ -588,6 +592,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       if (native && !useConditionedOverride && statusSignal.value === 'solved' && holdsShownSolve()) {
         void describeKeptSolve(question);
       }
+      if (statusSignal.value === 'solved') desktopNoteSolveFinished(startedAt);
     } catch (err) {
       if (mySeq !== activeSolveSeq) return;
       if (err instanceof Error && err.message === 'Solve cancelled') {
@@ -596,6 +601,7 @@ export function createSolverStore(client: SolverClient = getSharedSolverClient()
       }
       statusSignal.value = 'error';
       errorMessageSignal.value = err instanceof Error ? err.message : String(err);
+      desktopNoteSolveFinished(startedAt);
     }
   }
 
@@ -859,9 +865,54 @@ export type SolverStore = ReturnType<typeof createSolverStore>;
 
 let sharedSolverStore: SolverStore | null = null;
 
+const SETUP_KEY = 'riverline.solverSetup.v1';
+const CARD_RE = /^[2-9TJQKA][cdhs]$/;
+
+/** Puts back the spot that was entered last time, then keeps note of it. Rake follows the game rules. */
+export function rememberSolverSetup(store: SolverStore): void {
+  const saved = readResume(SETUP_KEY) as Partial<KeptQuestion> | null;
+  const cards = (list: unknown): list is string[] =>
+    Array.isArray(list) && list.every((c) => typeof c === 'string' && CARD_RE.test(c));
+  if (
+    saved &&
+    (saved.street === 'flop' || saved.street === 'turn' || saved.street === 'river') &&
+    cards(saved.board) &&
+    cards(saved.deadCards) &&
+    typeof saved.oopRange === 'string' &&
+    typeof saved.ipRange === 'string' &&
+    saved.potBb! > 0 &&
+    saved.effectiveStackBb! > 0 &&
+    saved.betMenu! in BET_MENUS
+  ) {
+    batch(() => {
+      store.streetSignal.value = saved.street!;
+      store.boardSignal.value = saved.board!;
+      store.deadCardsSignal.value = saved.deadCards!;
+      store.oopRangeTextSignal.value = saved.oopRange!;
+      store.ipRangeTextSignal.value = saved.ipRange!;
+      store.potBbSignal.value = saved.potBb!;
+      store.effectiveStackBbSignal.value = saved.effectiveStackBb!;
+      store.betMenuPresetSignal.value = saved.betMenu!;
+    });
+  }
+  effect(() => {
+    writeResume(SETUP_KEY, {
+      street: store.streetSignal.value,
+      board: store.boardSignal.value,
+      deadCards: store.deadCardsSignal.value,
+      oopRange: store.oopRangeTextSignal.value,
+      ipRange: store.ipRangeTextSignal.value,
+      potBb: store.potBbSignal.value,
+      effectiveStackBb: store.effectiveStackBbSignal.value,
+      betMenu: store.betMenuPresetSignal.value,
+    });
+  });
+}
+
 export function getSharedSolverStore(): SolverStore {
   if (!sharedSolverStore) {
     sharedSolverStore = createSolverStore();
+    rememberSolverSetup(sharedSolverStore);
   }
   return sharedSolverStore;
 }

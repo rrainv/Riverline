@@ -47,6 +47,17 @@ export async function tauriInvoke<T = unknown>(
   return internals.invoke<T>(cmd, args);
 }
 
+/** A solve this long is one you may have looked away from. */
+const LONG_SOLVE_MS = 4000;
+
+/** Flashes the taskbar button when a long solve ends while another window is in front. */
+export function desktopNoteSolveFinished(startedAtMs: number): void {
+  if (!isTauriDesktop() || Date.now() - startedAtMs < LONG_SOLVE_MS || document.hasFocus()) return;
+  void tauriInvoke('plugin:window|request_user_attention', { label: 'main', value: { type: 'Informational' } }).catch(
+    () => {},
+  );
+}
+
 export async function desktopMinimizeWindow(): Promise<void> {
   if (!isTauriDesktop()) return;
   try {

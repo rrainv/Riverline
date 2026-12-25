@@ -240,7 +240,9 @@ export function PostflopSolverView(props: PostflopSolverViewProps) {
                       </ChipButton>
                     ))}
                   </div>
-                  <p className={styles.panelDesc}>{activePilotSpot.abstractionLabel}</p>
+                  <p className={styles.panelDesc}>
+                    <bdi dir="ltr">{activePilotSpot.abstractionLabel}</bdi>
+                  </p>
                   <FactTileRow columns={3}>
                     <FactTile label={t('strategy.solver.potLabel')} value={activePilotSpot.potBb} unit="bb" instant />
                     <FactTile label={t('strategy.solver.oopEvLabel')} value={activePilotSpot.oopEvBb} decimals={2} unit="bb" instant />

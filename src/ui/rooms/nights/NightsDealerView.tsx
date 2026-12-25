@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { playTableSound } from '../../../domain/audio/tableAudio';
 import type { NightsStore } from '../../../domain/nights';
 import { HOLDEM_DECK, minorToMajorNumber } from '../../../engine-api';
-import { formatNumber, loc } from '../../../i18n';
+import { formatNumber, loc, t } from '../../../i18n';
 import { PokerNotation } from '../../../i18n/PokerNotation';
 import { Button } from '../../kit/button/Button';
 import { CardPicker } from '../../kit/playing-card/CardPicker';
@@ -20,6 +20,16 @@ interface NightsDealerViewProps {
 
 type DealerStreet = 'preflop' | 'flop' | 'turn' | 'river';
 type DealerActionKind = 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'all_in';
+
+const actionName = (kind: DealerActionKind): string =>
+  ({
+    fold: loc('fold', 'фолд', 'קיפול'),
+    check: loc('check', 'чек', 'צ׳ק'),
+    call: loc('call', 'колл', 'קול'),
+    bet: loc('bet', 'бет', 'הימור'),
+    raise: loc('raise', 'рейз', 'העלאה'),
+    all_in: loc('all-in', 'олл-ин', 'אול-אין'),
+  })[kind];
 
 interface DealerActionEntry {
   readonly id: string;
@@ -1004,10 +1014,10 @@ export function NightsDealerView({ store }: NightsDealerViewProps) {
             ) : (
               actions.map((a) => (
                 <div key={a.id} className={styles.tapeRow}>
-                  <span>{`${a.street.toUpperCase()} · ${a.playerName}`}</span>
+                  <span>{`${t(`recorder.street.${a.street}`)} · ${a.playerName}`}</span>
                   <span className={styles.tapeAction}>
                     <PokerNotation>
-                      {`${a.kind}${a.amount > 0 ? ` ${fmtAmt(a.amount)}` : ''}`}
+                      {`${actionName(a.kind)}${a.amount > 0 ? ` ${fmtAmt(a.amount)}` : ''}`}
                     </PokerNotation>
                   </span>
                 </div>

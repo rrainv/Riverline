@@ -820,6 +820,7 @@ export interface MessageCatalogue {
   'review.baseline.street.kind.raise': string;
   'review.baseline.street.kind.all_in': string;
   'review.baseline.street.sizeNote': string;
+  'review.baseline.street.assumedCaller': string;
   'review.baseline.street.outsideRange': string;
   'review.baseline.street.coverage': string;
   'review.baseline.street.uncharacterized': string;
@@ -1875,6 +1876,8 @@ export interface MessageCatalogue {
   'recorder.rules.resetStacks': string;
   'training.duel.report.varianceNote': string;
   'training.duel.report.biggestSpotBtn': string;
+  'training.duel.report.won': string;
+  'training.duel.report.bestStreak': string;
   'training.duel.report.handStripHeading': string;
   'training.duel.report.keyMomentsHeading': string;
   'training.duel.report.momentLine': string;
@@ -2042,6 +2045,7 @@ export interface MessageCatalogue {
   'strategy.postflop.notePlaceholder': string;
   'strategy.solver.heading': string;
   'strategy.solver.tierDetail': string;
+  'strategy.solver.outsideTraining': string;
   'strategy.solver.potLabel': string;
   'strategy.solver.rakePctLabel': string;
   'strategy.solver.rakeCapLabel': string;
