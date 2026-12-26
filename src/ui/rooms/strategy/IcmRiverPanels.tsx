@@ -27,11 +27,11 @@ export function IcmRiverPanels({ model }: { model: PostflopSolverModel }) {
             <Panel
               title={
                 <PokerTerm term="icm">
-                  {loc('Exact River ICM Solver (Malmuth-Harville)', 'Точный ICM-солвер ривера', 'סולבר ICM מדויק לריבר')}
+                  {loc('River ICM solver (Malmuth-Harville)', 'ICM-солвер ривера (Мальмут-Харвилл)', 'סולבר ICM לריבר (Malmuth-Harville)')}
                 </PokerTerm>
               }
               tier={{
-                tier: 'exact',
+                tier: 'estimated',
                 detail: icmResult
                   ? `NashConv ${formatNumber(icmResult.nashConvPctAllInSwing, { maximumFractionDigits: 3 })}% swing`
                   : 'General-sum $EV',
