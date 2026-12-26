@@ -97,6 +97,8 @@ export interface SolvedActionOption {
 }
 
 export interface SolvedComboDetail {
+  /** The opponent hands this one does not block almost never take this line: its answer is rough. */
+  rare?: true;
   readonly comboId: string;
   readonly cards: readonly [string, string];
   readonly handClass: string;

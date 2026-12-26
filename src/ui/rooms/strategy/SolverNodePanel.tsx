@@ -23,7 +23,7 @@ import { RANKS_DESC, localizeSolverLabel, type PostflopSolverModel } from './pos
 
 /** The solved tree, one node at a time. */
 export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
-  const { solver, quizStore, board, deadCards, evSummary, inspection, nodePath, selectedHandClass, matrixFilter, matrixViewMode, lockBucketScope, exploitPreset, nodeLocks, baselineGtoEv, canShowDiff, cellMap, gridRows, nodeLockOpen, setNodeLockOpen, customLockPcts, setCustomLockPcts, setMatrixMenu, matrixMenuFeedback, inRangeOnly, setInRangeOnly, hoveredHandClass, setHoveredHandClass } = model;
+  const { solver, quizStore, board, deadCards, evSummary, inspection, nodePath, selectedHandClass, matrixFilter, matrixViewMode, lockBucketScope, exploitPreset, nodeLocks, baselineGtoEv, canShowDiff, cellMap, gridRows, nodeLockOpen, setNodeLockOpen, customLockPcts, setCustomLockPcts, setMatrixMenu, matrixMenuFeedback, inRangeOnly, setInRangeOnly, hoveredHandClass, setHoveredHandClass, selectedCellCombos } = model;
   if (!inspection) return null;
   return (
     <>
@@ -36,7 +36,8 @@ export function SolverNodePanel({ model }: { model: PostflopSolverModel }) {
                 }}
               >
                 {evSummary?.outsideTraining && <p className={styles.panelDesc}>{t('strategy.solver.outsideTraining')}</p>}
-                {inspection.lineShare !== undefined && inspection.lineShare < RARE_LINE_SHARE && (
+                {((inspection.lineShare !== undefined && inspection.lineShare < RARE_LINE_SHARE) ||
+                  (selectedCellCombos.length > 0 && selectedCellCombos.every((c) => c.rare))) && (
                   <p className={styles.panelDesc}>{t('strategy.solver.rareLine')}</p>
                 )}
                 <div className={styles.rulesBar}>
