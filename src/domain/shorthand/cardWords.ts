@@ -76,6 +76,8 @@ const asRanks = (text: string) => text.toUpperCase().replaceAll('10', 'T');
 const lowerAt = (words: readonly string[], i: number) => (words[i] ?? '').toLowerCase();
 const rankAt = (words: readonly string[], i: number): string | undefined => {
   const word = lowerAt(words, i);
+  // "8 of clubs": a digit is a rank when its suit follows.
+  if (RANK.test(word) && lowerAt(words, i + 1) === 'of' && SUIT_WORDS[lowerAt(words, i + 2)]) return asRanks(word);
   return RANK_WORDS[word] ?? RANK_WORDS[word.replace(/^[וה]/, '')];
 };
 
