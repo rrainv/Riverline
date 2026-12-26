@@ -10,6 +10,7 @@ import {
   type PreflopHandActionMix,
   type PreflopPoolStyle,
   type PreflopSpotClass,
+  preflopHandStrength,
 } from './preflop-pack';
 import { LADDER_CALL_MARK, lookupPreflopLadder, type PreflopLadderFormat, type PreflopLadderKind } from './preflop-ladder';
 import { lookupPushFoldRow } from './pushfold-table';
@@ -215,6 +216,72 @@ function ladderResult(
   });
 }
 
+/**
+ * No tree is solved against limpers (a solved game almost never limps). This is built on the solved first-in
+ * range of the same seat, so position, table size and stack count: raise the best part of what that seat
+ * would open, less of it with each limper and less out of position, and call along with the rest of it plus
+ * the hands that play well cheaply. A rule of thumb, and said so.
+ */
+function facingLimp(
+  query: MultidimensionalPreflopQuery,
+  playersBehind: number,
+  poolStyle: PreflopPoolStyle,
+): MultidimensionalPreflopResult | null {
+  const first = ladderResult(
+    { ...query, spotClass: 'preflop_rfi', limpersCount: 0, openSizeBb: undefined, raisers: [], line: [] },
+    playersBehind,
+    poolStyle,
+  );
+  if (!first) return null;
+  const limpers = Math.max(1, Math.min(4, query.limpersCount ?? 1));
+  const smallBlind = query.position === 'SB';
+  const combos = (hc: string) => (hc.length === 2 ? 6 : hc.endsWith('s') ? 4 : 12);
+  const opens = (hc: string) => first.frequencies[hc]!.raise;
+  let openCombos = 0;
+  for (const hc of PREFLOP_HAND_CLASSES) openCombos += combos(hc) * opens(hc);
+  let toRaise = openCombos * [0.75, 0.6, 0.5, 0.45][limpers - 1]! * (smallBlind ? 0.6 : 1);
+  const raised: Record<string, number> = {};
+  const best = [...PREFLOP_HAND_CLASSES].sort(
+    (a, b) => opens(b) - opens(a) || preflopHandStrength(b) - preflopHandStrength(a),
+  );
+  for (const hc of best) {
+    const want = combos(hc) * opens(hc);
+    const share = want > 0 ? Math.max(0, Math.min(1, toRaise / want)) : 0;
+    raised[hc] = opens(hc) * share;
+    toRaise -= want * share;
+  }
+  const frequencies: Record<string, PreflopHandActionMix> = {};
+  const closeCallHandClasses: string[] = [];
+  for (const hc of PREFLOP_HAND_CLASSES) {
+    const pair = hc.length === 2;
+    const suited = hc.endsWith('s');
+    const hi = LIMP_RANKS.indexOf(hc[0]!);
+    const lo = LIMP_RANKS.indexOf(hc[1]!);
+    // Sets, flushes and straights pay well in an unraised pot; more so late and behind more limpers.
+    const late = playersBehind <= 3;
+    const connected = !pair && hi - lo <= (suited ? 2 : 1) && lo >= (suited ? 2 : 6);
+    const cheap =
+      pair ||
+      (suited && (hi === 12 || connected || (smallBlind && lo >= 2))) ||
+      (suited && (late || limpers > 1) && lo >= 4 && hi - lo <= 3) ||
+      (!suited && (late || smallBlind) && connected);
+    const raise = raised[hc]!;
+    const call = Math.max(cheap ? 1 - raise : 0, opens(hc) - raise);
+    const mix = normalizeMix(raise, call, Math.max(0, 1 - raise - call));
+    frequencies[hc] = mix;
+    if (Math.max(mix.raise, mix.call, mix.fold) < 0.7) closeCallHandClasses.push(hc);
+  }
+  return deepFreeze({
+    ...first,
+    qualifier: 'Estimated · rule of thumb built on the solved first-in range',
+    derivation: 'mapped',
+    frequencies,
+    closeCallHandClasses,
+  });
+}
+
+const LIMP_RANKS = '23456789TJQKA';
+
 export function queryMultidimensionalPreflop(
   query: MultidimensionalPreflopQuery,
 ): MultidimensionalPreflopResult {
@@ -231,6 +298,10 @@ export function queryMultidimensionalPreflop(
   if (!query.disableLadder && !(Math.round(query.tableSize) === 2 && query.stackDepthBb <= 15)) {
     const solved = ladderResult(query, playersBehind, poolStyle);
     if (solved) return solved;
+  }
+  if (!query.disableLadder && query.spotClass === 'preflop_facing_limp' && query.stackDepthBb > 15) {
+    const limp = facingLimp(query, playersBehind, poolStyle);
+    if (limp) return limp;
   }
   // The formulas only know the opener's side of a 3-bet: nobody else gets an answer from them.
   const opener = query.raisers?.[0];

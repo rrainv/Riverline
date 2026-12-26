@@ -141,3 +141,29 @@ describe('tables with their real seat counts', () => {
     }
   });
 });
+
+describe('facing limpers', () => {
+  const against = (position: string, limpers: number) =>
+    queryMultidimensionalPreflop({
+      tableSize: 8,
+      position,
+      spotClass: 'preflop_facing_limp',
+      stackDepthBb: 50,
+      limpersCount: limpers,
+    } as Parameters<typeof queryMultidimensionalPreflop>[0]).frequencies;
+  const raising = (freqs: ReturnType<typeof against>) =>
+    Object.entries(freqs).reduce((sum, [hc, m]) => sum + m.raise * (hc.length === 2 ? 6 : hc.endsWith('s') ? 4 : 12), 0) / 1326;
+
+  it('raises aces, folds seven-deuce, and loosens with position', () => {
+    for (const position of ['UTG+1', 'HJ', 'BTN', 'SB']) {
+      for (const limpers of [1, 3]) {
+        const freqs = against(position, limpers);
+        expect(freqs.AA!.raise).toBeGreaterThan(0.9);
+        expect(freqs['72o']!.fold).toBeGreaterThan(0.9);
+        expect(freqs['22']!.fold).toBeLessThan(0.1);
+      }
+    }
+    expect(raising(against('BTN', 1))).toBeGreaterThan(raising(against('UTG+1', 1)) * 1.8);
+    expect(raising(against('BTN', 3))).toBeLessThan(raising(against('BTN', 1)));
+  });
+});
