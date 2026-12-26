@@ -4,11 +4,15 @@
 
 A snapshot, not a log: what is true now and what is next. Keep it under about 8 KB; when something is finished, replace its line instead of appending. History up to 2026-12-20 is in `docs/archive/STATE_HISTORY_2026-11-14_to_2026-12-20.md`.
 
-**Last updated:** 2026-12-25. v0.5.0 is stable (installed copies). v0.5.1 is a pre-release audit build with the preflop tables solved again; not yet tried by the owner, not promoted. After its tag, `main` also judges Review at the effective stack (bug 114), which is in no build yet.
+**Last updated:** 2026-12-26. v0.5.0 is stable (installed copies). v0.5.1 is a pre-release audit build, not tried by the owner. `main` is well past it (solver waves 1 to 11 and the fixes below), in no published build.
 
 ## What is true now
 
 **Product.** Desktop app (Tauri, Windows only) and a browser build. Nine rooms: Home, Play, Solver (with Equity), Review (with Record a hand), Nights, Learn, Settings. Three languages (EN, RU, HE with RTL), seven themes. Everything is local; no accounts.
+
+**2026-12-26, merged:** change one recorded action and keep what still fits; advice against limpers follows position and stacks (bug 124, a rule of thumb); the Solver marks a hand as rough when its blockers make the line rare; the ICM river solve is labelled Estimated, not Exact; a told hand reads "three bet" and "8 of clubs".
+
+**Next: preflop v3 cloud run** (`tools/aws_preflop_v3.sh`, 1,000 flops, no limps, one to two hours, about $2 of AWS credits). Script reviewed and fixed; waits for the owner to sign in to AWS in the browser pane. Then: put the new ladder in `engine/personal-strategy/data/`, run the sanity suites, compare with v2.
 
 **Recent waves (merged unless said):**
 - **2026-12-26, solver wave 11 (Experiment E5 turn UI-freeze fix + Phase 3.3 3-way turn benchmark):**
