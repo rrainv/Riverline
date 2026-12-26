@@ -37,6 +37,8 @@ function tell(line: string) {
 
 /** Everything in the sentence is known, so the hand is recorded. */
 const READ: readonly (readonly [line: string, cards: string, seat: string, actions: string, board: string])[] = [
+  ['I was in the big blind with AsQd, button raises to 6, I three bet to 20, he folds', 'AsQd', 'BB', 'BTN r6 BB r20', ''],
+  ['I raise to 2.5 with KsKd, bb calls. flop ace of hearts 8 of clubs 3 of diamonds', 'KsKd', 'BTN', 'BTN r2.5 BB c', 'Ah8c3d'],
   ['I had ace king of spades on the button, co raises to 2.5, I call', 'AsKs', 'BTN', 'CO r2.5 BTN c', ''],
   ['I was dealt ace of hearts and king of diamonds in the cutoff and raised to 2.5, button calls', 'AhKd', 'CO', 'CO r2.5 BTN c', ''],
   ['I had QsJs on the button and raised to 2.5, both call. Flop Kd7c2h, both check, I bet 4, both fold', 'QsJs', 'BTN', 'BTN r2.5 SB c BB c SB x BB x BTN b4', 'Kd7c2h'],

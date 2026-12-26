@@ -236,6 +236,7 @@ export function plainWordsToShorthand(rawWords: readonly string[]): string[] {
     .replace(/(^|\s)(?:big blind|больш(?:ой|ом|ого) блайнд[еа]?|ה?ביג בליינד)(?=\s|$)/gi, '$1bb')
     .replace(/(^|\s)ב(?:ביג|סמול) בליינד(?=\s|$)/g, (m, lead: string) => `${lead}at ${m.includes('ביג') ? 'bb' : 'sb'}`)
     .replace(/(^|\s)under the gun(?=\s|$)/gi, '$1at utg')
+    .replace(/(^|\s)(three|four|five)[- ]bet(s?)(?=\s|$)/gi, (_, lead: string, n: string, s: string) => `${lead}${n.toLowerCase() === 'three' ? 3 : n.toLowerCase() === 'four' ? 4 : 5}bet${s}`)
     .replace(/(^|\s)(?:\d+[- ]?max|limped pot|heads[- ]up)(?=\s|$)/gi, '$1')
     .replace(/(^|\s)(?:small blind|мал(?:ый|ом|ого) блайнд[еа]?|ה?סמול בליינד)(?=\s|$)/gi, '$1sb')
     .replace(/(^|\s)(?:cut off|кат офф?|ה?קאט אוף)(?=\s|$)/gi, '$1co')
