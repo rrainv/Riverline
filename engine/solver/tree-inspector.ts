@@ -100,6 +100,16 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
     );
   }
 
+  // What the opponent started with that each hand does not block, to see how much of it still takes this line.
+  let totalOppPrior = 0;
+  const oppPriorCardSum = new Float64Array(52);
+  for (let j = 0; j < R; j += 1) {
+    const w = oppPrior[j]!;
+    totalOppPrior += w;
+    oppPriorCardSum[card0[j]!] = oppPriorCardSum[card0[j]!]! + w;
+    oppPriorCardSum[card1[j]!] = oppPriorCardSum[card1[j]!]! + w;
+  }
+
   let ownWeightSum = 0;
   let ownPriorSum = 0;
   let oppPriorSum = 0;
@@ -182,6 +192,14 @@ export function buildSolvedNodeInspection(params: BuildNodeInspectionParams): So
       evGapBb,
       isCloseCall,
     };
+    const startedAgainst = totalOppPrior - oppPriorCardSum[card0[i]!]! - oppPriorCardSum[card1[i]!]! + oppPrior[i]!;
+    if (
+      startedAgainst > 0 &&
+      ownPriorSum > 0 &&
+      (validOppByCombo[i]! / startedAgainst) * (ownWeightSum / ownPriorSum) < RARE_LINE_SHARE
+    ) {
+      detail.rare = true;
+    }
     if (!combosByHandClass[hc]) combosByHandClass[hc] = [];
     combosByHandClass[hc]!.push(detail);
 
